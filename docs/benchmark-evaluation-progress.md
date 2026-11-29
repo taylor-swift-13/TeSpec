@@ -397,3 +397,11 @@ dll_add 的48次原生执行现在全部完成，28 PASS、20 UNKNOWN。原先10
 7 个原有参数值 × inline/modular 已实际重跑，14/14 PASS，原生无残余，无测试 ITP 或模型调用。另做空指针错误实现对照：旧 QCP 两模式接受，修正规约后两模式拒绝，CN 插桩同样在 singleton 后置检查拒绝。CN 正例验证与七个 Fulminate 正例测量按源、依赖和输入身份复用。新 QCP 原生生成成功，保留全部四个原始 VC，但未重做 Coq 编译、假设审计和独立内核检查，旧证书不能迁移到新规约。当前全称证明状态为待完成。
 
 [结果与成本表](../benchmark/results/Dbl_Linked_List__singleton/result-cost.md)按同一 JSON/CSV/Markdown 口径记录原生、布局检查、Auto、控制实验以及全部失败尝试的时间、RSS、token 和分支；旧规约费用只作带冻结提交的历史引用，不重复复制实验树。
+
+## init_array2：按 CN 翻译弱循环不变式
+
+本轮只修改 init_array2：原 CN 不变式只要求 [0,j) 前缀已初始化，不要求其内容全零；旧 QCP 的 repeat_Z(0,j) 添加了这个限制。现以存在列表 al 表示任意前缀内容，保留未初始化后缀及 j 的范围，并显式写出 p、n 不变。函数前后条件、CN、C 实现、输入和预期均不变；本组另外两个源码变体尚未在此轮完成严格规约审查。
+
+受影响六个输入 × inline/modular 实际重跑 12 次：inline 6 PASS，modular 仍为原有六次 modular_boundary_frame_unknown；后者在原生边界处未完成资源分帧，未进入 Auto，未计成功。其余 24 次执行逐项核对源/输入后复用。写入 1 的合法对照在 CN 和新 inline Auto 下 PASS；旧 inline 与两种 modular 对照为 UNKNOWN，不能算成功拒绝。单字节初始化值为 1 的有限不变式状态在 CN/新条件下 SAT、在旧全零约束下 UNSAT，说明旧翻译确实加强了内部条件。
+
+新 QCP 原生生成成功，保留六个原始 VC；尚未重做 Coq 证明、假设审计和独立内核检查。六份旧目标 ITP 回执已从活动映射移除，费用通过冻结提交保留；本次无模型调用。时间、RSS、token 和分支见[统一成本表](../benchmark/results/init_array/result-cost.md)，六个未决输入单列于[异常记录](../benchmark/results/tespec-unexpected/init-array2-contract-revision.json)。

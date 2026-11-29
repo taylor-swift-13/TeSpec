@@ -6,7 +6,7 @@ void init_array2 (char *p, unsigned int n)
 {
   unsigned int j;
   j = 0;
-  /*@ Inv 0 <= j && j <= n@pre && CharArray::full(p@pre,j,repeat_Z(0,j)) * CharArray::undef_seg(p@pre,j,n@pre) */
+  /*@ Inv exists (al: list Z), p == p@pre && n == n@pre && 0 <= j && j <= n@pre && CharArray::full(p@pre,j,al) * CharArray::undef_seg(p@pre,j,n@pre) */
   while (j < n)
   {
     p[j] = 0;
