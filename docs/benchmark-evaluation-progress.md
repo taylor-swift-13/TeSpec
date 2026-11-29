@@ -4,6 +4,16 @@
 
 ## 当前版本
 
+### init_array：循环边界资源传递与 Auto 有界索引
+
+本次保持规约、输入和预期不变，修复 teSpec modular 边界遗漏未消费的参数/局部资源。优先复用 QCP 的部分不变式补全；入口快照保持固定，但循环当前值仍为符号值。不能把要求补写 `p == p@pre` 当作根本修复，也没有修改 QCP 全称验证路径。
+
+反向数组留下的符号长度义务，由 Auto 从纯前件证明整数索引的有限取值范围，确认枚举覆盖，再对每个值检查完整空间 VC。只有全部 VALID 才回写；未覆盖、超时或分支未决仍为 UNKNOWN，没有重新采样或调用 ITP。
+
+当前本组 inline/modular 共 **36/36 PASS**，消除前次剩余的 11 次 UNKNOWN。306 次 Release 跨组回归中，此前已判定的 294 次全部保持，array_load 原有 1 次 UNKNOWN 保留。206 项相关测试通过（6 项环境相关跳过），637 项 sac ASAN 回归通过。QCP 修订源的 6 个全称义务仍待证明，本组不计为四工具全部完成。
+
+[本组统一表](../benchmark/results/init_array/result-cost.md) · [修复、原始 VC、回归与实际成本](../benchmark/results/init_array/tespec/modular-frame-repair.json)。正式性能、ASAN 调试、失败尝试和额外回归分别计量；旧证据按冻结 Git commit 解释，不绑定新 Goal。
+
 dll_remove 保留 CN 原规约对齐版 gold，包含源码、输入预期、CN 验证、19/19 QCP 原始 VC 内核证据、18/18 Auto PASS 和重建节点控制。当前程序组数为 45，测试 ITP 暂缓。新弱证明的作者阶段遥测缺失，成本表保留未知值。
 
 dll_add 的 QCP 合同已按 CN 后置条件修订，12 个输入在 inline/modular Auto 下共 24 PASS。ITP 按用户要求暂缓，新源的 QCP 全称证明待重核。三轮尝试和两个控制的全部成本见[本组当前表](../benchmark/results/dll_add/result-cost.md)。以下 45 组汇总对应 d9e2e15b32 的冻结批次。

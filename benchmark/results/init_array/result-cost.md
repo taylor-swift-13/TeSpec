@@ -1,50 +1,71 @@
 # init_array 评测结果与成本
 
-本次修复 teSpec 的通用边界 VC 调度与原生结果归并，不修改 CN/QCP 源码、二进制、输入或预期。init_array2 六次 modular UNKNOWN 已全部变为 PASS。
+当前 teSpec Auto：**36/36 PASS**，inline 与 modular 各 18/18，无 ITP。源码、输入及预期未改。
 
-| 范围 | 当前结果 |
+| 工具 | 当前结果 |
 |---|---|
-| init_array2 inline / modular | 实际重跑 12/12 PASS；5 个 modular 残余交给 Auto 解出，空数组原生原始 VC 已全部有效，复核后直接 PASS，不调用后端 |
-| 全组 inline | 18/18 PASS |
-| 全组 modular | 7 PASS、11 UNKNOWN；剩余来自另外两个源码变体，未算通过 |
-| 新版最终回归 | 306 次：6 UNKNOWN→PASS，其余 300 次判定不变；已有 281 份 Goal 哈希和全部原生分支计数均与基线一致，其余 25 次原本就未生成 Goal |
-| 单元/集成测试 | 113 项，3 项按环境跳过，0 失败 |
-| QCP 全称证明 | 源码及 6 个原始 VC 未变；完整 Coq 证明/审计/独立内核检查仍待完成 |
-| ITP / 模型 | 本轮未调用，新增 token=0；不重绑旧报告上的 ITP 结论 |
+| CN | 主程序验证通过，复用未变源的证据 |
+| QCP | 已生成修订源的 6 个原始义务；全称证明、审计与内核检查仍待补齐 |
+| Fulminate | 18/18，复用未变 CN 源及输入的证据 |
+| teSpec Auto inline | 18/18 PASS |
+| teSpec Auto modular | 18/18 PASS |
 
-原始 VC、父义务覆盖和原生状态保留在[修复收据](tespec/boundary-repair.json)。没有残余的空数组只复核已有原生证据；中断、真实资源/展开上限、缺失根映射、未决阶段或损坏文件仍不提升为 PASS。共享调度入口修正没有改变 ITP 证明规则。
+这次消除原有 11 次 UNKNOWN：modular 状态传递复用 QCP 的部分不变式补全，保留未消费的参数资源；反向数组剩余义务由 Auto 对有界符号索引穷尽求解。循环当前值仍为符号值，不重新采样，也不把入口值当作被修改变量的当前值。所有原始证明义务保留。
 
-当前 36 次、额外 270 次回归、前两批测量和首次诊断分别计费。先前规约对照费用按历史口径保留，不当作新版结果。两次进程内开发探查没有采样 RSS，收据中显式留空，不进入受控效率比较；当前受控测量的阶段时间和峰值均完整。
+306 次 Release 跨组回归中，此前已判定的 294 次全部保持；11 次 UNKNOWN 转为 PASS，array_load 原有 1 次 UNKNOWN 保留。281 对已有 Goal 中 7 对随修复改变，11 次原先无 Goal 的中止执行取得完整 Goal；没有丢失原有 Goal。
 
-| 工具 | 策略 | 阶段 | 口径 | 状态/覆盖 | 时间 s | 单进程峰值 KiB | token |
-|---|---|---|---|---|---|---:|---:|
-| cn | — | 主程序验证 | unchanged_cn_source_receipt | MEASURED None/None | 0.3153 | 44700.0000 | 0 |
-| fulminate | — | 插桩、编译与首次执行 | unchanged_cn_source_receipt | MEASURED None/None | 2.1140 | 44480.0000 | 0 |
-| fulminate | — | 单独运行测试 | unchanged_cn_source_receipt | MEASURED None/None | 0.0710 | 1132.0000 | 0 |
-| qcp | — | native_generation | current_source | MEASURED 1/1 | 0.0511 | 18124 | 0 |
-| qcp | — | proof_authoring | current_source | PROOF_PENDING 0/1 | — | — | 0 |
-| qcp | — | coq_compile_audit | current_source | PROOF_PENDING 0/1 | — | — | 0 |
-| qcp | — | independent_kernel_check | current_source | PROOF_PENDING 0/1 | — | — | 0 |
-| fulminate | — | pipeline | historical_0396_nonzero_store_control | MEASURED 1/1 | 0.2647 | 44800 | 0 |
-| fulminate | — | test | historical_0396_nonzero_store_control | MEASURED 1/1 | 0.0030 | 1920 | 0 |
-| z3 | — | semantic_witness | historical_0396_finite_one_char_state | MEASURED 2/2 | 0.0314 | 29204 | 0 |
-| tespec | inline | auto_layout | current_execution | MEASURED 18/18 | 0.7474 | 18248 | 0 |
-| tespec | inline | native | current_execution | MEASURED 18/18 | 2.3882 | 21392 | 0 |
-| tespec | inline | auto | current_execution | MEASURED 11/11 | 1.7502 | 56004 | 0 |
-| tespec | inline | itp | current_execution | NOT_RUN 0/None | 0 | — | 0 |
-| tespec | modular | auto_layout | current_execution | MEASURED 18/18 | 0.7491 | 18168 | 0 |
-| tespec | modular | native | current_execution | MEASURED 18/18 | 2.2496 | 21152 | 0 |
-| tespec | modular | auto | current_execution | MEASURED 6/6 | 0.5000 | 55172 | 0 |
-| tespec | modular | itp | current_execution | NOT_RUN 0/None | 0 | — | 0 |
-| tespec | — | auto_layout | regression_other_270_executions | MEASURED 270/270 | 11.7829 | 20032 | 0 |
-| tespec | — | auto_layout | earlier_measured_repair_batches | MEASURED 612/612 | 26.9383 | 20032 | 0 |
-| tespec | — | native | regression_other_270_executions | MEASURED 270/270 | 33.3774 | 21188 | 0 |
-| tespec | — | native | earlier_measured_repair_batches | MEASURED 612/612 | 77.2195 | 21356 | 0 |
-| tespec | — | auto | regression_other_270_executions | MEASURED 28/28 | 2.4938 | 57804 | 0 |
-| tespec | — | auto | earlier_measured_repair_batches | MEASURED 90/90 | 9.5231 | 57960 | 0 |
-| tespec | modular | auto_layout | initial_measured_diagnostic | MEASURED 1/1 | 0.0565 | 17736 | 0 |
-| tespec | modular | native | initial_measured_diagnostic | MEASURED 1/1 | 0.5660 | 21088 | 0 |
-| tespec | modular | auto_layout | remaining_variant_diagnostic | MEASURED 1/1 | 0.0553 | 17728 | 0 |
-| tespec | modular | native | remaining_variant_diagnostic | MEASURED 1/1 | 0.5766 | 20640 | 0 |
+[修复、原始 VC、范围覆盖及分阶段成本](tespec/modular-frame-repair.json) · [逐执行记录](tespec/current-executions.json)
 
-[逐执行记录](tespec/current-executions.json) · [结构化结果与历史成本](result-cost.json) · [时间、峰值、token 和分支表](result-cost.csv)
+下表按成本范围分别计费。current_execution 为本次正式性能；debug_attempts、asan_validation 和 regression 为额外实际工作，不能混作本组性能。previous_boundary_repair_execution 及其他旧范围保留前次实际开销；旧批次证据按 cd3f83eb52 的 Git 上下文解释，不绑定本次新矩阵。测试与开发探测不作为受控性能测量；没有采集的 RSS 不补零。
+
+| 工具 | 策略 | 阶段 | 范围 | 次数 | 时间 s | 最大进程 RSS KiB | token |
+|---|---|---|---|---:|---:|---:|---:|
+| cn | — | 主程序验证 | unchanged_cn_source_receipt | — | 0.315271 | 44700.000000 | 0 |
+| fulminate | — | 插桩、编译与首次执行 | unchanged_cn_source_receipt | — | 2.114022 | 44480.000000 | 0 |
+| fulminate | — | 单独运行测试 | unchanged_cn_source_receipt | — | 0.071001 | 1132.000000 | 0 |
+| qcp | — | native_generation | current_source | 1 | 0.051077 | 18124 | 0 |
+| qcp | — | proof_authoring | current_source | 0 | — | — | 0 |
+| qcp | — | coq_compile_audit | current_source | 0 | — | — | 0 |
+| qcp | — | independent_kernel_check | current_source | 0 | — | — | 0 |
+| fulminate | — | pipeline | historical_0396_nonzero_store_control | 1 | 0.264721 | 44800 | 0 |
+| fulminate | — | test | historical_0396_nonzero_store_control | 1 | 0.003002 | 1920 | 0 |
+| z3 | — | semantic_witness | historical_0396_finite_one_char_state | 2 | 0.031376 | 29204 | 0 |
+| tespec | inline | auto_layout | previous_boundary_repair_execution | 18 | 0.747417 | 18248 | 0 |
+| tespec | inline | native | previous_boundary_repair_execution | 18 | 2.388178 | 21392 | 0 |
+| tespec | inline | auto | previous_boundary_repair_execution | 11 | 1.750236 | 56004 | 0 |
+| tespec | inline | itp | previous_boundary_repair_execution | 0 | 0 | — | 0 |
+| tespec | modular | auto_layout | previous_boundary_repair_execution | 18 | 0.749086 | 18168 | 0 |
+| tespec | modular | native | previous_boundary_repair_execution | 18 | 2.249607 | 21152 | 0 |
+| tespec | modular | auto | previous_boundary_repair_execution | 6 | 0.499982 | 55172 | 0 |
+| tespec | modular | itp | previous_boundary_repair_execution | 0 | 0 | — | 0 |
+| tespec | — | auto_layout | regression_other_270_executions | 270 | 11.782903 | 20032 | 0 |
+| tespec | — | auto_layout | earlier_measured_repair_batches | 612 | 26.938281 | 20032 | 0 |
+| tespec | — | native | regression_other_270_executions | 270 | 33.377353 | 21188 | 0 |
+| tespec | — | native | earlier_measured_repair_batches | 612 | 77.219518 | 21356 | 0 |
+| tespec | — | auto | regression_other_270_executions | 28 | 2.493827 | 57804 | 0 |
+| tespec | — | auto | earlier_measured_repair_batches | 90 | 9.523101 | 57960 | 0 |
+| tespec | modular | auto_layout | initial_measured_diagnostic | 1 | 0.056452 | 17736 | 0 |
+| tespec | modular | native | initial_measured_diagnostic | 1 | 0.566019 | 21088 | 0 |
+| tespec | modular | auto_layout | remaining_variant_diagnostic | 1 | 0.055309 | 17728 | 0 |
+| tespec | modular | native | remaining_variant_diagnostic | 1 | 0.576572 | 20640 | 0 |
+| tespec | inline | auto_layout | current_execution | 18 | 0.767588 | 17988 | 0 |
+| tespec | inline | native | current_execution | 18 | 2.430795 | 21304 | 0 |
+| tespec | inline | auto | current_execution | 11 | 1.827497 | 55984 | 0 |
+| tespec | inline | itp | current_execution | 0 | 0 | — | 0 |
+| tespec | modular | auto_layout | current_execution | 18 | 0.777003 | 18104 | 0 |
+| tespec | modular | native | current_execution | 18 | 2.306263 | 20972 | 0 |
+| tespec | modular | auto | current_execution | 11 | 1.647125 | 65516 | 0 |
+| tespec | modular | itp | current_execution | 0 | 0 | — | 0 |
+| tespec | — | auto_layout | debug_attempts | 9 | 0.467957 | 17892 | 0 |
+| tespec | — | native | debug_attempts | 9 | 4.323578 | 164608 | 0 |
+| tespec | — | auto | debug_attempts | 3 | 0.358173 | 55740 | 0 |
+| tespec | — | auto_layout | asan_validation | 36 | 1.585647 | 18092 | 0 |
+| tespec | — | native | asan_validation | 36 | 12.392262 | 314544 | 0 |
+| tespec | — | auto | asan_validation | 22 | 3.561383 | 65500 | 0 |
+| tespec | — | auto_layout | modular_frame_other_270_regression | 270 | 14.856400 | 20032 | 0 |
+| tespec | — | native | modular_frame_other_270_regression | 270 | 41.737314 | 21148 | 0 |
+| tespec | — | auto | modular_frame_other_270_regression | 28 | 2.757715 | 58056 | 0 |
+
+历史结果不作为修订源的当前证明。QCP 全称证明缺口仍使本组不能计为“四工具全部完成”。
+
+[JSON](result-cost.json) · [CSV](result-cost.csv)

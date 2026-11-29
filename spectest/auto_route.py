@@ -173,7 +173,7 @@ def _same_counterexample(goal, root, nonempty, timeout_ms):
         return False
 
 
-def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None):
+def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=True):
     # A native scalar parser can treat a bare imported Coq constant as a
     # free integer. Consult its bound definition before that interpretation.
     vc = record["vc"]
@@ -214,6 +214,16 @@ def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None):
         matched = prove_original_resources(case, record, budget)
         if matched is not None:
             return matched
+    if (finite_cases and decision["status"] == "UNKNOWN"
+            and decision.get("reason") in {"nonconcrete_finite_bound", "nonconcrete_array_length", "nonconstant_array_bound"}):
+        from .auto_finite_cases import prove_finite_cases
+
+        partitioned = prove_finite_cases(
+            record, lambda child, remaining: _solve_auto_record(
+                child, case, remaining, compiled_names, ground_cache, finite_cases=False),
+            budget, excluded=compiled_names)
+        if partitioned is not None:
+            decision = partitioned
     if (decision["status"] == "INVALID" and vc["kind"] in {"entailment", "which_implies"}
             and _has_unmapped_local_scope(vc)):
         decision.update(status="UNKNOWN", reason="unmapped_local_stack_frame")

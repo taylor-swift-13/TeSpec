@@ -113,8 +113,12 @@ class AutoRunTests(unittest.TestCase):
             self.assertTrue({"n1", "n3"} <= selected)
             for case in native["results"]:
                 if case["id"] in selected:
-                    self.assertTrue(completed_boundary_residual(case))
-                    self.assertEqual(case["reason"], "modular_boundary_frame_unknown")
+                    self.assertTrue(case["execution_completed"])
+                    self.assertTrue(case["residual_vcs"])
+                    self.assertIn(case["reason"], ("modular_boundary_frame_unknown",
+                                                  "residual_vc_requires_proof"))
+                    if case["reason"] == "modular_boundary_frame_unknown":
+                        self.assertTrue(completed_boundary_residual(case))
                 else:
                     self.assertEqual(case["status"], "PASS", case)
             result = run_auto(native, folder / "auto")
@@ -124,11 +128,22 @@ class AutoRunTests(unittest.TestCase):
                     self.assertTrue(item["auto_route"]["parent_coverage"])
                 else:
                     self.assertEqual(item["auto_route"]["status"], "NOT_RUN")
-                    self.assertIn("native_boundary_finalization", item)
+                    self.assertEqual(item["status"], "PASS")
             self.assertFalse(result["itp_vcs"])
             self.assertEqual(native, original)
 
-            case = next(c for c in native["results"] if c["id"] in selected)
+            case = deepcopy(next(c for c in native["results"] if c["id"] in selected))
+            from spectest.verdict import _executor_result
+            legacy = json.loads(Path(case["stdout"]).read_text())
+            legacy["spec_test"]["limit_reason"] = "modular_boundary_frame_unknown"
+            legacy["spec_test"]["overall"] = "UNKNOWN"
+            legacy["spec_test"]["test_result"] = "UNKNOWN"
+            legacy_stdout = folder / "legacy-residual-stdout.json"
+            legacy_stdout.write_text(json.dumps(legacy))
+            case["stdout"] = str(legacy_stdout)
+            case.update(_executor_result(legacy_stdout.read_text(), case["returncode"], case["vc"],
+                                         expected_strategy="modular"))
+            self.assertTrue(completed_boundary_residual(case))
             for change in (
                 {"execution_completed": False},
                 {"reason": "loop_unroll_limit"},
@@ -140,7 +155,7 @@ class AutoRunTests(unittest.TestCase):
             ):
                 with self.subTest(change=change):
                     invalid = deepcopy(native)
-                    invalid["results"] = [dict(case, **change)]
+                    invalid["results"] = [dict(deepcopy(case), **change)]
                     self.assertFalse(route_case_ids(invalid))
                     retained = run_auto(invalid, folder / ("rejected" + str(len(list(folder.iterdir())))))
                     self.assertEqual(retained["results"][0]["status"], "UNKNOWN")
@@ -155,6 +170,18 @@ class AutoRunTests(unittest.TestCase):
             raw_case.pop("native_boundary_finalization", None)
             raw_case.update(_executor_result(Path(empty["stdout"]).read_text(), 0,
                                              empty["vc"], expected_strategy="modular"))
+            # The current native completer can avoid the stale marker entirely.
+            # Preserve a legacy protocol fixture to keep this compatibility guard tested.
+            if raw_case["reason"] != "modular_boundary_frame_unknown":
+                legacy = json.loads(Path(empty["stdout"]).read_text())
+                legacy["spec_test"]["limit_reason"] = "modular_boundary_frame_unknown"
+                legacy["spec_test"]["overall"] = "UNKNOWN"
+                legacy["spec_test"]["test_result"] = "UNKNOWN"
+                legacy_stdout = folder / "legacy-native-stdout.json"
+                legacy_stdout.write_text(json.dumps(legacy))
+                raw_case["stdout"] = str(legacy_stdout)
+                raw_case.update(_executor_result(legacy_stdout.read_text(), 0, raw_case["vc"],
+                                                 expected_strategy="modular"))
             self.assertTrue(finalize_native_boundary(deepcopy(raw_case), "paint"))
             for change in (
                 {"execution_completed": False}, {"returncode": 1},
