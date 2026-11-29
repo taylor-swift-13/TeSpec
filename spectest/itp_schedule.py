@@ -123,6 +123,38 @@ def decision_itp_task(case, function):
             "goals": list(goals)}
 
 
+def completed_boundary_residual(case):
+    """A retained boundary VC is not an execution cutoff when the trace completed."""
+    if (case.get("reason") != "modular_boundary_frame_unknown"
+            or case.get("status") != "UNKNOWN" or case.get("scope") != "execution"
+            or case.get("execution_completed") is not True or case.get("executor_error")
+            or case.get("execution_semantics") != "modular-symbolic/v1"
+            or case.get("execution_strategy") != "modular"
+            or case.get("phases", {}).get("execution") != "PASS"
+            or case.get("phases", {}).get("annotations") != "UNKNOWN"):
+        return False
+    manifest = case.get("vc", {})
+    residual = case.get("residual_vcs")
+    if (manifest.get("status") != "residual" or not isinstance(residual, list)
+            or not residual or manifest.get("residual_goals") != residual):
+        return False
+    records = case.get("vc_results", [])
+    pending = [r for r in records if r.get("status") == "UNKNOWN"]
+    if not pending or not any(r.get("kind") == "entailment" for r in pending):
+        return False
+    names = set()
+    for record in pending:
+        roots = record.get("proof_roots")
+        if (not isinstance(roots, list) or not roots
+                or any(not isinstance(root, str) for root in roots)):
+            return False
+        names.update("proof_of_" + root for root in roots)
+    # A split is not a new parent; the actual interface binding is checked later.
+    return all(isinstance(name, str) and
+               re.sub(r"_split_goal_(?:[0-9]+|spatial)$", "", name) in names
+               for name in residual)
+
+
 def route_case_ids(report):
     """Select the same native executions for both decision backends."""
     from .run_certificates import _eligible

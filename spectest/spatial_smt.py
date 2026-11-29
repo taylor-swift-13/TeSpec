@@ -459,11 +459,12 @@ def _annotation_coverage(executor: dict, case: dict, original: list) -> bool:
     return True
 
 
-def _obligation_artifacts(case: dict, executor: dict) -> dict:
+def _obligation_artifacts(case: dict, executor: dict, *, allow_automatic=False) -> dict:
     """Bind group coverage to generated declarations, without proving Coq lemmas."""
     manifest = case.get("vc", {})
+    statuses = {"residual", "auto_proved"} if allow_automatic else {"residual"}
     if (manifest.get("schema") != "qcp-spectest-vc-manifest/v1"
-            or manifest.get("status") != "residual" or manifest.get("missing_files")
+            or manifest.get("status") not in statuses or manifest.get("missing_files")
             or manifest.get("function") != executor.get("functionName")
             or not case.get("id") or manifest.get("case_id") != case.get("id")
             or executor.get("spec_test", {}).get("target_layout") != case.get("target_layout")

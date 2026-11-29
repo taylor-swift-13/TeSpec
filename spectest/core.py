@@ -2172,6 +2172,10 @@ def run_job(
                 "peak_rss_kib": case_result.get("peak_rss_kb"),
             },
         )
+        if case_result.get("reason") == "modular_boundary_frame_unknown":
+            from .native_boundary import finalize_native_boundary
+
+            finalize_native_boundary(case_result, function)
         if config.spatial_smt:
             from .spatial_smt import refine_case
 

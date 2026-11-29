@@ -8,7 +8,7 @@ import re
 import time
 
 from .core import JobError, _consume_balanced, _safe_case_id
-from .itp_schedule import bind_proof_roots
+from .itp_schedule import bind_proof_roots, completed_boundary_residual
 from .rocq_predicates import _strip_outer_parens
 from .spatial_smt import _checked_events, _has_unmapped_local_scope, _obligation_artifacts, _refine_records, _solve_record
 from .verdict import CASE_STATUSES, _executor_result
@@ -235,8 +235,12 @@ def _auto_case(case, function, output, timeout_ms):
                 "sampling_events", "abstraction_events", "execution_semantics", "mode"):
         if baseline.get(key) != case.get(key):
             raise ValueError("native_result_mismatch:" + key)
+    # A legacy boundary-frame marker can coexist with a completed trace and
+    # complete residual roots. It remains UNKNOWN until those original VCs pass.
+    deferred_boundary = (completed_boundary_residual(case)
+                         and native.get("limit_reason") == case["reason"])
     if (executor.get("functionName") != function or case.get("executor_error") or
-            native.get("limit_reason") or native.get("vc_semantics") != "path-vc/v1" or
+            (native.get("limit_reason") and not deferred_boundary) or native.get("vc_semantics") != "path-vc/v1" or
             native.get("query_semantics") != "copy-only/v1" or
             native.get("result_semantics") != "three-valued-conjunction/v1" or
             case["returncode"] not in (0, 3) or

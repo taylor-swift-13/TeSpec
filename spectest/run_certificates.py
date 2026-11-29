@@ -11,7 +11,7 @@ import re
 
 from .certificates import check_certificate, digest, prepare_certificate
 from .core import JobError
-from .itp_schedule import bind_proof_roots, decision_itp_task
+from .itp_schedule import bind_proof_roots, completed_boundary_residual, decision_itp_task
 from .modes import EXECUTION_SEMANTICS
 from .kernel_replay import KernelReplayCache
 from .verdict import CASE_STATUSES
@@ -28,8 +28,9 @@ def _eligible(case: dict, *, decision_only=False) -> bool:
     if (
         (not pending_safety and any(v.get("status") == "INVALID" for v in case.get("vc_results", [])))
         or (not pending_safety and (
-            case.get("status") != "UNKNOWN" or case.get("reason") not in
-            {"precondition_requires_proof", "residual_vc_requires_proof"}
+            case.get("status") != "UNKNOWN" or (
+                case.get("reason") not in {"precondition_requires_proof", "residual_vc_requires_proof"}
+                and not completed_boundary_residual(case))
         ))
         or case.get("executor_error")
         or case.get("execution_semantics") not in EXECUTION_SEMANTICS.values()

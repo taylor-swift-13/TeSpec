@@ -79,6 +79,99 @@ class OriginalParentTests(unittest.TestCase):
 
 
 class AutoRunTests(unittest.TestCase):
+    def test_completed_modular_boundaries_reach_auto_without_changing_raw_vcs(self):
+        from spectest.itp_schedule import completed_boundary_residual, route_case_ids
+
+        repo = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            source = folder / "paint.c"
+            source.write_text(
+                '#include "verification_stdlib.h"\n#include "char_array_def.h"\n'
+                'void paint(char *a, unsigned int count) '
+                '/*@ Require 0 <= count && count <= 4294967295 && CharArray::undef_full(a,count) '
+                'Ensure exists (after: list Z), CharArray::full(a,count,after) */ { '
+                'unsigned int k=0; '
+                '/*@ Inv exists (prefix: list Z), a == a@pre && count == count@pre && '
+                '0 <= k && k <= count@pre && CharArray::full(a@pre,k,prefix) * '
+                'CharArray::undef_seg(a@pre,k,count@pre) */ '
+                'while(k<count) { a[k]=7; k++; } }\n')
+            job = folder / "job.json"
+            job.write_text(json.dumps({
+                "source": str(source), "function": "paint",
+                "binds": [{"id": "n"+str(n), "args": {"a": 4096, "count": n}, "values": {}}
+                          for n in (0, 1, 3)],
+                "qcp": {"binary": str(repo / "bin/tespec-symexec"),
+                        "qcip_root": str(repo / "runtime/qcip"),
+                        "architecture_bits": 32, "execution": "modular",
+                        "vc_scope": "all-boundaries",
+                        "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),
+                                         str(repo / "arxiv/benchmark-support/selection/qcp-migration/simple")]}}))
+            native = run_job(job, folder / "native")
+            original = deepcopy(native)
+            selected = route_case_ids(native)
+            self.assertTrue({"n1", "n3"} <= selected)
+            for case in native["results"]:
+                if case["id"] in selected:
+                    self.assertTrue(completed_boundary_residual(case))
+                    self.assertEqual(case["reason"], "modular_boundary_frame_unknown")
+                else:
+                    self.assertEqual(case["status"], "PASS", case)
+            result = run_auto(native, folder / "auto")
+            self.assertEqual([c["status"] for c in result["results"]], ["PASS"] * 3)
+            for item in result["results"]:
+                if item["id"] in selected:
+                    self.assertTrue(item["auto_route"]["parent_coverage"])
+                else:
+                    self.assertEqual(item["auto_route"]["status"], "NOT_RUN")
+                    self.assertIn("native_boundary_finalization", item)
+            self.assertFalse(result["itp_vcs"])
+            self.assertEqual(native, original)
+
+            case = next(c for c in native["results"] if c["id"] in selected)
+            for change in (
+                {"execution_completed": False},
+                {"reason": "loop_unroll_limit"},
+                {"executor_error": "executor failed"},
+                {"residual_vcs": []},
+                {"phases": dict(case["phases"], execution="UNKNOWN")},
+                {"vc_results": [dict(r, proof_roots=[]) if r["status"] == "UNKNOWN" else r
+                                for r in case["vc_results"]]},
+            ):
+                with self.subTest(change=change):
+                    invalid = deepcopy(native)
+                    invalid["results"] = [dict(case, **change)]
+                    self.assertFalse(route_case_ids(invalid))
+                    retained = run_auto(invalid, folder / ("rejected" + str(len(list(folder.iterdir())))))
+                    self.assertEqual(retained["results"][0]["status"], "UNKNOWN")
+                    self.assertEqual(retained["results"][0]["auto_route"]["status"], "NOT_RUN")
+
+            # Empty boundaries with no residual must finalize natively, not
+            # invoke Auto merely to clear a stale native diagnostic.
+            from spectest.native_boundary import finalize_native_boundary
+            from spectest.verdict import _executor_result
+            empty = next(c for c in native["results"] if c["id"] == "n0")
+            raw_case = deepcopy(empty)
+            raw_case.pop("native_boundary_finalization", None)
+            raw_case.update(_executor_result(Path(empty["stdout"]).read_text(), 0,
+                                             empty["vc"], expected_strategy="modular"))
+            self.assertTrue(finalize_native_boundary(deepcopy(raw_case), "paint"))
+            for change in (
+                {"execution_completed": False}, {"returncode": 1},
+                {"phases": dict(raw_case["phases"], annotations="UNKNOWN")},
+                {"vc_results": [dict(r, status="UNKNOWN") for r in raw_case["vc_results"]]},
+                {"residual_vcs": ["proof_of_paint_entail_wit_1"]},
+                {"reason": "loop_unroll_limit"},
+                {"preconditions": [dict(raw_case["preconditions"][0], status="UNKNOWN")]},
+            ):
+                with self.subTest(finalization=change):
+                    invalid = dict(deepcopy(raw_case), **change)
+                    self.assertFalse(finalize_native_boundary(invalid, "paint"))
+                    self.assertEqual(invalid["status"], "UNKNOWN")
+            goal = Path(empty["vc"]["files"]["goal"])
+            goal.write_text(goal.read_text() + "(* modified *)")
+            self.assertFalse(finalize_native_boundary(raw_case, "paint"))
+
     def test_artifact_and_native_verdict_isolation(self):
         repo = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as tmp:

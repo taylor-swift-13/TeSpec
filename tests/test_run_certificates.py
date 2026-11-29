@@ -114,7 +114,7 @@ class RunCertificateTests(unittest.TestCase):
         job.write_text(json.dumps({
             "source": str(variant / "qcp/dll_add_orig.qcp.c"), "function": "add",
             "binds": [{"id": "head_one_successor", "args": {"element": 7, "n": 4096},
-                       "values": {"e": 7, "h": 10, "p": 0, "q": 12288, "ll": [], "lr": [20]}}],
+                       "values": {"h": 10, "p": 0, "q": 12288, "ll": [], "lr": [20]}}],
             "qcp": {"binary": str(repo / "bin/tespec-symexec"), "execution_strategy": "modular",
                     "execution_mode": "all-boundaries", "spatial_smt": True,
                     "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),

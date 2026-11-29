@@ -405,3 +405,11 @@ dll_add 的48次原生执行现在全部完成，28 PASS、20 UNKNOWN。原先10
 受影响六个输入 × inline/modular 实际重跑 12 次：inline 6 PASS，modular 仍为原有六次 modular_boundary_frame_unknown；后者在原生边界处未完成资源分帧，未进入 Auto，未计成功。其余 24 次执行逐项核对源/输入后复用。写入 1 的合法对照在 CN 和新 inline Auto 下 PASS；旧 inline 与两种 modular 对照为 UNKNOWN，不能算成功拒绝。单字节初始化值为 1 的有限不变式状态在 CN/新条件下 SAT、在旧全零约束下 UNSAT，说明旧翻译确实加强了内部条件。
 
 新 QCP 原生生成成功，保留六个原始 VC；尚未重做 Coq 证明、假设审计和独立内核检查。六份旧目标 ITP 回执已从活动映射移除，费用通过冻结提交保留；本次无模型调用。时间、RSS、token 和分支见[统一成本表](../benchmark/results/init_array/result-cost.md)，六个未决输入单列于[异常记录](../benchmark/results/tespec-unexpected/init-array2-contract-revision.json)。
+
+## init_array2：消解六次 modular UNKNOWN
+
+通用修复只涉及 teSpec 的执行后调度/结果归并：已完成的 modular 执行若保留了完整边界 VC，不再因 modular_boundary_frame_unknown 诊断被挡在 Auto 外；五个非空输入由 Auto 对完整原始父 VC 求解后通过。空数组的原生阶段已经全部 VALID、无残余，复核源、事件、原始接口及文件哈希后直接 PASS，不进入 Auto/ITP。中断、真实执行上限、未决阶段/前条件、缺少原始根或文件损坏均不能获 PASS。
+
+init_array2 的 inline/modular 12/12 PASS；全组 inline 18 PASS，modular 7 PASS/11 UNKNOWN，剩余来自另外两个未改源码变体。最终 306 次实测回归中六次 UNKNOWN→PASS，其余 300 次判定一致，281 份已生成 Goal 哈希与全部原生分支计数不变；另 25 次前后均未生成 Goal。113 项单元/集成测试，三项环境跳过、零失败；另修正一个历史测试夹具中已经移除的 With e 绑定。
+
+[修复证据与分阶段成本](../benchmark/results/init_array/tespec/boundary-repair.json)保留三批受控测量、首次诊断、按基线行号压缩的额外回归时间/RSS/分支。两次进程内开发探查没有 RSS 观测，显式留空，不进入效率比较。没有修改 QCP/CN 源或二进制，也没有模型/ITP 调用。QCP 六个全称原始 VC 未变，完整证明状态仍待完成。六个原 UNKNOWN 在[台账](../benchmark/results/tespec-unexpected/init-array2-contract-revision.json)中标记为已解决，原始诊断与历史费用按冻结提交保留。

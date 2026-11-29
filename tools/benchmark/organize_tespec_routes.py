@@ -286,6 +286,9 @@ def run_one(task, *, workspace=None):
             "branch_evaluation": branch_counts(native),
             "executed_source_sha256": ran_sha,
             "relocated_strategy": relocated_strategy,
+            **({"native_boundary_finalization": native["native_boundary_finalization"],
+                "executor_reported_status": native.get("executor_reported_status")}
+               if "native_boundary_finalization" in native else {}),
             "native_status": row["native_status"],
             "auto_status": row["auto_status"],
             "effective_status": status,
