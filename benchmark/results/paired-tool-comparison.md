@@ -1,5 +1,7 @@
 # 四工具配对评测
 
+dll_remove 现已分为 CN 原规约对齐版与 dll_remove_strong 增强版。两组 gold 均完成 CN 验证、19 个 QCP 原始 VC 的内核检查及 18/18 Auto；当前共 46 组。见 [原组 gold](../programs/dll_remove/gold.md) 和 [增强组 gold](../programs/dll_remove_strong/gold.md)。下文仍为原 45 组冻结批次，当前修改不会追溯改写旧胜负统计。
+
 本表为 d9e2e15b32 的冻结四工具批次。dll_add 后续修订了 QCP 规约，当前 Auto 为 24/24 PASS，ITP 按用户要求暂缓，QCP 全称证明待重核。其最新结果见 [dll_add 当前表](dll_add/result-cost.md)。下文旧证明、成本与合同差异适用于冻结源哈希。
 
 45 个程序组按组去重后有 153 个 CN 变体、180 个 QCP 变体，形成 289 个变体配对和 1,561 个变体与输入配对。teSpec 合并映射到同一 QCP 变体与输入的重复记录，inline 和 modular 合计 3,056 次独立执行，2,925 次符合预期。

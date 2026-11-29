@@ -1,75 +1,41 @@
-# dll_remove 评测结果与成本
+# dll_remove 结果与成本
 
-| 工具 | 结果或覆盖 |
+| 项目 | 结果 |
 |---|---|
-| cn | VERIFIED_WITH_COMPAT_HEADERS |
-| qcp | VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS |
-| fulminate | 18/18 符合预期 |
+| CN 主程序 | 验证通过，使用已有 CN 5.2 兼容谓词 |
+| QCP 主程序 | 19/19 原始 VC，Coq 编译、假设审计和独立内核检查通过 |
+| teSpec Auto | inline 9/9、modular 9/9 PASS |
+| Fulminate | 18/18 PASS |
+| 重建节点控制 | CN/Fulminate 与两种 Auto 均为预期 PASS |
+| 测试 ITP | 按本轮范围暂缓 |
 
-全量 Auto 符合预期：inline 9/9，modular 9/9。[同一输入的跨工具比较](../paired-tool-comparison.md)。
+原始 VC 的证明保留既有运行库假设：地址解释、函数外延性、命题外延性。候选证明不含 admit 或新增公理。跨工具语义对应经过结构核对与对照测试，尚无独立的形式化等价定理。
 
-另有 18 个变体输入配对进行了合同或故障诊断对照，共享输入按实际调用计费。[补充证据](../fulminate-contract-companions.json)
+[gold 定义](../../programs/dll_remove/gold.json) · [输入、输出与完整阶段回执](evidence/gold-validation.json)
 
-| 最新 ITP | 共用原生执行 | 需 ITP | 已测 ITP | 待测 | 全部执行中符合预期 |
-|---|---:|---:|---:|---:|---:|
-| inline | 0 | 9 | 9 | 0 | 9 |
-| modular | 0 | 9 | 9 | 0 | 9 |
+| 工具 | 策略 | 阶段 | 范围 | 累计秒 | 峰值 KiB | CLI token |
+|---|---|---|---|---:|---:|---:|
+| cn | — | verification | gold_validation | 2.044198649993632 | 47020 | 0 |
+| qcp | — | generation | gold_validation | 0.5597079690196551 | 92056 | 0 |
+| qcp | — | coq_compile | gold_validation | 14.024822450010106 | 692344 | 0 |
+| qcp | — | kernel | gold_validation | 121.1424720910145 | 1736656 | 0 |
+| qcp | — | assumption_audit | gold_validation | 2.4565054320264608 | 589500 | 0 |
+| qcp | — | proof_source_preparation | proof_origin | 未计量 | — | 未知 |
+| tespec | inline | auto_layout | gold_validation | 0.8303118869662285 | 20040 | 0 |
+| tespec | inline | native | gold_validation | 1.9671460619429126 | 21224 | 0 |
+| tespec | inline | auto | gold_validation | 1.1388195310137235 | 61864 | 0 |
+| tespec | modular | auto_layout | gold_validation | 0.7976402370259166 | 20040 | 0 |
+| tespec | modular | native | gold_validation | 1.974025282135699 | 21108 | 0 |
+| tespec | modular | auto | gold_validation | 1.134688097925391 | 61988 | 0 |
+| fulminate | — | pipeline | gold_validation | 6.057730398140848 | 46744 | 0 |
+| fulminate | — | test | gold_validation | 0.04953994712559506 | 1920 | 0 |
+| tespec | inline | auto_layout | gold_control | 6.052648445009254 | 550500 | 0 |
+| tespec | inline | native | gold_control | 0.3423769259825349 | 21448 | 0 |
+| tespec | inline | auto | gold_control | 0.906473085982725 | 65596 | 0 |
+| tespec | modular | auto_layout | gold_control | 5.987724032020196 | 550164 | 0 |
+| tespec | modular | native | gold_control | 0.3434382419800386 | 21480 | 0 |
+| tespec | modular | auto | gold_control | 0.9253751750220545 | 65736 | 0 |
+| fulminate | — | pipeline | gold_control | 0.3115902320132591 | 46748 | 0 |
+| fulminate | — | test | gold_control | 0.002623396983835846 | 1856 | 0 |
 
-以下为旧冻结双路线批次。
-
-| 策略 | 执行数 | Auto 符合预期 | ITP 符合预期（含原生） | 需要 ITP | 已有本轮回执 |
-|---|---:|---:|---:|---:|---:|
-| inline | 9 | 9 | 9 | 9 | 9 |
-| modular | 9 | 9 | 9 | 9 | 9 |
-
-| 工具 | 策略 | 阶段 | 数据口径 (basis) | 测量覆盖 | 耗时 s | 单进程峰值 KiB¹ | token | 分支计数覆盖 |
-|---|---|---|---|---|---:|---:|---:|---:|
-| cn | — | 主程序验证 | archived_cost | 一次主程序验证 · MEASURED | 0.0651 | 43784.0000 | 0 | — |
-| cn | — | 主程序验证（当前兼容头文件） | tool_receipt | 1/1 · one verification | 2.6839 | 46296 | 0 | — |
-| qcp | — | VC 生成与自动处理 | archived_cost | 已测工作总量 · MEASURED | 0.3153 | 9652.0000 | 0 | — |
-| qcp | — | agent 填写证明 | archived_cost | 一次主程序验证 · PENDING | — | — | — | — |
-| qcp | — | Coq 编译与假设审计 | archived_cost | 一次主程序验证 · PENDING | — | — | — | — |
-| qcp | — | 独立内核检查 | archived_cost | 一次主程序验证 · PENDING | — | — | — | — |
-| qcp | — | ITP 平均合计 | archived_cost | 一次主程序验证 · PENDING | — | — | — | — |
-| qcp | — | 完整原始目标证明（含历史尝试） | proof_receipt | charged proof attempts; missing fields unknown · VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS | — | — | 738383 | — |
-| qcp | — | 当前 QCP 原始目标生成（含全部尝试） | local_replay | native generation; compare against archived certificate · DIFFERENT_GOAL | 1.4515 | 90604 | 0 | — |
-| qcp | — | coq | local_replay | local replay · KERNEL_REPLAYED | 19.3515 | 695292 | 0 | — |
-| qcp | — | kernel | local_replay | local replay · KERNEL_REPLAYED | 135.3046 | 1737404 | 0 | — |
-| qcp | — | standalone_generation | standalone_qcp | 1/1 · one verification | 0.8378 | 90344 | 0 | — |
-| fulminate | — | pipeline | tool_receipt | 18/18 · stage total | 6.5091 | 46652 | 0 | — |
-| fulminate | — | test | tool_receipt | 18/18 · stage total | 0.0617 | 1920 | 0 | — |
-| fulminate | — | preflight | tool_receipt | 2/2 · stage total | 0.0966 | 45588 | 0 | — |
-| tespec | inline | native | current_execution | 9/9 · MEASURED | 1.7214 | 21128 | 0 | 9/9 |
-| tespec | inline | auto | current_execution | 9/9 · MEASURED | 1.1870 | 57388 | 0 | — |
-| tespec | inline | itp_model | current_execution | 9/9 · MEASURED | 0 | — | 0 | — |
-| tespec | inline | itp_coq | current_execution | 9/9 · MEASURED | 66.0267 | 657236 | 0 | — |
-| tespec | inline | itp_kernel | current_execution | 9/9 · MEASURED | 1211.3040 | 2047816 | 0 | — |
-| tespec | modular | native | current_execution | 9/9 · MEASURED | 1.7251 | 21184 | 0 | 9/9 |
-| tespec | modular | auto | current_execution | 9/9 · MEASURED | 1.2041 | 57600 | 0 | — |
-| tespec | modular | itp_model | current_execution | 9/9 · MEASURED | 0 | — | 0 | — |
-| tespec | modular | itp_coq | current_execution | 9/9 · MEASURED | 64.6246 | 657056 | 0 | — |
-| tespec | modular | itp_kernel | current_execution | 9/9 · MEASURED | 1200.6048 | 2047564 | 0 | — |
-| tespec | inline | auto | auto_on_itp_roots | 9/9 · MEASURED | 1.3674 | 57324 | 0 | — |
-| tespec | modular | auto | auto_on_itp_roots | 9/9 · MEASURED | 1.3579 | 57544 | 0 | — |
-| fulminate | — | pipeline | supplemental_measured_companion | 9/9 · distinct supplemental inputs | 3.5347 | 46852 | 0 | — |
-| fulminate | — | test | supplemental_measured_companion | 9/9 · distinct supplemental inputs | 0.0324 | 1920 | 0 | — |
-| tespec | inline | layout_prepare | latest_native_matrix | 1/1 · MEASURED | 0.1456 | 19740 | 0 | — |
-| tespec | inline | batch_auto | latest_native_matrix | 1/1 · MEASURED | 0.5364 | 58972 | 0 | — |
-| tespec | inline | native | latest_native_matrix | 9/9 · MEASURED | 1.2244 | 21008 | 0 | 9/9 |
-| tespec | inline | auto | latest_same_input_and_vc | 9/9 · MEASURED | 1.8197 | 57456 | 0 | — |
-| tespec | inline | itp_model | latest_same_input_and_vc | 9/9 · MEASURED | 0 | — | 0 | — |
-| tespec | inline | itp_coq | latest_same_input_and_vc | 9/9 · MEASURED | 82.0064 | 657440 | 0 | — |
-| tespec | inline | itp_kernel | latest_same_input_and_vc | 9/9 · MEASURED | 1577.9219 | 2052372 | 0 | — |
-| tespec | inline | auto | same_input_profile_recheck_a21f363a | 9/9 · MEASURED | 1.4663 | 57288 | 0 | — |
-| tespec | modular | layout_prepare | latest_native_matrix | 1/1 · MEASURED | 0.1539 | 19936 | 0 | — |
-| tespec | modular | batch_auto | latest_native_matrix | 1/1 · MEASURED | 0.5300 | 59180 | 0 | — |
-| tespec | modular | native | latest_native_matrix | 9/9 · MEASURED | 1.2275 | 21340 | 0 | 9/9 |
-| tespec | modular | auto | latest_same_input_and_vc | 9/9 · MEASURED | 1.9451 | 57332 | 0 | — |
-| tespec | modular | itp_model | latest_same_input_and_vc | 9/9 · MEASURED | 0 | — | 0 | — |
-| tespec | modular | itp_coq | latest_same_input_and_vc | 9/9 · MEASURED | 88.7941 | 657240 | 0 | — |
-| tespec | modular | itp_kernel | latest_same_input_and_vc | 9/9 · MEASURED | 1535.1936 | 2052836 | 0 | — |
-| tespec | modular | auto | same_input_profile_recheck_a21f363a | 9/9 · MEASURED | 1.4561 | 57448 | 0 | — |
-
-¹ 历史成本保留原始单位口径，包括执行峰值的均值。当前阶段显示已测部分的合计耗时及最大单进程峰值。
-
-[逐阶段成本与分支计数](result-cost.csv) · [结构化结果与证据引用](result-cost.json) · [逐执行记录](tespec/current-executions.json)
+本轮无模型 CLI 调用。原组新证明的入口编辑与单节点证明调整来自本会话，缺少独立作者阶段时间、RSS 和 token 遥测，按未知保存。已测执行、编译、审计、内核及控制的成本均保留。

@@ -557,7 +557,7 @@
       ]
     }
   ],
-  "expectation_basis": "All three records, nine non-null legal DLL states covering singleton, head, tail and interior. Six signed payloads on singleton including extremes. Both CN implementations have same pointer update/free/return logic; orig.broken lacks contract, not a wrong C implementation. Corresponding QCP supplied contract is a corrected specification variant, not proof of original missing CN spec. Eighteen CN/QCP pair executions contain nine distinct QCP states. No null current accepted.",
+  "expectation_basis": "Original CN contract retained. Revised QCP contract permits any nonnull root with the CN-specified left/right sequences; original implementation still meets both old and new contracts. Driver pointer-identity checks are separate implementation observations.",
   "cn_trust_qualification": "Original annotated remove untrusted; external node/pair allocator and free contracts assumed. Unannotated orig.broken has no function contract; cannot count its absent ownership contract as checked even if C execution succeeds.",
   "cn_acceptance_verdict": "ACCEPTED_UNTRUSTED_ORIGINAL_FUNCTION_MODULE_WITH_HEADERS",
   "fulminate_observations": {
@@ -568,5 +568,9 @@
       "surviving node data and both next/prev links match the concrete input with the current node removed"
     ],
     "contract_scope": "Only the annotated CN variant has a remove function contract; both variants execute the same explicit C observations after remove."
+  },
+  "spec_revision": {
+    "source_sha256": "85a59f617cfd28a7cb958f46a53ccde104a12809c3a5c85fea5b8662e44fe01a",
+    "preserved_strong_group": "dll_remove_strong"
   }
 }

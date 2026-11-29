@@ -28,9 +28,11 @@
     "all_current_outcomes_and_required_costs_observed": false,
     "cohort_commit": "d9e2e15b324d6538dcbde1681334dcbddee57ea5",
     "active_source_revision_groups": [
-      "dll_add"
+      "dll_add",
+      "dll_remove",
+      "dll_remove_strong"
     ],
-    "scope_note": "The published 45-group four-tool cohort is frozen at cohort_commit. dll_add has a subsequent Auto-only revision. Old ITP and QCP proofs do not verify the revised source."
+    "scope_note": "The 45-group four-tool cohort is frozen at d9e2e15b32. Active gold/source revisions are listed in current_spec_revisions and gold_pairs. The newly registered dll_remove_strong makes 46 program groups; test ITP is deferred for the new gold profiles."
   },
   "groups": [
     {
@@ -760,7 +762,8 @@
         "json": "benchmark/results/dll_remove/result-cost.json",
         "pointer": "/current_evaluation",
         "executions": 18
-      }
+      },
+      "gold_complete": true
     },
     {
       "program_group": "example_let",
@@ -2101,9 +2104,22 @@
         "pointer": "/current_evaluation",
         "executions": 92
       }
+    },
+    {
+      "program_group": "dll_remove_strong",
+      "complete": false,
+      "report": "benchmark/results/dll_remove_strong/result-cost.md",
+      "json": "benchmark/results/dll_remove_strong/result-cost.json",
+      "csv": "benchmark/results/dll_remove_strong/result-cost.csv",
+      "gold_complete": true,
+      "current_evaluation": {
+        "json": "benchmark/results/dll_remove_strong/result-cost.json",
+        "pointer": "/current_evaluation",
+        "executions": 18
+      }
     }
   ],
-  "groups_total": 45,
+  "groups_total": 46,
   "complete_groups": 25,
   "current_modular_policy": {
     "execution_semantics": "modular-symbolic/v1",
@@ -4665,9 +4681,93 @@
       "auto_executions": 24,
       "itp": "DEFERRED_BY_USER",
       "qcp": "NOT_RECHECKED_AFTER_SPEC_REVISION"
+    },
+    "dll_remove": {
+      "gold": {
+        "path": "benchmark/programs/dll_remove/gold.json",
+        "sha256": "0c7add0b72fb6c9279f81b29859b5698653db2a55c98e137be747dcb8f63e05b"
+      },
+      "evidence": {
+        "path": "benchmark/results/dll_remove/evidence/gold-validation.json",
+        "sha256": "cd7fce94d58873268d5833a20b5da7d6cce0702bc2b94b6a7d298cdecf4e56d9"
+      },
+      "auto_pass": 18,
+      "auto_executions": 18,
+      "itp": "DEFERRED_BY_USER",
+      "qcp": "VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS"
+    },
+    "dll_remove_strong": {
+      "gold": {
+        "path": "benchmark/programs/dll_remove_strong/gold.json",
+        "sha256": "795bfeff939bbe48c70256e8d3030a852ff3cc0dfe330ad76f4b881899de0958"
+      },
+      "evidence": {
+        "path": "benchmark/results/dll_remove_strong/evidence/gold-validation.json",
+        "sha256": "2a605fa2af95caf260e1bc3d6d480f67d6fc95278be98c4082a8c13195618af0"
+      },
+      "auto_pass": 18,
+      "auto_executions": 18,
+      "itp": "DEFERRED_BY_USER",
+      "qcp": "VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS"
     }
   },
   "superseded_tespec_records_removed": [
     "dll_add"
-  ]
+  ],
+  "gold_pairs": {
+    "dll_remove": {
+      "gold": {
+        "path": "benchmark/programs/dll_remove/gold.json",
+        "sha256": "0c7add0b72fb6c9279f81b29859b5698653db2a55c98e137be747dcb8f63e05b"
+      },
+      "validation": {
+        "path": "benchmark/results/dll_remove/evidence/gold-validation.json",
+        "sha256": "cd7fce94d58873268d5833a20b5da7d6cce0702bc2b94b6a7d298cdecf4e56d9"
+      },
+      "report": "benchmark/results/dll_remove/result-cost.md",
+      "summary": {
+        "gold_reference_complete": true,
+        "cn_verified": true,
+        "qcp_original_vcs": 19,
+        "qcp_kernel_checked": true,
+        "auto_executions": 18,
+        "auto_matches": 18,
+        "fulminate_executions": 18,
+        "fulminate_matches": 18,
+        "control_expected": "PASS",
+        "control_tespec_matches": 2,
+        "control_fulminate_matches": 1,
+        "metered_cli_model_calls": 0,
+        "observed_cli_tokens": 0,
+        "proof_authoring_telemetry_complete": false
+      }
+    },
+    "dll_remove_strong": {
+      "gold": {
+        "path": "benchmark/programs/dll_remove_strong/gold.json",
+        "sha256": "795bfeff939bbe48c70256e8d3030a852ff3cc0dfe330ad76f4b881899de0958"
+      },
+      "validation": {
+        "path": "benchmark/results/dll_remove_strong/evidence/gold-validation.json",
+        "sha256": "2a605fa2af95caf260e1bc3d6d480f67d6fc95278be98c4082a8c13195618af0"
+      },
+      "report": "benchmark/results/dll_remove_strong/result-cost.md",
+      "summary": {
+        "gold_reference_complete": true,
+        "cn_verified": true,
+        "qcp_original_vcs": 19,
+        "qcp_kernel_checked": true,
+        "auto_executions": 18,
+        "auto_matches": 18,
+        "fulminate_executions": 9,
+        "fulminate_matches": 9,
+        "control_expected": "FAIL",
+        "control_tespec_matches": 2,
+        "control_fulminate_matches": 1,
+        "metered_cli_model_calls": 0,
+        "observed_cli_tokens": 0,
+        "proof_authoring_telemetry_complete": true
+      }
+    }
+  }
 }

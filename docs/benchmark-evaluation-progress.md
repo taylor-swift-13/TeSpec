@@ -4,6 +4,8 @@
 
 ## 当前版本
 
+dll_remove 已拆成 CN 原规约对齐版和 dll_remove_strong 增强版。两组 gold 均包含源码、输入预期、CN 验证、19/19 QCP 原始 VC 内核证据、18/18 Auto PASS 和区分强弱的重建节点控制。当前程序组数为 46，测试 ITP 暂缓。新弱证明的作者阶段遥测缺失，成本表明确保留未知值。
+
 dll_add 的 QCP 合同已按 CN 后置条件修订，12 个输入在 inline/modular Auto 下共 24 PASS。ITP 按用户要求暂缓，新源的 QCP 全称证明待重核。三轮尝试和两个控制的全部成本见[本组当前表](../benchmark/results/dll_add/result-cost.md)。以下 45 组汇总对应 d9e2e15b32 的冻结批次。
 
 45/45 组已完成当前版本的四工具评测。CN 的 45 个主程序中，28 组验证通过，8 组带有信任限定，9 组被拒绝。QCP 有 35 组通过独立内核检查（其中 12 组使用运行库假设），3 组的原始必要义务被正式反证，7 组由独立生成器拒绝。Fulminate 实跑 1,561 个变体输入配对，1,548 个命中各自预期。342 个输入在原始构建被拒后，还实跑了兼容语法版本。每组均有 Markdown、JSON 和 CSV 结果成本表。[总索引](../benchmark/results/group-result-cost-index.json)
