@@ -372,6 +372,9 @@ def _auto_case(case, function, output, timeout_ms):
             else:
                 from .auto_parent_evidence import refute_parent_by_footprint
                 witness = refute_parent_by_footprint(case, function, goal, root, kind, timeout_ms)
+                if witness is None:
+                    from .auto_parent_model import refute_original_parent
+                    witness = refute_original_parent(case, function, goal, root, kind, timeout_ms)
                 if witness is not None:
                     info.setdefault("parent_counterexamples", []).append({"vc_index": i, **witness})
                     disproved.add(kind)

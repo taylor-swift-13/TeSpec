@@ -24,9 +24,9 @@ def checked(ref):
     return path
 
 
-def replay(group, scratch, compiler_dir):
+def replay(group, scratch, compiler_dir, receipt=None):
     directory = ROOT / "benchmark/results" / group / "qcp/standalone"
-    evidence = json.loads((directory / "receipt.json").read_bytes())
+    evidence = json.loads((receipt or directory / "receipt.json").read_bytes())
     checked(evidence["binary"])
     checked(evidence["source"])
     scratch.mkdir(parents=True, exist_ok=False)
@@ -94,6 +94,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--group", required=True)
     parser.add_argument("--scratch", type=Path, required=True)
+    parser.add_argument("--receipt", type=Path, help="explicit current-source proof receipt")
     parser.add_argument("--compiler-dir", type=Path, default=Path("/home/yangfp/.opam/qcp-8.20/bin"))
     options = parser.parse_args()
-    replay(options.group, options.scratch.resolve(), options.compiler_dir.resolve())
+    replay(options.group, options.scratch.resolve(), options.compiler_dir.resolve(),
+           options.receipt.resolve() if options.receipt else None)

@@ -332,7 +332,7 @@
       },
       "qcp": {
         "path": "benchmark/results/init_array/qcp/results.json",
-        "sha256": "77f7be41722d7814302b94571b510a5ff0f291ca0ee141516a196d4ca14668c4"
+        "sha256": "6e131fc497bd4b92958d1a7f6d34062f1d029d0da3f0cc8d61811cb13b066dd3"
       },
       "fulminate": {
         "path": "benchmark/results/init_array/fulminate/results.json",
@@ -358,10 +358,9 @@
         "strategy": "modular",
         "executions": 18,
         "auto_statuses": {
-          "PASS": 7,
-          "UNKNOWN": 11
+          "PASS": 18
         },
-        "auto_matches": 7,
+        "auto_matches": 18,
         "itp_status": "NOT_RUN_THIS_REPAIR",
         "fresh_executions": 18
       }
@@ -449,18 +448,18 @@
         "evaluated_true": null,
         "evaluated_false": null,
         "smt_fallback": null,
-        "evidence": "benchmark/results/init_array/tespec/contract-revision.json"
+        "evidence": "benchmark/results/init_array/qcp/current-proof.json"
       },
       {
         "tool": "qcp",
         "strategy": null,
         "stage": "proof_authoring",
         "basis": "current_source",
-        "result": "PROOF_PENDING",
+        "result": "NOT_RUN",
         "measured": 0,
-        "required": 1,
-        "unit": "six new universal goals not proved",
-        "wall_seconds": null,
+        "required": 0,
+        "unit": "No model CLI; deterministic reusable proof template",
+        "wall_seconds": 0,
         "max_process_rss_kib": null,
         "input_tokens": 0,
         "output_tokens": 0,
@@ -470,19 +469,19 @@
         "evaluated_true": null,
         "evaluated_false": null,
         "smt_fallback": null,
-        "evidence": "benchmark/results/init_array/tespec/contract-revision.json"
+        "evidence": "benchmark/results/init_array/qcp/current-proof.json"
       },
       {
         "tool": "qcp",
         "strategy": null,
         "stage": "coq_compile_audit",
         "basis": "current_source",
-        "result": "PROOF_PENDING",
-        "measured": 0,
-        "required": 1,
+        "result": "MEASURED",
+        "measured": 4,
+        "required": 4,
         "unit": "six new universal goals not proved",
-        "wall_seconds": null,
-        "max_process_rss_kib": null,
+        "wall_seconds": 7.539098063018173,
+        "max_process_rss_kib": 579728,
         "input_tokens": 0,
         "output_tokens": 0,
         "tokens": 0,
@@ -491,19 +490,19 @@
         "evaluated_true": null,
         "evaluated_false": null,
         "smt_fallback": null,
-        "evidence": "benchmark/results/init_array/tespec/contract-revision.json"
+        "evidence": "benchmark/results/init_array/qcp/current-proof.json"
       },
       {
         "tool": "qcp",
         "strategy": null,
         "stage": "independent_kernel_check",
         "basis": "current_source",
-        "result": "PROOF_PENDING",
-        "measured": 0,
+        "result": "MEASURED",
+        "measured": 1,
         "required": 1,
         "unit": "six new universal goals not proved",
-        "wall_seconds": null,
-        "max_process_rss_kib": null,
+        "wall_seconds": 125.1342318370007,
+        "max_process_rss_kib": 1807556,
         "input_tokens": 0,
         "output_tokens": 0,
         "tokens": 0,
@@ -512,7 +511,7 @@
         "evaluated_true": null,
         "evaluated_false": null,
         "smt_fallback": null,
-        "evidence": "benchmark/results/init_array/tespec/contract-revision.json"
+        "evidence": "benchmark/results/init_array/qcp/current-proof.json"
       },
       {
         "tool": "fulminate",
@@ -1311,11 +1310,32 @@
         "evaluated_false": null,
         "smt_fallback": null,
         "evidence": "benchmark/results/init_array/tespec/modular-frame-repair.json"
+      },
+      {
+        "tool": "qcp",
+        "strategy": null,
+        "stage": "proof_source_preparation",
+        "basis": "current_source",
+        "result": "MEASURED",
+        "measured": 1,
+        "required": 1,
+        "unit": "deterministic template adaptation; no model calls",
+        "wall_seconds": 0.022129189979750663,
+        "max_process_rss_kib": 9980,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "tokens": 0,
+        "branch_records": null,
+        "pure_queries": null,
+        "evaluated_true": null,
+        "evaluated_false": null,
+        "smt_fallback": null,
+        "evidence": "benchmark/results/init_array/qcp/current-proof.json"
       }
     ],
     "fresh_executions": 36,
     "reused_executions": 0,
-    "qcp_status": "VC_GENERATED_PROOF_PENDING",
+    "qcp_status": "VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS",
     "itp_deferred": true,
     "all_required_auto_metrics_observed": true,
     "historical_costs": {
@@ -1326,16 +1346,26 @@
       },
       "scope": "Frozen previous table; do not add shared old receipt costs twice."
     },
-    "scope": "Current Release init_array tests: 36/36 Auto PASS. 306 measured regression executions, 294 prior decided results unchanged, 11 UNKNOWN resolved. QCP primary proof remains pending for six original obligations. No test ITP invoked.",
+    "scope": "36/36 Auto PASS; all six current original QCP roots proved, assumptions audited and recursive coqchk passed. Test ITP remains deferred.",
     "modular_frame_repair": {
       "path": "benchmark/results/init_array/tespec/modular-frame-repair.json",
-      "sha256": "b12809cee225996c06222a9d703f685cab662a6e358e6bb49a5902bdb8e42365"
+      "sha256": "b12809cee225996c06222a9d703f685cab662a6e358e6bb49a5902bdb8e42365",
+      "commit": "f08fd09d743f7477054ba8217a1ecbc350d366f7"
     },
     "previous_cost_table": {
       "commit": "cd3f83eb520fe5ecdc74612cfc4d768004509180",
       "path": "benchmark/results/init_array/result-cost.json",
       "sha256": "26367fdc308af9b3d90fd51df2f161f7fa25393c95fee3ffb75f15a160041198"
-    }
+    },
+    "parent_model_repair": {
+      "path": "benchmark/results/array_load/tespec/parent-model-repair.json",
+      "sha256": "5995580696aa54de756bb6982e24ac9809499e353f17a316c6bbfb5e504a58f6"
+    },
+    "current_primary_proof": {
+      "path": "benchmark/results/init_array/qcp/current-proof.json",
+      "sha256": "31d3037ef355749133633bd3b92cc508e1b9a9f781c4b47f5b3b24997d711ec7"
+    },
+    "completion_note": "Requested Auto and current primary QCP gaps are closed. Dual-route completion is separate; no new test ITP invoked."
   },
   "field_scopes": {
     "historical": [
@@ -1359,8 +1389,12 @@
     },
     {
       "tool": "qcp",
-      "result": "VC_GENERATED_PROOF_PENDING",
-      "obligations": 6
+      "result": "VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS",
+      "obligations": 6,
+      "evidence": {
+        "path": "benchmark/results/init_array/qcp/current-proof.json",
+        "sha256": "31d3037ef355749133633bd3b92cc508e1b9a9f781c4b47f5b3b24997d711ec7"
+      }
     },
     {
       "tool": "fulminate",

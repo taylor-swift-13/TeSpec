@@ -4,7 +4,17 @@
 
 ## 当前版本
 
-### init_array：循环边界资源传递与 Auto 有界索引
+### 本轮：补齐父 VC 反例与当前 QCP 证明
+
+array_load 的 translation12 modular 已由 UNKNOWN 转为预期 FAIL。Auto 扩展为检查完整原始父 VC 的所有析取分支，支持有限列表、等大但值不同的堆，以及与原生 LOCAL 身份一致的局部对象地址。模型还核对 C 对象大小、对齐、候选布局分离与执行前缀；不会给原始 VC 凭空补地址公理。当前保守支持无形参、空堆且无额外逻辑输入的入口，以及无分支、无递归的标量/定长数组 C 片段。不支持的上下文仍为 UNKNOWN。
+
+本组 Auto 为 **134/134 符合预期**：inline 67 PASS，modular 66 PASS、1 FAIL。原生报告经源、输入、二进制和 Goal 哈希核对后复用，只重跑残余 Auto。306 次跨组回归全部符合各自预期，此前已判定的 305 次保持。218 项相关测试通过，6 项环境相关跳过；弱/强合同控制分别 FAIL/PASS。全部四轮实际 Auto 验证成本保留，未调用 ITP，也未修改 QCP 或原生执行器。[父 VC 反例及成本](../benchmark/results/array_load/tespec/parent-model-repair.json)
+
+init_array 当前 QCP 主程序的 **6/6 原始 VC** 已由已有通用数组规则完成证明，Coq 编译、逐目标假设审计与完整递归 coqchk 均通过。原始 Goal、规约和输入未改。审计含运行库已有的地址、类型大小、函数外延性与命题外延性假设，不称为无假设证明。确定性调整已有证明模板，无模型 CLI 调用；全部编译尝试（含失败）和内核时间/RSS 单列，旧 native 生成证据经哈希核验后复用。本组 Auto 仍为 36/36 PASS。[原始 Goal、最终证明与收据](../benchmark/results/init_array/qcp/current-proof.json)
+
+本次请求的两项缺口已关闭。测试 ITP 仍按用户要求暂缓，旧 ITP UNKNOWN 未改成成功；历史四工具归档标记与本轮 Auto/主程序验证状态分开保留。两个组的 result-cost.md/json/csv 和全局异常台账已同步。
+
+### 上轮 init_array：循环边界资源传递与 Auto 有界索引
 
 本次保持规约、输入和预期不变，修复 teSpec modular 边界遗漏未消费的参数/局部资源。优先复用 QCP 的部分不变式补全；入口快照保持固定，但循环当前值仍为符号值。不能把要求补写 `p == p@pre` 当作根本修复，也没有修改 QCP 全称验证路径。
 

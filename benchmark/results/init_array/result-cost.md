@@ -1,22 +1,16 @@
 # init_array 评测结果与成本
 
-当前 teSpec Auto：**36/36 PASS**，inline 与 modular 各 18/18，无 ITP。源码、输入及预期未改。
+当前 Auto **36/36 PASS**；QCP 主程序当前 **6/6 原始义务已证明**，假设审计及完整递归 coqchk 通过。
 
-| 工具 | 当前结果 |
-|---|---|
-| CN | 主程序验证通过，复用未变源的证据 |
-| QCP | 已生成修订源的 6 个原始义务；全称证明、审计与内核检查仍待补齐 |
-| Fulminate | 18/18，复用未变 CN 源及输入的证据 |
-| teSpec Auto inline | 18/18 PASS |
-| teSpec Auto modular | 18/18 PASS |
+QCP 使用运行库已有地址、类型大小、函数外延性及命题外延性假设，不标为无假设证明。证明源由已有数组证明模板确定性调整，没有模型 CLI 调用；失败编译仍计费。
 
-这次消除原有 11 次 UNKNOWN：modular 状态传递复用 QCP 的部分不变式补全，保留未消费的参数资源；反向数组剩余义务由 Auto 对有界符号索引穷尽求解。循环当前值仍为符号值，不重新采样，也不把入口值当作被修改变量的当前值。所有原始证明义务保留。
+[原始 Goal](qcp/current-goal.v) · [最终证明](qcp/Candidate.v) · [逐目标假设与内核收据](qcp/current-proof.json)
 
-306 次 Release 跨组回归中，此前已判定的 294 次全部保持；11 次 UNKNOWN 转为 PASS，array_load 原有 1 次 UNKNOWN 保留。281 对已有 Goal 中 7 对随修复改变，11 次原先无 Goal 的中止执行取得完整 Goal；没有丢失原有 Goal。
+306 次跨组回归全部符合各自预期；此前已判定的 305 次保持，translation12 modular 从 UNKNOWN 转为预期 FAIL。原生报告经源、输入、二进制及 Goal 哈希核对后复用，只重跑残余 Auto。
 
-[修复、原始 VC、范围覆盖及分阶段成本](tespec/modular-frame-repair.json) · [逐执行记录](tespec/current-executions.json)
+[原始父 VC 反例、回归与成本](../array_load/tespec/parent-model-repair.json) · [逐执行记录](tespec/current-executions.json)
 
-下表按成本范围分别计费。current_execution 为本次正式性能；debug_attempts、asan_validation 和 regression 为额外实际工作，不能混作本组性能。previous_boundary_repair_execution 及其他旧范围保留前次实际开销；旧批次证据按 cd3f83eb52 的 Git 上下文解释，不绑定本次新矩阵。测试与开发探测不作为受控性能测量；没有采集的 RSS 不补零。
+成本范围分别计量。复用原生数据是已发生的性能测量，不能再次计作新增工作；本次共享 Auto 回归只在 array_load 计费。历史结果按冻结 Git 上下文解释，不冒充当前 ITP。
 
 | 工具 | 策略 | 阶段 | 范围 | 次数 | 时间 s | 最大进程 RSS KiB | token |
 |---|---|---|---|---:|---:|---:|---:|
@@ -24,9 +18,9 @@
 | fulminate | — | 插桩、编译与首次执行 | unchanged_cn_source_receipt | — | 2.114022 | 44480.000000 | 0 |
 | fulminate | — | 单独运行测试 | unchanged_cn_source_receipt | — | 0.071001 | 1132.000000 | 0 |
 | qcp | — | native_generation | current_source | 1 | 0.051077 | 18124 | 0 |
-| qcp | — | proof_authoring | current_source | 0 | — | — | 0 |
-| qcp | — | coq_compile_audit | current_source | 0 | — | — | 0 |
-| qcp | — | independent_kernel_check | current_source | 0 | — | — | 0 |
+| qcp | — | proof_authoring | current_source | 0 | 0 | — | 0 |
+| qcp | — | coq_compile_audit | current_source | 4 | 7.539098 | 579728 | 0 |
+| qcp | — | independent_kernel_check | current_source | 1 | 125.134232 | 1807556 | 0 |
 | fulminate | — | pipeline | historical_0396_nonzero_store_control | 1 | 0.264721 | 44800 | 0 |
 | fulminate | — | test | historical_0396_nonzero_store_control | 1 | 0.003002 | 1920 | 0 |
 | z3 | — | semantic_witness | historical_0396_finite_one_char_state | 2 | 0.031376 | 29204 | 0 |
@@ -65,7 +59,8 @@
 | tespec | — | auto_layout | modular_frame_other_270_regression | 270 | 14.856400 | 20032 | 0 |
 | tespec | — | native | modular_frame_other_270_regression | 270 | 41.737314 | 21148 | 0 |
 | tespec | — | auto | modular_frame_other_270_regression | 28 | 2.757715 | 58056 | 0 |
-
-历史结果不作为修订源的当前证明。QCP 全称证明缺口仍使本组不能计为“四工具全部完成”。
+| qcp | — | proof_source_preparation | current_source | 1 | 0.022129 | 9980 | 0 |
 
 [JSON](result-cost.json) · [CSV](result-cost.csv)
+
+旧四工具归档标记保留原批次口径；Auto、主程序验证和测试 ITP 的完成情况分开报告。

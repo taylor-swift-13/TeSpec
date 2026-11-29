@@ -1,94 +1,78 @@
 # array_load 评测结果与成本
 
-## CN → QCP 对齐后的当前范围
+当前 Auto **134/134 符合预期**：inline 67 PASS；modular 66 PASS、1 FAIL。原有 UNKNOWN 已消除。规约、输入和预期未改，没有调用 ITP。
 
-严格翻译按 CN 原规约执行。[配对与复用审计](evidence/contract-alignment.json)覆盖 3 个 CN 来源变体、10 个辅助函数配对、60 个输入配对；已有 inline/modular Auto 共 120 次均为 PASS。其中修正了 6 个强规约 QCP 版本的 CN 对应项：从弱规约 `array_load.broken` 改为强规约 `array_load2`，涉及 36 个输入配对、72 次已有 teSpec 执行。
+CN/QCP 主程序及 Fulminate 复用未变来源的证据。ITP 旧批次保留原身份，不作为本轮重放。
 
-本次没有改动 CN/QCP 源码、输入或预期。134 个原执行任务身份完全一致，复用测试与主程序证据，不新增工具调用、ITP 或 token。上述辅助函数输入共享 18 个原 Fulminate 测量，按实际调用去重；[审计成本](evidence/contract-alignment.json)只是本表既有费用的子集，不能重复相加。CSV 阶段成本不变。
+306 次跨组回归全部符合各自预期；此前已判定的 305 次保持，translation12 modular 从 UNKNOWN 转为预期 FAIL。原生报告经源、输入、二进制及 Goal 哈希核对后复用，只重跑残余 Auto。
 
-另外 7 个客户端配对尚未通过严格翻译审查，不计入当前同规约比较。全组 Auto 历史结果仍是 133/134 PASS、1 UNKNOWN；不能用辅助函数的 120/120 覆盖该 UNKNOWN。QCP 主程序的两个原 VC 继续沿用已有完整证明与审计假设，不宣称规约已获跨逻辑形式化等价证明。下文四工具全组汇总保留原冻结批次口径。
+[原始父 VC 反例、回归与成本](../array_load/tespec/parent-model-repair.json) · [逐执行记录](tespec/current-executions.json)
 
-| 工具 | 结果或覆盖 |
-|---|---|
-| cn | VERIFIED |
-| qcp | VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS |
-| fulminate | 67/67 符合预期 · PASS 67 |
+成本范围分别计量。复用原生数据是已发生的性能测量，不能再次计作新增工作；本次共享 Auto 回归只在 array_load 计费。历史结果按冻结 Git 上下文解释，不冒充当前 ITP。
 
-最新 Auto 补测的 1 次中，0 次符合预期。[状态、分支与实际成本](tespec/auto-remaining.json)
+| 工具 | 策略 | 阶段 | 范围 | 次数 | 时间 s | 最大进程 RSS KiB | token |
+|---|---|---|---|---:|---:|---:|---:|
+| cn | — | 主程序验证 | archived_cost | — | 0.265422 | 46704.000000 | 0 |
+| cn | — | 历史拒绝与兼容诊断 | archived_cost | — | 1.554959 | 52076.000000 | 0 |
+| qcp | — | VC 生成与自动处理 | archived_cost | — | 0.016120 | 6084.000000 | 0 |
+| qcp | — | agent 填写证明 | archived_cost | — | 56.953000 | 192324.000000 | 96252 |
+| qcp | — | Coq 编译与假设审计 | archived_cost | — | 3.151975 | 584132.000000 | 0 |
+| qcp | — | 独立内核检查 | archived_cost | — | 127.868824 | 2085756.000000 | 0 |
+| qcp | — | ITP 平均合计 | archived_cost | — | 187.973799 | 2085756.000000 | 96252 |
+| fulminate | — | 插桩、编译与首次执行 | archived_cost | — | 17.764317 | 45540.000000 | 0 |
+| fulminate | — | 单独运行测试 | archived_cost | — | 0.227294 | 1136.000000 | 0 |
+| fulminate | — | 历史及修复：插桩/编译/首次执行 | archived_cost | — | 27.148106 | 46424.000000 | 0 |
+| fulminate | — | 历史及修复：独立测试 | archived_cost | — | 0.478220 | 1136.000000 | 0 |
+| fulminate | — | CN兼容诊断：插桩/编译/首次执行 | archived_cost | — | 1.325315 | 46988.000000 | 0 |
+| fulminate | — | CN兼容诊断：独立测试 | archived_cost | — | 0.019244 | 1200.000000 | 0 |
+| tespec | inline | native | historical_f08_route_execution | 67 | 8.956107 | 21156 | 0 |
+| tespec | inline | auto | historical_f08_route_execution | 2 | 0.214139 | 56152 | 0 |
+| tespec | inline | itp_model | historical_f08_route_execution | 2 | 110.345000 | 164908.000000 | 95696 |
+| tespec | inline | itp_coq | historical_f08_route_execution | 2 | 14.328413 | 570180 | 0 |
+| tespec | inline | itp_kernel | historical_f08_route_execution | 2 | 0 | — | 0 |
+| tespec | modular | native | historical_f08_route_execution | 67 | 8.947393 | 21184 | 0 |
+| tespec | modular | auto | historical_f08_route_execution | 2 | 0.394678 | 57816 | 0 |
+| tespec | modular | itp_model | historical_f08_route_execution | 2 | 56.531000 | 162124.000000 | 81560 |
+| tespec | modular | itp_coq | historical_f08_route_execution | 2 | 12.035924 | 564532 | 0 |
+| tespec | modular | itp_kernel | historical_f08_route_execution | 2 | 151.124027 | 1878828 | 0 |
+| tespec | modular | layout_prepare | fresh_auto_remaining | 1 | 0.063133 | 17628 | 0 |
+| tespec | modular | native | fresh_auto_remaining | 1 | 0.208164 | 20836 | 0 |
+| tespec | modular | auto | fresh_auto_remaining | 1 | 0.342535 | 57892 | 0 |
+| tespec | inline | auto | auto_on_itp_roots | 2 | 0.230752 | 56064 | 0 |
+| tespec | modular | auto | auto_on_itp_roots | 2 | 0.404420 | 57920 | 0 |
+| fulminate | — | pipeline | supplemental_archived_array_load2 | 6 | 1.591155 | 45080 | 0 |
+| fulminate | — | test | supplemental_archived_array_load2 | 6 | 0.016854 | 1136 | 0 |
+| fulminate | — | pipeline | supplemental_measured_companion | 3 | 1.030557 | 45100 | 0 |
+| fulminate | — | test | supplemental_measured_companion | 3 | 0.012189 | 1920 | 0 |
+| fulminate | — | pipeline | supplemental_client_boundaries | 7 | 2.542729 | 50664 | 0 |
+| fulminate | — | test | supplemental_client_boundaries | 7 | 0.029614 | 1920 | 0 |
+| tespec | inline | layout_prepare | latest_native_matrix | 17 | 1.084877 | 18180 | 0 |
+| tespec | inline | batch_auto | latest_native_matrix | 2 | 0.230118 | 55828 | 0 |
+| tespec | inline | native | latest_native_matrix | 67 | 3.920858 | 21172 | 0 |
+| tespec | inline | auto | latest_same_input_and_vc | 2 | 0.369716 | 55768 | 0 |
+| tespec | inline | itp_model | latest_same_input_and_vc | 2 | 254.155000 | 166328.000000 | 97083 |
+| tespec | inline | itp_coq | latest_same_input_and_vc | 2 | 31.016668 | 570472 | 0 |
+| tespec | inline | itp_kernel | latest_same_input_and_vc | 2 | 0 | — | 0 |
+| tespec | inline | auto | same_input_profile_recheck_a21f363a | 2 | 0.247721 | 56080 | 0 |
+| tespec | modular | layout_prepare | latest_native_matrix | 17 | 1.053820 | 18156 | 0 |
+| tespec | modular | batch_auto | latest_native_matrix | 2 | 0.452119 | 57892 | 0 |
+| tespec | modular | native | latest_native_matrix | 67 | 4.094195 | 21176 | 0 |
+| tespec | modular | auto | latest_same_input_and_vc | 2 | 0.653855 | 57936 | 0 |
+| tespec | modular | itp_model | latest_same_input_and_vc | 2 | 243.641000 | 328816.000000 | 110264 |
+| tespec | modular | itp_coq | latest_same_input_and_vc | 2 | 21.766428 | 564248 | 0 |
+| tespec | modular | itp_kernel | latest_same_input_and_vc | 2 | 249.857550 | 1874192 | 0 |
+| tespec | modular | auto | same_input_profile_recheck_a21f363a | 2 | 0.432657 | 58140 | 0 |
+| tespec | modular | auto | source_transition_diagnostic | 1 | 0.444692 | 57756 | 0 |
+| tespec | modular | auto | additional_budget_diagnostic | 1 | 0.387116 | 57624 | 0 |
+| tespec | inline | native | reused_native_performance | 67 | 12.312796 | 21148 | 0 |
+| tespec | inline | auto | fresh_auto_increment | 2 | 0.224861 | 56120 | 0 |
+| tespec | modular | native | reused_native_performance | 67 | 12.308899 | 21140 | 0 |
+| tespec | modular | auto | fresh_auto_increment | 2 | 0.461095 | 60012 | 0 |
+| tespec | — | auto | parent_model_final_regression | 46 | 5.878378 | 65484 | 0 |
+| tespec | — | auto | parent_model_preliminary_regression | 50 | 6.291637 | 65372 | 0 |
+| tespec | — | auto | parent_model_intermediate_regression | 50 | 6.405774 | 65408 | 0 |
+| tespec | — | auto | parent_model_entry_guard_validation | 50 | 6.243635 | 65596 | 0 |
 
-全量 Auto 符合预期：inline 67/67，modular 66/67。[同一输入的跨工具比较](../paired-tool-comparison.md)。
+[JSON](result-cost.json) · [CSV](result-cost.csv)
 
-7 个客户端输入另有内部断言的实际运行记录。[覆盖范围与结果](../fulminate-client-boundaries.json)
-
-另有 43 个变体输入配对进行了合同或故障诊断对照，共享输入按实际调用计费。[补充证据](../fulminate-contract-companions.json)
-
-| 最新 ITP | 共用原生执行 | 需 ITP | 已测 ITP | 待测 | 全部执行中符合预期 |
-|---|---:|---:|---:|---:|---:|
-| inline | 65 | 2 | 2 | 0 | 65 |
-| modular | 65 | 2 | 2 | 0 | 66 |
-
-以下为旧冻结双路线批次。
-
-| 策略 | 执行数 | Auto 符合预期 | ITP 符合预期（含原生） | 需要 ITP | 已有本轮回执 |
-|---|---:|---:|---:|---:|---:|
-| inline | 67 | 67 | 65 | 2 | 2 |
-| modular | 67 | 66 | 66 | 2 | 2 |
-
-| 工具 | 策略 | 阶段 | 数据口径 (basis) | 测量覆盖 | 耗时 s | 单进程峰值 KiB¹ | token | 分支计数覆盖 |
-|---|---|---|---|---|---:|---:|---:|---:|
-| cn | — | 主程序验证 | archived_cost | 一次主程序验证 · MEASURED | 0.2654 | 46704.0000 | 0 | — |
-| cn | — | 历史拒绝与兼容诊断 | archived_cost | 额外9次实际阶段合计；与最终批次分列 · MEASURED | 1.5550 | 52076.0000 | 0 | — |
-| qcp | — | VC 生成与自动处理 | archived_cost | 已测工作总量 · MEASURED | 0.0161 | 6084.0000 | 0 | — |
-| qcp | — | agent 填写证明 | archived_cost | 一次主程序验证 · MEASURED | 56.9530 | 192324.0000 | 96252 | — |
-| qcp | — | Coq 编译与假设审计 | archived_cost | 一次主程序验证 · MEASURED | 3.1520 | 584132.0000 | 0 | — |
-| qcp | — | 独立内核检查 | archived_cost | 一次主程序验证 · MEASURED | 127.8688 | 2085756.0000 | 0 | — |
-| qcp | — | ITP 平均合计 | archived_cost | 一次主程序验证 · MEASURED | 187.9738 | 2085756.0000 | 96252 | — |
-| fulminate | — | 插桩、编译与首次执行 | archived_cost | 已测工作总量 · MEASURED | 17.7643 | 45540.0000 | 0 | — |
-| fulminate | — | 单独运行测试 | archived_cost | 已测工作总量 · MEASURED | 0.2273 | 1136.0000 | 0 | — |
-| fulminate | — | 历史及修复：插桩/编译/首次执行 | archived_cost | 额外201次实际阶段合计；与最终批次分列 · MEASURED | 27.1481 | 46424.0000 | 0 | — |
-| fulminate | — | 历史及修复：独立测试 | archived_cost | 额外127次实际阶段合计；与最终批次分列 · MEASURED | 0.4782 | 1136.0000 | 0 | — |
-| fulminate | — | CN兼容诊断：插桩/编译/首次执行 | archived_cost | 额外5次实际阶段合计；与最终批次分列 · MEASURED | 1.3253 | 46988.0000 | 0 | — |
-| fulminate | — | CN兼容诊断：独立测试 | archived_cost | 额外5次实际阶段合计；与最终批次分列 · MEASURED | 0.0192 | 1200.0000 | 0 | — |
-| tespec | inline | native | current_execution | 67/67 · MEASURED | 8.9561 | 21156 | 0 | 67/67 |
-| tespec | inline | auto | current_execution | 2/2 · MEASURED | 0.2141 | 56152 | 0 | — |
-| tespec | inline | itp_model | current_execution | 2/2 · MEASURED | 110.3450 | 164908.0000 | 95696 | — |
-| tespec | inline | itp_coq | current_execution | 2/2 · MEASURED | 14.3284 | 570180 | 0 | — |
-| tespec | inline | itp_kernel | current_execution | 2/2 · MEASURED | 0 | — | 0 | — |
-| tespec | modular | native | current_execution | 67/67 · MEASURED | 8.9474 | 21184 | 0 | 67/67 |
-| tespec | modular | auto | current_execution | 2/2 · MEASURED | 0.3947 | 57816 | 0 | — |
-| tespec | modular | itp_model | current_execution | 2/2 · MEASURED | 56.5310 | 162124.0000 | 81560 | — |
-| tespec | modular | itp_coq | current_execution | 2/2 · MEASURED | 12.0359 | 564532 | 0 | — |
-| tespec | modular | itp_kernel | current_execution | 2/2 · MEASURED | 151.1240 | 1878828 | 0 | — |
-| tespec | modular | layout_prepare | fresh_auto_remaining | 1/1 · MEASURED | 0.0631 | 17628 | 0 | — |
-| tespec | modular | native | fresh_auto_remaining | 1/1 · MEASURED | 0.2082 | 20836 | 0 | 1/1 |
-| tespec | modular | auto | fresh_auto_remaining | 1/1 · MEASURED | 0.3425 | 57892 | 0 | — |
-| tespec | inline | auto | auto_on_itp_roots | 2/2 · MEASURED | 0.2308 | 56064 | 0 | — |
-| tespec | modular | auto | auto_on_itp_roots | 2/2 · MEASURED | 0.4044 | 57920 | 0 | — |
-| fulminate | — | pipeline | supplemental_archived_array_load2 | 6/6 · distinct supplemental inputs | 1.5912 | 45080 | 0 | — |
-| fulminate | — | test | supplemental_archived_array_load2 | 6/6 · distinct supplemental inputs | 0.0169 | 1136 | 0 | — |
-| fulminate | — | pipeline | supplemental_measured_companion | 3/3 · distinct supplemental inputs | 1.0306 | 45100 | 0 | — |
-| fulminate | — | test | supplemental_measured_companion | 3/3 · distinct supplemental inputs | 0.0122 | 1920 | 0 | — |
-| fulminate | — | pipeline | supplemental_client_boundaries | 7/7 · explicit internal checks | 2.5427 | 50664 | 0 | — |
-| fulminate | — | test | supplemental_client_boundaries | 7/7 · explicit internal checks | 0.0296 | 1920 | 0 | — |
-| tespec | inline | layout_prepare | latest_native_matrix | 17/17 · MEASURED | 1.0849 | 18180 | 0 | — |
-| tespec | inline | batch_auto | latest_native_matrix | 2/2 · MEASURED | 0.2301 | 55828 | 0 | — |
-| tespec | inline | native | latest_native_matrix | 67/67 · MEASURED | 3.9209 | 21172 | 0 | 67/67 |
-| tespec | inline | auto | latest_same_input_and_vc | 2/2 · MEASURED | 0.3697 | 55768 | 0 | — |
-| tespec | inline | itp_model | latest_same_input_and_vc | 2/2 · MEASURED | 254.1550 | 166328.0000 | 97083 | — |
-| tespec | inline | itp_coq | latest_same_input_and_vc | 2/2 · MEASURED | 31.0167 | 570472 | 0 | — |
-| tespec | inline | itp_kernel | latest_same_input_and_vc | 2/2 · MEASURED | 0 | — | 0 | — |
-| tespec | inline | auto | same_input_profile_recheck_a21f363a | 2/2 · MEASURED | 0.2477 | 56080 | 0 | — |
-| tespec | modular | layout_prepare | latest_native_matrix | 17/17 · MEASURED | 1.0538 | 18156 | 0 | — |
-| tespec | modular | batch_auto | latest_native_matrix | 2/2 · MEASURED | 0.4521 | 57892 | 0 | — |
-| tespec | modular | native | latest_native_matrix | 67/67 · MEASURED | 4.0942 | 21176 | 0 | 67/67 |
-| tespec | modular | auto | latest_same_input_and_vc | 2/2 · MEASURED | 0.6539 | 57936 | 0 | — |
-| tespec | modular | itp_model | latest_same_input_and_vc | 2/2 · MEASURED | 243.6410 | 328816.0000 | 110264 | — |
-| tespec | modular | itp_coq | latest_same_input_and_vc | 2/2 · MEASURED | 21.7664 | 564248 | 0 | — |
-| tespec | modular | itp_kernel | latest_same_input_and_vc | 2/2 · MEASURED | 249.8576 | 1874192 | 0 | — |
-| tespec | modular | auto | same_input_profile_recheck_a21f363a | 2/2 · MEASURED | 0.4327 | 58140 | 0 | — |
-| tespec | modular | auto | source_transition_diagnostic | 1/1 · MEASURED | 0.4447 | 57756 | 0 | — |
-| tespec | modular | auto | additional_budget_diagnostic | 1/1 · MEASURED | 0.3871 | 57624 | 0 | — |
-
-¹ 历史成本保留原始单位口径，包括执行峰值的均值。当前阶段显示已测部分的合计耗时及最大单进程峰值。
-
-[逐阶段成本与分支计数](result-cost.csv) · [结构化结果与证据引用](result-cost.json) · [逐执行记录](tespec/current-executions.json)
+旧四工具归档标记保留原批次口径；Auto、主程序验证和测试 ITP 的完成情况分开报告。

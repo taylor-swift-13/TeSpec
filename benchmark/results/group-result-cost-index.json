@@ -644,6 +644,10 @@
         "json": "benchmark/results/array_load/result-cost.json",
         "pointer": "/current_evaluation",
         "executions": 134
+      },
+      "active_auto_repair": {
+        "path": "benchmark/results/array_load/tespec/parent-model-repair.json",
+        "sha256": "5995580696aa54de756bb6982e24ac9809499e353f17a316c6bbfb5e504a58f6"
       }
     },
     {
@@ -1050,11 +1054,15 @@
         "executions": 36
       },
       "active_revision": {
-        "path": "benchmark/results/init_array/tespec/modular-frame-repair.json",
-        "sha256": "b12809cee225996c06222a9d703f685cab662a6e358e6bb49a5902bdb8e42365"
+        "path": "benchmark/results/init_array/qcp/current-proof.json",
+        "sha256": "31d3037ef355749133633bd3b92cc508e1b9a9f781c4b47f5b3b24997d711ec7"
       },
       "active_revision_complete": false,
-      "active_completion_gap": "All 36 finite Auto executions PASS without ITP. Six revised primary universal QCP obligations still await proof/audit/kernel check."
+      "active_completion_gap": "Six current original QCP roots now kernel checked; 36/36 Auto PASS. Test ITP remains deferred.",
+      "current_primary_proof": {
+        "path": "benchmark/results/init_array/qcp/current-proof.json",
+        "sha256": "31d3037ef355749133633bd3b92cc508e1b9a9f781c4b47f5b3b24997d711ec7"
+      }
     },
     {
       "program_group": "init_point",
@@ -4725,7 +4733,7 @@
       "auto_executions": 12,
       "auto_unknown": 0,
       "itp": "NOT_RUN",
-      "qcp": "VC_GENERATED_PROOF_PENDING",
+      "qcp": "VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS",
       "qcp_obligations": 6,
       "current_four_tool_complete": false,
       "unexpected": {
@@ -4735,11 +4743,18 @@
       },
       "modular_frame_repair": {
         "path": "benchmark/results/init_array/tespec/modular-frame-repair.json",
-        "sha256": "b12809cee225996c06222a9d703f685cab662a6e358e6bb49a5902bdb8e42365"
+        "sha256": "b12809cee225996c06222a9d703f685cab662a6e358e6bb49a5902bdb8e42365",
+        "commit": "f08fd09d743f7477054ba8217a1ecbc350d366f7"
       },
       "whole_group_auto_pass": 36,
       "whole_group_auto_executions": 36,
-      "whole_group_auto_unknown": 0
+      "whole_group_auto_unknown": 0,
+      "qcp_pending": 0,
+      "current_primary_proof": {
+        "path": "benchmark/results/init_array/qcp/current-proof.json",
+        "sha256": "31d3037ef355749133633bd3b92cc508e1b9a9f781c4b47f5b3b24997d711ec7"
+      },
+      "completion_note": "No current primary QCP or Auto gap. Test ITP remains deferred and historical four-tool completion flags are not relabeled."
     }
   },
   "superseded_tespec_records_removed": [
@@ -4782,7 +4797,8 @@
       },
       "evidence": {
         "path": "benchmark/results/array_load/evidence/contract-alignment.json",
-        "sha256": "501475ece181779231f6913fc9dc9e7f6803a0351ceb599a9b0fc7f1b921b006"
+        "sha256": "501475ece181779231f6913fc9dc9e7f6803a0351ceb599a9b0fc7f1b921b006",
+        "commit": "f08fd09d743f7477054ba8217a1ecbc350d366f7"
       },
       "report": "benchmark/results/array_load/result-cost.md",
       "summary": {
@@ -4799,8 +4815,10 @@
         "pending_client_pairings": 7,
         "whole_group_auto_pass": 133,
         "whole_group_auto_executions": 134,
-        "whole_group_auto_unknown": 1,
-        "formal_cross_logic_equivalence": "NOT_PROVED"
+        "whole_group_auto_unknown": 0,
+        "formal_cross_logic_equivalence": "NOT_PROVED",
+        "whole_group_auto_fail": 1,
+        "whole_group_auto_expected_matches": 134
       }
     }
   },
@@ -4816,7 +4834,8 @@
     "init_array": {
       "evidence": {
         "path": "benchmark/results/init_array/tespec/modular-frame-repair.json",
-        "sha256": "b12809cee225996c06222a9d703f685cab662a6e358e6bb49a5902bdb8e42365"
+        "sha256": "b12809cee225996c06222a9d703f685cab662a6e358e6bb49a5902bdb8e42365",
+        "commit": "f08fd09d743f7477054ba8217a1ecbc350d366f7"
       },
       "previous_repair": {
         "path": "benchmark/results/init_array/tespec/boundary-repair.json",
@@ -4830,6 +4849,17 @@
       "whole_group_auto_pass": 36,
       "whole_group_auto_unknown": 0,
       "scope": "Only init_array current matrix replaced. Other 270 regression costs are recorded in repair evidence; other published group measurements retain their own toolchain identities."
+    },
+    "array_load": {
+      "evidence": {
+        "path": "benchmark/results/array_load/tespec/parent-model-repair.json",
+        "sha256": "5995580696aa54de756bb6982e24ac9809499e353f17a316c6bbfb5e504a58f6"
+      },
+      "resolved_unknowns": 1,
+      "regression_executions": 306,
+      "previous_decided_preserved": 305,
+      "whole_group_matches": 134,
+      "whole_group_unknown": 0
     }
   }
 }
