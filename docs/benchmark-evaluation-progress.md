@@ -389,3 +389,11 @@ dll_add 的48次原生执行现在全部完成，28 PASS、20 UNKNOWN。原先10
 当前收录 45 组、76 个原始 CN 来源文件，覆盖数量不等于严格配对审查完成。以 CN 原规约为基准，强弱分别翻译，不修改 CN 来迎合已有 QCP。`array_load` 的三个 CN 来源变体已完成辅助函数对应审查，修正六个强 QCP 版本的配对，共 36 条输入；源与实际执行任务未变，复用 72 次匹配的 teSpec Auto 结果及六个共享强规约 Fulminate 测量。全部辅助函数范围为 60 个输入配对、120 次 Auto PASS；七个客户端配对仍待独立审查，原有一个 modular UNKNOWN 保留。
 
 [审查定义](../benchmark/programs/array_load/contract-alignment.json)、[证据与成本复用](../benchmark/results/array_load/evidence/contract-alignment.json)均可由 `python3 tools/benchmark/audit_contract_alignment.py --group array_load` 核对。其余来源逐组继续审查，不能把此前全量测试完成数当作全部规约对齐完成数。dll_add 和 dll_remove 的前序规约修正继续按各自活动证据说明，不重写旧四工具比较结论。
+
+## singleton：补齐 CN 原规约要求的非空返回值
+
+发现 `Dbl_Linked_List__singleton` 的旧 QCP 后条件 `Dll(__return,nil,e,nil)` 在 `element=0` 时允许空链表，而 CN 要求数据为 element、双链均为空的非空 Dll 构造器。现改为 `Require emp Ensure __return != 0 && Dll(__return,nil,element,nil)`；标量形参直接表示入口值，移除冗余 With e 和对应逻辑绑定，CN 与 C 实现不变。
+
+7 个原有参数值 × inline/modular 已实际重跑，14/14 PASS，原生无残余，无测试 ITP 或模型调用。另做空指针错误实现对照：旧 QCP 两模式接受，修正规约后两模式拒绝，CN 插桩同样在 singleton 后置检查拒绝。CN 正例验证与七个 Fulminate 正例测量按源、依赖和输入身份复用。新 QCP 原生生成成功，保留全部四个原始 VC，但未重做 Coq 编译、假设审计和独立内核检查，旧证书不能迁移到新规约。当前全称证明状态为待完成。
+
+[结果与成本表](../benchmark/results/Dbl_Linked_List__singleton/result-cost.md)按同一 JSON/CSV/Markdown 口径记录原生、布局检查、Auto、控制实验以及全部失败尝试的时间、RSS、token 和分支；旧规约费用只作带冻结提交的历史引用，不重复复制实验树。
