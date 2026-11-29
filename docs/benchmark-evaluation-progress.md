@@ -4,7 +4,7 @@
 
 ## 当前版本
 
-dll_remove 已拆成 CN 原规约对齐版和 dll_remove_strong 增强版。两组 gold 均包含源码、输入预期、CN 验证、19/19 QCP 原始 VC 内核证据、18/18 Auto PASS 和区分强弱的重建节点控制。当前程序组数为 46，测试 ITP 暂缓。新弱证明的作者阶段遥测缺失，成本表明确保留未知值。
+dll_remove 保留 CN 原规约对齐版 gold，包含源码、输入预期、CN 验证、19/19 QCP 原始 VC 内核证据、18/18 Auto PASS 和重建节点控制。当前程序组数为 45，测试 ITP 暂缓。新弱证明的作者阶段遥测缺失，成本表保留未知值。
 
 dll_add 的 QCP 合同已按 CN 后置条件修订，12 个输入在 inline/modular Auto 下共 24 PASS。ITP 按用户要求暂缓，新源的 QCP 全称证明待重核。三轮尝试和两个控制的全部成本见[本组当前表](../benchmark/results/dll_add/result-cost.md)。以下 45 组汇总对应 d9e2e15b32 的冻结批次。
 

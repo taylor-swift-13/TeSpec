@@ -98,7 +98,7 @@ def main():
     if args.gold:
         audit(args.gold)
         return
-    for group in args.group or ("dll_remove", "dll_remove_strong"):
+    for group in args.group or ("dll_remove",):
         audit(ROOT / "benchmark/programs" / group / "gold.json")
 
 
