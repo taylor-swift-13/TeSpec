@@ -63,6 +63,8 @@ benchmark/
 
 普通输入直接写入 `evaluation-plan.json`。只有无法简洁表示的大型数组、图或字节堆才保存独立 fixture。不得为每次运行长期建立 `tests/<run-id>`、重复 harness 或 binds 目录。
 
+组内可保存一份 `contract-alignment.json`，记录 CN → QCP 的严格规约对应、函数映射、源码/规约哈希与待审查范围；不复制原始源码。配套复用审计放在 `results/<group>/evidence/contract-alignment.json`，按行号引用已有测试和成本。配对元数据修正不制造新实验目录。测量时的原计划身份保持不变，当前计划通过显式 `plan_metadata_rebinding` 与任务身份检查关联。来源组已收录不表示严格翻译审查已完成。
+
 ## `benchmark/results` 保存什么
 
 这里只保存不可替代的结论和成本：

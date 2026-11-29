@@ -37,7 +37,11 @@ def main():
         proof = read(base / "tespec/current-itp.json")["executions"]
         require(table["executions"] == reference(path), group + ": wrong current execution reference")
         require(current["profile"]["binary_sha256"] == fingerprint(BINARY), group + ": wrong binary")
-        require(current["profile"]["plan_sha256"] == fingerprint(ROOT/"benchmark/programs"/group/"evaluation-plan.json"), group + ": wrong plan")
+        if current["profile"]["plan_sha256"] != fingerprint(ROOT/"benchmark/programs"/group/"evaluation-plan.json"):
+            # Keep the original profile only with a full metadata-reuse audit.
+            from audit_contract_alignment import audit as audit_alignment
+            require(read(base / "evidence/contract-alignment.json") == audit_alignment(group),
+                    group + ": unverified plan metadata rebinding")
         with (base / "result-cost.csv").open(newline="") as stream:
             csv_rows = csv.DictReader(stream)
             require(tuple(csv_rows.fieldnames) == COLUMNS, group + ": wrong CSV header")

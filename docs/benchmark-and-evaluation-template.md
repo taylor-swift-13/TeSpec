@@ -34,6 +34,18 @@ python3 tools/benchmark/audit_current_tables.py
 
 当前可执行策略见 [benchmark/protocol.json](../benchmark/protocol.json)。benchmark 与 results 的唯一现行存储规则见 [存储规范](benchmark-storage-policy.md)；本文带日期的历史实验说明不覆盖该规则。`read` 的程序入口为 [程序组清单](../benchmark/programs/read/manifest.json)，结果入口为 [结果索引](../benchmark/results/read/index.json)，四工具总表为 [comparison.csv](../benchmark/results/read/comparison.csv)。
 
+## CN → QCP 严格翻译与配对
+
+当前任务以 CN 每个来源变体为语义基准，保留 CN 原规约，将其严格翻译为 QCP。不能为了通过验证而加强前条件、削弱后条件，也不能因为程序实际保存了数据，就给 CN 的弱规约补上数据相等。强、弱规约分别配对；同名文件、相同返回值或两边验证通过都不构成规约等价证据。本节替代此前与此冲突的配对口径。
+
+每条配对固定 CN/QCP 函数、实现、规约与目标内存布局。逐项检查合法入口、资源所有权及初始化、别名、空/非空分支、返回值、旧值与新值、存在量化自由度、资源交还，以及对应调用合同、不变式和断言。使用 QCP 的形参入口值规则；`With` 用于入口堆内容等必要逻辑量，不为已经可用的标量形参重复引入别名。
+
+`manifest.json` 保存源码身份，`evaluation-plan.json` 保存变体配对与输入。需要显式审查记录时，在组内保存 `contract-alignment.json`，绑定实际源码与函数规约哈希，写明自然语言对应关系、已审查范围和待审查范围。`REVIEWED_STRUCTURAL_CORRESPONDENCE` 表示逐项语义审查，不能宣称已完成跨逻辑形式化等价证明。未审查、无法表达、缺少语义桥接的范围明确记为待办，不进入同规约比较。每个 CN 来源变体都要有对应项；不能通过改配对掩盖遗漏。
+
+仅主程序做 CN/QCP 全称验证，沿用原始 VC、完整证明、假设审计和独立内核检查要求；其余变体做多输入测试。源码或规约改变就使不匹配的旧证据失效。只改配对元数据时，必须审计实际源、输入、预期和执行任务完全相同才能复用结果，保留测量时的原计划哈希与成本，不能把共享测量重复计费。测试模型调用仍只限 ITP 路线，当前规约对齐先不重跑 ITP。
+
+`array_load` 的[对应关系](../benchmark/programs/array_load/contract-alignment.json)区分仅交还数组所有权、保持内容并返回指定元素两类。辅助函数配对的审查不覆盖 `main` / `verify_main` 客户端。执行 `python3 tools/benchmark/audit_contract_alignment.py --group array_load` 检查源码、规约、输入与复用证据的绑定；该检查器不自动证明任意 CN/QCP 规约等价。
+
 ## 当前 teSpec 测试口径
 
 新增的效率与能力对照显式使用 `spectest routes job.json --route both --output-dir DIR`，只测 Auto 时省略 `--route both`。两条路线共享同一份原生执行，Auto 的正式测试结果只包含原生与自动空间 SMT；ITP 是对同一批未决输入的独立对照。历史表中“包含 ITP”的成功数仍属于当时的评测。inline 和 modular 各冻结一次实际执行，不把后端数计入输入分母。

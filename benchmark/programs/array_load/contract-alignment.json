@@ -1,0 +1,317 @@
+{
+  "schema": "benchmark-contract-alignment/v1",
+  "program_group": "array_load",
+  "reference_language": "CN",
+  "plan": {
+    "path": "benchmark/programs/array_load/evaluation-plan.json",
+    "sha256": "e7f1eb80936e2bbbb99ef1adbafe00eec4fa077116ffa56d423f47295ebd7747"
+  },
+  "scope": "Helper array_load_read/read only. All three CN source variants retain their exact bytes. Separate client obligations remain pending.",
+  "target": {
+    "architecture_bits": 32,
+    "int_bits": 32,
+    "memory_scope": "Typed, initialized int-array cells with corresponding C layout; not an equivalence claim across different C memory/provenance models."
+  },
+  "status": "HELPERS_REVIEWED_CLIENTS_PENDING",
+  "families": {
+    "ownership_only": {
+      "cn": "Require ownership of initialized cells p[0..n), with 0 <= i < n. Return ownership of initialized cells; output values and return are unconstrained.",
+      "qcp": "Require IntArray::full(p,n,l) and the same bounds. Ensure exists l2, IntArray::full(p,n,l2).",
+      "value_correspondence": "CN each RW map at j corresponds to Znth(j,l,0) for 0 <= j < n. The output list is a fresh existential witness.",
+      "distinction": "No a1 == a2 or return == a1[i] may be added. The .broken variant differs in proof hints, not in the C read body or this contract."
+    },
+    "contents_and_return": {
+      "cn": "The same precondition; additionally ensure a1 == a2 and return == a1[i].",
+      "qcp": "Ensure IntArray::full(p,n,l) and __return == Znth(i,l,0).",
+      "value_correspondence": "The same list l represents the input and output contents. Since 0 <= i < n, Znth default 0 is irrelevant; it does not constrain the returned value to 0.",
+      "distinction": "This corresponds to CN array_load2, not the weaker array_load or array_load.broken."
+    }
+  },
+  "reviewed_pairs": [
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:243125c058514116446b",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "ownership_only",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load.broken/cn/array_load.broken.c",
+        "sha256": "9ed71c567bf8e715e961904ab7fb5013204764d018bb2a938c205ead5a08c6b5"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_243125c058514116446b/qcp/array_load_weak.qcp.c",
+        "sha256": "243125c058514116446ba7d927bb6a4a1df694bcea26b04bdd5d84a6239349cc"
+      },
+      "cn_contract_sha256": "99e87543ba8eddf3f6eb8dcdafe2b31e6e6c2d0999ba548b975e4a1eff82dce0",
+      "qcp_contract_sha256": "dcda78669542fd45fd7591f481167ead471d2a7fe864ecd0625e9820e9a2c557",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    {
+      "cn_variant": "cn_original:array_load",
+      "qcp_variant": "qcp_existing:310a3d1747f12d640181",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "ownership_only",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load/cn/array_load.c",
+        "sha256": "ab38fdf957305d0109e94790351bebffabe9f41722b7e63d50a20104981ac9d1"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_310a3d1747f12d640181/qcp/array_load.qcp.c",
+        "sha256": "310a3d1747f12d6401814174fc148238e1c74b875e75fadb2d412d9264934495"
+      },
+      "cn_contract_sha256": "5434ada6c1bf9e3e6515bae5244154f09d3cb765060c7f90e2822e380c26c4ec",
+      "qcp_contract_sha256": "dcda78669542fd45fd7591f481167ead471d2a7fe864ecd0625e9820e9a2c557",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    {
+      "cn_variant": "cn_original:array_load2",
+      "qcp_variant": "qcp_existing:3f5666557099c82f3a7f",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "contents_and_return",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load2/cn/array_load2.c",
+        "sha256": "7c7f806fcf68ce9c6056b147beb3d975d7e8bfe77bcf12fde250e55172645696"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_3f5666557099c82f3a7f/qcp/array_client_region.qcp.c",
+        "sha256": "690f5f3abab59ad1fbbdda2794fd9470003b662c44f987ff32de28297f8c2d66"
+      },
+      "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
+      "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED",
+      "previous_cn_variant": "cn_original:array_load.broken"
+    },
+    {
+      "cn_variant": "cn_original:array_load2",
+      "qcp_variant": "qcp_existing:4db2e7679674e4fa189b",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "contents_and_return",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load2/cn/array_load2.c",
+        "sha256": "7c7f806fcf68ce9c6056b147beb3d975d7e8bfe77bcf12fde250e55172645696"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_4db2e7679674e4fa189b/qcp/array_main_cast.qcp.c",
+        "sha256": "7235aaf19db5d73986816766e06b26292accace8d471610c2d8c3fc20150e53f"
+      },
+      "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
+      "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED",
+      "previous_cn_variant": "cn_original:array_load.broken"
+    },
+    {
+      "cn_variant": "cn_original:array_load2",
+      "qcp_variant": "qcp_existing:601105f7c1b14876ab6b",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "contents_and_return",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load2/cn/array_load2.c",
+        "sha256": "7c7f806fcf68ce9c6056b147beb3d975d7e8bfe77bcf12fde250e55172645696"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_601105f7c1b14876ab6b/qcp/array_load_strong_client.qcp.c",
+        "sha256": "4f5693bc26ea462e435f686538a8de757ca22ba41a0002ed9330e82593ca22bd"
+      },
+      "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
+      "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED",
+      "previous_cn_variant": "cn_original:array_load.broken"
+    },
+    {
+      "cn_variant": "cn_original:array_load2",
+      "qcp_variant": "qcp_existing:b564655252fc58675883",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "contents_and_return",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load2/cn/array_load2.c",
+        "sha256": "7c7f806fcf68ce9c6056b147beb3d975d7e8bfe77bcf12fde250e55172645696"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_b564655252fc58675883/qcp/array_client_live.qcp.c",
+        "sha256": "b564655252fc586758837e4b271c8463c63296f98dbcc1c86d7daf5efd7f6206"
+      },
+      "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
+      "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED",
+      "previous_cn_variant": "cn_original:array_load.broken"
+    },
+    {
+      "cn_variant": "cn_original:array_load2",
+      "qcp_variant": "qcp_existing:b81e3635ab64c5e76ceb",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "contents_and_return",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load2/cn/array_load2.c",
+        "sha256": "7c7f806fcf68ce9c6056b147beb3d975d7e8bfe77bcf12fde250e55172645696"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_b81e3635ab64c5e76ceb/qcp/array_client_bound.qcp.c",
+        "sha256": "71b6b7057ac4869f74bf081b3896e3280bec1b48074db23c531dab54fa15180a"
+      },
+      "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
+      "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED",
+      "previous_cn_variant": "cn_original:array_load.broken"
+    },
+    {
+      "cn_variant": "cn_original:array_load2",
+      "qcp_variant": "qcp_existing:d417c38324f31dcc0cc8",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "contents_and_return",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load2/cn/array_load2.c",
+        "sha256": "7c7f806fcf68ce9c6056b147beb3d975d7e8bfe77bcf12fde250e55172645696"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_d417c38324f31dcc0cc8/qcp/array_load2.qcp.c",
+        "sha256": "d417c38324f31dcc0cc8cd782f5ee6e019bdd494f20d1951d85eed4322b38b1d"
+      },
+      "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
+      "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    {
+      "cn_variant": "cn_original:array_load2",
+      "qcp_variant": "qcp_existing:ede5a0b94d9e12e5f6e1",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "contents_and_return",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load2/cn/array_load2.c",
+        "sha256": "7c7f806fcf68ce9c6056b147beb3d975d7e8bfe77bcf12fde250e55172645696"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_ede5a0b94d9e12e5f6e1/qcp/array_main_verified.qcp.c",
+        "sha256": "ede5a0b94d9e12e5f6e1dfac6b185cbb41f503d5630d2fc5f16f004e6102e600"
+      },
+      "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
+      "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED",
+      "previous_cn_variant": "cn_original:array_load.broken"
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:f78ba1fe72ebdd4fb877",
+      "cn_function": "array_load_read",
+      "qcp_function": "read",
+      "family": "ownership_only",
+      "cn_source": {
+        "path": "benchmark/programs/array_load/variants/cn_original_array_load.broken/cn/array_load.broken.c",
+        "sha256": "9ed71c567bf8e715e961904ab7fb5013204764d018bb2a938c205ead5a08c6b5"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/array_load/variants/qcp_existing_f78ba1fe72ebdd4fb877/qcp/array_load_weak_client.qcp.c",
+        "sha256": "4d22c8da03fd34ea9f6010a56f0601ae254b9655ebee03c6a609be4f51bcb144"
+      },
+      "cn_contract_sha256": "99e87543ba8eddf3f6eb8dcdafe2b31e6e6c2d0999ba548b975e4a1eff82dce0",
+      "qcp_contract_sha256": "dcda78669542fd45fd7591f481167ead471d2a7fe864ecd0625e9820e9a2c557",
+      "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    }
+  ],
+  "pending_pairs": [
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:3f5666557099c82f3a7f",
+      "cn_function": "main",
+      "qcp_function": "verify_main",
+      "status": "PENDING_CLIENT_SEMANTICS",
+      "same_contract_comparison": false
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:4db2e7679674e4fa189b",
+      "cn_function": "main",
+      "qcp_function": "main",
+      "status": "PENDING_CLIENT_SEMANTICS",
+      "same_contract_comparison": false
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:601105f7c1b14876ab6b",
+      "cn_function": "main",
+      "qcp_function": "main",
+      "status": "PENDING_CLIENT_SEMANTICS",
+      "same_contract_comparison": false
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:b564655252fc58675883",
+      "cn_function": "main",
+      "qcp_function": "verify_main",
+      "status": "PENDING_CLIENT_SEMANTICS",
+      "same_contract_comparison": false
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:b81e3635ab64c5e76ceb",
+      "cn_function": "main",
+      "qcp_function": "verify_main",
+      "status": "PENDING_CLIENT_SEMANTICS",
+      "same_contract_comparison": false
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:ede5a0b94d9e12e5f6e1",
+      "cn_function": "main",
+      "qcp_function": "main",
+      "status": "PENDING_CLIENT_SEMANTICS",
+      "same_contract_comparison": false
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:f78ba1fe72ebdd4fb877",
+      "cn_function": "main",
+      "qcp_function": "main",
+      "status": "PENDING_CLIENT_SEMANTICS",
+      "same_contract_comparison": false
+    }
+  ],
+  "change": {
+    "previous_plan_sha256": "2a41b988397f876e0e9ccf9501893e5e4b2ee79e6fee8957a900753fbd20665c",
+    "repaired_helper_pairings": 6,
+    "repaired_case_pairs": 36,
+    "cn_changed": false,
+    "qcp_changed": false,
+    "inputs_or_expectations_changed": false
+  },
+  "proof_scope": "Primary CN array_load2 is universally verified including its original main. The QCP primary certificate covers only read (two original VC), with audited runtime assumptions. Variant test results and contract review are not extra universal certificates.",
+  "fulminate_archive": "benchmark/results/array_load/20261018-evaluation-v3/results.json",
+  "primary_verification": {
+    "cn_result": {
+      "path": "benchmark/results/array_load/cn/results.json",
+      "sha256": "fa0f985c87e66ce1f563b84eadeabd694c8101277a99f54218aa7243ff1a4e2c"
+    },
+    "cn_receipt": {
+      "path": "benchmark/results/array_load/20261018-primary-complete/receipt.json",
+      "sha256": "82f2e0acbf3f85fbc0703d03eb166c64d9fcf00fb46c6fd83f73a6e2f0b80ecc"
+    },
+    "qcp_result": {
+      "path": "benchmark/results/array_load/qcp/results.json",
+      "sha256": "6d09bddedf07e8881c5aeb5784e52fee50bd623207cbaa9dff3d05d8a1040bef"
+    },
+    "qcp_receipt": {
+      "path": "benchmark/results/array_load/20261016-qcp-verify-complete/receipt-reuse-20261018.json",
+      "sha256": "fcfa8e86c7cb30b7bb31871e0dba7a80170d79325eb4eed4878310abcc7f84a5"
+    },
+    "scope": "Unchanged primary sources. CN verifies the entire strong translation unit; QCP certificate covers only read and its two original VC.",
+    "qcp_qualification": "Audited runtime C type parameters and FunctionalExtensionality.functional_extensionality_dep; not globally closed.",
+    "reused": true
+  }
+}

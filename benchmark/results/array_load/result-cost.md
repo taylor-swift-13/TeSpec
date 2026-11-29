@@ -1,5 +1,13 @@
 # array_load 评测结果与成本
 
+## CN → QCP 对齐后的当前范围
+
+严格翻译按 CN 原规约执行。[配对与复用审计](evidence/contract-alignment.json)覆盖 3 个 CN 来源变体、10 个辅助函数配对、60 个输入配对；已有 inline/modular Auto 共 120 次均为 PASS。其中修正了 6 个强规约 QCP 版本的 CN 对应项：从弱规约 `array_load.broken` 改为强规约 `array_load2`，涉及 36 个输入配对、72 次已有 teSpec 执行。
+
+本次没有改动 CN/QCP 源码、输入或预期。134 个原执行任务身份完全一致，复用测试与主程序证据，不新增工具调用、ITP 或 token。上述辅助函数输入共享 18 个原 Fulminate 测量，按实际调用去重；[审计成本](evidence/contract-alignment.json)只是本表既有费用的子集，不能重复相加。CSV 阶段成本不变。
+
+另外 7 个客户端配对尚未通过严格翻译审查，不计入当前同规约比较。全组 Auto 历史结果仍是 133/134 PASS、1 UNKNOWN；不能用辅助函数的 120/120 覆盖该 UNKNOWN。QCP 主程序的两个原 VC 继续沿用已有完整证明与审计假设，不宣称规约已获跨逻辑形式化等价证明。下文四工具全组汇总保留原冻结批次口径。
+
 | 工具 | 结果或覆盖 |
 |---|---|
 | cn | VERIFIED |

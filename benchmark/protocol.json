@@ -154,5 +154,25 @@
     "certificates": "SMT decisions remain NOT_CHECKED by Coq; retain SMT-LIB, hashes and countermodels. Reuse matching existing formal evidence separately.",
     "residual_inventory": "Decisive INVALID determines FAIL; residual group counts are not UNKNOWN test counts.",
     "read_results": "benchmark/results/read/20261015-spatial-smt/statistics.json"
+  },
+  "cn_to_qcp_translation": {
+    "direction": "CN_TO_QCP",
+    "reference": "Keep each CN variant and its contract unchanged during alignment; translate that exact contract into QCP syntax and separation-logic conventions.",
+    "identity": "A pair fixes both C implementations, both function contracts and the target model. Related file names or successful runs alone do not establish equivalence.",
+    "preserve": [
+      "precondition admissible states",
+      "ownership, initialization and footprint",
+      "postcondition values and existential freedom",
+      "aliasing and empty/nonempty alternatives",
+      "return values, framing and resource transfer",
+      "callee contracts, assertions and loop invariants at corresponding boundaries"
+    ],
+    "qcp_style": "Use QCP parameter entry-value conventions; With binds logical entry heap contents or otherwise necessary logical witnesses. Do not add redundant With aliases for scalar parameters.",
+    "variants": "Translate weak and strong CN contracts separately. Never strengthen a weak postcondition just because the implementation happens to satisfy a stronger one, and never weaken a strong contract to obtain PASS.",
+    "unsupported": "Record the precise unsupported semantic feature or missing bridge as PENDING/UNSUPPORTED; exclude that scope from same-contract comparison until reviewed. Do not change CN or silently omit an obligation.",
+    "review": "Record CN/QCP function mapping, exact source and contract hashes, semantic correspondence and scope limitations. A reviewed correspondence is distinct from a mechanized cross-logic equivalence proof.",
+    "validation": "Only the designated primary pair requires universal CN/QCP verification, preserving all original VC, audit and independent kernel receipts. Test every paired variant on multiple admissible inputs using independent inline/modular expectations. Neither a successful finite test nor QCP verification alone proves cross-language contract equivalence.",
+    "evidence_reuse": "Reuse only hash-matching source, input, tool/context evidence. Pairing-metadata changes may reuse identical execution tasks after an explicit identity audit. Preserve measured costs and frozen historical cohorts; never count reused calls as fresh calls.",
+    "status": "Existing benchmark coverage does not imply all translations have passed the strict review. Unreviewed pairs remain pending."
   }
 }

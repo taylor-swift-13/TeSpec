@@ -383,3 +383,9 @@ dll_add 的48次原生执行现在全部完成，28 PASS、20 UNKNOWN。原先10
 本批 teSpec 实测 48 次，其中 20 次分别完成入口 SAT 证明源码重放、编译、假设审计和独立内核检查。CN/QCP 主程序与 Fulminate 的适用范围、当前成本和旧批次缺失的 token 回执见[组成本表](../benchmark/results/dll_add/result-cost.md)。
 
 同日复核前 22 组归档，以及第 23 组 singleton 的 28 个判定和 14 份证明。singleton 的资源重测审计现在从提交 `78ae4b7089` 读取当时的检查器源码，按历史收据校验实际字节。
+
+## CN → QCP 严格翻译审查
+
+当前收录 45 组、76 个原始 CN 来源文件，覆盖数量不等于严格配对审查完成。以 CN 原规约为基准，强弱分别翻译，不修改 CN 来迎合已有 QCP。`array_load` 的三个 CN 来源变体已完成辅助函数对应审查，修正六个强 QCP 版本的配对，共 36 条输入；源与实际执行任务未变，复用 72 次匹配的 teSpec Auto 结果及六个共享强规约 Fulminate 测量。全部辅助函数范围为 60 个输入配对、120 次 Auto PASS；七个客户端配对仍待独立审查，原有一个 modular UNKNOWN 保留。
+
+[审查定义](../benchmark/programs/array_load/contract-alignment.json)、[证据与成本复用](../benchmark/results/array_load/evidence/contract-alignment.json)均可由 `python3 tools/benchmark/audit_contract_alignment.py --group array_load` 核对。其余来源逐组继续审查，不能把此前全量测试完成数当作全部规约对齐完成数。dll_add 和 dll_remove 的前序规约修正继续按各自活动证据说明，不重写旧四工具比较结论。
