@@ -6,7 +6,7 @@ void init_array (char *p, unsigned int n)
 {
   unsigned int j;
   j = 0;
-  /*@ Inv exists (li: list Z), 0 <= j && j <= n@pre && CharArray::full(p@pre,n@pre,li) */
+  /*@ Inv exists (li: list Z), p == p@pre && n == n@pre && 0 <= j && CharArray::full(p@pre,n@pre,li) */
   while (j < n)
   {
     p[j] = 0;

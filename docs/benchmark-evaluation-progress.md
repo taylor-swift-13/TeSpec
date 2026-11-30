@@ -445,3 +445,13 @@ init_array2 的 inline/modular 12/12 PASS；全组 inline 18 PASS，modular 7 PA
 按用户要求删除旧反向规约对应的 teSpec OFF/ON、Auto、ITP 与非主程序 QCP 结果，包括失效原始运行树和不再引用的证明文件；混合记录中的 CN/Fulminate 测量与共享证明保留。旧规约的全局比较合计停止展示。成本只保留独立范围的已付费用摘要，不沿用旧状态。新的 UNKNOWN 尝试、两轮 Auto 回归均计入修订回执。
 
 [统一结果与成本](../benchmark/results/init_array/result-cost.md) · [修订、实际费用与删除摘要](../benchmark/results/init_array/tespec/reverse-contract-revision.json)
+
+## init_array：去掉 CN 未声明的循环上界
+
+初始化数组版本的 CN 不变式只有完整数组的已初始化所有权及 p、n 不变。QCP 删除额外的 j<=n@pre，显式补入 p==p@pre、n==n@pre。保留 unsigned 变量恒真的 0<=j，用于让 QCP 在循环边界抽象 j；完全省略 j 会按 QCP 的局部变量保留规则把它固定为旧值，首轮五个非空 modular 输入因此无可达出口。该失败属于注解用法，未修改执行器或 Auto，也未加回额外上界。
+
+原有六个输入 × inline/modular 共12次实际重跑，最终全部 PASS。其余24次源、输入、预期和二进制一致而复用，全组36/36 PASS。CN/Fulminate 和主程序 init_array2 的六个原始 QCP 根、假设审计与独立内核证书保持不变。本次没有模型或测试 ITP 调用。
+
+首轮12次实测（7 PASS、5 ERROR）的逐输入费用、最终原生/布局/Auto费用、RSS、token、分支及一次被源绑定检查拒绝的目录复用均记录于紧凑回执。旧不变式对应的 teSpec/非主程序 QCP 结果及不再引用的证明文件删除，CN/Fulminate 和共享证明保留。测试预期没有随结果调整。
+
+[当前表](../benchmark/results/init_array/result-cost.md) · [修订与成本](../benchmark/results/init_array/tespec/initialized-contract-revision.json) · [首轮错误与最终结果](../benchmark/results/tespec-unexpected/init-array-initialized-contract.json)
