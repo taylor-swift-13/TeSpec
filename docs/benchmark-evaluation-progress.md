@@ -455,3 +455,17 @@ init_array2 的 inline/modular 12/12 PASS；全组 inline 18 PASS，modular 7 PA
 首轮12次实测（7 PASS、5 ERROR）的逐输入费用、最终原生/布局/Auto费用、RSS、token、分支及一次被源绑定检查拒绝的目录复用均记录于紧凑回执。旧不变式对应的 teSpec/非主程序 QCP 结果及不再引用的证明文件删除，CN/Fulminate 和共享证明保留。测试预期没有随结果调整。
 
 [当前表](../benchmark/results/init_array/result-cost.md) · [修订与成本](../benchmark/results/init_array/tespec/initialized-contract-revision.json) · [首轮错误与最终结果](../benchmark/results/tespec-unexpected/init-array-initialized-contract.json)
+
+## queue_all：严格翻译 push_induction 与队列谓词
+
+queue_corrected.qcp.c 原先用普通 sllseg 替代 CN IntQueueAux，漏掉 front!=p->next、p->next!=NULL。现复用既有 CNQueueAux 定义和策略，类型/字段回到 int_queueCell.first/next，并在该变体的四个核心合同中统一谓词。C 控制流未改，CN、原测试输入及预期未改。只审查本变体，不把其他来源或跨ABI语义自动标为已证明等价。
+
+本组旧原生记录使用较早二进制，所以重跑68次；为修正策略依赖路径，又重跑修改源码对应的26次。最终全组34 PASS、34 UNKNOWN，修改源码26次为12 PASS、14 UNKNOWN。其中 push_induction 的8次是2 PASS、6 UNKNOWN。新版本主程序QCP生成器成功导出全部26个原始根，完整Goal保留，证明/假设审计/独立内核检查尚未完成。原CN模块存在任意指针不等式声明及已记录的环形图反例，本轮没有导入这些假设来制造QCP成功。
+
+另做入口域对照：next=NULL、next=front，在inline/modular下均旧版最终SAT且PASS，新版原生UNSAT并拒绝，8/8符合预期；这些非法CN入口不进入正式合法输入统计。
+
+34次UNKNOWN来自原生调用绑定、权限未决或超时；部分返回completed但仍保留调用限制标记，不能仅证明入口SAT就提升整次结果。没有修改QCP执行器、Auto或ITP，不能断言某个具体执行器bug已定位。逐例输入、期望、跨模式对照、原始状态、源/Goal/日志哈希和复现命令均进入专项台账。CN/Fulminate未变，兼容测试34/34按源及输入身份复用，原来的可信函数/假设限定继续保留。
+
+旧规约对应的teSpec/QCP结果及不再引用的证据移除；两轮实测、单例诊断、对照和旧证明费用分范围记录。本轮正式68次及最终对照的已调用阶段时间、RSS、token齐全；8次原生超时无分支计数，记null。预备失败有已知计量缺口：布局快照配置失败和首次QCP摘要写入失败未保存部分耗时，峰值RSS及日志仍保留，未估算或并入正式性能。本轮未调用模型或测试ITP。
+
+[结果与成本](../benchmark/results/queue_all/result-cost.md) · [修订与计量](../benchmark/results/queue_all/tespec/contract-revision.json) · [逐例未决台账](../benchmark/results/tespec-unexpected/queue-contract-revision.json)

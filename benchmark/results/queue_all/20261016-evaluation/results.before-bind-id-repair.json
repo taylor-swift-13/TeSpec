@@ -2867,46 +2867,15 @@
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_push_induction_0",
       "initial": {
         "sequence": [],
         "payload": 7
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_push_induction_0",
-        "value": {
-          "sequence": [],
-          "payload": 7
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *front=0; struct int_queueCell *front0=cn_malloc(sizeof(struct int_queueCell)); front0->first=7; front0->next=front; front=front0; struct int_queueCell *p=front; while(p->next!=0) p=p->next; struct int_queueCell *endpoint=cn_malloc(sizeof(struct int_queueCell)); endpoint->first=0; endpoint->next=0; p->next=endpoint; push_induction(front,p); while(front!=0) { struct int_queueCell *next_front=front->next; cn_free_sized(front,sizeof(struct int_queueCell)); front=next_front; }",
-        "binds": {
-          "args": {
-            "front": 12288,
-            "p": 12288
-          },
-          "values": {
-            "x": 7,
-            "n": 16384,
-            "l": []
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_0/fulminate.cn.c",
       "harness_sha256": "9d17459829aa466bd75889a0ce53e63ff16ad1730b9cfece7af92c7d11969909",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_0/binds.json",
-      "binds_sha256": "66f9634d69277869b4cb82412d28204b61dce28fee0129347589aa7ef70e7dc2",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -2938,93 +2907,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_0/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_0/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06444686999020632,
-        "resources": {
-          "max_process_rss_kib": 17372,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_0/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_0/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_0/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_0/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06439936099923216,
-        "resources": {
-          "max_process_rss_kib": 17364,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_0/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_0/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_push_induction_1",
       "initial": {
         "sequence": [
@@ -3033,43 +2919,9 @@
         "payload": -2147483648
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_push_induction_1",
-        "value": {
-          "sequence": [
-            1
-          ],
-          "payload": -2147483648
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *front=0; struct int_queueCell *front0=cn_malloc(sizeof(struct int_queueCell)); front0->first=(-2147483647 - 1); front0->next=front; front=front0; struct int_queueCell *front1=cn_malloc(sizeof(struct int_queueCell)); front1->first=1; front1->next=front; front=front1; struct int_queueCell *p=front; while(p->next!=0) p=p->next; struct int_queueCell *endpoint=cn_malloc(sizeof(struct int_queueCell)); endpoint->first=0; endpoint->next=0; p->next=endpoint; push_induction(front,p); while(front!=0) { struct int_queueCell *next_front=front->next; cn_free_sized(front,sizeof(struct int_queueCell)); front=next_front; }",
-        "binds": {
-          "args": {
-            "front": 8192,
-            "p": 12288
-          },
-          "values": {
-            "x": -2147483648,
-            "n": 16384,
-            "l": [
-              1
-            ]
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_1/fulminate.cn.c",
       "harness_sha256": "02b57c0f8919c98420713c22aed05191eaf81eee32b47618650e01064ebe9557",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_1/binds.json",
-      "binds_sha256": "fe6c04d3a10145bb2cc3d7a9d9cd2e6dcecf0deb8906fa582bbc22feb21dc50d",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -3101,93 +2953,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_1/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_1/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06450003400095738,
-        "resources": {
-          "max_process_rss_kib": 17452,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_1/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_1/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_1/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_1/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06443924200721085,
-        "resources": {
-          "max_process_rss_kib": 17476,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_1/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_1/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_push_induction_2",
       "initial": {
         "sequence": [
@@ -3197,45 +2966,9 @@
         "payload": 2147483647
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_push_induction_2",
-        "value": {
-          "sequence": [
-            2,
-            -1
-          ],
-          "payload": 2147483647
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *front=0; struct int_queueCell *front0=cn_malloc(sizeof(struct int_queueCell)); front0->first=2147483647; front0->next=front; front=front0; struct int_queueCell *front1=cn_malloc(sizeof(struct int_queueCell)); front1->first=-1; front1->next=front; front=front1; struct int_queueCell *front2=cn_malloc(sizeof(struct int_queueCell)); front2->first=2; front2->next=front; front=front2; struct int_queueCell *p=front; while(p->next!=0) p=p->next; struct int_queueCell *endpoint=cn_malloc(sizeof(struct int_queueCell)); endpoint->first=0; endpoint->next=0; p->next=endpoint; push_induction(front,p); while(front!=0) { struct int_queueCell *next_front=front->next; cn_free_sized(front,sizeof(struct int_queueCell)); front=next_front; }",
-        "binds": {
-          "args": {
-            "front": 8192,
-            "p": 12288
-          },
-          "values": {
-            "x": 2147483647,
-            "n": 16384,
-            "l": [
-              2,
-              -1
-            ]
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_2/fulminate.cn.c",
       "harness_sha256": "3a7ecf969835c95e15ec64009dd53e044751f40148c04401cbf17cf121744a4d",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_2/binds.json",
-      "binds_sha256": "7d5f6a427cbf3982945ede3887c8305d512da6dd2332d78c68bdf9fa2a74c8c3",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -3267,93 +3000,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_2/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_2/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06474430300295353,
-        "resources": {
-          "max_process_rss_kib": 17452,
-          "user_seconds": 0.03,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_2/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_2/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_2/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_2/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06475865299580619,
-        "resources": {
-          "max_process_rss_kib": 17468,
-          "user_seconds": 0.03,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_2/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_2/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_push_induction_3",
       "initial": {
         "sequence": [
@@ -3364,47 +3014,9 @@
         "payload": -1
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_push_induction_3",
-        "value": {
-          "sequence": [
-            2147483647,
-            0,
-            -2147483648
-          ],
-          "payload": -1
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *front=0; struct int_queueCell *front0=cn_malloc(sizeof(struct int_queueCell)); front0->first=-1; front0->next=front; front=front0; struct int_queueCell *front1=cn_malloc(sizeof(struct int_queueCell)); front1->first=(-2147483647 - 1); front1->next=front; front=front1; struct int_queueCell *front2=cn_malloc(sizeof(struct int_queueCell)); front2->first=0; front2->next=front; front=front2; struct int_queueCell *front3=cn_malloc(sizeof(struct int_queueCell)); front3->first=2147483647; front3->next=front; front=front3; struct int_queueCell *p=front; while(p->next!=0) p=p->next; struct int_queueCell *endpoint=cn_malloc(sizeof(struct int_queueCell)); endpoint->first=0; endpoint->next=0; p->next=endpoint; push_induction(front,p); while(front!=0) { struct int_queueCell *next_front=front->next; cn_free_sized(front,sizeof(struct int_queueCell)); front=next_front; }",
-        "binds": {
-          "args": {
-            "front": 8192,
-            "p": 12288
-          },
-          "values": {
-            "x": -1,
-            "n": 16384,
-            "l": [
-              2147483647,
-              0,
-              -2147483648
-            ]
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_3/fulminate.cn.c",
       "harness_sha256": "b11df2b12a074c165086668419c944f06c64ebf60e716c7cd15616f9cab57d0d",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_3/binds.json",
-      "binds_sha256": "4971bd82d5af8ed28dc47ae569af66f1aa935ca3a7e6d4784f68085bd9519a52",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -3436,125 +3048,19 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_3/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_3/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06468064000364393,
-        "resources": {
-          "max_process_rss_kib": 17484,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_3/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_3/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_push_induction_3/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_3/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06473605100472923,
-        "resources": {
-          "max_process_rss_kib": 17452,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_3/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_push_induction_3/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_IntQueue_empty_0",
       "initial": {
         "sequence": [],
         "payload": 7
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_IntQueue_empty_0",
-        "value": {
-          "sequence": [],
-          "payload": 7
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queue *q=IntQueue_empty(); freeIntQueue(q);",
-        "binds": {
-          "args": {},
-          "values": {}
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_empty_0/fulminate.cn.c",
       "harness_sha256": "76e3db4c39416ee788e2bd751afb3db33ee4183bd34478949243d7e6e148f57f",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_empty_0/binds.json",
-      "binds_sha256": "1644a7dd054735799b6a0035a235d432e59966f25b98ec283f08a566fd4c1708",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -3586,93 +3092,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_empty",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_empty_0/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_empty_0/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.0647172120079631,
-        "resources": {
-          "max_process_rss_kib": 17616,
-          "user_seconds": 0.02,
-          "system_seconds": 0.02
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_empty_0/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_empty_0/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_empty",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_empty_0/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_empty_0/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06466621599975042,
-        "resources": {
-          "max_process_rss_kib": 17500,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_empty_0/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_empty_0/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_IntQueue_pop_0",
       "initial": {
         "sequence": [
@@ -3681,39 +3104,9 @@
         "payload": 1
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_IntQueue_pop_0",
-        "value": {
-          "sequence": [
-            1
-          ],
-          "payload": 1
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *head=0; struct int_queueCell *head0=cn_malloc(sizeof(struct int_queueCell)); head0->first=1; head0->next=head; head=head0; struct int_queue q; q.front=head; q.back=head; if(q.back!=0) { while(q.back->next!=0) q.back=q.back->next; } int z=IntQueue_pop(&q); (void)z; head=q.front; while(head!=0) { struct int_queueCell *next_head=head->next; cn_free_sized(head,sizeof(struct int_queueCell)); head=next_head; }",
-        "binds": {
-          "args": {
-            "q": 4096
-          },
-          "values": {
-            "x0": 1,
-            "l": []
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_0/fulminate.cn.c",
       "harness_sha256": "dd4456608dd63098f6442e7c585eb1607ab06f3a8d7bd20b6a94c14015aa4dec",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_0/binds.json",
-      "binds_sha256": "160a95f11df9e42f4089f0f7d9accba6e793d0221cde338df7ff48cd93acd4d4",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -3745,93 +3138,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_pop",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_0/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_0/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06451595200633164,
-        "resources": {
-          "max_process_rss_kib": 17776,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_0/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_0/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_pop",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_0/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_0/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06455167199601419,
-        "resources": {
-          "max_process_rss_kib": 17476,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_0/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_0/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_IntQueue_pop_1",
       "initial": {
         "sequence": [
@@ -3841,42 +3151,9 @@
         "payload": 2
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_IntQueue_pop_1",
-        "value": {
-          "sequence": [
-            2,
-            -1
-          ],
-          "payload": 2
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *head=0; struct int_queueCell *head0=cn_malloc(sizeof(struct int_queueCell)); head0->first=-1; head0->next=head; head=head0; struct int_queueCell *head1=cn_malloc(sizeof(struct int_queueCell)); head1->first=2; head1->next=head; head=head1; struct int_queue q; q.front=head; q.back=head; if(q.back!=0) { while(q.back->next!=0) q.back=q.back->next; } int z=IntQueue_pop(&q); (void)z; head=q.front; while(head!=0) { struct int_queueCell *next_head=head->next; cn_free_sized(head,sizeof(struct int_queueCell)); head=next_head; }",
-        "binds": {
-          "args": {
-            "q": 4096
-          },
-          "values": {
-            "x0": 2,
-            "l": [
-              -1
-            ]
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_1/fulminate.cn.c",
       "harness_sha256": "0b61a261e4cb6715fff8f511272ed1613e6e3830d861aeb56883e4a768cc482e",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_1/binds.json",
-      "binds_sha256": "3e19b466cb78ef22e4d57eeec4787be557c1313d9d3536e981f215d0c680d75b",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -3908,93 +3185,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_pop",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_1/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_1/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06469141200068407,
-        "resources": {
-          "max_process_rss_kib": 17672,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_1/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_1/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_pop",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_1/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_1/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.0645424349932,
-        "resources": {
-          "max_process_rss_kib": 17532,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_1/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_1/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_IntQueue_pop_2",
       "initial": {
         "sequence": [
@@ -4005,44 +3199,9 @@
         "payload": 2147483647
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_IntQueue_pop_2",
-        "value": {
-          "sequence": [
-            2147483647,
-            0,
-            -2147483648
-          ],
-          "payload": 2147483647
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *head=0; struct int_queueCell *head0=cn_malloc(sizeof(struct int_queueCell)); head0->first=(-2147483647 - 1); head0->next=head; head=head0; struct int_queueCell *head1=cn_malloc(sizeof(struct int_queueCell)); head1->first=0; head1->next=head; head=head1; struct int_queueCell *head2=cn_malloc(sizeof(struct int_queueCell)); head2->first=2147483647; head2->next=head; head=head2; struct int_queue q; q.front=head; q.back=head; if(q.back!=0) { while(q.back->next!=0) q.back=q.back->next; } int z=IntQueue_pop(&q); (void)z; head=q.front; while(head!=0) { struct int_queueCell *next_head=head->next; cn_free_sized(head,sizeof(struct int_queueCell)); head=next_head; }",
-        "binds": {
-          "args": {
-            "q": 4096
-          },
-          "values": {
-            "x0": 2147483647,
-            "l": [
-              0,
-              -2147483648
-            ]
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_2/fulminate.cn.c",
       "harness_sha256": "53abdffea64476bb04228cc282526109c8d7d821d1f0d65aa9c7ee63f0254ddc",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_2/binds.json",
-      "binds_sha256": "146218aadefafd32198059a7e8c35caed71c42042b450af610caf70d14fd0240",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -4074,93 +3233,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_pop",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_2/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_2/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06443808499898296,
-        "resources": {
-          "max_process_rss_kib": 17496,
-          "user_seconds": 0.04,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_2/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_2/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_pop",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_2/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_2/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06445027601148468,
-        "resources": {
-          "max_process_rss_kib": 17328,
-          "user_seconds": 0.03,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_2/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_2/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_IntQueue_pop_3",
       "initial": {
         "sequence": [
@@ -4169,39 +3245,9 @@
         "payload": -2147483648
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_IntQueue_pop_3",
-        "value": {
-          "sequence": [
-            -2147483648
-          ],
-          "payload": -2147483648
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *head=0; struct int_queueCell *head0=cn_malloc(sizeof(struct int_queueCell)); head0->first=(-2147483647 - 1); head0->next=head; head=head0; struct int_queue q; q.front=head; q.back=head; if(q.back!=0) { while(q.back->next!=0) q.back=q.back->next; } int z=IntQueue_pop(&q); (void)z; head=q.front; while(head!=0) { struct int_queueCell *next_head=head->next; cn_free_sized(head,sizeof(struct int_queueCell)); head=next_head; }",
-        "binds": {
-          "args": {
-            "q": 4096
-          },
-          "values": {
-            "x0": -2147483648,
-            "l": []
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_3/fulminate.cn.c",
       "harness_sha256": "9c18259de71fa455b09e9a7a3ffe1bea2e288da962d6fb3e76c48ef89599130c",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_3/binds.json",
-      "binds_sha256": "b3e0067d1561e208f00c0b1b988569ae6d63e9438f408cd800861a953fffba8f",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -4233,131 +3279,19 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_pop",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_3/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_3/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06447553500765935,
-        "resources": {
-          "max_process_rss_kib": 17440,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_3/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_3/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_pop",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_pop_3/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_3/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06433430701144971,
-        "resources": {
-          "max_process_rss_kib": 17348,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_3/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_pop_3/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_IntQueue_push_induction_0",
       "initial": {
         "sequence": [],
         "payload": 7
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_IntQueue_push_induction_0",
-        "value": {
-          "sequence": [],
-          "payload": 7
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *head=0; struct int_queue q; q.front=head; q.back=head; if(q.back!=0) { while(q.back->next!=0) q.back=q.back->next; } IntQueue_push_induction(7,&q); head=q.front; while(head!=0) { struct int_queueCell *next_head=head->next; cn_free_sized(head,sizeof(struct int_queueCell)); head=next_head; }",
-        "binds": {
-          "args": {
-            "q": 4096,
-            "x": 7
-          },
-          "values": {
-            "x0": 7,
-            "l": []
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_0/fulminate.cn.c",
       "harness_sha256": "a4b58862b171e456492e32cb2d18d476401878beebeafad2a41312a3b59e821d",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_0/binds.json",
-      "binds_sha256": "dc5209a10994f74a01ffc5ac73aa4c3eeabf4cd6dfd9228525994adbe2d9d584",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -4389,93 +3323,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_0/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_0/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.0645243839971954,
-        "resources": {
-          "max_process_rss_kib": 17668,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_0/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_0/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_0/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_0/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06451228799414821,
-        "resources": {
-          "max_process_rss_kib": 17424,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_0/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_0/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_IntQueue_push_induction_1",
       "initial": {
         "sequence": [
@@ -4484,42 +3335,9 @@
         "payload": -2147483648
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_IntQueue_push_induction_1",
-        "value": {
-          "sequence": [
-            1
-          ],
-          "payload": -2147483648
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *head=0; struct int_queueCell *head0=cn_malloc(sizeof(struct int_queueCell)); head0->first=1; head0->next=head; head=head0; struct int_queue q; q.front=head; q.back=head; if(q.back!=0) { while(q.back->next!=0) q.back=q.back->next; } IntQueue_push_induction((-2147483647 - 1),&q); head=q.front; while(head!=0) { struct int_queueCell *next_head=head->next; cn_free_sized(head,sizeof(struct int_queueCell)); head=next_head; }",
-        "binds": {
-          "args": {
-            "q": 4096,
-            "x": -2147483648
-          },
-          "values": {
-            "x0": -2147483648,
-            "l": [
-              1
-            ]
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_1/fulminate.cn.c",
       "harness_sha256": "eeb5e50eabccedb447d3a3d05ac803c1c462ec228823a1978a145fcf5274afe2",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_1/binds.json",
-      "binds_sha256": "afef2e7c4e4ae1150712e1b0d0d618fb20fe6530427320b9521f372bfec4da28",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -4551,93 +3369,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_1/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_1/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06442629199591465,
-        "resources": {
-          "max_process_rss_kib": 17492,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_1/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_1/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_1/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_1/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06468009199306834,
-        "resources": {
-          "max_process_rss_kib": 17460,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_1/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_1/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_IntQueue_push_induction_2",
       "initial": {
         "sequence": [
@@ -4647,44 +3382,9 @@
         "payload": 2147483647
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_IntQueue_push_induction_2",
-        "value": {
-          "sequence": [
-            2,
-            -1
-          ],
-          "payload": 2147483647
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *head=0; struct int_queueCell *head0=cn_malloc(sizeof(struct int_queueCell)); head0->first=-1; head0->next=head; head=head0; struct int_queueCell *head1=cn_malloc(sizeof(struct int_queueCell)); head1->first=2; head1->next=head; head=head1; struct int_queue q; q.front=head; q.back=head; if(q.back!=0) { while(q.back->next!=0) q.back=q.back->next; } IntQueue_push_induction(2147483647,&q); head=q.front; while(head!=0) { struct int_queueCell *next_head=head->next; cn_free_sized(head,sizeof(struct int_queueCell)); head=next_head; }",
-        "binds": {
-          "args": {
-            "q": 4096,
-            "x": 2147483647
-          },
-          "values": {
-            "x0": 2147483647,
-            "l": [
-              2,
-              -1
-            ]
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_2/fulminate.cn.c",
       "harness_sha256": "6b3636b15dcb3cfd09d6996895284f9d7cb2fa1154600e5aa71815f5b7cad0f2",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_2/binds.json",
-      "binds_sha256": "ffc2ccafdc4254369db805d507252011b8a5647bc33e07562a2eeecad2dfdf27",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -4716,93 +3416,10 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_2/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_2/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06486133199359756,
-        "resources": {
-          "max_process_rss_kib": 17516,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_2/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_2/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_2/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_2/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06451735699374694,
-        "resources": {
-          "max_process_rss_kib": 17492,
-          "user_seconds": 0.03,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_2/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_2/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
-      "paired_qcp_variant": "qcp_existing:774d9e08f9926ca23e73",
       "case": "774d9e08_IntQueue_push_induction_3",
       "initial": {
         "sequence": [
@@ -4813,46 +3430,9 @@
         "payload": -1
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "774d9e08_IntQueue_push_induction_3",
-        "value": {
-          "sequence": [
-            2147483647,
-            0,
-            -2147483648
-          ],
-          "payload": -1
-        },
-        "expected": "PASS",
-        "cn_body": "struct int_queueCell *head=0; struct int_queueCell *head0=cn_malloc(sizeof(struct int_queueCell)); head0->first=(-2147483647 - 1); head0->next=head; head=head0; struct int_queueCell *head1=cn_malloc(sizeof(struct int_queueCell)); head1->first=0; head1->next=head; head=head1; struct int_queueCell *head2=cn_malloc(sizeof(struct int_queueCell)); head2->first=2147483647; head2->next=head; head=head2; struct int_queue q; q.front=head; q.back=head; if(q.back!=0) { while(q.back->next!=0) q.back=q.back->next; } IntQueue_push_induction(-1,&q); head=q.front; while(head!=0) { struct int_queueCell *next_head=head->next; cn_free_sized(head,sizeof(struct int_queueCell)); head=next_head; }",
-        "binds": {
-          "args": {
-            "q": 4096,
-            "x": -1
-          },
-          "values": {
-            "x0": -1,
-            "l": [
-              2147483647,
-              0,
-              -2147483648
-            ]
-          }
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "legal_input": "Finite disjoint queue cells with null terminal next; nonempty only for pop. Queue4096, listroot8192. Segment helper has prefix root8192 (or p12288 for empty prefix), owned p12288 pointing to distinct non-null endpoint16384; front != endpoint, endpoint ownership framed separately.",
-          "mapping": "CN int_queueCell first/next maps to QCP list data/next where used; guarded translation keeps identical field names.",
-          "semantics": "FIFO pop returns first and leaves tail; push appends exactly payload; helper changes no bytes but extends owned segment endpoint logically. Existing supplied guard variants not assumed specification-equivalent on excluded alias states.",
-          "scope": "No-argument empty has one distinct entry. Only translated core bodies are paired; trusted assertion helpers, external alloc/free and original CN main have explicit unpaired coverage gap."
-        }
-      },
       "cn_source_sha256": "6bfd5a175bc13f74fde51ff2e4e7cb210b67955a0e111c676fcc7791034ee7f3",
-      "qcp_source_sha256": "774d9e08f9926ca23e7313b065651c86f7296bb10b9ff268b3dea3d920947df6",
       "harness": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_3/fulminate.cn.c",
       "harness_sha256": "2dd1b93af532e54ad67e3d6ff863b623c6fa890578d17afff4d40ab35da12557",
-      "binds": "benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_3/binds.json",
-      "binds_sha256": "6c148b1f7a31e69d7a2903b835ab9fe633fa812bce5d94e71c528eb8eca44116",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -4884,89 +3464,7 @@
         "tokens": 0,
         "model_calls": 0
       },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_3/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_3/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06450419899192639,
-        "resources": {
-          "max_process_rss_kib": 17440,
-          "user_seconds": 0.03,
-          "system_seconds": 0.0
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_3/tespec-off/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_3/tespec-off/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/qcp/queue_corrected.qcp.c",
-          "--function",
-          "IntQueue_push_induction",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/queue_all/variants/cn_original_queue_all/tests/20261016-evaluation/774d9e08_IntQueue_push_induction_3/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_3/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-corrected"
-        ],
-        "exit_code": 2,
-        "wall_seconds": 0.06453341300948523,
-        "resources": {
-          "max_process_rss_kib": 17488,
-          "user_seconds": 0.02,
-          "system_seconds": 0.01
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_3/tespec-on/stdout.log",
-        "stderr": "benchmark/results/queue_all/20261016-evaluation/cn_original_queue_all/774d9e08_IntQueue_push_induction_3/tespec-on/stderr.log",
-        "report": null,
-        "statuses": [],
-        "status": "ERROR"
-      },
-      "runtime_dependency_fixtures": []
+      "tespec_scope": "Superseded queue sllseg translation outcomes removed."
     },
     {
       "variant": "cn_original:queue_all",
