@@ -12,8 +12,10 @@ from .core import (
     _sha256,
     qcp_annotations,
 )
+from .finite_segment_rules import finite_segment_search, snoc_inversions, SNOC_EQUATIONS
 from .errors import FieldLayoutMismatch
 from .rocq_predicates import (
+    emit_equations,
     emit_pure_projection_equations,
     emit_pure_projection_rules,
     parse_predicate,
@@ -76,7 +78,35 @@ def compile_unit(args, build, path):
     return None
 
 
-def prepare_guards(proposals, program, build, output, compiler):
+def _checked_equations(equations, clauses, header, needs_append, args, build):
+    key = hashlib.sha256(equations.encode()).hexdigest()[:24]
+    unit = "TeSpecGuard_" + key
+    # Require without Import keeps every unqualified name in the program's
+    # original scope. Coq checks predicate, constructors, callees and notation.
+    associations = [header, f"Require {unit}."]
+    for i, sym in enumerate(referenced_symbols(clauses)):
+        associations.append(
+            f"Check (eq_refl : @{sym.replace('::', '.')} = @{unit}.normalization_binding_{i})."
+        )
+    for label, expr in semantic_probes(clauses).items():
+        associations.append(
+            f"Check (eq_refl : {expr} = {unit}.normalization_semantics_{label})."
+        )
+    if needs_append:
+        associations.append(f"Check (eq_refl : @app = @{unit}.tespec_list_append).")
+    sources = {unit: equations, unit + "_Bindings": "\n".join(associations) + "\n"}
+    for basename, text in sources.items():
+        path = build / (basename + ".v")
+        if path.exists():
+            raise JobError("generated guard module name collision: " + basename)
+        path.write_text(text)
+        issue = compile_unit(args, build, path)
+        if issue:
+            return None, issue
+    return (unit, sources), None
+
+
+def prepare_guards(proposals, program, build, output, compiler, *, list_lengths=()):
     """Check the projection equations and their symbol identities before emitting any rules."""
     header_path = Path(program["coq_header"]["path"])
     header = header_path.read_text()
@@ -107,48 +137,50 @@ def prepare_guards(proposals, program, build, output, compiler):
                 "skipped": {name: issue for _, name, _ in proposals},
             }
         generated[local_module.stem] = digest
+    search_rules = []
     first_id = 10000
     for module, name, clauses in proposals:
         equations = emit_pure_projection_equations(
             clauses, module, name, memory_rules=layout["memory_rules"]
         )
-        key = hashlib.sha256(equations.encode()).hexdigest()[:24]
-        unit = "TeSpecGuard_" + key
-        # Require without Import keeps every unqualified name in the program's
-        # original scope. Coq checks predicate, constructors, callees and notation.
-        associations = [header, f"Require {unit}."]
-        for i, sym in enumerate(referenced_symbols(clauses)):
-            associations.append(
-                f"Check (eq_refl : @{sym.replace('::', '.')} = @{unit}.normalization_binding_{i})."
-            )
-        for label, expr in semantic_probes(clauses).items():
-            associations.append(
-                f"Check (eq_refl : {expr} = {unit}.normalization_semantics_{label})."
-            )
-        sources = {unit: equations, unit + "_Bindings": "\n".join(associations) + "\n"}
+        baseline = equations
+        count = sum(len(pure_projection_atoms(c)) for _, _, c in clauses)
+        extra_rules, projections, theorem = finite_segment_search(
+            clauses, module, name, first_id=20000 + len(search_rules), projection_id=first_id + count
+        )
+        inversions = snoc_inversions(list_lengths, first_id + count + len(projections)) if extra_rules else []
+        if extra_rules:
+            # Full spatial branch equations share the checked header and symbol
+            # associations used by the projections. Preserve their pure lemmas.
+            branch = emit_equations(clauses, module, name, memory_rules=layout["memory_rules"])
+            equations += "\nRequire Import GeneratedLayout.\nImport GeneratedLayout.AddressNotations.\n"
+            equations += branch[branch.index(f"Lemma {name}_branch_0 :"):] + theorem
+        if inversions:
+            equations += SNOC_EQUATIONS
+        checked, issue = _checked_equations(equations, clauses, header, inversions, args, build)
+        if issue and extra_rules:
+            skipped[name + ".finite_segment"] = issue
+            extra_rules, projections, inversions = [], [], []
+            checked, issue = _checked_equations(baseline, clauses, header, False, args, build)
+        if issue:
+            skipped[name] = issue
+            continue
+        unit, sources = checked
+        output.mkdir(exist_ok=True)
         for basename, text in sources.items():
-            path = build / (basename + ".v")
-            if path.exists():
-                raise JobError("generated guard module name collision: " + basename)
-            path.write_text(text)
-            issue = compile_unit(args, build, path)
-            if issue:
-                skipped[name] = issue
-                break
-        else:
-            output.mkdir(exist_ok=True)
-            for basename, text in sources.items():
-                proof = output / (basename + ".v")
-                proof.write_text(text)
-                proofs[proof.name] = _sha256(proof)
-            rules.append(
-                emit_pure_projection_rules(clauses, first_id=first_id, scope=_SCOPE)
-            )
-            count = sum(len(pure_projection_atoms(c)) for _, _, c in clauses)
-            first_id += count
-            proved.append(
-                {"predicate": module + "." + name, "guards": count, "proof": unit}
-            )
+            proof = output / (basename + ".v")
+            proof.write_text(text)
+            proofs[proof.name] = _sha256(proof)
+        search_rules.extend(extra_rules)
+        rules.append(
+            emit_pure_projection_rules(clauses, first_id=first_id, scope=_SCOPE)
+        )
+        rules.extend(projections + inversions)
+        count += len(projections) + len(inversions)
+        first_id += count
+        proved.append(
+            {"predicate": module + "." + name, "guards": count, "proof": unit}
+        )
     context = None
     if rules:
         content = "\n".join(rules).encode()
@@ -164,6 +196,12 @@ def prepare_guards(proposals, program, build, output, compiler):
             "generated_modules": generated,
             "binary_sha256": program["binary"]["sha256"],
         }
+        if search_rules:
+            content = "\n".join(search_rules).encode()
+            sha = hashlib.sha256(content).hexdigest()
+            target = output / ("tespec_search_" + sha + ".strategies")
+            target.write_bytes(content)
+            context["search_rules_sha256"] = sha
     return context, {"proved": proved, "skipped": skipped}
 
 
@@ -199,7 +237,16 @@ def guard_activation(context, binary_sha256):
     ids = re.findall(r"(?m)^id : (\d+)$", content.decode())
     if not ids or list(map(int, ids)) != context.get("rule_ids"):
         raise FieldLayoutMismatch("checked guard rule selection changed")
-    return '\n/*@ include strategies "' + str(path) + '" */\n', [
+    annotation = '\n/*@ include strategies "' + str(path) + '" */\n'
+    if "search_rules_sha256" in context:
+        sha = context["search_rules_sha256"]
+        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+            raise FieldLayoutMismatch("invalid checked search rules digest")
+        search = path.with_name("tespec_search_" + sha + ".strategies")
+        if not search.is_file() or _sha256(search) != sha:
+            raise FieldLayoutMismatch("checked search rules changed")
+        annotation += '/*@ include strategies "' + str(search) + '" */\n'
+    return annotation, [
         "--spec-test-normalization-scope=" + _SCOPE,
         "--spec-test-normalization-file=" + path.stem,
         "--spec-test-normalization-rule-ids=" + ",".join(ids),

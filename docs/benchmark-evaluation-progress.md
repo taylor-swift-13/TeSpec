@@ -469,3 +469,11 @@ queue_corrected.qcp.c 原先用普通 sllseg 替代 CN IntQueueAux，漏掉 fron
 旧规约对应的teSpec/QCP结果及不再引用的证据移除；两轮实测、单例诊断、对照和旧证明费用分范围记录。本轮正式68次及最终对照的已调用阶段时间、RSS、token齐全；8次原生超时无分支计数，记null。预备失败有已知计量缺口：布局快照配置失败和首次QCP摘要写入失败未保存部分耗时，峰值RSS及日志仍保留，未估算或并入正式性能。本轮未调用模型或测试ITP。
 
 [结果与成本](../benchmark/results/queue_all/result-cost.md) · [修订与计量](../benchmark/results/queue_all/tespec/contract-revision.json) · [逐例未决台账](../benchmark/results/tespec-unexpected/queue-contract-revision.json)
+
+## queue_all 的 Auto 调用检查与具体堆输入
+
+34 个配对用例在 inline 和 modular 下共 68 次 PASS。此前 34 次 UNKNOWN 中，22 次沿用原来的输入。其余 12 次覆盖三个变体各自的双节点、三节点前缀。CN 驱动逐节点分配内存，旧 QCP 输入只绑定了列表内容和端点地址。新夹具按分配顺序给内部节点指定地址，保留默认调用规约和相同的 Ensure。两个具体堆到原始 CNQueueAux 的蕴含已通过 Coq 编译及独立内核检查。假设审计列出函数外延性和命题外延性。
+
+旧抽象输入的 12 次对照仍为 UNKNOWN。正式用例之外另有 4 次非法入口对照，均因前条件 UNSAT 被拒绝。QCP 主程序的 26 个原始证明义务仍待完成。
+
+逐输入结果和分阶段成本见[结果与成本](../benchmark/results/queue_all/result-cost.md)。复现输入、夹具证明、旧绑定对照及回归范围见[修复回执](../benchmark/results/queue_all/tespec/finite-segment-repair.json)。

@@ -19,6 +19,42 @@ def substitute(term, bindings):
     return _IDENTIFIER.sub(lambda m: "(" + str(bindings[m[0]]) + ")" if m[0] in bindings else m[0], term)
 
 
+def _counterexample_instance(pre, body):
+    """Simplify under mandatory, ground-scope antecedent equalities only."""
+    def conjuncts(term):
+        return [part for child in term.children() for part in conjuncts(child)] if z3.is_and(term) else [term]
+
+    def variable(term):
+        return z3.is_const(term) and z3.is_int(term) and term.decl().kind() == z3.Z3_OP_UNINTERPRETED
+
+    assumed = conjuncts(z3.simplify(pre))
+    parents = {}
+    def root(term):
+        while term in parents:
+            term = parents[term]
+        return term
+    for fact in assumed:
+        if not z3.is_eq(fact):
+            continue
+        a, b = fact.children()
+        if not (variable(a) or z3.is_int_value(a)) or not (variable(b) or z3.is_int_value(b)):
+            continue
+        a, b = root(a), root(b)
+        if a.eq(b):
+            continue
+        if variable(a):
+            parents[a] = b
+        elif variable(b):
+            parents[b] = a
+    replacements = [(name, root(name)) for name in parents]
+    def rewrite(term):
+        return z3.simplify(z3.substitute(term, *replacements)) if replacements else z3.simplify(term)
+    premise = rewrite(pre)
+    given = set(conjuncts(premise))
+    remaining = [p for p in conjuncts(rewrite(body)) if p not in given]
+    return z3.And(premise, z3.Not(z3.And(*remaining)))
+
+
 def check_cell_witnesses(ir, timeout_ms):
     """Follow typed cells from known addresses. Only UNSAT proves the original VC."""
     started = time.monotonic()
@@ -34,8 +70,25 @@ def check_cell_witnesses(ir, timeout_ms):
     fresh = {name: prefix + str(i) for i, name in enumerate(left["exists"])}
     expressions = Expressions()
 
+    # Follow variable aliases from this antecedent only when *proposing*
+    # field witnesses. The final counterexample query still uses the original
+    # quantified body and every original antecedent equality.
+    representatives = {}
+    def representative(name):
+        while name in representatives:
+            name = representatives[name]
+        return name
+    for fact in left["pure"]:
+        match = re.fullmatch(r"\s*([a-zA-Z_]\w*)\s*==\s*([a-zA-Z_]\w*)\s*", str(fact))
+        if match:
+            a, b = sorted(representative(fresh.get(v, v)) for v in match.groups())
+            if a != b:
+                representatives[b] = a
+    aliases = {name: representative(name) for name in representatives}
+
     def address_key(cell, bindings):
         address = substitute(cell["address"], bindings)
+        address = substitute(address, aliases)
         return cell["type"], z3.simplify(integer(expressions.parse(address))).sexpr()
 
     sources = {address_key(cell, fresh): (i, substitute(cell.get("value"), fresh))
@@ -87,12 +140,15 @@ def check_cell_witnesses(ir, timeout_ms):
         scope = {alias: enc.witnesses["pre0::" + name] for name, alias in fresh.items()}
         terms = [integer(expressions.parse(bindings[name], scope)) for name in right["exists"]]
         body = z3.substitute_vars(quant.body(), *reversed(terms))
-        solver = z3.Solver()
+        # Eliminate antecedent equalities before the array decision procedure.
+        # Z3's equisatisfiable tactic runs on the complete instance; the
+        # replay query below retains that instance before simplification.
+        solver = z3.Then("simplify", "solve-eqs", "simplify", "smt").solver()
         remaining_ms = int((deadline - time.monotonic()) * 1000)
         if remaining_ms <= 0:
             return None
         solver.set(timeout=remaining_ms)
-        solver.add(z3.simplify(z3.And(enc.pre, z3.Not(body))))
+        solver.add(_counterexample_instance(enc.pre, body))
         if solver.check() != z3.unsat:
             continue
         # Retain a replayable unsimplified formula with the entire heap.

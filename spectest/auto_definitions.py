@@ -1257,7 +1257,14 @@ def solve_path(record, case, *, timeout_ms, ground_cache=None):
             local_semantics=record.get("local_semantics"),
         )
         result = None
-        if red.list_splits or relation_instances:
+        # For aliased typed-cell addresses, try an instance before the
+        # quantified array query. Other VCs retain their ordinary schedule.
+        alias_witnesses = (
+            len(ir["pre"]) == 1 and any(p["exists"] and p["spatial"] for p in ir["post"])
+            and any(re.fullmatch(r"[A-Za-z_]\w* == [A-Za-z_]\w*", str(fact))
+                    for fact in ir["pre"][0]["pure"])
+        )
+        if red.list_splits or relation_instances or alias_witnesses:
             try:
                 result = check_cell_witnesses(ir, timeout_ms)
             except (Unsupported, RecursionError, z3.Z3Exception):
@@ -1266,7 +1273,7 @@ def solve_path(record, case, *, timeout_ms, ground_cache=None):
             from .auto_frame_evidence import check_auto_heap
             result = check_auto_heap(ir, timeout_ms=timeout_ms, include_smt=True, match_pre_witnesses=True)
             if (result.get("reason") == "solver_unknown:timeout" and result["status"] == "UNKNOWN"
-                    and not (red.list_splits or relation_instances)
+                    and not (red.list_splits or relation_instances or alias_witnesses)
                     and any(part["exists"] and part["spatial"] for part in ir["post"])):
                 # A quantified heap query can time out even when the typed cells determine
                 # every post witness. Check the entire body with those values substituted.

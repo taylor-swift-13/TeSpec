@@ -34,6 +34,8 @@ def select_qcp_input(root, source, case, function):
         raise ValueError(f"QCP input fixture hash mismatch: {path}")
     if fixture.get("scope") == "CONCRETE_AGGREGATE_FIELD_ENTRY_BINDING" or "inserted_require_prefix" in fixture:
         _check_aggregate_fixture(original, path, function, fixture)
+    if fixture.get("scope") == "CONCRETE_SEGMENT_HEAP_ENTRY":
+        _check_heap_fixture(root, original, path, case, function)
     return {
         **source,
         "path": fixture["path"],
@@ -41,6 +43,51 @@ def select_qcp_input(root, source, case, function):
         "original_source_sha256": source["sha256"],
         "include_dirs": list(dict.fromkeys([str(Path(source["path"]).parent), *source.get("include_dirs", [])])),
     }
+
+
+def _check_heap_fixture(root, original, path, case, function):
+    """Bind a named concrete entry to the original body, post and CN driver."""
+    fixture = case["qcp_input_fixture"]
+    name = fixture["entry_spec"]
+    if (case["binds"].get("spec") != name or not re.fullmatch(r"[A-Za-z_]\w*", name)
+            or hashlib.sha256(case["cn_body"].encode()).hexdigest() != fixture["driver_sha256"]):
+        raise ValueError(f"Heap fixture entry or paired driver changed: {path}")
+    nodes, contents = fixture["nodes"], fixture["contents"]
+    if (not isinstance(nodes, list) or not isinstance(contents, list)
+            or len(nodes) != len(contents) + 1 or not contents
+            or any(type(n) != int for n in nodes + contents)):
+        raise ValueError(f"Invalid concrete segment: {path}")
+    ref = fixture["refinement"]
+    proof = (root / ref["path"]).resolve()
+    if (not proof.is_relative_to(root.resolve()) or sha256(proof) != ref["sha256"]
+            or not re.fullmatch(r"[A-Za-z_]\w*", ref["theorem"])
+            or not re.search(r"^Lemma " + ref["theorem"] + r"\s*:", proof.read_text(), re.M)):
+        raise ValueError(f"Heap fixture refinement evidence changed: {path}")
+    # Remove inserted named annotations and compare the complete translation,
+    # including declaration-only callees, all default contracts and C bodies.
+    base, actual = original.read_text(), path.read_text()
+    pattern = re.compile(r"/\*@\s+(tespec_heap_\w+)\s+((?:(?!\*/).)*)\*/\n", re.S)
+    inserted = list(pattern.finditer(actual))
+    selected = [m for m in inserted if m[1] == name]
+    signature = re.compile(r"\b" + re.escape(function) + r"\s*\([^(){};]*\)\s*$")
+    bare = pattern.sub("", actual)
+    if len(selected) != 1 or bare != base or not signature.search(pattern.sub("", actual[:selected[0].start()])):
+        raise ValueError(f"Heap fixture changed the original program: {path}")
+    offset = len(pattern.sub("", actual[:selected[0].start()]))
+    original_spec = re.match(r"/\*@((?:(?!\*/).)*)\*/", base[offset:], re.S)
+    if (not original_spec or "Ensure" not in original_spec[1]
+            or original_spec[1].split("Ensure", 1)[1].strip() != selected[0][2].split("Ensure", 1)[-1].strip()):
+        raise ValueError(f"Heap fixture changed the original postcondition: {path}")
+    require = selected[0][2].partition("Require")[2].partition("Ensure")[0]
+    # Validate the plan's reported topology against the actual two typed
+    # cells of each concrete node in the fixture, in construction order.
+    cells = re.findall(r"data_at\(field_addr\((-?\d+),\w+,\w+\),([^,]+),(-?\d+)\)", require)
+    if (len(cells) != 2 * len(contents) or any(
+            int(a) != base or int(b) != base or int(v) != value or int(link) != successor
+            or "*" in value_type or "*" not in pointer_type
+            for (a, value_type, v), (b, pointer_type, link), base, successor, value
+            in zip(cells[::2], cells[1::2], nodes, nodes[1:], contents))):
+        raise ValueError(f"Heap cells differ from the plan: {path}")
 
 
 def _check_aggregate_fixture(original, path, function, fixture):

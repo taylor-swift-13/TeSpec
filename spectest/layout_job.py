@@ -443,7 +443,10 @@ def prepare_layout_job(job_path, modules, output, *, coqc_command=None, project_
                 ):
                     raise JobError("prepared projection and execution contexts differ")
                 guards, guard_receipt = prepare_guards(
-                    proposals, active, base / "coq", output / "guards", compiler
+                    proposals, active, base / "coq", output / "guards", compiler,
+                    list_lengths={len(v) for c in _parse_bind_cases(binds, job.get("spec"))
+                                  for v in c.values.values()
+                                  if isinstance(v, list) and len(v) <= 16 and all(type(e) == int for e in v)}
                 )
                 if guards:
                     context["guard_projection"] = guards
