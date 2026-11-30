@@ -1,0 +1,106 @@
+{
+  "schema": "tespec-cn-qcp-contract-revision/v1",
+  "group": "slf_sized_stack",
+  "baseline_commit": "4f4d9effc627edd82166a39b33b00d8710af08b9",
+  "reviewed_pairs": [
+    {
+      "function": "sizeOf",
+      "cn_variant": "cn_original:slf_sized_stack",
+      "qcp_variant": "qcp_existing:a69204aa541c5d8fb3cd",
+      "cn_source": {
+        "path": "benchmark/programs/slf_sized_stack/variants/cn_original_slf_sized_stack/cn/slf_sized_stack.c",
+        "sha256": "d193f045985a01baff34a8c0c835eba066f7d20fe41c272042fb468797b6ac31"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/slf_sized_stack/variants/qcp_existing_a69204aa541c5d8fb3cd/qcp/slf_sized_stack.qcp.c",
+        "sha256": "37f3bf789ff6025f4ec106f12b09237805a7335242afeb62b365d3b806fc37b9"
+      },
+      "cn_contract_sha256": "05532bd7bf5af547bdf2fc615d749c01e6d689f90750bf2b050e4d9fdfe8e607",
+      "qcp_contract_sha256": "926688ab0a8debd797a4524edddb89899b9800b94b138d3b8a907949d58b0e8c",
+      "previous_qcp_contract_sha256": "eae033e94a3b3b85fec1d5670c86e1e0722824688c7520587bd78bc843334531"
+    },
+    {
+      "function": "top",
+      "cn_variant": "cn_original:slf_sized_stack",
+      "qcp_variant": "qcp_existing:a69204aa541c5d8fb3cd",
+      "cn_source": {
+        "path": "benchmark/programs/slf_sized_stack/variants/cn_original_slf_sized_stack/cn/slf_sized_stack.c",
+        "sha256": "d193f045985a01baff34a8c0c835eba066f7d20fe41c272042fb468797b6ac31"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/slf_sized_stack/variants/qcp_existing_a69204aa541c5d8fb3cd/qcp/slf_sized_stack.qcp.c",
+        "sha256": "37f3bf789ff6025f4ec106f12b09237805a7335242afeb62b365d3b806fc37b9"
+      },
+      "cn_contract_sha256": "65fc5a09358cbd8bf7118b24774197061090961794fe2fa1859ae8593945cd41",
+      "qcp_contract_sha256": "79ff036565ffd0113bbc08276e19afc145948dea25471aec077995c80867a4f0",
+      "previous_qcp_contract_sha256": "86a1d59ea118b17ec4628d4249793067bcd987026a46392baf6e4cd77e05001d"
+    },
+    {
+      "function": "sizeOf",
+      "cn_variant": "cn_original:slf_sized_stack",
+      "qcp_variant": "qcp_existing:8840a459f7b52799efb6",
+      "cn_source": {
+        "path": "benchmark/programs/slf_sized_stack/variants/cn_original_slf_sized_stack/cn/slf_sized_stack.c",
+        "sha256": "d193f045985a01baff34a8c0c835eba066f7d20fe41c272042fb468797b6ac31"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/slf_sized_stack/variants/qcp_existing_8840a459f7b52799efb6/qcp/stack.c",
+        "sha256": "43b5bf14adc4efda87f09adf9d65d73951eefec02b8eca15de903b17f89d6a09"
+      },
+      "cn_contract_sha256": "05532bd7bf5af547bdf2fc615d749c01e6d689f90750bf2b050e4d9fdfe8e607",
+      "qcp_contract_sha256": "926688ab0a8debd797a4524edddb89899b9800b94b138d3b8a907949d58b0e8c",
+      "previous_qcp_contract_sha256": "eae033e94a3b3b85fec1d5670c86e1e0722824688c7520587bd78bc843334531"
+    },
+    {
+      "function": "top",
+      "cn_variant": "cn_original:slf_sized_stack",
+      "qcp_variant": "qcp_existing:8840a459f7b52799efb6",
+      "cn_source": {
+        "path": "benchmark/programs/slf_sized_stack/variants/cn_original_slf_sized_stack/cn/slf_sized_stack.c",
+        "sha256": "d193f045985a01baff34a8c0c835eba066f7d20fe41c272042fb468797b6ac31"
+      },
+      "qcp_source": {
+        "path": "benchmark/programs/slf_sized_stack/variants/qcp_existing_8840a459f7b52799efb6/qcp/stack.c",
+        "sha256": "43b5bf14adc4efda87f09adf9d65d73951eefec02b8eca15de903b17f89d6a09"
+      },
+      "cn_contract_sha256": "65fc5a09358cbd8bf7118b24774197061090961794fe2fa1859ae8593945cd41",
+      "qcp_contract_sha256": "79ff036565ffd0113bbc08276e19afc145948dea25471aec077995c80867a4f0",
+      "previous_qcp_contract_sha256": "86a1d59ea118b17ec4628d4249793067bcd987026a46392baf6e4cd77e05001d"
+    }
+  ],
+  "plan": {
+    "path": "benchmark/programs/slf_sized_stack/evaluation-plan.json",
+    "sha256": "2434558bcc6ee8eb4d01f17a9f74a1f650699be71fe79e23d6345fa7b429bc08"
+  },
+  "scope": "Only sizeOf and top in both QCP variants under the existing layout/ABI and list predicate correspondence. No formal cross-logic equivalence theorem.",
+  "cn": "SizedStack returns an abstract pair of size and sequence. S_ == S fixes both; the address stored in p->data is not exposed.",
+  "qcp": "Require retains the input root d. Ensure owns the size/data fields and sll(d2, same contents) for an existential exit root d2. Return is still the size or head respectively.",
+  "distinguishing_state": "A singleton [7] at A on entry and at a distinct fresh B on exit, with A freed and p unchanged, preserves the abstract stack. The old contract required p->data == A.",
+  "matrix": {
+    "path": "benchmark/results/slf_sized_stack/tespec/current-executions.json",
+    "sha256": "687d17fa84241f7fc8bdf94deb55e8f60f3f20889741f971e212a74246cf64f6"
+  },
+  "primary_qcp": {
+    "path": "benchmark/results/slf_sized_stack/qcp/standalone/receipt.json",
+    "sha256": "b4c84ba72633abc7f13a2c297b1f3ec739294bfc3c708bfeefa6d97530e0ffab"
+  },
+  "auto": {
+    "case_pairs": 47,
+    "executions": 94,
+    "expected_matches": 94,
+    "statuses": {
+      "PASS": 94
+    }
+  },
+  "direct_function_executions": 32,
+  "changed_modules": 2,
+  "inputs_and_expectations_unchanged": true,
+  "native_statuses": {
+    "UNKNOWN": 88,
+    "PASS": 6
+  },
+  "test_itp": "DEFERRED_CURRENT_SOURCE",
+  "historical_itp_commit": "4f4d9effc627edd82166a39b33b00d8710af08b9",
+  "model_calls": 0,
+  "tokens": 0
+}

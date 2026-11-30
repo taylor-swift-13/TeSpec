@@ -35,7 +35,7 @@ struct sized_stack* create()
 }
 
 unsigned int sizeOf (struct sized_stack *p)
-/*@ With d (l: list Z) Require p->size == Zlength(l) % 4294967296 && (p->data == d) * sll(d,l) Ensure __return == Zlength(l) % 4294967296 && p->size == Zlength(l) % 4294967296 && (p->data == d) * sll(d,l) */
+/*@ With d (l: list Z) Require p->size == Zlength(l) % 4294967296 && (p->data == d) * sll(d,l) Ensure exists d2, __return == Zlength(l) % 4294967296 && p->size == Zlength(l) % 4294967296 && (p->data == d2) * sll(d2,l) */
 {
   return p->size;
 }
@@ -49,7 +49,7 @@ void push (struct sized_stack *p, int x)
 }
 
 int top (struct sized_stack *p)
-/*@ With d h (l: list Z) Require (Zlength(l)+1) % 4294967296 > 0 && p->size == (Zlength(l)+1) % 4294967296 && (p->data == d) * sll(d,cons(h,l)) Ensure __return == h && p->size == (Zlength(l)+1) % 4294967296 && (p->data == d) * sll(d,cons(h,l)) */
+/*@ With d h (l: list Z) Require (Zlength(l)+1) % 4294967296 > 0 && p->size == (Zlength(l)+1) % 4294967296 && (p->data == d) * sll(d,cons(h,l)) Ensure exists d2, __return == h && p->size == (Zlength(l)+1) % 4294967296 && (p->data == d2) * sll(d2,cons(h,l)) */
 {
   if (p->data != 0) {
     return (p->data)->data;

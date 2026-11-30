@@ -86,12 +86,12 @@ forall (p_pre: Z) (l: (@list Z)) (d: Z) (p_pre_size: Z) (PreH1 : (p_pre_size = (
   **  ((&((p_pre)  # "sized_stack" ->ₛ "data")) # Ptr  |-> d)
   **  (sll d l )
 |--
-  EX (p_pre_size_2: Z) ,
+  EX (d2: Z)  (p_pre_size_2: Z) ,
   “ (p_pre_size = ((Zlength (l)) % ( 4294967296 ) )) ” 
   &&  “ (p_pre_size_2 = ((Zlength (l)) % ( 4294967296 ) )) ”
   &&  ((&((p_pre)  # "sized_stack" ->ₛ "size")) # UInt  |-> p_pre_size_2)
-  **  ((&((p_pre)  # "sized_stack" ->ₛ "data")) # Ptr  |-> d)
-  **  (sll d l )
+  **  ((&((p_pre)  # "sized_stack" ->ₛ "data")) # Ptr  |-> d2)
+  **  (sll d2 l )
 .
 
 (*----- Function push -----*)
@@ -187,12 +187,12 @@ forall (p_pre: Z) (l: (@list Z)) (h: Z) (d: Z) (p_pre_size_2: Z) (PreH1 : (d = 0
   **  ((&((p_pre)  # "sized_stack" ->ₛ "data")) # Ptr  |-> d)
   **  (sll d (cons (h) (l)) )
 |--
-  EX (p_pre_size: Z) ,
+  EX (d2: Z)  (p_pre_size: Z) ,
   “ (42 = h) ” 
   &&  “ (p_pre_size = (((Zlength (l)) + 1 ) % ( 4294967296 ) )) ”
   &&  ((&((p_pre)  # "sized_stack" ->ₛ "size")) # UInt  |-> p_pre_size)
-  **  ((&((p_pre)  # "sized_stack" ->ₛ "data")) # Ptr  |-> d)
-  **  (sll d (cons (h) (l)) )
+  **  ((&((p_pre)  # "sized_stack" ->ₛ "data")) # Ptr  |-> d2)
+  **  (sll d2 (cons (h) (l)) )
 ) \/
 (
 forall (l: (@list Z)) (h: Z) (d: Z) (p_pre_size_2: Z) (PreH1 : (d = 0)) (PreH2 : ((((Zlength (l)) + 1 ) % ( 4294967296 ) ) > 0)) (PreH3 : (p_pre_size_2 = (((Zlength (l)) + 1 ) % ( 4294967296 ) ))) ,
@@ -215,12 +215,12 @@ forall (p_pre: Z) (l: (@list Z)) (h: Z) (d: Z) (p_pre_size_2: Z) (y: Z) (PreH1 :
   **  ((&((p_pre)  # "sized_stack" ->ₛ "size")) # UInt  |-> p_pre_size_2)
   **  ((&((p_pre)  # "sized_stack" ->ₛ "data")) # Ptr  |-> d)
 |--
-  EX (p_pre_size: Z) ,
+  EX (d2: Z)  (p_pre_size: Z) ,
   “ (h = h) ” 
   &&  “ (p_pre_size = (((Zlength (l)) + 1 ) % ( 4294967296 ) )) ”
   &&  ((&((p_pre)  # "sized_stack" ->ₛ "size")) # UInt  |-> p_pre_size)
-  **  ((&((p_pre)  # "sized_stack" ->ₛ "data")) # Ptr  |-> d)
-  **  (sll d (cons (h) (l)) )
+  **  ((&((p_pre)  # "sized_stack" ->ₛ "data")) # Ptr  |-> d2)
+  **  (sll d2 (cons (h) (l)) )
 .
 
 Definition top_partial_solve_wit_1 := 

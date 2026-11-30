@@ -477,3 +477,7 @@ queue_corrected.qcp.c 原先用普通 sllseg 替代 CN IntQueueAux，漏掉 fron
 正式用例之外另有 4 次非法入口对照，均因前条件 UNSAT 被拒绝。QCP 主程序的 26 个原始证明义务仍待完成。
 
 逐输入结果和分阶段成本见[结果与成本](../benchmark/results/queue_all/result-cost.md)。复现输入、夹具证明及回归范围见[修复回执](../benchmark/results/queue_all/tespec/finite-segment-repair.json)。
+
+## slf_sized_stack 的出口链表地址
+
+CN 的抽象栈值只包含大小和元素序列。两份 QCP 翻译的 sizeOf 和 top 现在在出口分别存在量化链表头地址，仍约束返回值并交还栈字段和完整链表资源。47 个输入在两种模式中共 94 次 Auto 测试符合预期。主程序的 30 个原始 QCP 目标通过假设审计和递归内核检查。本轮测试 ITP 暂缓，整组跨语言等价性尚未证明。[结果与成本](../benchmark/results/slf_sized_stack/result-cost.md)

@@ -80,7 +80,7 @@ Qed.
 Lemma proof_of_sizeOf_return_wit_1 : sizeOf_return_wit_1.
 Proof.
 unfold sizeOf_return_wit_1; intros; subst.
- Exists (Z.rem (Zlength l) 4294967296); entailer!.
+ Exists d (Z.rem (Zlength l) 4294967296); entailer!.
 Qed.
 Lemma proof_of_push_return_wit_1 : push_return_wit_1.
 Proof.
@@ -115,7 +115,7 @@ Qed.
 Lemma proof_of_top_return_wit_2 : top_return_wit_2.
 Proof.
 unfold top_return_wit_2; intros; subst.
- sep_apply (sll_fold d h y l ltac:(assumption)); Exists (Z.rem (Zlength l+1) 4294967296); entailer!.
+ sep_apply (sll_fold d h y l ltac:(assumption)); Exists d (Z.rem (Zlength l+1) 4294967296); entailer!.
 Qed.
 Lemma proof_of_top_partial_solve_wit_1 : top_partial_solve_wit_1.
 Proof.
