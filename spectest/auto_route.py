@@ -174,6 +174,17 @@ def _same_counterexample(goal, root, nonempty, timeout_ms):
 
 
 def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=True):
+    from .auto_segment_lists import materialize_segment_lists
+
+    copied, shapes = materialize_segment_lists(record, case, excluded=compiled_names)
+    result = _solve_auto_record_core(copied, case, budget, compiled_names, ground_cache,
+                                     finite_cases=finite_cases)
+    if shapes:
+        result["array_segment_list_shapes"] = shapes
+    return result
+
+
+def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=True):
     # A native scalar parser can treat a bare imported Coq constant as a
     # free integer. Consult its bound definition before that interpretation.
     vc = record["vc"]

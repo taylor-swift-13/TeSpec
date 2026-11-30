@@ -433,3 +433,15 @@ dll_add 的48次原生执行现在全部完成，28 PASS、20 UNKNOWN。原先10
 init_array2 的 inline/modular 12/12 PASS；全组 inline 18 PASS，modular 7 PASS/11 UNKNOWN，剩余来自另外两个未改源码变体。最终 306 次实测回归中六次 UNKNOWN→PASS，其余 300 次判定一致，281 份已生成 Goal 哈希与全部原生分支计数不变；另 25 次前后均未生成 Goal。113 项单元/集成测试，三项环境跳过、零失败；另修正一个历史测试夹具中已经移除的 With e 绑定。
 
 [修复证据与分阶段成本](../benchmark/results/init_array/tespec/boundary-repair.json)保留三批受控测量、首次诊断、按基线行号压缩的额外回归时间/RSS/分支。两次进程内开发探查没有 RSS 观测，显式留空，不进入效率比较。没有修改 QCP/CN 源或二进制，也没有模型/ITP 调用。QCP 六个全称原始 VC 未变，完整证明状态仍待完成。六个原 UNKNOWN 在[台账](../benchmark/results/tespec-unexpected/init-array2-contract-revision.json)中标记为已解决，原始诊断与历史费用按冻结提交保留。
+
+## init_array_rev：与 CN 对齐并重做受影响实验
+
+反向循环的 CN 不变式只要求已初始化后缀的所有权；旧 QCP 用 repeat_Z(0,j) 额外要求后缀全零。现在改为存在列表 ar，保持入口/出口规约、实现、参数与原有预期。CN 的 n>0 也保留。此轮语义审查只覆盖该变体，不宣称其他组均已严格对齐。
+
+修正后实际重生成六个输入 × inline/modular 的 12 次原生执行。Auto 增加基于已锁定内置数组定义的通用有限列表规则：由区间长度推出列表长度，用任意有类型元素变量表示固定长度列表；不把元素采样成零，不改变原始 VC 或执行状态。符号区间继续走原有穷尽有限分解。12/12 PASS，整组 36/36 PASS。
+
+回归复用哈希匹配的原生报告，仅重跑有残余的 Auto：init_array 36、array_load 134、read 122、singleton 14，306/306 均符合预期。单元/组件回归 231 项，6 项跳过、零失败。CN/Fulminate 未变而复用；主程序 init_array2 六个原始 QCP 根的证明、逐根假设审计和递归 coqchk 证书也按精确哈希复用，不声称 Closed under the global context。本次没有模型或测试 ITP 调用。
+
+按用户要求删除旧反向规约对应的 teSpec OFF/ON、Auto、ITP 与非主程序 QCP 结果，包括失效原始运行树和不再引用的证明文件；混合记录中的 CN/Fulminate 测量与共享证明保留。旧规约的全局比较合计停止展示。成本只保留独立范围的已付费用摘要，不沿用旧状态。新的 UNKNOWN 尝试、两轮 Auto 回归均计入修订回执。
+
+[统一结果与成本](../benchmark/results/init_array/result-cost.md) · [修订、实际费用与删除摘要](../benchmark/results/init_array/tespec/reverse-contract-revision.json)

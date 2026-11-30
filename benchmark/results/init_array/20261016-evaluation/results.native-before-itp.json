@@ -2309,7 +2309,6 @@
     },
     {
       "variant": "cn_original:init_array_rev",
-      "paired_qcp_variant": "qcp_existing:b7a4a77f7787fb355002",
       "case": "length_1",
       "initial": {
         "n": 1,
@@ -2317,38 +2316,9 @@
         "storage": "uninitialized char storage"
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "length_1",
-        "value": {
-          "n": 1,
-          "initial_char_values": null,
-          "storage": "uninitialized char storage"
-        },
-        "expected": "PASS",
-        "cn_body": "char cells[1]; init_array2(cells,1u);",
-        "binds": {
-          "args": {
-            "p": 4096,
-            "n": 1
-          },
-          "values": {}
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "body_array_after": [
-            0
-          ],
-          "contract_guarantees": "initialized ownership of all n chars; archived post does not require the zero-valued list",
-          "reference_zero_values_are_informational": true,
-          "n_positive_required": true
-        }
-      },
       "cn_source_sha256": "ba655761be936b454b591413a4af089e40f06067e8c9bb86c960b286700ee284",
-      "qcp_source_sha256": "b7a4a77f7787fb355002d1237dedbbcf33ec6337121590239bf6ea8f63f7feb4",
       "harness": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_1/fulminate.cn.c",
       "harness_sha256": "5b0fee93909a1534e8d5f43f0929c66c304fac2c5a30c5a4627fb3fd5a4baa3f",
-      "binds": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_1/binds.json",
-      "binds_sha256": "099457c99e9450344e074b39ae08c3aab9d532b75e6b01e1e3fb73f52cfb0943",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -2396,117 +2366,10 @@
         "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_1/fulminate-test/stderr.log",
         "status": "PASS"
       },
-      "qcp_execution_wrapper": {
-        "path": "tools/benchmark/with_legacy_strategy_locator.py",
-        "sha256": "0b124185fabde98613a619afa54e21e1bbf04958ff5908b99f45ebad08c16f72",
-        "policy": "Temporary byte-identical strategy locator compatibility, source unchanged."
-      },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_1/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_1/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.1646321220032405,
-        "resources": {
-          "max_process_rss_kib": 19932,
-          "user_seconds": 0.09,
-          "system_seconds": 0.05
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_1/tespec-off/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_1/tespec-off/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_1/tespec-off/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_1/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_1/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.16470554799889214,
-        "resources": {
-          "max_process_rss_kib": 19760,
-          "user_seconds": 0.09,
-          "system_seconds": 0.06
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_1/tespec-on/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_1/tespec-on/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_1/tespec-on/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "runtime_dependency_fixtures": [
-        {
-          "path": "benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/dependencies/init_array_rev.strategies",
-          "sha256": "0df64d8728fb2b3d93c11cf44cb958abe6dd0f6fed56a3341ba7985d64033f16"
-        }
-      ]
+      "tespec_scope": "Removed: superseded reverse invariant; see current-executions.json."
     },
     {
       "variant": "cn_original:init_array_rev",
-      "paired_qcp_variant": "qcp_existing:b7a4a77f7787fb355002",
       "case": "length_2",
       "initial": {
         "n": 2,
@@ -2514,39 +2377,9 @@
         "storage": "uninitialized char storage"
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "length_2",
-        "value": {
-          "n": 2,
-          "initial_char_values": null,
-          "storage": "uninitialized char storage"
-        },
-        "expected": "PASS",
-        "cn_body": "char cells[2]; init_array2(cells,2u);",
-        "binds": {
-          "args": {
-            "p": 4096,
-            "n": 2
-          },
-          "values": {}
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "body_array_after": [
-            0,
-            0
-          ],
-          "contract_guarantees": "initialized ownership of all n chars; archived post does not require the zero-valued list",
-          "reference_zero_values_are_informational": true,
-          "n_positive_required": true
-        }
-      },
       "cn_source_sha256": "ba655761be936b454b591413a4af089e40f06067e8c9bb86c960b286700ee284",
-      "qcp_source_sha256": "b7a4a77f7787fb355002d1237dedbbcf33ec6337121590239bf6ea8f63f7feb4",
       "harness": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_2/fulminate.cn.c",
       "harness_sha256": "838d95ab762fcf9605de483958fae3a30ea5b8ff946bc62dc73540699d8599e5",
-      "binds": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_2/binds.json",
-      "binds_sha256": "707cbde070a92e16afc2a93b10e80fa78a398f6850ef61a19b2a05689b76445a",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -2594,117 +2427,10 @@
         "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_2/fulminate-test/stderr.log",
         "status": "PASS"
       },
-      "qcp_execution_wrapper": {
-        "path": "tools/benchmark/with_legacy_strategy_locator.py",
-        "sha256": "0b124185fabde98613a619afa54e21e1bbf04958ff5908b99f45ebad08c16f72",
-        "policy": "Temporary byte-identical strategy locator compatibility, source unchanged."
-      },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_2/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_2/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.16481995799404103,
-        "resources": {
-          "max_process_rss_kib": 19896,
-          "user_seconds": 0.1,
-          "system_seconds": 0.05
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_2/tespec-off/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_2/tespec-off/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_2/tespec-off/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_2/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_2/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.1646502350049559,
-        "resources": {
-          "max_process_rss_kib": 19964,
-          "user_seconds": 0.09,
-          "system_seconds": 0.06
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_2/tespec-on/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_2/tespec-on/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_2/tespec-on/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "runtime_dependency_fixtures": [
-        {
-          "path": "benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/dependencies/init_array_rev.strategies",
-          "sha256": "0df64d8728fb2b3d93c11cf44cb958abe6dd0f6fed56a3341ba7985d64033f16"
-        }
-      ]
+      "tespec_scope": "Removed: superseded reverse invariant; see current-executions.json."
     },
     {
       "variant": "cn_original:init_array_rev",
-      "paired_qcp_variant": "qcp_existing:b7a4a77f7787fb355002",
       "case": "length_3",
       "initial": {
         "n": 3,
@@ -2712,40 +2438,9 @@
         "storage": "uninitialized char storage"
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "length_3",
-        "value": {
-          "n": 3,
-          "initial_char_values": null,
-          "storage": "uninitialized char storage"
-        },
-        "expected": "PASS",
-        "cn_body": "char cells[3]; init_array2(cells,3u);",
-        "binds": {
-          "args": {
-            "p": 4096,
-            "n": 3
-          },
-          "values": {}
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "body_array_after": [
-            0,
-            0,
-            0
-          ],
-          "contract_guarantees": "initialized ownership of all n chars; archived post does not require the zero-valued list",
-          "reference_zero_values_are_informational": true,
-          "n_positive_required": true
-        }
-      },
       "cn_source_sha256": "ba655761be936b454b591413a4af089e40f06067e8c9bb86c960b286700ee284",
-      "qcp_source_sha256": "b7a4a77f7787fb355002d1237dedbbcf33ec6337121590239bf6ea8f63f7feb4",
       "harness": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_3/fulminate.cn.c",
       "harness_sha256": "418d05f5e9a5001b630bb2ee4c5b2eda3b7a2b1e385e8aa1418da48aa9228128",
-      "binds": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_3/binds.json",
-      "binds_sha256": "d12aad940cb4a0eb74088ae92bbbe224ef063651c7304fa1d80fcc8000dda735",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -2793,117 +2488,10 @@
         "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_3/fulminate-test/stderr.log",
         "status": "PASS"
       },
-      "qcp_execution_wrapper": {
-        "path": "tools/benchmark/with_legacy_strategy_locator.py",
-        "sha256": "0b124185fabde98613a619afa54e21e1bbf04958ff5908b99f45ebad08c16f72",
-        "policy": "Temporary byte-identical strategy locator compatibility, source unchanged."
-      },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_3/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_3/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.21504171899869107,
-        "resources": {
-          "max_process_rss_kib": 20168,
-          "user_seconds": 0.1,
-          "system_seconds": 0.06
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_3/tespec-off/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_3/tespec-off/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_3/tespec-off/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_3/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_3/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.21493628900498152,
-        "resources": {
-          "max_process_rss_kib": 19976,
-          "user_seconds": 0.1,
-          "system_seconds": 0.05
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_3/tespec-on/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_3/tespec-on/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_3/tespec-on/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "runtime_dependency_fixtures": [
-        {
-          "path": "benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/dependencies/init_array_rev.strategies",
-          "sha256": "0df64d8728fb2b3d93c11cf44cb958abe6dd0f6fed56a3341ba7985d64033f16"
-        }
-      ]
+      "tespec_scope": "Removed: superseded reverse invariant; see current-executions.json."
     },
     {
       "variant": "cn_original:init_array_rev",
-      "paired_qcp_variant": "qcp_existing:b7a4a77f7787fb355002",
       "case": "length_5",
       "initial": {
         "n": 5,
@@ -2911,42 +2499,9 @@
         "storage": "uninitialized char storage"
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "length_5",
-        "value": {
-          "n": 5,
-          "initial_char_values": null,
-          "storage": "uninitialized char storage"
-        },
-        "expected": "PASS",
-        "cn_body": "char cells[5]; init_array2(cells,5u);",
-        "binds": {
-          "args": {
-            "p": 4096,
-            "n": 5
-          },
-          "values": {}
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "body_array_after": [
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "contract_guarantees": "initialized ownership of all n chars; archived post does not require the zero-valued list",
-          "reference_zero_values_are_informational": true,
-          "n_positive_required": true
-        }
-      },
       "cn_source_sha256": "ba655761be936b454b591413a4af089e40f06067e8c9bb86c960b286700ee284",
-      "qcp_source_sha256": "b7a4a77f7787fb355002d1237dedbbcf33ec6337121590239bf6ea8f63f7feb4",
       "harness": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_5/fulminate.cn.c",
       "harness_sha256": "531d1d46d904d9b271f9477e9ec5eee9a676270158c970e8f474b2cf1e0ff55e",
-      "binds": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_5/binds.json",
-      "binds_sha256": "2a9cfad549c55f23d10f6653ea426d647fd7b90c0b874aeb89ac2d11111a3554",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -2994,117 +2549,10 @@
         "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_5/fulminate-test/stderr.log",
         "status": "PASS"
       },
-      "qcp_execution_wrapper": {
-        "path": "tools/benchmark/with_legacy_strategy_locator.py",
-        "sha256": "0b124185fabde98613a619afa54e21e1bbf04958ff5908b99f45ebad08c16f72",
-        "policy": "Temporary byte-identical strategy locator compatibility, source unchanged."
-      },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_5/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_5/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.2147961650043726,
-        "resources": {
-          "max_process_rss_kib": 19984,
-          "user_seconds": 0.09,
-          "system_seconds": 0.07
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_5/tespec-off/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_5/tespec-off/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_5/tespec-off/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_5/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_5/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.2147751949960366,
-        "resources": {
-          "max_process_rss_kib": 19852,
-          "user_seconds": 0.12,
-          "system_seconds": 0.04
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_5/tespec-on/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_5/tespec-on/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_5/tespec-on/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "runtime_dependency_fixtures": [
-        {
-          "path": "benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/dependencies/init_array_rev.strategies",
-          "sha256": "0df64d8728fb2b3d93c11cf44cb958abe6dd0f6fed56a3341ba7985d64033f16"
-        }
-      ]
+      "tespec_scope": "Removed: superseded reverse invariant; see current-executions.json."
     },
     {
       "variant": "cn_original:init_array_rev",
-      "paired_qcp_variant": "qcp_existing:b7a4a77f7787fb355002",
       "case": "length_8",
       "initial": {
         "n": 8,
@@ -3112,45 +2560,9 @@
         "storage": "uninitialized char storage"
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "length_8",
-        "value": {
-          "n": 8,
-          "initial_char_values": null,
-          "storage": "uninitialized char storage"
-        },
-        "expected": "PASS",
-        "cn_body": "char cells[8]; init_array2(cells,8u);",
-        "binds": {
-          "args": {
-            "p": 4096,
-            "n": 8
-          },
-          "values": {}
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "body_array_after": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "contract_guarantees": "initialized ownership of all n chars; archived post does not require the zero-valued list",
-          "reference_zero_values_are_informational": true,
-          "n_positive_required": true
-        }
-      },
       "cn_source_sha256": "ba655761be936b454b591413a4af089e40f06067e8c9bb86c960b286700ee284",
-      "qcp_source_sha256": "b7a4a77f7787fb355002d1237dedbbcf33ec6337121590239bf6ea8f63f7feb4",
       "harness": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_8/fulminate.cn.c",
       "harness_sha256": "bef1373ab98a72645d5d987895464233cc7d1b88d5a0ee4df27a8e6a22ac7c7d",
-      "binds": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_8/binds.json",
-      "binds_sha256": "58490242ece095780399f48b4b819daba7ffb91f77b873266e1b6cae091b12b2",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -3198,117 +2610,10 @@
         "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_8/fulminate-test/stderr.log",
         "status": "PASS"
       },
-      "qcp_execution_wrapper": {
-        "path": "tools/benchmark/with_legacy_strategy_locator.py",
-        "sha256": "0b124185fabde98613a619afa54e21e1bbf04958ff5908b99f45ebad08c16f72",
-        "policy": "Temporary byte-identical strategy locator compatibility, source unchanged."
-      },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_8/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_8/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.21473209200485144,
-        "resources": {
-          "max_process_rss_kib": 19916,
-          "user_seconds": 0.14,
-          "system_seconds": 0.04
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_8/tespec-off/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_8/tespec-off/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_8/tespec-off/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_8/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_8/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.21482609100348782,
-        "resources": {
-          "max_process_rss_kib": 20104,
-          "user_seconds": 0.14,
-          "system_seconds": 0.04
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_8/tespec-on/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_8/tespec-on/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_8/tespec-on/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "runtime_dependency_fixtures": [
-        {
-          "path": "benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/dependencies/init_array_rev.strategies",
-          "sha256": "0df64d8728fb2b3d93c11cf44cb958abe6dd0f6fed56a3341ba7985d64033f16"
-        }
-      ]
+      "tespec_scope": "Removed: superseded reverse invariant; see current-executions.json."
     },
     {
       "variant": "cn_original:init_array_rev",
-      "paired_qcp_variant": "qcp_existing:b7a4a77f7787fb355002",
       "case": "length_13",
       "initial": {
         "n": 13,
@@ -3316,50 +2621,9 @@
         "storage": "uninitialized char storage"
       },
       "expected": "PASS",
-      "plan_case": {
-        "id": "length_13",
-        "value": {
-          "n": 13,
-          "initial_char_values": null,
-          "storage": "uninitialized char storage"
-        },
-        "expected": "PASS",
-        "cn_body": "char cells[13]; init_array2(cells,13u);",
-        "binds": {
-          "args": {
-            "p": 4096,
-            "n": 13
-          },
-          "values": {}
-        },
-        "precondition_valid": true,
-        "oracle": {
-          "body_array_after": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "contract_guarantees": "initialized ownership of all n chars; archived post does not require the zero-valued list",
-          "reference_zero_values_are_informational": true,
-          "n_positive_required": true
-        }
-      },
       "cn_source_sha256": "ba655761be936b454b591413a4af089e40f06067e8c9bb86c960b286700ee284",
-      "qcp_source_sha256": "b7a4a77f7787fb355002d1237dedbbcf33ec6337121590239bf6ea8f63f7feb4",
       "harness": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_13/fulminate.cn.c",
       "harness_sha256": "4d3051c9d34d092fe0a9b64eb67dfcf0f76e2e0793166b23579469ca8cf7b402",
-      "binds": "benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_13/binds.json",
-      "binds_sha256": "97c68982b9159dba5df7800c077d149c40eee175fa8224249320ba55d98e01b5",
       "precondition_valid": true,
       "fulminate_pipeline": {
         "command": [
@@ -3407,141 +2671,17 @@
         "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_13/fulminate-test/stderr.log",
         "status": "PASS"
       },
-      "qcp_execution_wrapper": {
-        "path": "tools/benchmark/with_legacy_strategy_locator.py",
-        "sha256": "0b124185fabde98613a619afa54e21e1bbf04958ff5908b99f45ebad08c16f72",
-        "policy": "Temporary byte-identical strategy locator compatibility, source unchanged."
-      },
-      "tespec_off": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_13/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_13/tespec-off/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--no-spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.26487267699849326,
-        "resources": {
-          "max_process_rss_kib": 20032,
-          "user_seconds": 0.16,
-          "system_seconds": 0.05
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_13/tespec-off/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_13/tespec-off/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_13/tespec-off/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "tespec_on": {
-        "command": [
-          "/usr/bin/python3",
-          "/home/yangfp/teSpec/tools/benchmark/with_legacy_strategy_locator.py",
-          "--source",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--",
-          "/usr/bin/python3",
-          "-m",
-          "spectest",
-          "run",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/qcp/init_array_rev.qcp.c",
-          "--function",
-          "init_array2",
-          "--binds",
-          "/home/yangfp/teSpec/benchmark/programs/init_array/variants/cn_original_init_array_rev/tests/20261016-evaluation/length_13/binds.json",
-          "--execution-mode",
-          "all-boundaries",
-          "--output-dir",
-          "/home/yangfp/teSpec/benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_13/tespec-on/artifacts",
-          "--timeout",
-          "30",
-          "--compact",
-          "--spatial-smt",
-          "--spatial-smt-timeout-ms",
-          "2000",
-          "-I",
-          "/home/yangfp/teSpec/runtime/qcip/QCP_examples/QCP_demos_human",
-          "-I",
-          "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple"
-        ],
-        "exit_code": 1,
-        "wall_seconds": 0.26505046800593846,
-        "resources": {
-          "max_process_rss_kib": 20012,
-          "user_seconds": 0.16,
-          "system_seconds": 0.06
-        },
-        "tokens": 0,
-        "model_calls": 0,
-        "stdout": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_13/tespec-on/stdout.log",
-        "stderr": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_13/tespec-on/stderr.log",
-        "report": "benchmark/results/init_array/20261016-evaluation/cn_original_init_array_rev/length_13/tespec-on/artifacts/report.json",
-        "statuses": [
-          "UNKNOWN"
-        ],
-        "status": "UNKNOWN"
-      },
-      "runtime_dependency_fixtures": [
-        {
-          "path": "benchmark/programs/init_array/variants/qcp_existing_b7a4a77f7787fb355002/dependencies/init_array_rev.strategies",
-          "sha256": "0df64d8728fb2b3d93c11cf44cb958abe6dd0f6fed56a3341ba7985d64033f16"
-        }
-      ]
+      "tespec_scope": "Removed: superseded reverse invariant; see current-executions.json."
     }
   ],
   "summary": {
-    "configurations": 3,
-    "variant_language_records": 6,
+    "scope": "CN/Fulminate totals only; old reverse teSpec results deleted. Current Auto matrix is separate.",
     "case_pairs": 18,
-    "expected": {
-      "PASS": 18
-    },
     "fulminate_test": {
       "statuses": {
         "PASS": 18
       },
       "expected_matches": 18
-    },
-    "tespec_off": {
-      "statuses": {
-        "PASS": 6,
-        "UNKNOWN": 12
-      },
-      "expected_matches": 6
-    },
-    "tespec_on": {
-      "statuses": {
-        "PASS": 6,
-        "UNKNOWN": 12
-      },
-      "expected_matches": 6
     }
   }
 }
