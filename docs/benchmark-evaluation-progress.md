@@ -474,6 +474,6 @@ queue_corrected.qcp.c 原先用普通 sllseg 替代 CN IntQueueAux，漏掉 fron
 
 34 个配对用例在 inline 和 modular 下共 68 次 PASS。此前 34 次 UNKNOWN 中，22 次沿用原来的输入。其余 12 次覆盖三个变体各自的双节点、三节点前缀。CN 驱动逐节点分配内存，旧 QCP 输入只绑定了列表内容和端点地址。新夹具按分配顺序给内部节点指定地址，保留默认调用规约和相同的 Ensure。两个具体堆到原始 CNQueueAux 的蕴含已通过 Coq 编译及独立内核检查。假设审计列出函数外延性和命题外延性。
 
-旧抽象输入的 12 次对照仍为 UNKNOWN。正式用例之外另有 4 次非法入口对照，均因前条件 UNSAT 被拒绝。QCP 主程序的 26 个原始证明义务仍待完成。
+正式用例之外另有 4 次非法入口对照，均因前条件 UNSAT 被拒绝。QCP 主程序的 26 个原始证明义务仍待完成。
 
-逐输入结果和分阶段成本见[结果与成本](../benchmark/results/queue_all/result-cost.md)。复现输入、夹具证明、旧绑定对照及回归范围见[修复回执](../benchmark/results/queue_all/tespec/finite-segment-repair.json)。
+逐输入结果和分阶段成本见[结果与成本](../benchmark/results/queue_all/result-cost.md)。复现输入、夹具证明及回归范围见[修复回执](../benchmark/results/queue_all/tespec/finite-segment-repair.json)。

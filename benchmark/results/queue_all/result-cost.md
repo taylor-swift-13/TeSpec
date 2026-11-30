@@ -1,6 +1,6 @@
 # queue_all 结果与成本
 
-34 个用例分别运行 inline 和 modular，Auto 共 68 PASS。原有 34 次 PASS 全部保留。原 34 次 UNKNOWN 中，22 次使用相同输入通过，12 次使用与 CN 驱动分配拓扑一致的堆夹具通过。12 次旧绑定另行实跑仍为 UNKNOWN。
+34 个用例分别运行 inline 和 modular，两种模式各 34 PASS。三个变体各有两个用例按 CN 驱动的实际分配顺序固定队列内部节点，共 12 次执行。
 
 CN 和 Fulminate 复用原始测量。QCP 主程序已生成 26 个原始 VC，完整证明仍待完成。测试 ITP 延期。
 

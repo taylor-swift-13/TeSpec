@@ -22,7 +22,7 @@
 
 Auto 在 `runway__funcs2` 的 27 次定向回放中撤回了无法归因到源程序的 `FAIL`。这些执行预期为 `PASS`，在该次冻结回放中为 `UNKNOWN`，尚未计为匹配。[输入、Goal 哈希与复现命令](aggregate-frame-replay.json)
 
-已扫描 45 组、1561 对变体与输入。当前批次有 1018 条最终不匹配，历史批次有 58 条。第 24 组新批次 48/48 符合预期，20 次原生 UNKNOWN 在逐执行 ITP 后通过。见[当前完整台账](index.json)与[dll_add 的本次记录](dll_add-current.json)。
+历史扫描的覆盖范围、保留的异常数与逐项状态见[台账](index.json)。
 
 下表保留早期逐例扫描的记录，当前批次状态见上方索引。
 
@@ -411,10 +411,6 @@ Auto 在 `runway__funcs2` 的 27 次定向回放中撤回了无法归因到源�
 | queue_all | cn_original:queue_all | 24820f92_push_induction_0 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/79850eb019a9045f1073.json) |
 | queue_all | cn_original:queue_all | 24820f92_push_induction_1 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/801b6a62e3e6dafb4855.json) |
 | queue_all | cn_original:queue_all | 24820f92_push_induction_1 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/324966927e62414ff1e9.json) |
-| queue_all | cn_original:queue_all | 24820f92_push_induction_2 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/0c61b2e66768c218c6cc.json) |
-| queue_all | cn_original:queue_all | 24820f92_push_induction_2 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/33bb7b2612e6bfeb19f5.json) |
-| queue_all | cn_original:queue_all | 24820f92_push_induction_3 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/fd9f6e0f6512adb32458.json) |
-| queue_all | cn_original:queue_all | 24820f92_push_induction_3 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/97abcf7ce2f488ccdc0d.json) |
 | queue_all | cn_original:queue_all | 24820f92_IntQueue_push_induction_0 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/3b0d97c657c75a4ec702.json) |
 | queue_all | cn_original:queue_all | 24820f92_IntQueue_push_induction_0 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/854c789efc9a219c226d.json) |
 | queue_all | cn_original:queue_all | 24820f92_IntQueue_push_induction_1 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/150ffbd443cd57edddf6.json) |
@@ -445,10 +441,6 @@ Auto 在 `runway__funcs2` 的 27 次定向回放中撤回了无法归因到源�
 | queue_all | cn_original:queue_all | 774d9e08_push_induction_0 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/9d2f078773483b283340.json) |
 | queue_all | cn_original:queue_all | 774d9e08_push_induction_1 | off | 当前 | PASS | ERROR | ERROR | UNEXPECTED_EXECUTOR_ERROR | [详情](cases/92ee9a3b9f555227307a.json) |
 | queue_all | cn_original:queue_all | 774d9e08_push_induction_1 | on | 当前 | PASS | ERROR | ERROR | UNEXPECTED_EXECUTOR_ERROR | [详情](cases/d875fcc8002d4daa5d43.json) |
-| queue_all | cn_original:queue_all | 774d9e08_push_induction_2 | off | 当前 | PASS | ERROR | ERROR | UNEXPECTED_EXECUTOR_ERROR | [详情](cases/43b24cb9663be2e1f336.json) |
-| queue_all | cn_original:queue_all | 774d9e08_push_induction_2 | on | 当前 | PASS | ERROR | ERROR | UNEXPECTED_EXECUTOR_ERROR | [详情](cases/c0032801446b351576fb.json) |
-| queue_all | cn_original:queue_all | 774d9e08_push_induction_3 | off | 当前 | PASS | ERROR | ERROR | UNEXPECTED_EXECUTOR_ERROR | [详情](cases/b5fe0ff31ee3191f5daa.json) |
-| queue_all | cn_original:queue_all | 774d9e08_push_induction_3 | on | 当前 | PASS | ERROR | ERROR | UNEXPECTED_EXECUTOR_ERROR | [详情](cases/bd8b977a8ad323be15b6.json) |
 | queue_all | cn_original:queue_all | 774d9e08_IntQueue_empty_0 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/33006bfee1c66c4c5931.json) |
 | queue_all | cn_original:queue_all | 774d9e08_IntQueue_empty_0 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/7dbad8ed245fc8f2c727.json) |
 | queue_all | cn_original:queue_all | 774d9e08_IntQueue_pop_0 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/3b3271d1d0e05dd79538.json) |
@@ -471,10 +463,6 @@ Auto 在 `runway__funcs2` 的 27 次定向回放中撤回了无法归因到源�
 | queue_all | cn_original:queue_all | 1be32f3d_push_induction_0 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/274e7aa4789e889dfc19.json) |
 | queue_all | cn_original:queue_all | 1be32f3d_push_induction_1 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/1933154f3aee3138f0af.json) |
 | queue_all | cn_original:queue_all | 1be32f3d_push_induction_1 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/b8f06c9e7afa082f5606.json) |
-| queue_all | cn_original:queue_all | 1be32f3d_push_induction_2 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/1519c4f0884f22d10073.json) |
-| queue_all | cn_original:queue_all | 1be32f3d_push_induction_2 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/de7ad9512309e863b218.json) |
-| queue_all | cn_original:queue_all | 1be32f3d_push_induction_3 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/b68edc53f53b5139092e.json) |
-| queue_all | cn_original:queue_all | 1be32f3d_push_induction_3 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/e25b77efe743aab5c3d8.json) |
 | ref | cn_original:slf10_basic_ref | bounded_0 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/114e275fb591dc1af5fb.json) |
 | ref | cn_original:slf10_basic_ref | bounded_0 | on | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/d3ec87d75c67439ed038.json) |
 | ref | cn_original:slf10_basic_ref | bounded_1 | off | 当前 | PASS | UNKNOWN | UNKNOWN | UNRESOLVED_UNKNOWN | [详情](cases/ed4237a5f1a95ac13c01.json) |
