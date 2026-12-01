@@ -19,7 +19,9 @@ int main()
     unsigned int *x = cn_malloc(sizeof(unsigned int));
     *x = 5;
     unsigned int res = get(x);
+    /*@ Assert res == 5 && data_at(x,unsigned int,res) */
     *x = 6;
+    /*@ Assert data_at(x,unsigned int,6) */
     unsigned int **p = bad(x);
   return 0;
 }

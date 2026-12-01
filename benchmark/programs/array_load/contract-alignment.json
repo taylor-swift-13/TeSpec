@@ -4,15 +4,15 @@
   "reference_language": "CN",
   "plan": {
     "path": "benchmark/programs/array_load/evaluation-plan.json",
-    "sha256": "e7f1eb80936e2bbbb99ef1adbafe00eec4fa077116ffa56d423f47295ebd7747"
+    "sha256": "e939b13926b89c03bea844a87be5c5add3f0238c0e01b450f2bcacfa6182333e"
   },
-  "scope": "Helper array_load_read/read only. All three CN source variants retain their exact bytes. Separate client obligations remain pending.",
+  "scope": "Strong and weak read contracts, plus the six original client checks under their initialized [0,1,2] test input. Extracted verify_main entry is a caller-owned region fixture.",
   "target": {
     "architecture_bits": 32,
     "int_bits": 32,
     "memory_scope": "Typed, initialized int-array cells with corresponding C layout; not an equivalence claim across different C memory/provenance models."
   },
-  "status": "HELPERS_REVIEWED_CLIENTS_PENDING",
+  "status": "HELPERS_AND_CLIENT_CALLEES_REVIEWED",
   "families": {
     "ownership_only": {
       "cn": "Require ownership of initialized cells p[0..n), with 0 <= i < n. Return ownership of initialized cells; output values and return are unconstrained.",
@@ -78,7 +78,7 @@
       },
       "qcp_source": {
         "path": "benchmark/programs/array_load/variants/qcp_existing_3f5666557099c82f3a7f/qcp/array_client_region.qcp.c",
-        "sha256": "690f5f3abab59ad1fbbdda2794fd9470003b662c44f987ff32de28297f8c2d66"
+        "sha256": "f2b9009210b209f24ed6b5c57feb81fe418b7477511014cef0fccfdfca512d17"
       },
       "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
       "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
@@ -98,7 +98,7 @@
       },
       "qcp_source": {
         "path": "benchmark/programs/array_load/variants/qcp_existing_4db2e7679674e4fa189b/qcp/array_main_cast.qcp.c",
-        "sha256": "7235aaf19db5d73986816766e06b26292accace8d471610c2d8c3fc20150e53f"
+        "sha256": "bf89aea24d69db74bb06f77751e9bb3ccc7b224086a465d22dfede2aee55fdf2"
       },
       "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
       "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
@@ -118,7 +118,7 @@
       },
       "qcp_source": {
         "path": "benchmark/programs/array_load/variants/qcp_existing_601105f7c1b14876ab6b/qcp/array_load_strong_client.qcp.c",
-        "sha256": "4f5693bc26ea462e435f686538a8de757ca22ba41a0002ed9330e82593ca22bd"
+        "sha256": "93b21c4b7e7e21bbabefddb3623a8c92556103d585a373246925fcd8ba5c3c76"
       },
       "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
       "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
@@ -138,7 +138,7 @@
       },
       "qcp_source": {
         "path": "benchmark/programs/array_load/variants/qcp_existing_b564655252fc58675883/qcp/array_client_live.qcp.c",
-        "sha256": "b564655252fc586758837e4b271c8463c63296f98dbcc1c86d7daf5efd7f6206"
+        "sha256": "9cb17fdd8d91b56be9c448a1b981c1e43af667adad78fabaf5b63bcea855995d"
       },
       "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
       "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
@@ -158,7 +158,7 @@
       },
       "qcp_source": {
         "path": "benchmark/programs/array_load/variants/qcp_existing_b81e3635ab64c5e76ceb/qcp/array_client_bound.qcp.c",
-        "sha256": "71b6b7057ac4869f74bf081b3896e3280bec1b48074db23c531dab54fa15180a"
+        "sha256": "f37748978ec57d355d7c562aa9386daca56b6ed635054fb0327415968300706b"
       },
       "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
       "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
@@ -197,7 +197,7 @@
       },
       "qcp_source": {
         "path": "benchmark/programs/array_load/variants/qcp_existing_ede5a0b94d9e12e5f6e1/qcp/array_main_verified.qcp.c",
-        "sha256": "ede5a0b94d9e12e5f6e1dfac6b185cbb41f503d5630d2fc5f16f004e6102e600"
+        "sha256": "533e84532e856130e1b6bcb856a31796f6ee3cbdeb59011dab333bbb53474d12"
       },
       "cn_contract_sha256": "f1caaf801b2cdcf2a024206528b441974f3f74ef6af6940815e5e68bb5f813da",
       "qcp_contract_sha256": "22d81d3ceb0cbbf111e5d6a483035d1ed09b70d27d4e60d7a8460ff32311cf53",
@@ -217,70 +217,12 @@
       },
       "qcp_source": {
         "path": "benchmark/programs/array_load/variants/qcp_existing_f78ba1fe72ebdd4fb877/qcp/array_load_weak_client.qcp.c",
-        "sha256": "4d22c8da03fd34ea9f6010a56f0601ae254b9655ebee03c6a609be4f51bcb144"
+        "sha256": "604ae17420d656d5ee9bff4911ddd6c58478c747231d2e1f3d5294fa6960cfac"
       },
       "cn_contract_sha256": "99e87543ba8eddf3f6eb8dcdafe2b31e6e6c2d0999ba548b975e4a1eff82dce0",
       "qcp_contract_sha256": "dcda78669542fd45fd7591f481167ead471d2a7fe864ecd0625e9820e9a2c557",
       "review_status": "REVIEWED_STRUCTURAL_CORRESPONDENCE",
       "formal_cross_logic_equivalence": "NOT_PROVED"
-    }
-  ],
-  "pending_pairs": [
-    {
-      "cn_variant": "cn_original:array_load.broken",
-      "qcp_variant": "qcp_existing:3f5666557099c82f3a7f",
-      "cn_function": "main",
-      "qcp_function": "verify_main",
-      "status": "PENDING_CLIENT_SEMANTICS",
-      "same_contract_comparison": false
-    },
-    {
-      "cn_variant": "cn_original:array_load.broken",
-      "qcp_variant": "qcp_existing:4db2e7679674e4fa189b",
-      "cn_function": "main",
-      "qcp_function": "main",
-      "status": "PENDING_CLIENT_SEMANTICS",
-      "same_contract_comparison": false
-    },
-    {
-      "cn_variant": "cn_original:array_load.broken",
-      "qcp_variant": "qcp_existing:601105f7c1b14876ab6b",
-      "cn_function": "main",
-      "qcp_function": "main",
-      "status": "PENDING_CLIENT_SEMANTICS",
-      "same_contract_comparison": false
-    },
-    {
-      "cn_variant": "cn_original:array_load.broken",
-      "qcp_variant": "qcp_existing:b564655252fc58675883",
-      "cn_function": "main",
-      "qcp_function": "verify_main",
-      "status": "PENDING_CLIENT_SEMANTICS",
-      "same_contract_comparison": false
-    },
-    {
-      "cn_variant": "cn_original:array_load.broken",
-      "qcp_variant": "qcp_existing:b81e3635ab64c5e76ceb",
-      "cn_function": "main",
-      "qcp_function": "verify_main",
-      "status": "PENDING_CLIENT_SEMANTICS",
-      "same_contract_comparison": false
-    },
-    {
-      "cn_variant": "cn_original:array_load.broken",
-      "qcp_variant": "qcp_existing:ede5a0b94d9e12e5f6e1",
-      "cn_function": "main",
-      "qcp_function": "main",
-      "status": "PENDING_CLIENT_SEMANTICS",
-      "same_contract_comparison": false
-    },
-    {
-      "cn_variant": "cn_original:array_load.broken",
-      "qcp_variant": "qcp_existing:f78ba1fe72ebdd4fb877",
-      "cn_function": "main",
-      "qcp_function": "main",
-      "status": "PENDING_CLIENT_SEMANTICS",
-      "same_contract_comparison": false
     }
   ],
   "change": {
@@ -313,5 +255,86 @@
     "scope": "Unchanged primary sources. CN verifies the entire strong translation unit; QCP certificate covers only read and its two original VC.",
     "qcp_qualification": "Audited runtime C type parameters and FunctionalExtensionality.functional_extensionality_dep; not globally closed.",
     "reused": true
-  }
+  },
+  "pending_pairs": [
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:3f5666557099c82f3a7f",
+      "cn_function": "main",
+      "qcp_function": "verify_main",
+      "status": "NO_EXPLICIT_CN_CLIENT_CONTRACT",
+      "same_contract_comparison": false,
+      "callee_contract": "ownership_only",
+      "boundary": "extracted caller-owned array",
+      "client_checks": "REVIEWED"
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:4db2e7679674e4fa189b",
+      "cn_function": "main",
+      "qcp_function": "main",
+      "status": "NO_EXPLICIT_CN_CLIENT_CONTRACT",
+      "same_contract_comparison": false,
+      "callee_contract": "ownership_only",
+      "boundary": "implicit CN main; explicit QCP driver contract",
+      "client_checks": "REVIEWED"
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:601105f7c1b14876ab6b",
+      "cn_function": "main",
+      "qcp_function": "main",
+      "status": "NO_EXPLICIT_CN_CLIENT_CONTRACT",
+      "same_contract_comparison": false,
+      "callee_contract": "ownership_only",
+      "boundary": "implicit CN main; explicit QCP driver contract",
+      "client_checks": "REVIEWED"
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:b564655252fc58675883",
+      "cn_function": "main",
+      "qcp_function": "verify_main",
+      "status": "NO_EXPLICIT_CN_CLIENT_CONTRACT",
+      "same_contract_comparison": false,
+      "callee_contract": "ownership_only",
+      "boundary": "extracted caller-owned array",
+      "client_checks": "REVIEWED"
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:b81e3635ab64c5e76ceb",
+      "cn_function": "main",
+      "qcp_function": "verify_main",
+      "status": "NO_EXPLICIT_CN_CLIENT_CONTRACT",
+      "same_contract_comparison": false,
+      "callee_contract": "ownership_only",
+      "boundary": "extracted caller-owned array",
+      "client_checks": "REVIEWED"
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:ede5a0b94d9e12e5f6e1",
+      "cn_function": "main",
+      "qcp_function": "main",
+      "status": "NO_EXPLICIT_CN_CLIENT_CONTRACT",
+      "same_contract_comparison": false,
+      "callee_contract": "ownership_only",
+      "boundary": "implicit CN main; explicit QCP driver contract",
+      "client_checks": "REVIEWED"
+    },
+    {
+      "cn_variant": "cn_original:array_load.broken",
+      "qcp_variant": "qcp_existing:f78ba1fe72ebdd4fb877",
+      "cn_function": "main",
+      "qcp_function": "main",
+      "status": "NO_EXPLICIT_CN_CLIENT_CONTRACT",
+      "same_contract_comparison": false,
+      "callee_contract": "ownership_only",
+      "boundary": "implicit CN main; explicit QCP driver contract",
+      "client_checks": "REVIEWED"
+    }
+  ],
+  "client_assertion_frame": "At each scalar check use the CN return variable directly. Immediately after first=a, second=a+1 or third=a+2, the pointed-to value is Znth(i,xs,0) of the current owned three-cell array. The existential xs describes the actual current contents, and only position i is constrained. The extracted wrapper returns ownership without fixing exit contents.",
+  "fulminate_source_commit": "5862127f56b5f08279f3265cc3b51c63010f3307"
 }

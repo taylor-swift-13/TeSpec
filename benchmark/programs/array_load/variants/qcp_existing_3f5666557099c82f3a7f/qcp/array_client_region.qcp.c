@@ -8,21 +8,27 @@ int read (int *p, int n, int i)
 {
   return p[i];
 }
+
+int array_load_read (int *p, int n, int i)
+/*@ With (l: list Z) Require 0 <= i && i < n && IntArray::full(p,n,l) Ensure exists l2, IntArray::full(p,n,l2) */
+{
+  return p[i];
+}
 int verify_main(int *a)
-/*@ Require IntArray::full(a,3,cons(0,cons(1,cons(2,nil)))) Ensure __return == 0 && IntArray::full(a,3,cons(0,cons(1,cons(2,nil)))) */
+/*@ Require IntArray::full(a,3,cons(0,cons(1,cons(2,nil)))) Ensure exists (out: list Z), __return == 0 && IntArray::full(a,3,out) */
 {
     
-    int zero = read(a, 3, 0);
-/*@ Assert zero == 0 && IntArray::full(a,3,cons(0,cons(1,cons(2,nil)))) */
+    int zero = array_load_read(a, 3, 0);
+/*@ zero == 0 */
     int *first = a;
-/*@ Assert Znth(0,cons(0,cons(1,cons(2,nil))),0) == 0 && IntArray::full(a,3,cons(0,cons(1,cons(2,nil)))) * data_at(&zero,int,zero) * data_at(&first,int*,first) */
-    int one = read(a, 3, 1);
-/*@ Assert one == 1 && IntArray::full(a,3,cons(0,cons(1,cons(2,nil)))) * data_at(&zero,int,zero) * data_at(&first,int*,first) */
+/*@ exists (xs: list Z), Znth(0,xs,0) == 0 && IntArray::full(a,3,xs) */
+    int one = array_load_read(a, 3, 1);
+/*@ one == 1 */
     int *second = a + 1;
-/*@ Assert Znth(1,cons(0,cons(1,cons(2,nil))),0) == 1 && IntArray::full(a,3,cons(0,cons(1,cons(2,nil)))) * data_at(&zero,int,zero) * data_at(&first,int*,first) * data_at(&one,int,one) * data_at(&second,int*,second) */
-    int two = read(a, 3, 2);
-/*@ Assert two == 2 && IntArray::full(a,3,cons(0,cons(1,cons(2,nil)))) * data_at(&zero,int,zero) * data_at(&first,int*,first) * data_at(&one,int,one) * data_at(&second,int*,second) */
+/*@ exists (xs: list Z), Znth(1,xs,0) == 1 && IntArray::full(a,3,xs) */
+    int two = array_load_read(a, 3, 2);
+/*@ two == 2 */
     int *third = a + 2;
-/*@ Assert Znth(2,cons(0,cons(1,cons(2,nil))),0) == 2 && IntArray::full(a,3,cons(0,cons(1,cons(2,nil)))) * data_at(&zero,int,zero) * data_at(&first,int*,first) * data_at(&one,int,one) * data_at(&second,int*,second) * data_at(&two,int,two) * data_at(&third,int*,third) */
+/*@ exists (xs: list Z), Znth(2,xs,0) == 2 && IntArray::full(a,3,xs) */
   return 0;
 }

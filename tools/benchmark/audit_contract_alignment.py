@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 from organize_tespec_routes import digest, inputs, reusable_row
@@ -33,8 +34,9 @@ def checked(record):
             "changed artifact: " + record["path"])
 
 
-def contract(path, function):
-    text = (ROOT / path).read_text()
+def contract(path, function, text=None):
+    if text is None:
+        text = (ROOT / path).read_text()
     matches = re.findall(r"\b" + re.escape(function) +
                          r"\s*\([^;{}]*\)\s*(/\*@.*?\*/)\s*\{", text, re.S)
     require(len(matches) == 1, "ambiguous function contract: " + path + "/" + function)
@@ -144,9 +146,16 @@ def audit(group):
                            ("value", "cn_body", "binds", "expected", "precondition_valid")):
                     continue
                 other = files[r["paired_qcp_variant"]]["qcp"]
-                require(sha(other["path"]) == other["sha256"] == r["qcp_source_sha256"],
-                        "historical QCP source changed")
-                if re.sub(r"\s+", "", contract(other["path"], item["qcp_function"])) != re.sub(
+                data = (ROOT / other["path"]).read_bytes()
+                if hashlib.sha256(data).hexdigest() != r["qcp_source_sha256"]:
+                    commit = review.get("fulminate_source_commit", "")
+                    require(bool(re.fullmatch(r"[0-9a-f]{40}", commit)),
+                            "missing pinned source commit for historical QCP input")
+                    data = subprocess.check_output(
+                        ["git", "show", commit + ":" + other["path"]], cwd=ROOT)
+                require(hashlib.sha256(data).hexdigest() == r["qcp_source_sha256"],
+                        "historical QCP source hash mismatch")
+                if re.sub(r"\s+", "", contract(other["path"], item["qcp_function"], data.decode())) != re.sub(
                         r"\s+", "", contract(item["qcp_source"]["path"], item["qcp_function"])):
                     continue
                 candidates.append(i)

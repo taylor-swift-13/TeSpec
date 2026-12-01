@@ -1,33 +1,35 @@
 # queue_all 结果与成本
 
-34 个用例分别运行 inline 和 modular，两种模式各 34 PASS。三个变体各有两个用例按 CN 驱动的实际分配顺序固定队列内部节点，共 12 次执行。
+两种执行模式共 68 次，68 次符合预期。本轮按修改的文件哈希重测 18 次，复用 50 次。测试 ITP 暂缓。
 
-CN 和 Fulminate 复用原始测量。QCP 主程序已生成 26 个原始 VC，完整证明仍待完成。测试 ITP 延期。
+|模式|符合预期 / 总数|实际结果|
+|---|---:|---|
+|inline|34 / 34|PASS 34|
+|modular|34 / 34|PASS 34|
 
-|工具|模式|阶段|已测次数|平均秒|最大进程 RSS（KiB）|token|
-|---|---|---|---:|---:|---:|---:|
-|cn|—|主程序验证|1|0.064547|45800.0|0|
-|fulminate|—|locked_original_build|34|0.129102|46652|0|
-|fulminate|—|compatibility_instrument_compile_first_run|34|0.478874|47488|0|
-|fulminate|—|compatibility_execution|34|0.005296|1972|0|
-|qcp|—|native_generation|1|0.334514|53500|0|
-|qcp|—|agent_proof_filling|0|—|—|—|
-|qcp|—|coq_compilation_and_assumption_audit|0|—|—|—|
-|qcp|—|independent_kernel_check|0|—|—|—|
-|tespec|inline|auto_layout|34|7.608332|569292|0|
-|tespec|inline|native|34|0.350270|21828|0|
-|tespec|inline|auto|20|0.236332|60036|0|
-|tespec|inline|agent_proof_filling|0|—|—|—|
-|tespec|inline|coq_compilation_and_assumption_audit|0|—|—|—|
-|tespec|inline|independent_kernel_check|0|—|—|—|
-|tespec|modular|auto_layout|34|7.613373|569336|0|
-|tespec|modular|native|34|0.269428|21680|0|
-|tespec|modular|auto|20|0.148881|59600|0|
-|tespec|modular|agent_proof_filling|0|—|—|—|
-|tespec|modular|coq_compilation_and_assumption_audit|0|—|—|—|
-|tespec|modular|independent_kernel_check|0|—|—|—|
-|tespec|共享输入准备|fixture_coq_compilation|4|1.239072|565728|0|
-|tespec|共享输入准备|fixture_assumption_audit|1|1.424105|576220|0|
-|tespec|共享输入准备|fixture_independent_kernel_check|1|0.815107|244364|0|
+主程序 QCP 源码沿用既有验证记录。 CN 与 Fulminate 沿用各自原有测量范围。
 
-每次执行的分支、源文件和原始 VC 哈希见[逐例记录](tespec/current-executions.json)。夹具引理的编译、假设与内核检查和回归成本见[修复回执](tespec/finite-segment-repair.json)。正式时间在共享主机并发负载下测得。
+|工具|模式|阶段|测量范围|次数|平均秒|峰值 RSS（KiB）|token|
+|---|---|---|---|---:|---:|---:|---:|
+|cn|—|主程序验证|archived_cost|1|0.064547|45800.0|0|
+|fulminate|—|locked_original_build|fulminate_compatibility|34|0.129102|46652|0|
+|fulminate|—|compatibility_instrument_compile_first_run|fulminate_compatibility|34|0.478874|47488|0|
+|fulminate|—|compatibility_execution|fulminate_compatibility|34|0.005296|1972|0|
+|qcp|—|native_generation|current_primary_source|1|0.334514|53500|0|
+|qcp|—|agent_proof_filling|current_primary_source|0|—|—|—|
+|qcp|—|coq_compilation_and_assumption_audit|current_primary_source|0|—|—|—|
+|qcp|—|independent_kernel_check|current_primary_source|0|—|—|—|
+|tespec|inline|auto_layout|current_contract_recheck|9|5.120975|564300|0|
+|tespec|inline|native|current_contract_recheck|9|0.259078|21580|0|
+|tespec|inline|auto|current_contract_recheck|5|0.132167|58392|0|
+|tespec|modular|auto_layout|current_contract_recheck|9|5.091727|564408|0|
+|tespec|modular|native|current_contract_recheck|9|0.252226|21608|0|
+|tespec|modular|auto|current_contract_recheck|5|0.125798|58368|0|
+|tespec|inline|auto_layout|unchanged_measurements|25|6.037333|564304|0|
+|tespec|inline|native|unchanged_measurements|25|0.375042|21828|0|
+|tespec|inline|auto|unchanged_measurements|14|0.255403|60036|0|
+|tespec|modular|auto_layout|unchanged_measurements|25|6.030986|564292|0|
+|tespec|modular|native|unchanged_measurements|25|0.258154|21680|0|
+|tespec|modular|auto|unchanged_measurements|14|0.130273|58732|0|
+
+[逐例实测与分支](tespec/current-executions.json) · [源码修订与重测范围](tespec/cn-alignment-recheck.json)

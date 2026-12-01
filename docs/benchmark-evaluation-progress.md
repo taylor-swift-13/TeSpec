@@ -481,3 +481,11 @@ queue_corrected.qcp.c 原先用普通 sllseg 替代 CN IntQueueAux，漏掉 fron
 ## slf_sized_stack 的出口链表地址
 
 CN 的抽象栈值只包含大小和元素序列。两份 QCP 翻译的 sizeOf 和 top 现在在出口分别存在量化链表头地址，仍约束返回值并交还栈字段和完整链表资源。47 个输入在两种模式中共 94 次 Auto 测试符合预期。主程序的 30 个原始 QCP 目标通过假设审计和递归内核检查。本轮测试 ITP 暂缓，整组跨语言等价性尚未证明。[结果与成本](../benchmark/results/slf_sized_stack/result-cost.md)
+
+## CN 与 QCP 逐配对复查
+
+审查 45 组的 289 个函数配对。11 组的 QCP 文件有变动，按执行文件哈希重测 342 次 Auto，271 次符合预期。各次翻译尝试的成本与最终结果分列。测试 ITP 暂缓。历史结果按文件哈希及审查回执中的基线提交复查。
+
+数组弱规约没有约束读函数返回值；双重释放客户端的权限判定与 runway 分支上限仍有单独记录。slf0_incr.broken 的 Block<int> 输出在现有 QCP undef_data_at 中缺少对应值。CN 只写 trusted 或省略目标合同的配对单列。逐项分类见[规约审查](../benchmark/results/cn-qcp-contract-review.json)，逐次偏差见[异常台账](../benchmark/results/tespec-unexpected/current-routes.json)。
+
+最终 342 次中有 60 次 runway 分支上限 ERROR、7 次数组客户端 modular UNKNOWN、4 次双重释放权限 UNKNOWN。另有 400 次翻译诊断，成本单列。runway 的 40 个函数配对共 80 个纯前后条件已通过[标量投影差异查询](../benchmark/results/runway__funcs2/evidence/contract-projection.smt2)。

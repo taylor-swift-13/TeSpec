@@ -14,6 +14,7 @@ int main()
 /*@ Require emp Ensure __return == 0 && emp */
 {
     unsigned int *p = mkref(5);
+    /*@ Assert data_at(p,unsigned int,5) */
     cn_free_sized(p, sizeof(unsigned int));
   return 0;
 }

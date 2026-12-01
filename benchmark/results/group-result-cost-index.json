@@ -3,9 +3,9 @@
     "schema": "four-tool-measured-coverage/v1",
     "comparison": {
       "path": "benchmark/results/paired-tool-comparison.json",
-      "sha256": "ad83a17284a3095f97df67296778601e9f25e63db527cffb4ba0a90e60ef3682"
+      "sha256": "16390326cc664b19411d9a58215ed2c652fe2d7bd4d84c068c29f0ab7e48af34"
     },
-    "scope": "Current measured executions and costs. complete_groups elsewhere retains the historical four-tool archival profile.",
+    "scope": "Four-tool aggregate counts describe the archived measurement profiles. See current_spec_revisions and strict_cn_translation for source-matched current results.",
     "groups": 45,
     "cn_main_observed": 45,
     "qcp_main_observed": 45,
@@ -29,9 +29,19 @@
     "cohort_commit": "d9e2e15b324d6538dcbde1681334dcbddee57ea5",
     "active_source_revision_groups": [
       "Dbl_Linked_List__singleton",
+      "abs",
+      "array_load",
       "dll_add",
       "dll_remove",
       "init_array",
+      "queue_all",
+      "runtime-extras__double_free",
+      "runtime-extras__down_malloc_up_free",
+      "runtime-extras__leaky_main",
+      "runtime-extras__return_owned_local",
+      "runtime-extras__same_func_malloc_free",
+      "runtime-extras__up_malloc_down_free",
+      "runway__funcs2",
       "slf_sized_stack"
     ],
     "scope_note": "The 45-group four-tool cohort is frozen at d9e2e15b32. Active gold/source revisions are listed in current_spec_revisions and gold_pairs. Current benchmark contains 45 program groups; test ITP is deferred for the revised gold profiles."
@@ -69,7 +79,7 @@
     },
     {
       "program_group": "abs",
-      "complete": true,
+      "complete": false,
       "report": "benchmark/results/abs/result-cost.md",
       "json": "benchmark/results/abs/result-cost.json",
       "csv": "benchmark/results/abs/result-cost.csv",
@@ -146,10 +156,25 @@
         "same_contract_comparison_exclusions": 0
       },
       "current_evaluation": {
-        "json": "benchmark/results/abs/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 114
-      }
+        "report": {
+          "path": "benchmark/results/abs/result-cost.json",
+          "sha256": "8af974f94b2fc574c222f6cae8ec8b3d1e34f49fa5d1db1407d971dc86488a60"
+        },
+        "matrix": {
+          "path": "benchmark/results/abs/tespec/current-executions.json",
+          "sha256": "40921e41429c10b141c7f8b1ab6775ee02ede0c14c55be3de6d948b45c2a6a9c"
+        }
+      },
+      "canonical_evaluation": {
+        "path": "benchmark/results/abs/tespec/current-executions.json",
+        "sha256": "40921e41429c10b141c7f8b1ab6775ee02ede0c14c55be3de6d948b45c2a6a9c"
+      },
+      "active_revision": {
+        "path": "benchmark/results/abs/tespec/cn-alignment-recheck.json",
+        "sha256": "6078ee2241e00e248975596b1da71362415201bfe602fa447fdb8c3d91a055ee"
+      },
+      "active_revision_complete": false,
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files."
     },
     {
       "program_group": "abs_mem",
@@ -565,7 +590,7 @@
     },
     {
       "program_group": "array_load",
-      "complete": true,
+      "complete": false,
       "report": "benchmark/results/array_load/result-cost.md",
       "json": "benchmark/results/array_load/result-cost.json",
       "csv": "benchmark/results/array_load/result-cost.csv",
@@ -642,16 +667,31 @@
         "same_contract_comparison_exclusions": 42
       },
       "current_evaluation": {
-        "json": "benchmark/results/array_load/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 134
+        "report": {
+          "path": "benchmark/results/array_load/result-cost.json",
+          "sha256": "3828943253d6ba986a9ddb5c10a81a35442aea356694e32610ae58dde0906704"
+        },
+        "matrix": {
+          "path": "benchmark/results/array_load/tespec/current-executions.json",
+          "sha256": "90d86bda5f6b42cafca863858c46e8f62863ed1b8bedad5d48424e3bc5de8863"
+        }
       },
       "active_auto_repair": {
         "path": "benchmark/results/array_load/tespec/parent-model-repair.json",
         "sha256": "5995580696aa54de756bb6982e24ac9809499e353f17a316c6bbfb5e504a58f6",
         "commit": "0ca36a1fe44a23e1849452ba5fe7a06d95de2323",
         "scope": "Frozen historical content; not the current working file."
-      }
+      },
+      "canonical_evaluation": {
+        "path": "benchmark/results/array_load/tespec/current-executions.json",
+        "sha256": "90d86bda5f6b42cafca863858c46e8f62863ed1b8bedad5d48424e3bc5de8863"
+      },
+      "active_revision": {
+        "path": "benchmark/results/array_load/tespec/cn-alignment-recheck.json",
+        "sha256": "71407589622a583155252d1f3ca97134f77d9aa077d0e691d2faa2f4661c61f6"
+      },
+      "active_revision_complete": false,
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files."
     },
     {
       "program_group": "const_example",
@@ -1052,23 +1092,28 @@
       "json": "benchmark/results/init_array/result-cost.json",
       "csv": "benchmark/results/init_array/result-cost.csv",
       "current_evaluation": {
-        "json": "benchmark/results/init_array/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 36
+        "report": {
+          "path": "benchmark/results/init_array/result-cost.json",
+          "sha256": "795ba648ccb824ca461dab99824d6108a3ade280ae9ec1c59ec3c2e5fad69c44"
+        },
+        "matrix": {
+          "path": "benchmark/results/init_array/tespec/current-executions.json",
+          "sha256": "c08135f314133341f4e6b773f87963fa5ba65d3d66e5402b855463e48280193d"
+        }
       },
       "active_revision": {
-        "path": "benchmark/results/init_array/qcp/current-proof.json",
-        "sha256": "31d3037ef355749133633bd3b92cc508e1b9a9f781c4b47f5b3b24997d711ec7"
+        "path": "benchmark/results/init_array/tespec/cn-alignment-recheck.json",
+        "sha256": "3c958c719b93cfa2e7adc182891ec97c0d0a68681848c467f9145141eda1c748"
       },
       "active_revision_complete": false,
-      "active_completion_gap": "Six current original QCP roots now kernel checked; 36/36 Auto PASS. Test ITP remains deferred.",
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files.",
       "current_primary_proof": {
         "path": "benchmark/results/init_array/qcp/current-proof.json",
         "sha256": "31d3037ef355749133633bd3b92cc508e1b9a9f781c4b47f5b3b24997d711ec7"
       },
       "canonical_evaluation": {
         "path": "benchmark/results/init_array/tespec/current-executions.json",
-        "sha256": "6640a15d6101a87cf5957c6d58571c54ef00cb011fe0401f4794ea17b8b5ca2d"
+        "sha256": "c08135f314133341f4e6b773f87963fa5ba65d3d66e5402b855463e48280193d"
       },
       "active_reverse_contract_revision": {
         "path": "benchmark/results/init_array/tespec/reverse-contract-revision.json",
@@ -1277,20 +1322,25 @@
       "json": "benchmark/results/queue_all/result-cost.json",
       "csv": "benchmark/results/queue_all/result-cost.csv",
       "current_evaluation": {
-        "json": "benchmark/results/queue_all/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 68
+        "report": {
+          "path": "benchmark/results/queue_all/result-cost.json",
+          "sha256": "098ca13cc946315c09810dc2440469c59398f35757bc5240d0c8fdb63662c5cf"
+        },
+        "matrix": {
+          "path": "benchmark/results/queue_all/tespec/current-executions.json",
+          "sha256": "77b9091310df9ca0358db124edc49a895f7fe60fba70e3c7e4c6601883f662c4"
+        }
       },
       "canonical_evaluation": {
         "path": "benchmark/results/queue_all/tespec/current-executions.json",
-        "sha256": "bc71d385395d8e34301f2c163892e96096ef5d75bc2a89d7257e7a56f38036f1"
+        "sha256": "77b9091310df9ca0358db124edc49a895f7fe60fba70e3c7e4c6601883f662c4"
       },
       "active_revision": {
-        "path": "benchmark/results/queue_all/tespec/contract-revision.json",
-        "sha256": "9b95e8e6aa91e06a39eadd01addb615f7ab52a8e0c819fad55714cb7a12e78be"
+        "path": "benchmark/results/queue_all/tespec/cn-alignment-recheck.json",
+        "sha256": "560327b1f322debf064a8a7892e885d05d9af9539b6adbc3a79a6839b0cbd3f4"
       },
       "active_revision_complete": false,
-      "active_completion_gap": "QCP primary: 26 original roots still pending proof, assumption audit and kernel check. Test ITP deferred.",
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files.",
       "auto_repair": {
         "path": "benchmark/results/queue_all/tespec/finite-segment-repair.json",
         "sha256": "1718577393d9fc939c811e51da908a75735b3c97269b9ef64e55b6d4dd898e7a"
@@ -1433,10 +1483,25 @@
       "json": "benchmark/results/runtime-extras__double_free/result-cost.json",
       "csv": "benchmark/results/runtime-extras__double_free/result-cost.csv",
       "current_evaluation": {
-        "json": "benchmark/results/runtime-extras__double_free/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 28
-      }
+        "report": {
+          "path": "benchmark/results/runtime-extras__double_free/result-cost.json",
+          "sha256": "43abd98dc13216207e0ecf620d29626fe517a4d5b17f60056eb0b28965c7c950"
+        },
+        "matrix": {
+          "path": "benchmark/results/runtime-extras__double_free/tespec/current-executions.json",
+          "sha256": "72db65136dd14b1815fac6d8b382c0fb577db60f5dbe47e0b256b32fcea1673b"
+        }
+      },
+      "canonical_evaluation": {
+        "path": "benchmark/results/runtime-extras__double_free/tespec/current-executions.json",
+        "sha256": "72db65136dd14b1815fac6d8b382c0fb577db60f5dbe47e0b256b32fcea1673b"
+      },
+      "active_revision": {
+        "path": "benchmark/results/runtime-extras__double_free/tespec/cn-alignment-recheck.json",
+        "sha256": "7d67a1bb6b2c28031276265a7c5208f81db97cfc84ac85f67a1ae411d1c61b48"
+      },
+      "active_revision_complete": false,
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files."
     },
     {
       "program_group": "runtime-extras__down_malloc_up_free",
@@ -1445,10 +1510,25 @@
       "json": "benchmark/results/runtime-extras__down_malloc_up_free/result-cost.json",
       "csv": "benchmark/results/runtime-extras__down_malloc_up_free/result-cost.csv",
       "current_evaluation": {
-        "json": "benchmark/results/runtime-extras__down_malloc_up_free/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 56
-      }
+        "report": {
+          "path": "benchmark/results/runtime-extras__down_malloc_up_free/result-cost.json",
+          "sha256": "b6dde44714156861572219985c9025bd8f75e8a7ab66e78046b9df5d5452b24b"
+        },
+        "matrix": {
+          "path": "benchmark/results/runtime-extras__down_malloc_up_free/tespec/current-executions.json",
+          "sha256": "bdfb3ea3f83bca420d76d4164730d41644fe431f7579402374bb3ab9a740228d"
+        }
+      },
+      "canonical_evaluation": {
+        "path": "benchmark/results/runtime-extras__down_malloc_up_free/tespec/current-executions.json",
+        "sha256": "bdfb3ea3f83bca420d76d4164730d41644fe431f7579402374bb3ab9a740228d"
+      },
+      "active_revision": {
+        "path": "benchmark/results/runtime-extras__down_malloc_up_free/tespec/cn-alignment-recheck.json",
+        "sha256": "18b14bc4abf49223ad9b6553141a25a12dd3109466719e9512f0b380308ebb4b"
+      },
+      "active_revision_complete": false,
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files."
     },
     {
       "program_group": "runtime-extras__leaky",
@@ -1469,10 +1549,25 @@
       "json": "benchmark/results/runtime-extras__leaky_main/result-cost.json",
       "csv": "benchmark/results/runtime-extras__leaky_main/result-cost.csv",
       "current_evaluation": {
-        "json": "benchmark/results/runtime-extras__leaky_main/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 14
-      }
+        "report": {
+          "path": "benchmark/results/runtime-extras__leaky_main/result-cost.json",
+          "sha256": "a7af55970a003f5a65454341f75eb3f0505819e0aedf4eb9b547b6544d6061bb"
+        },
+        "matrix": {
+          "path": "benchmark/results/runtime-extras__leaky_main/tespec/current-executions.json",
+          "sha256": "decb4c8600e873c1c255e11affef57e87053a9f0c26fb0c5dab884be8ca3a4b4"
+        }
+      },
+      "canonical_evaluation": {
+        "path": "benchmark/results/runtime-extras__leaky_main/tespec/current-executions.json",
+        "sha256": "decb4c8600e873c1c255e11affef57e87053a9f0c26fb0c5dab884be8ca3a4b4"
+      },
+      "active_revision": {
+        "path": "benchmark/results/runtime-extras__leaky_main/tespec/cn-alignment-recheck.json",
+        "sha256": "89de978e2cad8b3f1b397b633ae42e830e001c5d3fbc9cca2cf67f21a92b44a3"
+      },
+      "active_revision_complete": false,
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files."
     },
     {
       "program_group": "runtime-extras__return_owned_local",
@@ -1481,10 +1576,25 @@
       "json": "benchmark/results/runtime-extras__return_owned_local/result-cost.json",
       "csv": "benchmark/results/runtime-extras__return_owned_local/result-cost.csv",
       "current_evaluation": {
-        "json": "benchmark/results/runtime-extras__return_owned_local/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 26
-      }
+        "report": {
+          "path": "benchmark/results/runtime-extras__return_owned_local/result-cost.json",
+          "sha256": "02d4cae0890ab783fe65f8a7f3797dd292b93ebe5a5a6d3f0463a68da7f6096a"
+        },
+        "matrix": {
+          "path": "benchmark/results/runtime-extras__return_owned_local/tespec/current-executions.json",
+          "sha256": "68ef9b1e17349b04ed0cf8d14577710ba030d722d40b27dc35186f9c89efae58"
+        }
+      },
+      "canonical_evaluation": {
+        "path": "benchmark/results/runtime-extras__return_owned_local/tespec/current-executions.json",
+        "sha256": "68ef9b1e17349b04ed0cf8d14577710ba030d722d40b27dc35186f9c89efae58"
+      },
+      "active_revision": {
+        "path": "benchmark/results/runtime-extras__return_owned_local/tespec/cn-alignment-recheck.json",
+        "sha256": "aedcfb084f197cd96f469ba53bbcbab31d76eb67e99fe88811100979b8ad9b71"
+      },
+      "active_revision_complete": false,
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files."
     },
     {
       "program_group": "runtime-extras__same_func_malloc_free",
@@ -1493,10 +1603,25 @@
       "json": "benchmark/results/runtime-extras__same_func_malloc_free/result-cost.json",
       "csv": "benchmark/results/runtime-extras__same_func_malloc_free/result-cost.csv",
       "current_evaluation": {
-        "json": "benchmark/results/runtime-extras__same_func_malloc_free/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 42
-      }
+        "report": {
+          "path": "benchmark/results/runtime-extras__same_func_malloc_free/result-cost.json",
+          "sha256": "7858c98d92dd135e743616cbbf300507499b4141eebc00253457fe9e0e83561c"
+        },
+        "matrix": {
+          "path": "benchmark/results/runtime-extras__same_func_malloc_free/tespec/current-executions.json",
+          "sha256": "305d345030270b287620ed2ae980f07a1bf9e60ad896d2c66eba32c59a7fe490"
+        }
+      },
+      "canonical_evaluation": {
+        "path": "benchmark/results/runtime-extras__same_func_malloc_free/tespec/current-executions.json",
+        "sha256": "305d345030270b287620ed2ae980f07a1bf9e60ad896d2c66eba32c59a7fe490"
+      },
+      "active_revision": {
+        "path": "benchmark/results/runtime-extras__same_func_malloc_free/tespec/cn-alignment-recheck.json",
+        "sha256": "3264f7de2537b47304581200741cc5c6c0172f108d56a0dee780b86599c8bad1"
+      },
+      "active_revision_complete": false,
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files."
     },
     {
       "program_group": "runtime-extras__up_malloc_down_free",
@@ -1505,10 +1630,25 @@
       "json": "benchmark/results/runtime-extras__up_malloc_down_free/result-cost.json",
       "csv": "benchmark/results/runtime-extras__up_malloc_down_free/result-cost.csv",
       "current_evaluation": {
-        "json": "benchmark/results/runtime-extras__up_malloc_down_free/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 28
-      }
+        "report": {
+          "path": "benchmark/results/runtime-extras__up_malloc_down_free/result-cost.json",
+          "sha256": "3dd7ff5b0439f9367714249a80a8ceaa2bb4d048feeb3484a61a0c584a487690"
+        },
+        "matrix": {
+          "path": "benchmark/results/runtime-extras__up_malloc_down_free/tespec/current-executions.json",
+          "sha256": "7c828dff9b526e0c3483036109f749a91497af05a05cf4d7c05b369e130c1555"
+        }
+      },
+      "canonical_evaluation": {
+        "path": "benchmark/results/runtime-extras__up_malloc_down_free/tespec/current-executions.json",
+        "sha256": "7c828dff9b526e0c3483036109f749a91497af05a05cf4d7c05b369e130c1555"
+      },
+      "active_revision": {
+        "path": "benchmark/results/runtime-extras__up_malloc_down_free/tespec/cn-alignment-recheck.json",
+        "sha256": "fde8875c60d9e4a726e7e64de1a4e2f8ee5e9b1d0c4d877e01ee05881c818edf"
+      },
+      "active_revision_complete": false,
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files."
     },
     {
       "program_group": "runway__funcs2",
@@ -1517,10 +1657,25 @@
       "json": "benchmark/results/runway__funcs2/result-cost.json",
       "csv": "benchmark/results/runway__funcs2/result-cost.csv",
       "current_evaluation": {
-        "json": "benchmark/results/runway__funcs2/result-cost.json",
-        "pointer": "/current_evaluation",
-        "executions": 300
-      }
+        "report": {
+          "path": "benchmark/results/runway__funcs2/result-cost.json",
+          "sha256": "33c6fbd4c64cf84b686a5d70aa19f8565fe26051496b20182762590480ee8869"
+        },
+        "matrix": {
+          "path": "benchmark/results/runway__funcs2/tespec/current-executions.json",
+          "sha256": "53a51340ab99e4a9d567119d85a7c107e1a31d04051225cad668c206dea4ec09"
+        }
+      },
+      "canonical_evaluation": {
+        "path": "benchmark/results/runway__funcs2/tespec/current-executions.json",
+        "sha256": "53a51340ab99e4a9d567119d85a7c107e1a31d04051225cad668c206dea4ec09"
+      },
+      "active_revision": {
+        "path": "benchmark/results/runway__funcs2/tespec/cn-alignment-recheck.json",
+        "sha256": "e0e1ef69a8fa3e79d50b608c0b9b5c25bdaa0501663975bcb6a01cdfc787073b"
+      },
+      "active_revision_complete": false,
+      "active_completion_gap": "Current Auto coverage is in the revision receipt. ITP deferred for changed source files."
     },
     {
       "program_group": "slf17_get_and_free",
@@ -2178,22 +2333,19 @@
     "scope": "All 21 groups complete under explicit per-strategy expectations; 900 input pairs, no unresolved final verdicts."
   },
   "latest_array_load_followup": {
-    "date": "2026-10-21",
-    "group": "array_load",
-    "evaluation_complete": true,
-    "result_cost": "benchmark/results/array_load/evidence/strategies.json",
-    "inline_final": {
-      "PASS": 67
+    "current_results": {
+      "path": "benchmark/results/array_load/result-cost.json",
+      "sha256": "3828943253d6ba986a9ddb5c10a81a35442aea356694e32610ae58dde0906704"
     },
-    "modular_final": {
-      "PASS": 66,
-      "FAIL": 1
+    "current_contract_review": {
+      "path": "benchmark/results/array_load/evidence/contract-alignment.json",
+      "sha256": "dcfe890f0a4bbc57e70949fe95b8e4988a320189422e11d7653f5d1466b2d6cf"
     },
-    "expected_by_execution_strategy": {
-      "inline": "PASS",
-      "modular": "FAIL"
-    },
-    "remaining_case": null
+    "previous": {
+      "path": "benchmark/results/group-result-cost-index.json",
+      "sha256": "42a66f33527da4d6f48bb57350a2ad90b0d7a06bedc3274193a202ff9291d337",
+      "commit": "5862127f56b5f08279f3265cc3b51c63010f3307"
+    }
   },
   "latest_execution_strategy_evaluation": {
     "date": "2026-10-21",
@@ -4760,74 +4912,78 @@
       "current_four_tool_complete": false
     },
     "init_array": {
-      "evidence": {
-        "commit": "0396d5b7ccdddd7b46b31ca02f294eeedaf71f40",
-        "path": "benchmark/results/init_array/tespec/contract-revision.json",
-        "sha256": "f5cb841c7040c86edba4b95af3bb90c4c2bb85e1ddc27c5fa059694e0f10ae0e"
+      "revision": {
+        "path": "benchmark/results/init_array/tespec/cn-alignment-recheck.json",
+        "sha256": "3c958c719b93cfa2e7adc182891ec97c0d0a68681848c467f9145141eda1c748"
       },
-      "boundary_repair": {
-        "path": "benchmark/results/init_array/tespec/boundary-repair.json",
-        "sha256": "36e1d01791b9e66e8a5427b18b15a86a6efe8892bf4eb4c0e51cf9a7be5fcf8d",
-        "commit": "cd3f83eb520fe5ecdc74612cfc4d768004509180"
+      "executions": {
+        "path": "benchmark/results/init_array/tespec/current-executions.json",
+        "sha256": "c08135f314133341f4e6b773f87963fa5ba65d3d66e5402b855463e48280193d"
       },
-      "scope": "init_array2 primary proof retained; init_array_rev invariant aligned with CN and affected 12 tests rerun.",
-      "auto_pass": 12,
-      "auto_executions": 12,
-      "auto_unknown": 0,
-      "itp": "NOT_RUN",
-      "qcp": "VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS",
-      "qcp_obligations": 6,
-      "current_four_tool_complete": false,
-      "unexpected": {
-        "path": "benchmark/results/tespec-unexpected/init-array2-contract-revision.json",
-        "sha256": "4d6adbfa43347b53c7b8911b663f72cfdeea25181df81d850566db39803e1d4c",
-        "commit": "cd3f83eb520fe5ecdc74612cfc4d768004509180"
+      "fresh": {
+        "executions": 12,
+        "matches": 12,
+        "statuses": {
+          "PASS": 12
+        }
       },
-      "modular_frame_repair": {
-        "path": "benchmark/results/init_array/tespec/modular-frame-repair.json",
-        "sha256": "b12809cee225996c06222a9d703f685cab662a6e358e6bb49a5902bdb8e42365",
-        "commit": "f08fd09d743f7477054ba8217a1ecbc350d366f7"
+      "reused": 24,
+      "modes": {
+        "inline": {
+          "executions": 18,
+          "matches": 18,
+          "statuses": {
+            "PASS": 18
+          }
+        },
+        "modular": {
+          "executions": 18,
+          "matches": 18,
+          "statuses": {
+            "PASS": 18
+          }
+        }
       },
-      "whole_group_auto_pass": 36,
-      "whole_group_auto_executions": 36,
-      "whole_group_auto_unknown": 0,
-      "qcp_pending": 0,
-      "current_primary_proof": {
-        "path": "benchmark/results/init_array/qcp/current-proof.json",
-        "sha256": "31d3037ef355749133633bd3b92cc508e1b9a9f781c4b47f5b3b24997d711ec7"
-      },
-      "completion_note": "No current primary QCP or Auto gap. Test ITP remains deferred and historical four-tool completion flags are not relabeled.",
-      "reverse_contract_revision": {
-        "path": "benchmark/results/init_array/tespec/reverse-contract-revision.json",
-        "sha256": "c2daedaa5eaa1e60bf441475ada09ee5291a5ec40f7123bb84b7064c0b7c1586"
-      },
-      "initialized_contract_revision": {
-        "path": "benchmark/results/init_array/tespec/initialized-contract-revision.json",
-        "sha256": "0b9cbdfb09ed8eae9d1a06267001aebb953ebd6f70c957a8823debda820d42f3"
-      }
+      "diagnostic_executions": 0,
+      "qcp_primary": "UNCHANGED_SOURCE",
+      "ITP": "DEFERRED"
     },
     "queue_all": {
-      "evidence": {
-        "path": "benchmark/results/queue_all/tespec/contract-revision.json",
-        "sha256": "9b95e8e6aa91e06a39eadd01addb615f7ab52a8e0c819fad55714cb7a12e78be"
+      "revision": {
+        "path": "benchmark/results/queue_all/tespec/cn-alignment-recheck.json",
+        "sha256": "560327b1f322debf064a8a7892e885d05d9af9539b6adbc3a79a6839b0cbd3f4"
       },
-      "unexpected": {
-        "path": "benchmark/results/tespec-unexpected/queue-contract-revision.json",
-        "sha256": "1cedf10eca0bb5171c7475e50de3c6d322721abb679f4b97b86e59e11573e0d1"
+      "executions": {
+        "path": "benchmark/results/queue_all/tespec/current-executions.json",
+        "sha256": "77b9091310df9ca0358db124edc49a895f7fe60fba70e3c7e4c6601883f662c4"
       },
-      "auto_statuses": {
-        "PASS": 68
+      "fresh": {
+        "executions": 18,
+        "matches": 18,
+        "statuses": {
+          "PASS": 18
+        }
       },
-      "executions": 68,
-      "affected_source_executions": 26,
-      "qcp": "VC_GENERATED_PROOF_PENDING",
-      "qcp_obligations": 26,
-      "test_ITP": "NOT_RUN",
-      "complete": false,
-      "auto_repair": {
-        "path": "benchmark/results/queue_all/tespec/finite-segment-repair.json",
-        "sha256": "1718577393d9fc939c811e51da908a75735b3c97269b9ef64e55b6d4dd898e7a"
-      }
+      "reused": 50,
+      "modes": {
+        "inline": {
+          "executions": 34,
+          "matches": 34,
+          "statuses": {
+            "PASS": 34
+          }
+        },
+        "modular": {
+          "executions": 34,
+          "matches": 34,
+          "statuses": {
+            "PASS": 34
+          }
+        }
+      },
+      "diagnostic_executions": 0,
+      "qcp_primary": "UNCHANGED_SOURCE",
+      "ITP": "DEFERRED"
     },
     "slf_sized_stack": {
       "evidence": {
@@ -4845,6 +5001,357 @@
       "affected_source_executions": 94,
       "qcp": "VERIFIED_KERNEL_CHECKED_WITH_RUNTIME_LIBRARY_ASSUMPTIONS",
       "test_itp": "DEFERRED_CURRENT_SOURCE"
+    },
+    "abs": {
+      "revision": {
+        "path": "benchmark/results/abs/tespec/cn-alignment-recheck.json",
+        "sha256": "6078ee2241e00e248975596b1da71362415201bfe602fa447fdb8c3d91a055ee"
+      },
+      "executions": {
+        "path": "benchmark/results/abs/tespec/current-executions.json",
+        "sha256": "40921e41429c10b141c7f8b1ab6775ee02ede0c14c55be3de6d948b45c2a6a9c"
+      },
+      "fresh": {
+        "executions": 16,
+        "matches": 16,
+        "statuses": {
+          "CRASH": 2,
+          "PASS": 14
+        }
+      },
+      "reused": 98,
+      "modes": {
+        "inline": {
+          "executions": 57,
+          "matches": 57,
+          "statuses": {
+            "CRASH": 1,
+            "FAIL": 18,
+            "PASS": 38
+          }
+        },
+        "modular": {
+          "executions": 57,
+          "matches": 57,
+          "statuses": {
+            "CRASH": 1,
+            "FAIL": 18,
+            "PASS": 38
+          }
+        }
+      },
+      "diagnostic_executions": 0,
+      "qcp_primary": "UNCHANGED_SOURCE",
+      "ITP": "DEFERRED"
+    },
+    "array_load": {
+      "revision": {
+        "path": "benchmark/results/array_load/tespec/cn-alignment-recheck.json",
+        "sha256": "71407589622a583155252d1f3ca97134f77d9aa077d0e691d2faa2f4661c61f6"
+      },
+      "executions": {
+        "path": "benchmark/results/array_load/tespec/current-executions.json",
+        "sha256": "90d86bda5f6b42cafca863858c46e8f62863ed1b8bedad5d48424e3bc5de8863"
+      },
+      "fresh": {
+        "executions": 98,
+        "matches": 91,
+        "statuses": {
+          "PASS": 91,
+          "UNKNOWN": 7
+        }
+      },
+      "reused": 36,
+      "modes": {
+        "inline": {
+          "executions": 67,
+          "matches": 67,
+          "statuses": {
+            "PASS": 67
+          }
+        },
+        "modular": {
+          "executions": 67,
+          "matches": 60,
+          "statuses": {
+            "PASS": 60,
+            "UNKNOWN": 7
+          }
+        }
+      },
+      "diagnostic_executions": 386,
+      "qcp_primary": "UNCHANGED_SOURCE",
+      "ITP": "DEFERRED"
+    },
+    "runtime-extras__double_free": {
+      "revision": {
+        "path": "benchmark/results/runtime-extras__double_free/tespec/cn-alignment-recheck.json",
+        "sha256": "7d67a1bb6b2c28031276265a7c5208f81db97cfc84ac85f67a1ae411d1c61b48"
+      },
+      "executions": {
+        "path": "benchmark/results/runtime-extras__double_free/tespec/current-executions.json",
+        "sha256": "72db65136dd14b1815fac6d8b382c0fb577db60f5dbe47e0b256b32fcea1673b"
+      },
+      "fresh": {
+        "executions": 28,
+        "matches": 24,
+        "statuses": {
+          "PASS": 24,
+          "UNKNOWN": 4
+        }
+      },
+      "reused": 0,
+      "modes": {
+        "inline": {
+          "executions": 14,
+          "matches": 12,
+          "statuses": {
+            "PASS": 12,
+            "UNKNOWN": 2
+          }
+        },
+        "modular": {
+          "executions": 14,
+          "matches": 12,
+          "statuses": {
+            "PASS": 12,
+            "UNKNOWN": 2
+          }
+        }
+      },
+      "diagnostic_executions": 0,
+      "qcp_primary": "NOT_RERUN_ON_CHANGED_SOURCE",
+      "ITP": "DEFERRED"
+    },
+    "runtime-extras__down_malloc_up_free": {
+      "revision": {
+        "path": "benchmark/results/runtime-extras__down_malloc_up_free/tespec/cn-alignment-recheck.json",
+        "sha256": "18b14bc4abf49223ad9b6553141a25a12dd3109466719e9512f0b380308ebb4b"
+      },
+      "executions": {
+        "path": "benchmark/results/runtime-extras__down_malloc_up_free/tespec/current-executions.json",
+        "sha256": "bdfb3ea3f83bca420d76d4164730d41644fe431f7579402374bb3ab9a740228d"
+      },
+      "fresh": {
+        "executions": 28,
+        "matches": 28,
+        "statuses": {
+          "PASS": 28
+        }
+      },
+      "reused": 28,
+      "modes": {
+        "inline": {
+          "executions": 28,
+          "matches": 28,
+          "statuses": {
+            "PASS": 28
+          }
+        },
+        "modular": {
+          "executions": 28,
+          "matches": 28,
+          "statuses": {
+            "PASS": 28
+          }
+        }
+      },
+      "diagnostic_executions": 14,
+      "qcp_primary": "UNCHANGED_SOURCE",
+      "ITP": "DEFERRED"
+    },
+    "runtime-extras__leaky_main": {
+      "revision": {
+        "path": "benchmark/results/runtime-extras__leaky_main/tespec/cn-alignment-recheck.json",
+        "sha256": "89de978e2cad8b3f1b397b633ae42e830e001c5d3fbc9cca2cf67f21a92b44a3"
+      },
+      "executions": {
+        "path": "benchmark/results/runtime-extras__leaky_main/tespec/current-executions.json",
+        "sha256": "decb4c8600e873c1c255e11affef57e87053a9f0c26fb0c5dab884be8ca3a4b4"
+      },
+      "fresh": {
+        "executions": 14,
+        "matches": 14,
+        "statuses": {
+          "FAIL": 2,
+          "PASS": 12
+        }
+      },
+      "reused": 0,
+      "modes": {
+        "inline": {
+          "executions": 7,
+          "matches": 7,
+          "statuses": {
+            "FAIL": 1,
+            "PASS": 6
+          }
+        },
+        "modular": {
+          "executions": 7,
+          "matches": 7,
+          "statuses": {
+            "FAIL": 1,
+            "PASS": 6
+          }
+        }
+      },
+      "diagnostic_executions": 0,
+      "qcp_primary": "NOT_RERUN_ON_CHANGED_SOURCE",
+      "ITP": "DEFERRED"
+    },
+    "runtime-extras__return_owned_local": {
+      "revision": {
+        "path": "benchmark/results/runtime-extras__return_owned_local/tespec/cn-alignment-recheck.json",
+        "sha256": "aedcfb084f197cd96f469ba53bbcbab31d76eb67e99fe88811100979b8ad9b71"
+      },
+      "executions": {
+        "path": "benchmark/results/runtime-extras__return_owned_local/tespec/current-executions.json",
+        "sha256": "68ef9b1e17349b04ed0cf8d14577710ba030d722d40b27dc35186f9c89efae58"
+      },
+      "fresh": {
+        "executions": 26,
+        "matches": 26,
+        "statuses": {
+          "FAIL": 14,
+          "PASS": 12
+        }
+      },
+      "reused": 0,
+      "modes": {
+        "inline": {
+          "executions": 13,
+          "matches": 13,
+          "statuses": {
+            "FAIL": 7,
+            "PASS": 6
+          }
+        },
+        "modular": {
+          "executions": 13,
+          "matches": 13,
+          "statuses": {
+            "FAIL": 7,
+            "PASS": 6
+          }
+        }
+      },
+      "diagnostic_executions": 0,
+      "qcp_primary": "NOT_RERUN_ON_CHANGED_SOURCE",
+      "ITP": "DEFERRED"
+    },
+    "runtime-extras__same_func_malloc_free": {
+      "revision": {
+        "path": "benchmark/results/runtime-extras__same_func_malloc_free/tespec/cn-alignment-recheck.json",
+        "sha256": "3264f7de2537b47304581200741cc5c6c0172f108d56a0dee780b86599c8bad1"
+      },
+      "executions": {
+        "path": "benchmark/results/runtime-extras__same_func_malloc_free/tespec/current-executions.json",
+        "sha256": "305d345030270b287620ed2ae980f07a1bf9e60ad896d2c66eba32c59a7fe490"
+      },
+      "fresh": {
+        "executions": 28,
+        "matches": 28,
+        "statuses": {
+          "PASS": 28
+        }
+      },
+      "reused": 14,
+      "modes": {
+        "inline": {
+          "executions": 21,
+          "matches": 21,
+          "statuses": {
+            "PASS": 21
+          }
+        },
+        "modular": {
+          "executions": 21,
+          "matches": 21,
+          "statuses": {
+            "PASS": 21
+          }
+        }
+      },
+      "diagnostic_executions": 0,
+      "qcp_primary": "UNCHANGED_SOURCE",
+      "ITP": "DEFERRED"
+    },
+    "runtime-extras__up_malloc_down_free": {
+      "revision": {
+        "path": "benchmark/results/runtime-extras__up_malloc_down_free/tespec/cn-alignment-recheck.json",
+        "sha256": "fde8875c60d9e4a726e7e64de1a4e2f8ee5e9b1d0c4d877e01ee05881c818edf"
+      },
+      "executions": {
+        "path": "benchmark/results/runtime-extras__up_malloc_down_free/tespec/current-executions.json",
+        "sha256": "7c828dff9b526e0c3483036109f749a91497af05a05cf4d7c05b369e130c1555"
+      },
+      "fresh": {
+        "executions": 14,
+        "matches": 14,
+        "statuses": {
+          "PASS": 14
+        }
+      },
+      "reused": 14,
+      "modes": {
+        "inline": {
+          "executions": 14,
+          "matches": 14,
+          "statuses": {
+            "PASS": 14
+          }
+        },
+        "modular": {
+          "executions": 14,
+          "matches": 14,
+          "statuses": {
+            "PASS": 14
+          }
+        }
+      },
+      "diagnostic_executions": 0,
+      "qcp_primary": "NOT_RERUN_ON_CHANGED_SOURCE",
+      "ITP": "DEFERRED"
+    },
+    "runway__funcs2": {
+      "revision": {
+        "path": "benchmark/results/runway__funcs2/tespec/cn-alignment-recheck.json",
+        "sha256": "e0e1ef69a8fa3e79d50b608c0b9b5c25bdaa0501663975bcb6a01cdfc787073b"
+      },
+      "executions": {
+        "path": "benchmark/results/runway__funcs2/tespec/current-executions.json",
+        "sha256": "53a51340ab99e4a9d567119d85a7c107e1a31d04051225cad668c206dea4ec09"
+      },
+      "fresh": {
+        "executions": 60,
+        "matches": 0,
+        "statuses": {
+          "ERROR": 60
+        }
+      },
+      "reused": 240,
+      "modes": {
+        "inline": {
+          "executions": 150,
+          "matches": 120,
+          "statuses": {
+            "ERROR": 30,
+            "PASS": 120
+          }
+        },
+        "modular": {
+          "executions": 150,
+          "matches": 120,
+          "statuses": {
+            "ERROR": 30,
+            "PASS": 120
+          }
+        }
+      },
+      "diagnostic_executions": 0,
+      "qcp_primary": "UNCHANGED_SOURCE",
+      "ITP": "DEFERRED"
     }
   },
   "superseded_tespec_records_removed": [
@@ -4881,42 +5388,19 @@
   },
   "current_contract_alignments": {
     "array_load": {
-      "definition": {
-        "path": "benchmark/programs/array_load/contract-alignment.json",
-        "sha256": "d5192f130b1b05ea52aa5e35de88c3ab7711ad78033e77dc97e27fd0f21cf6b1"
-      },
       "evidence": {
-        "path": "benchmark/results/array_load/evidence/contract-alignment.json",
-        "sha256": "501475ece181779231f6913fc9dc9e7f6803a0351ceb599a9b0fc7f1b921b006",
-        "commit": "f08fd09d743f7477054ba8217a1ecbc350d366f7"
+        "path": "benchmark/results/array_load/tespec/cn-alignment-recheck.json",
+        "sha256": "71407589622a583155252d1f3ca97134f77d9aa077d0e691d2faa2f4661c61f6"
       },
-      "report": "benchmark/results/array_load/result-cost.md",
-      "summary": {
-        "reviewed_cn_source_variants": 3,
-        "reviewed_helper_pairings": 10,
-        "reviewed_case_pairs": 60,
-        "auto_executions": 120,
-        "auto_pass": 120,
-        "repaired_helper_pairings": 6,
-        "repaired_case_pairs": 36,
-        "repaired_auto_executions": 72,
-        "repaired_auto_pass": 72,
-        "unique_fulminate_executions_reused": 18,
-        "pending_client_pairings": 7,
-        "whole_group_auto_pass": 133,
-        "whole_group_auto_executions": 134,
-        "whole_group_auto_unknown": 0,
-        "formal_cross_logic_equivalence": "NOT_PROVED",
-        "whole_group_auto_fail": 1,
-        "whole_group_auto_expected_matches": 134
-      }
+      "scope": "Helper read retains the strong array_load2 post where paired. Clients of array_load.broken use its separate ownership-only callee, then check three scalar results and three dereferenced cells with partial assertions. Six modular expectations follow the same weak-spec witness as translation12.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
     },
     "queue_all": {
       "evidence": {
-        "path": "benchmark/results/queue_all/tespec/contract-revision.json",
-        "sha256": "9b95e8e6aa91e06a39eadd01addb615f7ab52a8e0c819fad55714cb7a12e78be"
+        "path": "benchmark/results/queue_all/tespec/cn-alignment-recheck.json",
+        "sha256": "560327b1f322debf064a8a7892e885d05d9af9539b6adbc3a79a6839b0cbd3f4"
       },
-      "scope": "Only qcp_existing:774d9e08f9926ca23e73 four core contracts reviewed; other variants not newly certified.",
+      "scope": "Both queue endpoints and the CN non-null successor guard are retained in CNQueueAux, including the separately trusted push_lemma contract.",
       "formal_cross_logic_equivalence": "NOT_PROVED"
     },
     "slf_sized_stack": {
@@ -4926,15 +5410,98 @@
       },
       "scope": "sizeOf and top, both QCP variants",
       "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    "abs": {
+      "evidence": {
+        "path": "benchmark/results/abs/tespec/cn-alignment-recheck.json",
+        "sha256": "6078ee2241e00e248975596b1da71362415201bfe602fa447fdb8c3d91a055ee"
+      },
+      "scope": "CN i32 negation wraps at INT_MIN. The C negation in this constructed implementation can still overflow.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    "init_array": {
+      "evidence": {
+        "path": "benchmark/results/init_array/tespec/cn-alignment-recheck.json",
+        "sha256": "3c958c719b93cfa2e7adc182891ec97c0d0a68681848c467f9145141eda1c748"
+      },
+      "scope": "The reverse traversal invariant explicitly preserves the entry pointer and bound exactly as specified by CN.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    "runtime-extras__double_free": {
+      "evidence": {
+        "path": "benchmark/results/runtime-extras__double_free/tespec/cn-alignment-recheck.json",
+        "sha256": "7d67a1bb6b2c28031276265a7c5208f81db97cfc84ac85f67a1ae411d1c61b48"
+      },
+      "scope": "The trusted CN client is compared at its actual body assertions. Explicit QCP driver pre/postconditions have no independently stated CN counterpart.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    "runtime-extras__down_malloc_up_free": {
+      "evidence": {
+        "path": "benchmark/results/runtime-extras__down_malloc_up_free/tespec/cn-alignment-recheck.json",
+        "sha256": "18b14bc4abf49223ad9b6553141a25a12dd3109466719e9512f0b380308ebb4b"
+      },
+      "scope": "The trusted CN client is compared at its actual body assertions. Explicit QCP driver pre/postconditions have no independently stated CN counterpart.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    "runtime-extras__leaky_main": {
+      "evidence": {
+        "path": "benchmark/results/runtime-extras__leaky_main/tespec/cn-alignment-recheck.json",
+        "sha256": "89de978e2cad8b3f1b397b633ae42e830e001c5d3fbc9cca2cf67f21a92b44a3"
+      },
+      "scope": "The trusted CN client is compared at its actual body assertions. Explicit QCP driver pre/postconditions have no independently stated CN counterpart.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    "runtime-extras__return_owned_local": {
+      "evidence": {
+        "path": "benchmark/results/runtime-extras__return_owned_local/tespec/cn-alignment-recheck.json",
+        "sha256": "aedcfb084f197cd96f469ba53bbcbab31d76eb67e99fe88811100979b8ad9b71"
+      },
+      "scope": "The trusted CN client is compared at its actual body assertions. Explicit QCP driver pre/postconditions have no independently stated CN counterpart.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    "runtime-extras__same_func_malloc_free": {
+      "evidence": {
+        "path": "benchmark/results/runtime-extras__same_func_malloc_free/tespec/cn-alignment-recheck.json",
+        "sha256": "3264f7de2537b47304581200741cc5c6c0172f108d56a0dee780b86599c8bad1"
+      },
+      "scope": "The trusted CN client is compared at its actual body assertions. Explicit QCP driver pre/postconditions have no independently stated CN counterpart.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    "runtime-extras__up_malloc_down_free": {
+      "evidence": {
+        "path": "benchmark/results/runtime-extras__up_malloc_down_free/tespec/cn-alignment-recheck.json",
+        "sha256": "fde8875c60d9e4a726e7e64de1a4e2f8ee5e9b1d0c4d877e01ee05881c818edf"
+      },
+      "scope": "The trusted CN client is compared at its actual body assertions. Explicit QCP driver pre/postconditions have no independently stated CN counterpart.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
+    },
+    "runway__funcs2": {
+      "evidence": {
+        "path": "benchmark/results/runway__funcs2/tespec/cn-alignment-recheck.json",
+        "sha256": "e0e1ef69a8fa3e79d50b608c0b9b5c25bdaa0501663975bcb6a01cdfc787073b"
+      },
+      "scope": "The disjunctive by-value aggregate contracts capture the referenced entry fields before the local parameter storage expires.",
+      "formal_cross_logic_equivalence": "NOT_PROVED"
     }
   },
   "strict_cn_translation": {
     "reference": "benchmark/protocol.json#/cn_to_qcp_translation",
     "program_groups": 45,
     "original_cn_source_files": 76,
-    "status": "IN_PROGRESS",
+    "status": "SOURCE_REVIEWED_WITH_EXPLICIT_LIMITS",
     "reviewed_scopes": "See current_contract_alignments; scope-specific review is not a claim that every function/variant in a group is aligned.",
-    "prior_source_corrections": "See current_spec_revisions and gold_pairs. Existing source/test coverage is not strict equivalence-review coverage."
+    "prior_source_corrections": "See current_spec_revisions and gold_pairs. Existing source/test coverage is not strict equivalence-review coverage.",
+    "source_review": {
+      "path": "benchmark/results/cn-qcp-contract-review.json",
+      "sha256": "ffe43b841846659e22ebf79e2ebdf0998f05225cd97ad4287fe057d623461419"
+    },
+    "scope_counts": {
+      "source_reviewed": 259,
+      "client_assertions_only": 21,
+      "no_explicit_cn_contract": 6,
+      "unmatched_block_output": 1,
+      "bounded_32bit_layout": 2
+    }
   },
   "current_auto_repairs": {
     "init_array": {

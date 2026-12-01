@@ -1,62 +1,35 @@
-# abs 评测结果与成本
+# abs 结果与成本
 
-| 工具 | 结果或覆盖 |
-|---|---|
-| cn | VERIFIED |
-| qcp | VERIFIED_KERNEL_CHECKED |
-| fulminate | 56/57 符合预期 · PASS 39、FAIL 18 |
+两种执行模式共 114 次，114 次符合预期。本轮按修改的文件哈希重测 16 次，复用 98 次。测试 ITP 暂缓。
 
-全量 Auto 符合预期：inline 57/57，modular 57/57。[同一输入的跨工具比较](../paired-tool-comparison.md)。
+|模式|符合预期 / 总数|实际结果|
+|---|---:|---|
+|inline|57 / 57|CRASH 1、FAIL 18、PASS 38|
+|modular|57 / 57|CRASH 1、FAIL 18、PASS 38|
 
-另有 1 个变体输入配对进行了合同或故障诊断对照，共享输入按实际调用计费。[补充证据](../fulminate-contract-companions.json)
+主程序 QCP 源码沿用既有验证记录。 CN 与 Fulminate 沿用各自原有测量范围。
 
-| 最新 ITP | 共用原生执行 | 需 ITP | 已测 ITP | 待测 | 全部执行中符合预期 |
-|---|---:|---:|---:|---:|---:|
-| inline | 57 | 0 | 0 | 0 | 57 |
-| modular | 57 | 0 | 0 | 0 | 57 |
+|工具|模式|阶段|测量范围|次数|平均秒|峰值 RSS（KiB）|token|
+|---|---|---|---|---:|---:|---:|---:|
+|cn|—|主程序验证|archived_cost|1|0.083727|43728.0|0|
+|qcp|—|VC 生成与自动处理|archived_cost|1|0.009015|4976.0|0|
+|qcp|—|agent 填写证明|archived_cost|1|63.844000|299408.0|83572|
+|qcp|—|Coq 编译与假设审计|archived_cost|1|4.225749|579576.0|0|
+|qcp|—|独立内核检查|archived_cost|1|131.849567|2043756.0|0|
+|qcp|—|ITP 平均合计|archived_cost|1|199.919316|2043756.0|83572|
+|fulminate|—|插桩、编译与首次执行|archived_cost|1|6.542841|44300.0|0|
+|fulminate|—|单独运行测试|archived_cost|1|0.226763|1400.0|0|
+|tespec|inline|auto_layout|current_contract_recheck|8|0.043299|18148|0|
+|tespec|inline|native|current_contract_recheck|8|0.121610|21100|0|
+|tespec|inline|auto|current_contract_recheck|0|—|—|0|
+|tespec|modular|auto_layout|current_contract_recheck|8|0.042046|18148|0|
+|tespec|modular|native|current_contract_recheck|8|0.120936|21172|0|
+|tespec|modular|auto|current_contract_recheck|0|—|—|0|
+|tespec|inline|auto_layout|unchanged_measurements|0|—|—|—|
+|tespec|inline|native|unchanged_measurements|49|0.123448|21132|0|
+|tespec|inline|auto|unchanged_measurements|0|—|—|0|
+|tespec|modular|auto_layout|unchanged_measurements|0|—|—|—|
+|tespec|modular|native|unchanged_measurements|49|0.122547|21160|0|
+|tespec|modular|auto|unchanged_measurements|0|—|—|0|
 
-以下为旧冻结双路线批次。
-
-| 策略 | 执行数 | Auto 符合预期 | ITP 符合预期（含原生） | 需要 ITP | 已有本轮回执 |
-|---|---:|---:|---:|---:|---:|
-| inline | 57 | 57 | 57 | 0 | 0 |
-| modular | 57 | 57 | 57 | 0 | 0 |
-
-| 工具 | 策略 | 阶段 | 数据口径 (basis) | 测量覆盖 | 耗时 s | 单进程峰值 KiB¹ | token | 分支计数覆盖 |
-|---|---|---|---|---|---:|---:|---:|---:|
-| cn | — | 主程序验证 | archived_cost | 一次主程序验证 · MEASURED | 0.0837 | 43728.0000 | 0 | — |
-| qcp | — | VC 生成与自动处理 | archived_cost | 已测工作总量 · MEASURED | 0.0090 | 4976.0000 | 0 | — |
-| qcp | — | agent 填写证明 | archived_cost | 一次主程序验证 · MEASURED | 63.8440 | 299408.0000 | 83572 | — |
-| qcp | — | Coq 编译与假设审计 | archived_cost | 一次主程序验证 · MEASURED | 4.2257 | 579576.0000 | 0 | — |
-| qcp | — | 独立内核检查 | archived_cost | 一次主程序验证 · MEASURED | 131.8496 | 2043756.0000 | 0 | — |
-| qcp | — | ITP 平均合计 | archived_cost | 一次主程序验证 · MEASURED | 199.9193 | 2043756.0000 | 83572 | — |
-| fulminate | — | 插桩、编译与首次执行 | archived_cost | 已测工作总量 · MEASURED | 6.5428 | 44300.0000 | 0 | — |
-| fulminate | — | 单独运行测试 | archived_cost | 已测工作总量 · MEASURED | 0.2268 | 1400.0000 | 0 | — |
-| tespec | inline | native | current_execution | 57/57 · MEASURED | 7.0275 | 21132 | 0 | 57/57 |
-| tespec | inline | auto | current_execution | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | inline | itp_model | current_execution | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | inline | itp_coq | current_execution | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | inline | itp_kernel | current_execution | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | modular | native | current_execution | 57/57 · MEASURED | 7.0014 | 21160 | 0 | 57/57 |
-| tespec | modular | auto | current_execution | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | modular | itp_model | current_execution | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | modular | itp_coq | current_execution | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | modular | itp_kernel | current_execution | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | inline | layout_prepare | latest_native_matrix | 8/8 · MEASURED | 0.4934 | 17968 | 0 | — |
-| tespec | inline | batch_auto | latest_native_matrix | 0/0 · NOT_INVOKED | — | — | 0 | — |
-| tespec | inline | native | latest_native_matrix | 57/57 · MEASURED | 1.9227 | 21044 | 0 | 57/57 |
-| tespec | inline | auto | latest_same_input_and_vc | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | inline | itp_model | latest_same_input_and_vc | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | inline | itp_coq | latest_same_input_and_vc | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | inline | itp_kernel | latest_same_input_and_vc | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | modular | layout_prepare | latest_native_matrix | 8/8 · MEASURED | 0.5607 | 17972 | 0 | — |
-| tespec | modular | batch_auto | latest_native_matrix | 0/0 · NOT_INVOKED | — | — | 0 | — |
-| tespec | modular | native | latest_native_matrix | 57/57 · MEASURED | 1.9405 | 21104 | 0 | 57/57 |
-| tespec | modular | auto | latest_same_input_and_vc | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | modular | itp_model | latest_same_input_and_vc | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | modular | itp_coq | latest_same_input_and_vc | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-| tespec | modular | itp_kernel | latest_same_input_and_vc | 0/0 · NOT_REQUIRED | 0 | — | 0 | — |
-
-¹ 历史成本保留原始单位口径，包括执行峰值的均值。当前阶段显示已测部分的合计耗时及最大单进程峰值。
-
-[逐阶段成本与分支计数](result-cost.csv) · [结构化结果与证据引用](result-cost.json) · [逐执行记录](tespec/current-executions.json)
+[逐例实测与分支](tespec/current-executions.json) · [源码修订与重测范围](tespec/cn-alignment-recheck.json)

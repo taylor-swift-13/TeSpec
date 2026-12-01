@@ -1,36 +1,37 @@
 #include "verification_stdlib.h"
-#include "sll_def.h"
+#include "queue_guarded_def.h"
+/*@ include strategies "/home/yangfp/teSpec/arxiv/benchmark-support/selection/qcp-migration/simple/advanced/queue-guarded/queue_guarded.strategies" */
 
 
-struct int_queue { struct list *front; struct list *back; };
+
 struct int_queue *mallocIntQueue()
 /*@ Require emp Ensure __return != 0 &&
-    undef_data_at(&(__return->front),struct list *) *
-    undef_data_at(&(__return->back),struct list *) */;
-struct list *mallocIntQueueCell()
+    undef_data_at(&(__return->front),struct int_queueCell *) *
+    undef_data_at(&(__return->back),struct int_queueCell *) */;
+struct int_queueCell *mallocIntQueueCell()
 /*@ Require emp Ensure __return != 0 &&
-    undef_data_at(&(__return->data),int) *
-    undef_data_at(&(__return->next),struct list *) */;
-void freeIntQueueCell(struct list *p)
-/*@ Require undef_data_at(&(p->data),int) *
-            undef_data_at(&(p->next),struct list *) Ensure emp */;
-void push_lemma(struct list *front, struct list *p)
+    undef_data_at(&(__return->first),int) *
+    undef_data_at(&(__return->next),struct int_queueCell *) */;
+void freeIntQueueCell(struct int_queueCell *p)
+/*@ Require undef_data_at(&(p->first),int) *
+            undef_data_at(&(p->next),struct int_queueCell *) Ensure emp */;
+void push_lemma(struct int_queueCell *front, struct int_queueCell *p)
 /*@ With x n (l: list Z)
-    Require sllseg(front,p,l) * data_at(&(p->data),int,x) *
-            data_at(&(p->next),struct list *,n)
-    Ensure sllseg(front,n,app(l,cons(x,nil))) */;
+    Require CNQueueAux(front,p,l) * data_at(&(p->first),int,x) *
+            data_at(&(p->next),struct int_queueCell *,n)
+    Ensure CNQueueAux(front,n,app(l,cons(x,nil))) */;
 
 
 struct int_queue* IntQueue_empty()
 /*@ Require emp Ensure (
-  (data_at(field_addr(__return,int_queue,front),struct list *,0) *
-   data_at(field_addr(__return,int_queue,back),struct list *,0) && (nil) == (nil: list Z)) ||
+  (data_at(field_addr(__return,int_queue,front),struct int_queueCell *,0) *
+   data_at(field_addr(__return,int_queue,back),struct int_queueCell *,0) && (nil) == (nil: list Z)) ||
   (exists f b last (pre: list Z),
    f != 0 && b != 0 && (nil) == app(pre,cons(last,nil)) &&
-   data_at(field_addr(__return,int_queue,front),struct list *,f) *
-   data_at(field_addr(__return,int_queue,back),struct list *,b) *
-   sllseg(f,b,pre) * data_at(field_addr(b,list,data),int,last) *
-   data_at(field_addr(b,list,next),struct list *,0))) */
+   data_at(field_addr(__return,int_queue,front),struct int_queueCell *,f) *
+   data_at(field_addr(__return,int_queue,back),struct int_queueCell *,b) *
+   CNQueueAux(f,b,pre) * data_at(field_addr(b,int_queueCell,first),int,last) *
+   data_at(field_addr(b,int_queueCell,next),struct int_queueCell *,0))) */
 {
   struct int_queue *p = mallocIntQueue();
   p->front = 0;
@@ -41,24 +42,24 @@ struct int_queue* IntQueue_empty()
 int IntQueue_pop (struct int_queue *q)
 /*@ With x0 (l: list Z) Require (
   (exists h, l == (nil: list Z) && h != 0 &&
-   data_at(&(q->front),struct list *,h) * data_at(&(q->back),struct list *,h) *
-   data_at(field_addr(h,list,data),int,x0) * data_at(field_addr(h,list,next),struct list *,0)) ||
+   data_at(&(q->front),struct int_queueCell *,h) * data_at(&(q->back),struct int_queueCell *,h) *
+   data_at(field_addr(h,int_queueCell,first),int,x0) * data_at(field_addr(h,int_queueCell,next),struct int_queueCell *,0)) ||
   (exists h t b last (pre: list Z), h != 0 && t != 0 && b != 0 && l == app(pre,cons(last,nil)) &&
-   data_at(&(q->front),struct list *,h) * data_at(&(q->back),struct list *,b) *
-   data_at(field_addr(h,list,data),int,x0) * data_at(field_addr(h,list,next),struct list *,t) *
-   sllseg(t,b,pre) * data_at(field_addr(b,list,data),int,last) *
-   data_at(field_addr(b,list,next),struct list *,0))) Ensure __return == x0 && (
-  (data_at(field_addr(q,int_queue,front),struct list *,0) *
-   data_at(field_addr(q,int_queue,back),struct list *,0) && (l) == (nil: list Z)) ||
+   data_at(&(q->front),struct int_queueCell *,h) * data_at(&(q->back),struct int_queueCell *,b) *
+   data_at(field_addr(h,int_queueCell,first),int,x0) * data_at(field_addr(h,int_queueCell,next),struct int_queueCell *,t) *
+   CNQueueAux(t,b,pre) * data_at(field_addr(b,int_queueCell,first),int,last) *
+   data_at(field_addr(b,int_queueCell,next),struct int_queueCell *,0))) Ensure __return == x0 && (
+  (data_at(field_addr(q,int_queue,front),struct int_queueCell *,0) *
+   data_at(field_addr(q,int_queue,back),struct int_queueCell *,0) && (l) == (nil: list Z)) ||
   (exists f b last (pre: list Z),
    f != 0 && b != 0 && (l) == app(pre,cons(last,nil)) &&
-   data_at(field_addr(q,int_queue,front),struct list *,f) *
-   data_at(field_addr(q,int_queue,back),struct list *,b) *
-   sllseg(f,b,pre) * data_at(field_addr(b,list,data),int,last) *
-   data_at(field_addr(b,list,next),struct list *,0))) */
+   data_at(field_addr(q,int_queue,front),struct int_queueCell *,f) *
+   data_at(field_addr(q,int_queue,back),struct int_queueCell *,b) *
+   CNQueueAux(f,b,pre) * data_at(field_addr(b,int_queueCell,first),int,last) *
+   data_at(field_addr(b,int_queueCell,next),struct int_queueCell *,0))) */
 {
-  struct list* h = q->front;
-  int x = h->data;
+  struct int_queueCell* h = q->front;
+  int x = h->first;
   q->front = h->next;
   freeIntQueueCell(h);
   if (!q->front) q->back = 0;
@@ -67,32 +68,32 @@ int IntQueue_pop (struct int_queue *q)
 
 void IntQueue_push (int x, struct int_queue *q)
 /*@ With x0 (l: list Z) Require x == x0 && (
-  (data_at(field_addr(q,int_queue,front),struct list *,0) *
-   data_at(field_addr(q,int_queue,back),struct list *,0) && (l) == (nil: list Z)) ||
+  (data_at(field_addr(q,int_queue,front),struct int_queueCell *,0) *
+   data_at(field_addr(q,int_queue,back),struct int_queueCell *,0) && (l) == (nil: list Z)) ||
   (exists f b last (pre: list Z),
    f != 0 && b != 0 && (l) == app(pre,cons(last,nil)) &&
-   data_at(field_addr(q,int_queue,front),struct list *,f) *
-   data_at(field_addr(q,int_queue,back),struct list *,b) *
-   sllseg(f,b,pre) * data_at(field_addr(b,list,data),int,last) *
-   data_at(field_addr(b,list,next),struct list *,0))) Ensure (
-  (data_at(field_addr(q,int_queue,front),struct list *,0) *
-   data_at(field_addr(q,int_queue,back),struct list *,0) && (app(l,cons(x0,nil))) == (nil: list Z)) ||
+   data_at(field_addr(q,int_queue,front),struct int_queueCell *,f) *
+   data_at(field_addr(q,int_queue,back),struct int_queueCell *,b) *
+   CNQueueAux(f,b,pre) * data_at(field_addr(b,int_queueCell,first),int,last) *
+   data_at(field_addr(b,int_queueCell,next),struct int_queueCell *,0))) Ensure (
+  (data_at(field_addr(q,int_queue,front),struct int_queueCell *,0) *
+   data_at(field_addr(q,int_queue,back),struct int_queueCell *,0) && (app(l,cons(x0,nil))) == (nil: list Z)) ||
   (exists f b last (pre: list Z),
    f != 0 && b != 0 && (app(l,cons(x0,nil))) == app(pre,cons(last,nil)) &&
-   data_at(field_addr(q,int_queue,front),struct list *,f) *
-   data_at(field_addr(q,int_queue,back),struct list *,b) *
-   sllseg(f,b,pre) * data_at(field_addr(b,list,data),int,last) *
-   data_at(field_addr(b,list,next),struct list *,0))) */
+   data_at(field_addr(q,int_queue,front),struct int_queueCell *,f) *
+   data_at(field_addr(q,int_queue,back),struct int_queueCell *,b) *
+   CNQueueAux(f,b,pre) * data_at(field_addr(b,int_queueCell,first),int,last) *
+   data_at(field_addr(b,int_queueCell,next),struct int_queueCell *,0))) */
 {
-  struct list *c = mallocIntQueueCell();
-  c->data = x;
+  struct int_queueCell *c = mallocIntQueueCell();
+  c->first = x;
   c->next = 0;
   if (q->back == 0) {
     q->front = c;
     q->back = c;
     return;
   } else {
-    struct list *oldback = q->back;
+    struct int_queueCell *oldback = q->back;
     q->back->next = c;
     q->back = c;
     push_lemma(q->front, oldback);

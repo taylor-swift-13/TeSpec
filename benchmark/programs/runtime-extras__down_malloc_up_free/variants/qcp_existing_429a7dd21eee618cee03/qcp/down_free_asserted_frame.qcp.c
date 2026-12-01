@@ -18,6 +18,6 @@ int main()
     unsigned int *x = cn_malloc(sizeof(unsigned int));
     *x = 5;
     unsigned int res = read_and_free(x);
-/*@ Assert res == 5 && data_at(&x,unsigned int*,x) && data_at(&res,unsigned int,res) */
+/*@ Assert res == 5 */
   return 0;
 }

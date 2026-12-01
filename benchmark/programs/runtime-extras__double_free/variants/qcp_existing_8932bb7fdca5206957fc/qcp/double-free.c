@@ -21,6 +21,7 @@ int main()
     unsigned int *p = cn_malloc(sizeof(unsigned int));
     *p = 5;
     unsigned int x = deref(p);
+    /*@ Assert x == 5 && data_at(p,unsigned int,5) */
     cn_free_sized(p, sizeof(unsigned int));
     cn_free_sized(p, sizeof(unsigned int));
   return 0;
