@@ -268,7 +268,9 @@ class NativePrintCompatibilityTests(unittest.TestCase):
     def test_new_and_old_integer_list_printing_match(self):
         old = 'cons(Z_1, INT_MAX, cons(Z_1, (- 1), nil(Z_1)))'
         new = 'cons{Z_1}(INT_MAX, cons{Z_1}((- 1), nil{Z_1}))'
-        self.assertEqual(list_values(new), list_values(old))
+        for type_name in ("Z", "Z_1"):
+            with self.subTest(type_name=type_name):
+                self.assertEqual(list_values(new.replace("{Z_1}", "{" + type_name + "}")), list_values(old))
         pre = assertion('IntArray.full(4096,2,' + new + ')')
         post = assertion('IntArray.full(4096,2,' + old + ')')
         self.assertEqual(check(import_record(record(pre, post), check_mode='exact'))['status'], 'VALID')

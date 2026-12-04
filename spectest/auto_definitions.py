@@ -139,6 +139,23 @@ def unparen(text):
     return _strip_outer_parens(text.strip()).strip()
 
 
+def list_application_parts(text):
+    """Read list primitives with inferred or explicit integer element type."""
+    parts = _application_parts(text)
+    if parts and parts[0].startswith("("):
+        # SAC can print a type-applied constructor as a parenthesized function.
+        head = _application_parts(unparen(parts[0]))
+        if head and head[0].startswith("@"):
+            parts = head + parts[1:]
+    if (
+        len(parts) >= 2
+        and parts[1] == "Z"
+        and parts[0] in ("@cons", "@app", "@Coq.Init.Datatypes.app")
+    ):
+        return [parts[0][1:], *parts[2:]]
+    return parts
+
+
 def typ(text):
     text = " ".join(unparen(text).split()).replace("@list Z", "list Z")
     require(text in ("Z", "list Z", "Assertion"), "unsupported_definition_type:" + text)
@@ -665,7 +682,7 @@ class Reduction:
             return t
         if t in ("@nil Z", "nil"):
             return ()
-        parts = _application_parts(t)
+        parts = list_application_parts(t)
         if parts and parts[0] in (
             "Zlength",
             "Coq.ZArith.Zcomplements.Zlength",
@@ -1331,7 +1348,7 @@ def entry_formula(source, goal, red):
     body = " ".join(match[0].split())
     env = {}
     lists = set()
-    while m := re.match(r"exists \((" + ID + r")\s*:\s*([^,]+)\),\s*", body):
+    while m := re.match(r"exists \((" + ID + r")\s*:\s*([^,]+)\)\s*,\s*", body):
         name = m[1]
         require(
             name not in env
@@ -1384,7 +1401,7 @@ def bind_list_witnesses(formula, env, lists, red, depth):
         count = len(scoped)
         for lhs, rhs in equations:
             lhs = unparen(lhs)
-            parts = _application_parts(lhs)
+            parts = list_application_parts(lhs)
             if lhs in lists - scoped.keys():
                 variable, fixed, side = lhs, None, None
             elif len(parts) == 3 and parts[0] in ("app", "Coq.Init.Datatypes.app"):

@@ -384,6 +384,20 @@ Fixpoint add_each (n : Z) (xs : list Z) : list Z :=
         self.assertEqual(r["status"], "VALID", r)
         self.assertIn("successor", r["expanded_definitions"])
 
+    def test_entry_reads_typed_list_constructor_and_binder(self):
+        for kind, head, status in (
+            ("Z", 1, "SAT"),
+            ("Z", 0, "UNSAT"),
+            ("bool", 1, "UNKNOWN"),
+        ):
+            rhs = f"((@cons {kind}) ({head}) ((@nil Z)))"
+            goal = (
+                f"exists (xs: (@list Z)) , ~ ((“ (xs = {rhs}) ” && "
+                "“ (xs = (cons 1 nil)) ” && emp) |-- “ False ”)"
+            )
+            with self.subTest(kind=kind, head=head):
+                self.assertEqual(self.check_entry(goal)["status"], status)
+
     def test_entry_heap_exists_and_alias_failure(self):
         for address, status in [(404, "SAT"), (400, "UNSAT")]:
             entry = f"exists (x:Z), ~ ((“ (x = 400) ” && address_cell x 1 ** address_cell {address} 1) |-- “ False ”)"

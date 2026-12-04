@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -69,6 +70,13 @@ class AutoDecideTests(unittest.TestCase):
         )
         cls.native = run_job(job, cls.root / "native")
 
+    def predicate_call(self, source, name, arity=1):
+        """Read the actual binders used as arguments in the frozen postcondition."""
+        argument = r"\s+([A-Za-z_][A-Za-z0-9_']*)"
+        call = re.search(r"\(" + re.escape(name) + argument * arity + r"\s*\)", source)
+        self.assertIsNotNone(call, f"missing {name} application in frozen goal")
+        return call
+
     def test_original_concrete_proposition_drives_public_auto_verdict(self):
         original = deepcopy(self.native)
         self.assertEqual(
@@ -94,7 +102,9 @@ class AutoDecideTests(unittest.TestCase):
         self.assertEqual(refuted["reason"], "original_refutation_kernel_checked")
         self.assertEqual(refuted["certificate"], "KERNEL_CHECKED")
         witness = json.loads(Path(refuted["artifact"]).read_text())["counterexample"]
-        self.assertEqual(witness["bindings"], {"x_pre": {"type": "Z", "value": 4}})
+        goal = Path(negative["vc"]["files"]["goal"]).read_text()
+        binder = self.predicate_call(goal, "acceptable")[1]
+        self.assertEqual(witness["bindings"], {binder: {"type": "Z", "value": 4}})
         self.assertEqual(witness["state"], "SimpleC.SL.ConAssertion.empty_state")
         self.assertEqual(self.native, original)
 
@@ -197,7 +207,8 @@ class AutoDecideTests(unittest.TestCase):
     def test_one_refuted_arm_or_root_is_insufficient(self):
         source = Path(self.native["results"][1]["vc"]["files"]["goal"]).read_text()
         root = "sample_return_wit_1"
-        mixed = source.replace("(acceptable x_pre )", "True", 1)
+        call = self.predicate_call(source, "acceptable")
+        mixed = source.replace(call[0], "True", 1)
         case, record = self.frozen_case(mixed)
         self.assertIsNotNone(prove_original_decide(case, record, 10000))
         self.assertIsNone(refute_original_decide(case, record, 10000))
@@ -205,7 +216,7 @@ class AutoDecideTests(unittest.TestCase):
         second = "sample_return_wit_2"
         source = source.replace(
             "Module Type VC_Correct.",
-            f"Definition {second} := forall (x_pre: Z) (PreH1 : (x_pre = 4)), "
+            f"Definition {second} := forall ({call[1]}: Z) (PreH1 : ({call[1]} = 4)), "
             f"TT && emp |-- “ True ” && emp.\n"
             f"Module Type VC_Correct.\nAxiom proof_of_{second} : {second}.\n",
         )
@@ -301,13 +312,15 @@ class AutoDecideTests(unittest.TestCase):
             evidence = json.loads(Path(item["artifact"]).read_text())
             self.assertEqual(evidence["reason"], "original_refutation_kernel_checked")
             self.assertEqual(evidence["certificate"], "KERNEL_CHECKED")
+            goal = Path(case["vc"]["files"]["goal"]).read_text()
+            xs, enabled = self.predicate_call(goal, "acceptable_list", 2).groups()
             observed = evidence["counterexample"]["bindings"]
             self.assertEqual(
-                observed["xs___tespec_entry"],
+                observed[xs],
                 {"type": "list Z", "value": bind["values"]["xs"]},
             )
             self.assertEqual(
-                observed["enabled___tespec_entry"],
+                observed[enabled],
                 {"type": "bool", "value": bind["values"]["enabled"]},
             )
 
@@ -320,9 +333,10 @@ Axiom guessed : oracle.
   {| DecidableClass.Decidable_witness := true;
      DecidableClass.Decidable_spec := conj (fun _ => guessed) (fun _ => eq_refl) |}.
 """
+        call = self.predicate_call(original, "acceptable")
         source = original.replace(
             "Definition sample_return_wit_1 :=",
             injected + "Definition sample_return_wit_1 :=",
-        ).replace("(acceptable x_pre )", "oracle")
+        ).replace(call[0], "oracle")
         case, record = self.frozen_case(source)
         self.assertIsNone(prove_original_decide(case, record, 10000))

@@ -13,10 +13,16 @@ from .auto_decide import (
     check_original_decision,
     record_inconclusive,
 )
-from .auto_definitions import ID, frozen_bytes, require, split_operator, unparen
+from .auto_definitions import (
+    ID,
+    frozen_bytes,
+    list_application_parts,
+    require,
+    split_operator,
+    unparen,
+)
 from .certificates import strip_comments
 from .core import JobError, _consume_balanced
-from .rocq_predicates import _application_parts
 
 
 _DISPROVE = r"""
@@ -46,11 +52,9 @@ def _closed_value(typ, text):
         return None
     values = []
     while True:
-        parts = _application_parts(unparen(text))
+        parts = list_application_parts(unparen(text))
         if parts == ["@nil", "Z"]:
             return values
-        if parts[:2] == ["@cons", "Z"]:
-            parts = ["cons", *parts[2:]]
         if len(parts) != 3 or parts[0] != "cons" or len(values) >= 128:
             return None
         value = _closed_value("Z", parts[1])

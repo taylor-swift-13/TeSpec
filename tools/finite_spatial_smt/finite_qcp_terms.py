@@ -14,9 +14,9 @@ import z3
 
 def normalize_builtin_type_arguments(text):
     """Accept the native printer's explicit integer type argument syntax only."""
-    text=re.sub(r'(?<![\w.])nil\s*\{\s*Z_1\s*\}', 'nil(Z_1)', text)
+    text=re.sub(r'(?<![\w.])nil\s*\{\s*Z(?:_1)?\s*\}', 'nil(Z_1)', text)
     return re.sub(
-        r'(?<![\w.])(cons|repeat_Z|app|Zlength|Znth)\s*\{\s*Z_1\s*\}\s*\(',
+        r'(?<![\w.])(cons|repeat_Z|app|Zlength|Znth)\s*\{\s*Z(?:_1)?\s*\}\s*\(',
         lambda m: m[1]+'(Z_1, ', text)
 
 

@@ -105,7 +105,7 @@ def _relation(prop, names, constants=frozenset()):
     if not re.fullmatch(r"[A-Za-z0-9_{}(),=\s-]+", prop):
         return None
     typed = normalize_builtin_type_arguments(prop)
-    typed = re.sub(r"(?<![\w.])rev\s*\{\s*Z_1\s*\}\s*\(", "rev(Z_1, ", typed)
+    typed = re.sub(r"(?<![\w.])rev\s*\{\s*Z(?:_1)?\s*\}\s*\(", "rev(Z_1, ", typed)
     try:
         eq = ast.parse(typed, mode="eval").body
         if (not isinstance(eq, ast.Compare) or len(eq.ops) != 1 or not isinstance(eq.ops[0], ast.Eq)
