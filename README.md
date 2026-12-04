@@ -65,8 +65,7 @@ python3 -m pip install -e .
 scripts/check-runtime.sh
 ```
 
-运行 spec test 需要 Linux x86-64、glibc 和 Python 3.10+。只有检查 manual
-residual proof 时需要 Coq 8.20.x。
+运行原生 spec test 需要 Linux x86-64、glibc 和 Python 3.10+。要使用 Auto 的内核判定或检查手写证明，请安装与 QCP 运行库匹配的 Coq 8.20.x。内核判定使用 opam 的 `qcp-8.20` switch；未安装 opam 时从 PATH 读取 `coqc`。若设置了 `COQC`，它须指向同一个编译器。
 
 运行时无需 QCP/sac 源码，使用仓库自带的 `bin/tespec-symexec` 和
 `runtime/qcip`（验证头文件、策略和逻辑库）。重新构建执行器才需要仓库外的
@@ -249,8 +248,7 @@ Python 预先认识。无法唯一推断的任意 Coq 类型可以使用显式 `
 | `CRASH` | 合法入口下，被测操作在当前执行策略的路径上违反内存访问、调用资源或 C 运行安全要求（例如除零）；具体原因见 `reason`。 |
 | `ERROR` | 输入、解析、依赖、执行器或报告协议发生故障。例如，执行器进程自身崩溃。 |
 
-自动证明只来自通用 assertion 归约与 QCP/SMT，保存为 `proof_auto.v`。核心没有
-二级 `coq_auto`，也不会自动填写 `proof_manual.v`。
+原生执行器将自动解决的义务写入 `proof_auto.v`。对原生未决输入运行 `routes` 时，Auto 还会尝试空间 SMT 和原始 Coq 目标的确定性判定。后者在具体绑定下计算可判定的命题，核验成功的入口或 VC 在 `auto/report.json` 中有独立的 `KERNEL_CHECKED` 记录。整例还依赖原生执行及其他义务，Auto 更新的整例证据仍标为 `NOT_CHECKED`。未决原因和对应的原始目标可在 `auto_route` 的逐条记录中查看。[Auto 的原始目标判定](docs/spatial-smt.md#auto-对原始目标的内核判定)
 
 `Import Coq` 引入的 `.v` 文件提供逻辑定义和证明环境；它不自动等价于可执行的
 heap 规则。自定义 separation predicate 如果使用 QCP `Let` 定义，可以直接展开；

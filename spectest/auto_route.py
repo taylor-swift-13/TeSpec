@@ -14,6 +14,9 @@ from .spatial_smt import _checked_events, _has_unmapped_local_scope, _obligation
 from .verdict import CASE_STATUSES, _executor_result
 
 
+DEFAULT_ROCQ_TIMEOUT_MS = 10000
+
+
 def _checked_c_source(case):
     source = Path(case["generated_source"]).read_bytes()
     if hashlib.sha256(source).hexdigest() != case["generated_source_sha256"]:
@@ -241,7 +244,7 @@ def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=N
     return decision
 
 
-def _auto_case(case, function, output, timeout_ms):
+def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
     raw = Path(case["stdout"]).read_bytes()
     executor = json.loads(raw)
     native = executor["spec_test"]
@@ -255,6 +258,9 @@ def _auto_case(case, function, output, timeout_ms):
                 "precondition_result", "phases", "target_layout", "scope", "residual_vcs",
                 "sampling_events", "abstraction_events", "execution_semantics", "mode"):
         if baseline.get(key) != case.get(key):
+            raise ValueError("native_result_mismatch:" + key)
+    for key in ("execution_strategy", "result_scope"):
+        if key in case and baseline.get(key) != case[key]:
             raise ValueError("native_result_mismatch:" + key)
     # A legacy boundary-frame marker can coexist with a completed trace and
     # complete residual roots. It remains UNKNOWN until those original VCs pass.
@@ -289,6 +295,16 @@ def _auto_case(case, function, output, timeout_ms):
     if entry == "UNKNOWN" and entry_roots and entry_roots <= roots:
         from .auto_definitions import solve_entry
         result = solve_entry(case, executor, binding, timeout_ms=timeout_ms)
+        if result["status"] == "UNKNOWN":
+            from .auto_entry_decide import decide_entry
+
+            diagnostic = {}
+            checked = decide_entry(case, entry_roots, rocq_timeout_ms, diagnostics=diagnostic)
+            if checked is not None:
+                checked["prior_reason"] = result.get("reason")
+                result = checked
+            else:
+                result["original_decision"] = diagnostic
         info["entry"] = result
         if (result.get("status") in {"SAT", "UNSAT"} and
                 set(result.get("targets", [])) == entry_roots and
@@ -296,11 +312,14 @@ def _auto_case(case, function, output, timeout_ms):
             entry = result["status"]
             for p in case["preconditions"]:
                 if p["status"] == "UNKNOWN":
-                    p.update(status=entry, proof="auto-spatial-smt")
+                    method = "auto-decide" if result.get("certificate") == "KERNEL_CHECKED" else "auto-spatial-smt"
+                    p.update(status=entry, proof=method)
             case["precondition_result"] = case["phases"]["precondition"] = entry
+    from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
     from .auto_definitions import frozen_bytes
-    from .opaque_imports import checked_names, original_interface, passive_declarations
+    from .opaque_imports import checked_names, original_interface
     compiled_names = set()
+    complete_import_inventory = True
     for dep in manifest["coq_dependencies"]:
         name = dep["module"]
         raw = frozen_bytes(dep["staged"], dep["sha256"])
@@ -310,14 +329,55 @@ def _auto_case(case, function, output, timeout_ms):
         if interface is not None:
             compiled_names.update(checked_names(raw, interface))
         else:
-            # A declared constant still cannot be interpreted as a free integer
-            # just because its executable interface is unavailable.
-            compiled_names.update(passive_declarations(raw.decode("utf-8")))
+            complete_import_inventory = False
+
+    import_error = None
+    if not complete_import_inventory:
+        # A domain library can export a bare integer constant or new notation.
+        # Validate its definitions before the scalar backend interprets names.
+        from .auto_definitions import definitions_for
+
+        try:
+            definitions, _, _ = definitions_for(case)
+            compiled_names.update(definitions)
+        except (JobError, OSError, ValueError, KeyError, TypeError, RecursionError) as error:
+            import_error = str(error)
 
     ground_cache = {}
+    goal = frozen_bytes(binding["files"]["goal"], binding["sha256"]["goal"]).decode()
 
     def solve(record, budget):
-        return _solve_auto_record(record, case, budget, compiled_names, ground_cache)
+        if import_error is None:
+            try:
+                decision = _solve_auto_record(record, case, budget, compiled_names, ground_cache)
+            except (Unsupported, RecursionError) as error:
+                decision = {"status": "UNKNOWN", "supported": False, "reason": str(error)}
+        else:
+            decision = {"status": "UNKNOWN", "supported": False, "reason": import_error}
+        names = record["vc"].get("proof_roots", [])
+        parents = ["proof_of_" + name for name in names if "proof_of_" + name in owners]
+        if decision["status"] == "VALID" or not parents:
+            return decision
+        if decision["status"] == "INVALID":
+            # A counterexample to only one alternative can leave a valid parent.
+            nonempty = bool(decision.get("countermodel", {}).get("heap"))
+            if any(_same_counterexample(goal, root, nonempty, budget) for root in parents):
+                return decision
+
+        # Children of a finite partition carry substituted diagnostic formulas.
+        # Only this outer call has the original unmodified VC and its bound roots.
+        from .auto_decide import prove_original_decide
+        from .auto_decide_negative import refute_original_decide
+
+        positive, negative = {}, {}
+        checked = prove_original_decide(case, record, rocq_timeout_ms, diagnostics=positive)
+        if checked is None:
+            checked = refute_original_decide(case, record, rocq_timeout_ms, diagnostics=negative)
+        if checked is None:
+            decision["original_decision"] = {"proof": positive, "refutation": negative}
+            return decision
+        checked["prior_reason"] = decision.get("reason")
+        return checked
 
     refined = _refine_records(original, case["target_layout"], output, timeout_ms, solve, info,
                               kernel_certificates=True)
@@ -342,10 +402,8 @@ def _auto_case(case, function, output, timeout_ms):
         # supplies a higher-priority fault. A countermodel of a helper or just
         # one arm of the parent is diagnostic only.
         disproved = set()
-        goal_bytes = Path(binding["files"]["goal"]).read_bytes()
-        if hashlib.sha256(goal_bytes).hexdigest() != binding["sha256"]["goal"]:
-            raise ValueError("original_goal_changed")
-        goal = goal_bytes.decode()
+        kernel_refuted = False
+        frozen_bytes(binding["files"]["goal"], binding["sha256"]["goal"])
         frame_context = source = None
         checked_call = any(e["kind"] == "contract-check" for e in case.get("abstraction_events", []))
         for root, i in owners.items():
@@ -378,6 +436,13 @@ def _auto_case(case, function, output, timeout_ms):
                         "reason": "missing_by_value_parameter_frame",
                     })
                     continue
+            if decision.get("reason") == "original_refutation_kernel_checked":
+                if (decision.get("certificate") == "KERNEL_CHECKED"
+                        and decision.get("goal_sha256") == binding["sha256"]["goal"]
+                        and root.removeprefix("proof_of_") in decision.get("proof_roots", [])):
+                    disproved.add(kind)
+                    kernel_refuted = True
+                continue
             if _same_counterexample(goal, root, bool(decision.get("countermodel", {}).get("heap")), timeout_ms):
                 disproved.add(kind)
             else:
@@ -393,7 +458,8 @@ def _auto_case(case, function, output, timeout_ms):
             status, reason = "CRASH", "invalid_safety_vc"
             phases["safety"] = "FAIL"
         elif disproved & {"return", "entailment", "which_implies"} and phases.get("safety") == "PASS":
-            status, reason = "FAIL", "auto_spatial_invalid_parent"
+            status = "FAIL"
+            reason = "auto_original_parent_refuted" if kernel_refuted else "auto_spatial_invalid_parent"
             if "return" in disproved:
                 phases["postcondition"] = "FAIL"
             if disproved & {"entailment", "which_implies"}:
@@ -405,13 +471,18 @@ def _auto_case(case, function, output, timeout_ms):
                        (case["mode"] == "entry-exit" and phases["annotations"] == "NOT_RUN"))))):
             status, reason = "PASS", "auto_original_obligations_valid"
     if status != original_status:
+        attempts = info["results"] + ([info["entry"]] if "entry" in info else [])
+        backends = {d.get("decision_backend", "auto-spatial-smt") for d in attempts
+                    if d.get("status") in {"SAT", "UNSAT", "VALID", "INVALID"}}
+        backend = "+".join(sorted(backends)) or "auto-spatial-smt"
         case.update(status=status, overall=status, reason=reason, satisfied=status == "PASS",
                     test_result="FAIL" if status == "CRASH" else status,
-                    evidence={"decision_backend":"auto-spatial-smt", "certificate":"NOT_CHECKED"})
+                    evidence={"decision_backend": backend, "certificate": "NOT_CHECKED"})
     info["status"] = status
 
 
-def run_auto(native_report: dict, output: Path, *, timeout_ms: int = 2000, only_case_ids=None) -> dict:
+def run_auto(native_report: dict, output: Path, *, timeout_ms: int = 2000,
+             rocq_timeout_ms: int = DEFAULT_ROCQ_TIMEOUT_MS, only_case_ids=None) -> dict:
     """Run automatic decisions on a fresh copy. Never dispatch proof tasks."""
     from .itp_schedule import route_case_ids
     if (native_report.get("schema") != "qcp-spectest-report/v1" or
@@ -421,6 +492,8 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = 2000, only_
         raise JobError("Auto requires an unrefined native report")
     if type(timeout_ms) is not int or not 1 <= timeout_ms <= 60000:
         raise JobError("invalid Auto solver timeout")
+    if type(rocq_timeout_ms) is not int or not 1 <= rocq_timeout_ms <= 60000:
+        raise JobError("invalid Auto Rocq timeout")
     output = Path(output).resolve()
     if output.exists() and any(output.iterdir()):
         raise JobError("Auto output must be fresh")
@@ -444,7 +517,7 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = 2000, only_
         tick = time.monotonic()
         info["status"] = case["status"]
         try:
-            _auto_case(case, report["function"], output / key, timeout_ms)
+            _auto_case(case, report["function"], output / key, timeout_ms, rocq_timeout_ms)
         except (OSError, KeyError, ValueError, TypeError, AttributeError, ImportError, RecursionError) as error:
             # Preserve raw verdict and phases on malformed inputs, including
             # exceptions after entry processing. Keep the diagnostic separate.

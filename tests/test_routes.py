@@ -142,6 +142,7 @@ class IndependentRoutesTests(unittest.TestCase):
                     "check_timeout": 30,
                 },
                 spatial_smt_timeout_ms=10,
+                rocq_timeout_ms=2301,
             )
 
             def worker(command, meter):
@@ -151,6 +152,7 @@ class IndependentRoutesTests(unittest.TestCase):
                 sub = args.output_dir / route
                 results = copy.deepcopy(cases)
                 if route == "auto":
+                    self.assertEqual(command[-2:], ["10", "2301"])
                     results[0]["status"] = "PASS"
                     branch = {"results": results}
                 else:
@@ -182,6 +184,7 @@ class IndependentRoutesTests(unittest.TestCase):
                 patch("spectest.routes.measure", side_effect=worker),
             ):
                 result = compare(args)
+            self.assertEqual(result["rocq_timeout_ms"], 2301)
             self.assertEqual(result["paired_outcomes"], {"PASS/UNKNOWN": 1})
             self.assertEqual(result["cases"][1]["auto_status"], "NOT_RUN")
             self.assertEqual(result["cases"][1]["itp_status"], "NOT_RUN")

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 
+from .auto_route import DEFAULT_ROCQ_TIMEOUT_MS
 from .errors import JobError
 from .itp_schedule import route_case_ids
 from .verdict import CASE_STATUSES
@@ -123,6 +124,7 @@ def run_backend(route, args, native, output, selected, cases, raw_hash):
             str(native),
             str(work),
             str(args.spatial_smt_timeout_ms),
+            str(args.rocq_timeout_ms),
         ]
         if route == "auto"
         else itp_command(args, native, work, selected)
@@ -194,6 +196,8 @@ def run_backend(route, args, native, output, selected, cases, raw_hash):
 
 
 def compare(args):
+    if not hasattr(args, "rocq_timeout_ms"):
+        args.rocq_timeout_ms = DEFAULT_ROCQ_TIMEOUT_MS
     output = args.output_dir.resolve()
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise JobError("routes output directory must be empty")
@@ -313,6 +317,7 @@ def compare(args):
         "parallel_execution": False,
         "requested_route": args.route,
         "spatial_smt_timeout_ms": args.spatial_smt_timeout_ms,
+        "rocq_timeout_ms": args.rocq_timeout_ms,
         "itp_config": args.itp_config if args.route in ("itp", "both") else None,
         "routes": routes,
         "native_executions": len(rows),
@@ -381,9 +386,15 @@ def routes_cli(argv):
         help="ITP settings JSON (switch, agent_timeout, check_timeout)",
     )
     parser.add_argument("--spatial-smt-timeout-ms", type=int, default=2000)
+    parser.add_argument(
+        "--rocq-timeout-ms", type=int, default=DEFAULT_ROCQ_TIMEOUT_MS,
+        help="time per original-goal kernel check, including compilation",
+    )
     args = parser.parse_args(argv)
     if not 1 <= args.spatial_smt_timeout_ms <= 60000:
         parser.error("spatial SMT timeout must be 1..60000 ms")
+    if not 1 <= args.rocq_timeout_ms <= 60000:
+        parser.error("Auto Rocq timeout must be 1..60000 ms")
     try:
         args.itp_config = read_itp_config(args.itp_config)
         result = compare(args)
@@ -414,11 +425,13 @@ if __name__ == "__main__":
         sys.exit(0)
     from .auto_route import run_auto
 
-    frozen, work, timeout = sys.argv[1:]
+    frozen, work, timeout = sys.argv[1:4]
+    rocq_timeout = int(sys.argv[4]) if len(sys.argv) > 4 else DEFAULT_ROCQ_TIMEOUT_MS
     original = read(frozen)
     run_auto(
         original,
         Path(work),
         timeout_ms=int(timeout),
+        rocq_timeout_ms=rocq_timeout,
         only_case_ids=route_case_ids(original),
     )

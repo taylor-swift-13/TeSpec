@@ -552,7 +552,9 @@ def _refine_records(original, layout, artifact_dir, timeout_ms, solver, info, *,
             }
         if decision.get("status") not in {"VALID", "INVALID", "UNKNOWN"}:
             decision = {"status": "UNKNOWN", "reason": "invalid_backend_status"}
-        if not (kernel_certificates and decision["status"] == "VALID"
+        original_refuted = (decision["status"] == "INVALID"
+                            and decision.get("reason") == "original_refutation_kernel_checked")
+        if not (kernel_certificates and (decision["status"] == "VALID" or original_refuted)
                 and decision.get("certificate") == "KERNEL_CHECKED"):
             decision["certificate"] = "NOT_CHECKED"
         decision["vc_index"] = index
@@ -568,6 +570,8 @@ def _refine_records(original, layout, artifact_dir, timeout_ms, solver, info, *,
         path = artifact_dir / f"vc-{index:04d}.json"
         path.write_text(json.dumps(decision, indent=2) + "\n", encoding="utf-8")
         item = {k: decision[k] for k in ("vc_index", "status", "reason", "certificate")}
+        if "decision_backend" in decision:
+            item["decision_backend"] = decision["decision_backend"]
         item["artifact"] = str(path)
         info["results"].append(item)
         refined[index]["status"] = decision["status"]

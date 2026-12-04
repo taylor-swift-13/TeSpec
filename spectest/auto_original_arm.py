@@ -1,15 +1,20 @@
 """Build and kernel-check a proof term for a pure arm of an original spatial VC."""
 
 import hashlib
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+import time
 
 from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
 
 from .auto_definitions import (
     ID,
+    PRELUDE,
+    QCP_INTEGER_PRELUDE,
     definitions_for,
     frozen_bytes,
     require,
@@ -17,9 +22,29 @@ from .auto_definitions import (
     unparen,
 )
 from .auto_guard_recheck import alignment_proof_source
-from .certificates import strip_comments
-from .core import _consume_balanced, _coq_load_path_args, _coq_required_modules
+from .certificates import QUALIFIED, check_dependency_namespace, digest, strip_comments
+from .core import (
+    _consume_balanced,
+    _coq_dependency_code,
+    _coq_load_path_args,
+    _coq_required_modules,
+    _runtime_coq_module,
+)
 from .layout_job import auto_compiler
+
+
+_RUNTIME_PRELUDE = "SimpleC.Verification.VCPrelude"
+# The committed Coq 8.20 object records the expected digests of its imports.
+_RUNTIME_PRELUDE_OBJECT = (
+    "fe90bf1ebe715f9c20c9e27d2ade6ad9be3cf7071f4b8e4bb6eb606a98248a23"
+)
+
+
+def _check_runtime_prelude(qcip):
+    source = _runtime_coq_module(_RUNTIME_PRELUDE, qcip)
+    require(source is not None, "missing_qcp_runtime_prelude")
+    frozen_bytes(source, QCP_INTEGER_PRELUDE["../Verification/VCPrelude.v"])
+    frozen_bytes(source.with_suffix(".vo"), _RUNTIME_PRELUDE_OBJECT)
 
 
 def _pure_term(body):
@@ -85,20 +110,90 @@ def _arm_term(body, depth=0):
     return _pure_term(text)
 
 
-def _check_terms(manifest, receipt, raw, terms, timeout_ms):
-    """Check in the entire frozen goal module, with its original logical name."""
+def _remaining(deadline):
+    seconds = deadline - time.monotonic()
+    require(seconds > 0, "original_proof_timeout")
+    return seconds
+
+
+def _decision_compiler(deadline, cwd, env):
+    """Use the same QCP Coq switch as independent certificate checking."""
+
+    def query(command):
+        return subprocess.run(
+            command,
+            cwd=cwd,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=_remaining(deadline),
+        ).stdout.strip()
+
+    opam = shutil.which("opam")
+    if opam:
+        bindir = query([opam, "var", "--switch=qcp-8.20", "bin"])
+        compiler = Path(bindir, "coqc")
+    else:
+        compiler = Path(shutil.which("coqc") or "")
+    require(compiler.is_file() and compiler.is_absolute(), "missing_qcp_compiler")
+    # A mismatched user compiler may still be used by legacy routes. Its stdout
+    # is never taken as a proof audit by this route.
+    override = os.environ.get("COQC")
+    if override:
+        path = shutil.which(override)
+        require(path and Path(path).samefile(compiler), "different_qcp_compiler")
+    version = query([str(compiler), "--version"])
+    require(
+        re.match(r"The Coq Proof Assistant, version 8\.20(?:[.\s]|$)", version),
+        "unsupported_qcp_compiler",
+    )
+    return {"path": str(compiler), "version": version, "sha256": digest(compiler)}
+
+
+def _fixed_load_paths(source):
+    # The proof and every domain dependency share the manifest's logical paths.
+    require(
+        not re.search(
+            r"\b(?:Load\b|(?:Add|Remove)\s+(?:Rec\s+)?(?:LoadPath|ML\s+Path)"
+            r"|Declare\s+ML\s+Module|Unset\s+(?:Guard|Positivity|Universe)\s+Checking)\b",
+            _coq_dependency_code(source),
+        ),
+        "modified_checker_environment",
+    )
+
+
+def _compile_original(
+    manifest,
+    receipt,
+    raw,
+    suffix,
+    deadline,
+    *,
+    legacy_timeout=None,
+    compiler_evidence=None,
+):
+    """Compile the frozen goal and proof suffix in its original logical namespace."""
     source_name = Path(manifest["files"]["goal"]).name
     require(re.fullmatch(ID + r"\.v", source_name), "invalid_goal_module")
+    strict = deadline is not None
+    qcip = Path(manifest["qcip_root"]).resolve()
+    if strict:
+        _fixed_load_paths(raw.decode())
     pending = {}
     for dep in [*manifest["coq_dependencies"], *manifest["generated_coq_dependencies"]]:
         name = dep["module"]
         require(
-            re.fullmatch(ID, name)
+            re.fullmatch(QUALIFIED, name)
             and name not in pending
             and name + ".v" != source_name,
             "ambiguous_local_module",
         )
+        if strict:
+            check_dependency_namespace(name, qcip / "SeparationLogic")
         data = frozen_bytes(dep["staged"], dep["sha256"])
+        if strict:
+            _fixed_load_paths(data.decode())
         if name == "input_def" and receipt:
             version = receipt["generated"][name]
             require(
@@ -117,29 +212,82 @@ def _check_terms(manifest, receipt, raw, terms, timeout_ms):
         pending[name] = data
 
     def check_runtime():
+        if strict:
+            _check_runtime_prelude(qcip)
         for dep in manifest["runtime_dependencies"]:
+            if strict:
+                _remaining(deadline)
+                source = _runtime_coq_module(dep["module"], qcip)
+                require(
+                    source is not None
+                    and source == Path(dep["source"]).resolve()
+                    and source.with_suffix(".vo") == Path(dep["compiled"]).resolve(),
+                    "wrong_runtime_dependency_path",
+                )
             frozen_bytes(dep["source"], dep["sha256"])
             frozen_bytes(dep["compiled"], dep["compiled_sha256"])
 
     check_runtime()
+    if strict:
+        trusted_modules = set(pending) | {
+            dep["module"] for dep in manifest["runtime_dependencies"]
+        }
     with TemporaryDirectory(prefix="tespec-auto-original-") as tmp:
         wd = Path(tmp)
+        env = None
+        if strict:
+            # Prevent implicit Coq path overrides from changing the interpretation
+            # of the same source on this machine.
+            env = {
+                k: v
+                for k, v in os.environ.items()
+                if k
+                not in {"COQPATH", "ROCQPATH", "COQLIB", "COQCORELIB", "ROCQCORELIB"}
+            }
+            identity = _decision_compiler(deadline, wd, env)
+            compiler = [identity["path"]]
+        else:
+            compiler = auto_compiler()
         args = [
-            *auto_compiler(),
+            *compiler,
             "-q",
-            *_coq_load_path_args(Path(manifest["qcip_root"]) / "SeparationLogic", wd),
+            *_coq_load_path_args(qcip / "SeparationLogic", wd),
         ]
 
-        def compile_source(name, data, seconds):
+        def compile_source(name, data, *, dependency=False):
             path = wd / name
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-            subprocess.run(
+            seconds = (
+                _remaining(deadline)
+                if strict
+                else (60 if dependency else legacy_timeout)
+            )
+            result = subprocess.run(
                 [*args, str(path)],
                 cwd=wd,
+                env=env,
                 capture_output=True,
                 timeout=seconds,
                 check=True,
             )
+            if strict:
+                require(path.with_suffix(".vo").is_file(), "missing_checked_object")
+                # coqc records the resolved logical libraries in the .glob.
+                # Reject implicit third-party libraries absent from the manifest,
+                # including ones made available by a system-wide user-contrib.
+                resolved = re.findall(
+                    r"(?m)^R\d+:\d+ (\S+) <> <> lib$",
+                    path.with_suffix(".glob").read_text(),
+                )
+                for module in set(resolved):
+                    require(
+                        module in trusted_modules
+                        or module.startswith("Coq.")
+                        or module in PRELUDE,
+                        "undeclared_compiled_library",
+                    )
+            return result.stdout
 
         while pending:
             ready = [
@@ -150,13 +298,37 @@ def _check_terms(manifest, receipt, raw, terms, timeout_ms):
             require(ready, "cyclic_original_dependencies")
             for name in ready:
                 # Compile the source closure, as in the checked layout route.
-                compile_source(name + ".v", pending.pop(name), 60)
-        suffix = "".join(
-            f"\nDefinition TeSpecAutoArm_{name} : {name} := {term}.\n"
-            for name, term in terms.items()
-        )
-        compile_source(source_name, raw + suffix.encode(), timeout_ms / 1000)
+                compile_source(
+                    Path(*name.split(".")).with_suffix(".v"),
+                    pending.pop(name),
+                    dependency=True,
+                )
+        if strict:
+            # Loading this object *after* the proof leaves the proof's imports and
+            # scopes intact. Coq rejects any inconsistent, previously loaded version
+            # of one of its core libraries, including in older generated goal headers.
+            suffix += f"\nRequire {_RUNTIME_PRELUDE}.\n"
+        log = compile_source(source_name, raw + suffix.encode())
     check_runtime()
+    if strict:
+        require(
+            digest(Path(identity["path"])) == identity["sha256"], "qcp_compiler_changed"
+        )
+        _remaining(deadline)
+        if compiler_evidence is not None:
+            compiler_evidence.update(identity)
+            compiler_evidence["qcp_prelude_object_sha256"] = _RUNTIME_PRELUDE_OBJECT
+    return log.decode()
+
+
+def _check_terms(manifest, receipt, raw, terms, timeout_ms):
+    suffix = "".join(
+        f"\nDefinition TeSpecAutoArm_{name} : {name} := {term}.\n"
+        for name, term in terms.items()
+    )
+    _compile_original(
+        manifest, receipt, raw, suffix, None, legacy_timeout=timeout_ms / 1000
+    )
 
 
 def prove_original_arm(case, record, timeout_ms):
