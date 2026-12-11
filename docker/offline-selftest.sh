@@ -6,7 +6,7 @@ selftest_root=$(mktemp -d /tmp/tespec-offline-selftest.XXXXXX)
 
 "$tespec_root/scripts/check-runtime.sh" >"$selftest_root/runtime.txt"
 coqc -v >"$selftest_root/coq-version.txt"
-grep -q 'version 8.20' "$selftest_root/coq-version.txt"
+grep -Eq 'version 8\.20\.1([[:space:]]|$)' "$selftest_root/coq-version.txt"
 
 test -s "$tespec_root/skills/qcp-spec-test/SKILL.md"
 test -s "$tespec_root/skills/tespec-e2e/SKILL.md"

@@ -29,7 +29,8 @@ missing = [item.decode() for item in required if item not in payload]
 if missing:
     raise SystemExit("Executor lacks required teSpec capabilities: " + ", ".join(missing))
 PYCHECK
-install -D -m 0755 "$build_dir/symexec" "$install_path"
+mkdir -p "$(dirname "$install_path")"
+install -m 0755 "$build_dir/symexec" "$install_path"
 
 python3 - "$qcp_source" "$install_path" "$build_dir" <<'PYMETA'
 import hashlib

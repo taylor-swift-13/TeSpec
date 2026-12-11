@@ -19,7 +19,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 
-from .core import JobError, _coq_load_path_args, _runtime_coq_module, _coq_required_modules
+from .core import COQ_VERSION_RE, JobError, _coq_load_path_args, _runtime_coq_module, _coq_required_modules
 from .kernel_replay import KernelReplayCache
 
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
@@ -700,7 +700,7 @@ def check_certificate(
             return finish("candidate_source_precheck_failed_or_timeout")
     if not execute("version", prefix + ["coqc", "--version"]):
         return finish("coq_unavailable")
-    if "version 8.20" not in (out / "version.log").read_text():
+    if not COQ_VERSION_RE.search((out / "version.log").read_text()):
         return finish("unsupported_coq_version")
     for name, unit in runtime_units.items():
         if not execute("compile_runtime_" + name.replace(".", "_"), prefix + ["coqc", *load_paths, str(unit)]):

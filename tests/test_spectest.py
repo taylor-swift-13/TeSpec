@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from spectest.layout_guards import declared_predicates
 from spectest.core import (
     _FORBIDDEN_MANUAL_PROOF,
     JobError,
@@ -42,6 +43,20 @@ LOCAL_QCP = bundled_qcp_binary()
 
 
 class SpecializationTests(unittest.TestCase):
+    def test_extern_spellings_in_signature_and_predicate_discovery(self):
+        for prefix in ("/*@ Extern", "//@ Extern Coq", "//@ Extern\tLean", "/*@ Extern Isabelle"):
+            with self.subTest(prefix=prefix):
+                end = " */" if prefix.startswith("/*") else ""
+                source = (
+                    f"{prefix}(owns : Z -> tree -> Assertion){end}\n"
+                    'const char *ignored = "/*@ Extern (fake : tree -> Assertion) */";\n'
+                    "/*@ Extern CoqAlias := Z */\n"
+                    "int f(int *p) /*@ With t Require owns(p, t) Ensure owns(p, t) */;"
+                )
+                result = analyze_source(source, "f")
+                self.assertEqual(result["value_bindings"][0]["type"], "tree")
+                self.assertEqual(declared_predicates(source), {"owns"})
+
     def test_comments_around_contract_preserve_entry_and_original_spec(self):
         source = """void update(unsigned int *p)
 /* start of documentation */

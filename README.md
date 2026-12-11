@@ -9,7 +9,7 @@ strategies** 和具体 **binds**，直接得到逐测试用例的
 `PASS / FAIL / CRASH / UNKNOWN / ERROR / INVALID`。
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Coq 8.20](https://img.shields.io/badge/Coq-8.20-7C3AED)](https://coq.inria.fr/)
+[![Coq 8.20.1](https://img.shields.io/badge/Coq-8.20.1-7C3AED)](https://coq.inria.fr/)
 [![Automation](https://img.shields.io/badge/Automation-QCP%20%2B%20SMT-0E7490)](#结果解释)
 [![Core](https://img.shields.io/badge/Core-model--free-334155)](#结果解释)
 
@@ -65,7 +65,7 @@ python3 -m pip install -e .
 scripts/check-runtime.sh
 ```
 
-运行原生 spec test 需要 Linux x86-64、glibc 和 Python 3.10+。要使用 Auto 的内核判定或检查手写证明，请安装与 QCP 运行库匹配的 Coq 8.20.x。内核判定使用 opam 的 `qcp-8.20` switch；未安装 opam 时从 PATH 读取 `coqc`。若设置了 `COQC`，它须指向同一个编译器。
+运行原生 spec test 需要 Linux x86-64、glibc 和 Python 3.10+。要使用 Auto 的内核判定或检查手写证明，请安装与 QCP 运行库匹配的 Coq 8.20.1。内核判定使用 opam 的 `qcp-8.20` switch；未安装 opam 时从 PATH 读取 `coqc`。若设置了 `COQC`，它须指向同一个编译器。
 
 运行时无需 QCP/sac 源码，使用仓库自带的 `bin/tespec-symexec` 和
 `runtime/qcip`（验证头文件、策略和逻辑库）。重新构建执行器才需要仓库外的
@@ -260,7 +260,7 @@ heap 规则。自定义 separation predicate 如果使用 QCP `Let` 定义，可
 python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 ```
 
-检查器会拒绝 `Admitted`、`Abort`、新增公理等 proof escape，并通过 Coq 8.20
+检查器会拒绝 `Admitted`、`Abort`、新增公理等 proof escape，并通过 Coq 8.20.1
 内核检查证明。manual 结果始终与 QCP/SMT 自动证明分开标记。
 
 ## 支持的测试对象

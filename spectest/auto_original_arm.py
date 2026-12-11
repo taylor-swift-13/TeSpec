@@ -145,7 +145,7 @@ def _decision_compiler(deadline, cwd, env):
         require(path and Path(path).samefile(compiler), "different_qcp_compiler")
     version = query([str(compiler), "--version"])
     require(
-        re.match(r"The Coq Proof Assistant, version 8\.20(?:[.\s]|$)", version),
+        re.match(r"The Coq Proof Assistant, version 8\.20\.1(?:\s|$)", version),
         "unsupported_qcp_compiler",
     )
     return {"path": str(compiler), "version": version, "sha256": digest(compiler)}

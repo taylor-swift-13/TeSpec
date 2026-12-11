@@ -47,8 +47,8 @@ else
   coq_version=
 fi
 
-if [[ "$coq_version" == *"version 8.20"* ]]; then
+if [[ "$coq_version" =~ "version 8.20.1"([[:space:]]|$) ]]; then
   echo "Coq proof checker: $coq_version"
 else
-  echo "Coq proof checker: unavailable or not version 8.20 (execution still works; residual proof checking does not)"
+  echo "Coq proof checker: unavailable or not version 8.20.1 (execution still works; residual proof checking does not)"
 fi

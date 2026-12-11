@@ -10,7 +10,7 @@ from .core import (
     _coq_dependency_code,
     _coq_load_path_args,
     _sha256,
-    qcp_annotations,
+    extern_declarations,
 )
 from .finite_segment_rules import finite_segment_search, snoc_inversions, SNOC_EQUATIONS
 from .errors import FieldLayoutMismatch
@@ -30,12 +30,8 @@ _SCOPE = "tespec_checked_guards"
 
 def declared_predicates(source):
     declared = set()
-    for token in qcp_annotations(source):
-        annotation = re.fullmatch(r"/\*@\s*Extern\s+Coq\b(.*?)\*/", token[0], re.S)
-        if annotation:
-            declared.update(
-                re.findall(rf"\(\s*({_ID})\s*:[^()]*?\bAssertion\s*\)", annotation[1])
-            )
+    for body in extern_declarations(source):
+        declared.update(re.findall(rf"\(\s*({_ID})\s*:[^()]*?\bAssertion\s*\)", body))
     return declared
 
 

@@ -359,7 +359,7 @@ End VC_Correct.
             opam = root / "opam"
             opam.write_text(
                 "#!/usr/bin/env python3\nimport resource,sys\n"
-                "if '--version' in sys.argv: print('version 8.20')\n"
+                "if '--version' in sys.argv: print('version 8.20.1')\n"
                 "elif sys.argv[-1].endswith('Candidate.v'):\n"
                 " assert resource.getrlimit(resource.RLIMIT_AS)[0] == 100000000\n"
                 " try: bytearray(110000000)\n"

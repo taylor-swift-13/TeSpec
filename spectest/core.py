@@ -8,6 +8,7 @@ import re
 import signal
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from .modes import (
 from .verdict import CASE_STATUSES, _executor_result, _executor_target_layout
 
 
+COQ_VERSION_RE = re.compile(r"\bversion 8\.20\.1(?=\s|$)")
 _C_SOURCE_ENCODINGS = ("utf-8-sig", "gb18030")
 _C_COMMENT_PATTERN = r"/\*.*?\*/|//[^\n]*(?:\n|$)"
 _C_COMMENT_TRIVIA = r"(?:(?:" + _C_COMMENT_PATTERN + r")\s*)"
@@ -76,13 +78,27 @@ def prepared_guard_activation(job, binary_sha256):
     return "", []
 
 
-def qcp_annotations(source: str):
-    """Yield QCP block annotations while skipping ordinary comments and C literals."""
+def qcp_annotations(source: str, *, include_line: bool = False):
+    """Yield QCP annotations while skipping ordinary comments and C literals."""
     tokens = re.finditer(
         _C_COMMENT_PATTERN + r"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""",
         source, re.S,
     )
-    return (token for token in tokens if token[0].startswith("/*@"))
+    prefixes = ("/*@", "//@") if include_line else ("/*@",)
+    return (token for token in tokens if token[0].startswith(prefixes))
+
+
+def extern_declarations(source: str):
+    """Yield parenthesized declarations from QCP's shared Extern syntax."""
+    prefix = re.compile(
+        r"\s*Extern\b(?:[ \t]+(?:Coq|Lean|Isabelle)\b)?\s*(?:Field\s*)?(?=\()"
+    )
+    for token in qcp_annotations(source, include_line=True):
+        comment = token[0]
+        body = comment[3:-2] if comment.startswith("/*@") else comment[3:]
+        match = prefix.match(body)
+        if match:
+            yield body[match.end() :]
 
 
 def _relocate_strategy_includes(source: str, original: Path) -> str:
@@ -726,10 +742,7 @@ def _extern_logic_signatures(source: str) -> dict[str, tuple[str, ...]]:
         "LongArray::full": ("Z", "Z", "list Z"),
         "sll": ("Z", "list Z"),
     }
-    for comment in re.finditer(
-        r"/\*@\s*Extern\s+Coq\b(?P<body>.*?)\*/", source, re.DOTALL
-    ):
-        body = comment.group("body")
+    for body in extern_declarations(source):
         index = 0
         while index < len(body):
             if body[index] != "(":
@@ -1487,7 +1500,7 @@ def _run_measured(
 ) -> tuple[subprocess.CompletedProcess[str], int | None, float | None]:
     """Measure executor and children with GNU time (RSS is max, not tree sum)."""
 
-    time_binary = shutil.which("/usr/bin/time")
+    time_binary = shutil.which("gtime" if sys.platform == "darwin" else "/usr/bin/time")
     metrics_path.unlink(missing_ok=True)
     measured_command = (
         [time_binary, "-q", "-f", "%M %U %S", "-o", str(metrics_path), "--", *command]
@@ -2484,9 +2497,9 @@ def check_vc_proof(
             "compiled": compiled, "stdout": str(stdout_log), "stderr": str(stderr_log),
         })
     version_output = version.stdout + "\n" + version.stderr
-    if version.returncode != 0 or "version 8.20" not in version_output:
+    if version.returncode != 0 or not COQ_VERSION_RE.search(version_output):
         raise JobError(
-            "proof checking requires Coq 8.20.x; got: "
+            "proof checking requires Coq 8.20.1; got: "
             + version_output.strip().replace("\n", " ")[:300]
         )
 

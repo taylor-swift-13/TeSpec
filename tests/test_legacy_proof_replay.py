@@ -105,6 +105,15 @@ class LegacyProofReplayTests(unittest.TestCase):
         self.assertEqual(json.loads(self.saved.read_text()), report)
         self.assertIsNone(report["satisfied"])
 
+    def test_proof_checker_requires_the_runtime_patch_version(self):
+        for version in ("8.20.0", "8.20.10", "9.1.0"):
+            with self.subTest(version=version), patch(
+                "spectest.core.subprocess.run",
+                return_value=subprocess.CompletedProcess([], 0, f"version {version}", ""),
+            ):
+                with self.assertRaisesRegex(JobError, r"Coq 8\.20\.1"):
+                    self.check()
+
     def test_compile_timeout_persists_unknown_instead_of_old_pass(self):
         self.stale_pass()
         responses = [subprocess.CompletedProcess([], 0, "version 8.20.1", ""),

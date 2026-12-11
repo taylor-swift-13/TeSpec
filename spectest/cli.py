@@ -93,7 +93,7 @@ def _analyze_parser() -> argparse.ArgumentParser:
         action="append",
         type=Path,
         default=[],
-        help="local include root used to discover Extern Coq signatures",
+        help="local include root used to discover QCP Extern signatures",
     )
     parser.add_argument("--compact", action="store_true")
     return parser
@@ -338,7 +338,7 @@ def _run_source(argv: list[str]) -> int:
 def _proof_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="qcp-spectest check-proof",
-        description="Validate a filled residual proof using Coq 8.20.",
+        description="Validate a filled residual proof using Coq 8.20.1.",
     )
     parser.add_argument("manifest", type=Path, help="VC manifest.json")
     parser.add_argument(

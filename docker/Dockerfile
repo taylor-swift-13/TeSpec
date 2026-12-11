@@ -30,6 +30,7 @@ COPY --chown=coq:coq tests ./tests
 COPY --chown=coq:coq docker ./docker
 
 RUN set -eux; \
+    coqc -v | grep -Eq 'version 8\.20\.1([[:space:]]|$)'; \
     printf 'COQBIN=/home/coq/.opam/4.14.2+flambda/bin/\nSUF=\n' > /opt/tespec/runtime/qcip/SeparationLogic/CONFIGURE; \
     printf 'COQBIN=/home/coq/.opam/4.14.2+flambda/bin/\nSUF=\n' > /opt/tespec/runtime/qcip/SeparationLogic/unifysl/CONFIGURE; \
     cd /opt/tespec/runtime/qcip/SeparationLogic/unifysl; \
