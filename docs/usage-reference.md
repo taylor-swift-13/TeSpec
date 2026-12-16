@@ -6,10 +6,34 @@
 2. spec 引用的本地 QCP headers/strategies，以及 `Import Coq` 对应的 `.v`
    definitions（若有）；
 3. 目标函数及可选的 named spec；
-4. 若干组 `binds`，每组 bind 就是一条具体测试用例。
+4. 可选的 `binds`，每组 bind 对应一条测试用例。
 
-输出按 bind 给出 `PASS / FAIL / CRASH / UNKNOWN / ERROR`，并保存特化源文件、QCP
+输出按 bind 给出 `PASS / FAIL / CRASH / UNKNOWN / ERROR / INVALID`，并保存特化源文件、QCP
 日志和 Coq VC。核心框架完全确定性，不调用大模型。
+
+## 自动构造具体初态
+
+安装 `python3 -m pip install -e '.[instance]'`。使用 `run` 时省略 `--binds`，或在 `check` 的作业中设置顶层 `"auto_bind": true`。自动构造只适用于 `inline`。默认 `entry-exit` 检查入口、执行安全性和出口。可以另选 `all-boundaries` 检查中间注解。
+
+```json
+{
+  "source": "input.c",
+  "function": "bump",
+  "spec": "inc",
+  "auto_bind": true,
+  "binds": [{"id": "at_seven", "values": {"v": 7}}],
+  "qcp": {"execution": "inline", "vc_scope": "entry-exit"}
+}
+```
+
+这里假定 `bump(int *p)` 的 `inc` 规约声明了 `With (v: Z)` 和 `data_at(p, int, v)`。给定 `v=7` 后，工具为 `p` 选择地址。给定 `args`、`values` 或 `types` 中的值保持不变。未填写的输入和 `{"symbolic": true}` 标记的值由工具补全。省略整个 `binds` 可生成一例。分离的规约可用 `--spec-file` 或作业字段 `spec_file`。
+
+1. 生成器从 Require 提取整数比较、加减乘、合取与析取、列表长度、部分下标约束和数组长度关系。Z3 每次求解限时 750 毫秒，自动列表长度上限为 64。默认偏好短列表和互异、对齐的地址。未指定的普通类型参数可尝试 `Z`，浮点输入可用数值或 `fp32(...)`、`fp64(...)` 字面量。未约束的 With 也会选值，包括仅在 Ensure 中出现的预期值。生成器不会用 Ensure 反推这些值。
+2. 新入口把绑定与完整 Require 合取，保留原始规约供递归调用。执行器展开能确定的谓词和有限数组，选择一个通过完整检查的析取分支。分支内的整数存在量优先使用等式和区间端点，每个分支最多检查 256 个搜索节点，最多实例化 8 层。无法确认前置条件或具体堆时跳过函数体。
+3. 执行器在代入 Ensure 之前记录实际返回值和终态堆。原 QCP 返回检查器把该值代入 `__return`，在实际终态上检查原 Ensure 和资源归属。内存是 QCP 目标机的逻辑内存，按地址比较，未初始化单元的值为 `null`。浮点值保留 IEEE 位串，例如 `fp32:0x3f800000`。这里没有编译并运行宿主机的 C 程序。
+4. 查看 `results[].generated_inputs` 和 `results[].instance`。后者包含入口分支序号、初末内存、返回次数和返回值。`summary.concrete_executions` 统计完整执行，包含 Ensure 未决的执行。用 `--auto-bind --binds 输出目录/artifacts/resolved-binds.json` 重放候选输入。分支选择和局部存在量由同一版本的执行器重算。无候选的用例不会写入重放列表。
+
+一次 PASS 仅覆盖本次初态。已完全指定的输入违反 Require 时为 INVALID。自动搜索失败或生成的候选被拒绝时为 UNKNOWN。缺少函数体、使用外部契约的符号结果、循环截断、多个返回状态、内存未具体化或存在未决 VC 也可能得到 UNKNOWN。更复杂的高阶谓词、递归堆、自定义归纳类型和多维数组常需显式绑定或额外证明。当前具体堆检查以 32 位目标布局为准。
 
 ## 原生执行后的求解路线
 

@@ -829,6 +829,22 @@ def _infer_logic_type(
     return None
 
 
+def _require_span(body: str) -> tuple[int, int]:
+    """Find the outer precondition, including any nested callback contracts."""
+    start = None
+    depth = 0
+    for token in re.finditer(r'"(?:\\.|[^"\\])*"|//[^\n]*|\b(?:Require|Ensure)\b', body):
+        if token[0] == "Require":
+            if depth == 0:
+                start = token.end()
+            depth += 1
+        elif token[0] == "Ensure" and depth:
+            depth -= 1
+            if not depth and start is not None:
+                return start, token.start()
+    raise JobError("target function spec has no matching Require and Ensure clauses")
+
+
 def _derived_with_bindings(
     spec_body: str, variables: dict[str, str | None]
 ) -> dict[str, str]:
@@ -1289,8 +1305,6 @@ def specialize_source(
         for name in sorted(bindings)
         if not _is_symbolic_binding(bindings[name])
     }
-    require_match = re.search(r"\bRequire\b", spec_body)
-    assert require_match is not None
     constraints = " && ".join(
         [
             *(
@@ -1305,9 +1319,14 @@ def specialize_source(
             return source
         specialized_comment = "/*@" + spec_body + "*/"
         return source[:start] + specialized_comment + source[end:]
-    insertion = require_match.end()
+    insertion, end_pre = _require_span(spec_body)
+    pre = spec_body[insertion:end_pre]
+    # Keep byte-identical input for existing certificates where conjunction
+    # already has the right scope. Disjunction, implication and iff bind looser.
+    if "||" in pre or "=>" in pre:
+        pre = " (" + pre.strip() + ") "
     specialized_body = (
-        spec_body[:insertion] + "\n      " + constraints + " &&" + spec_body[insertion:]
+        spec_body[:insertion] + "\n      " + constraints + " &&" + pre + spec_body[end_pre:]
     )
     specialized_comment = "/*@" + specialized_body + "*/"
     return source[:start] + specialized_comment + source[end:]
@@ -1897,6 +1916,18 @@ def _parse_bind_cases(raw_binds: list[Any], default_spec: Any) -> tuple[BindCase
     return tuple(cases)
 
 
+def _job_bind_cases(job: dict[str, Any]) -> tuple[bool, tuple[BindCase, ...]]:
+    automatic = job.get("auto_bind", False)
+    if not isinstance(automatic, bool):
+        raise JobError("auto_bind must be a boolean")
+    raw_binds = job.get("binds", [{"id": "auto"}] if automatic else None)
+    if not isinstance(raw_binds, list) or not raw_binds:
+        raise JobError("binds must be a non-empty array")
+    if automatic:
+        raw_binds = [{"values": {}, **_require_object(b, "binding")} for b in raw_binds]
+    return automatic, _parse_bind_cases(raw_binds, job.get("spec"))
+
+
 def _subprocess_text(value: str | bytes | None) -> str:
     if value is None:
         return ""
@@ -1979,13 +2010,14 @@ def run_job(
             function,
         )
 
-    raw_binds = job.get("binds")
-    if not isinstance(raw_binds, list) or not raw_binds:
-        raise JobError("binds must be a non-empty array")
-    bind_cases = _parse_bind_cases(raw_binds, job.get("spec"))
+    from .instance import NoInstance, check_observation, propose
+
+    automatic, bind_cases = _job_bind_cases(job)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     config = _parse_qcp_config(job, base, source_path.parent)
+    if automatic and config.execution_strategy != "inline":
+        raise JobError("auto_bind requires inline execution")
     signature_source = source_with_local_includes(
         source_path,
         config.include_dirs,
@@ -2003,6 +2035,7 @@ def run_job(
         inputs["spec_sha256"] = spec_file_path
 
     results: list[dict[str, Any]] = []
+    signatures = _extern_logic_signatures(signature_source) if automatic else {}
     started = time.monotonic()
     for case in bind_cases:
         case_dir = output_dir / "artifacts" / case.case_id
@@ -2025,6 +2058,17 @@ def run_job(
             "generated_source": str(generated_source),
         }
         try:
+            if automatic:
+                case, generated = propose(
+                    source, signatures, function, case, config.architecture_bits
+                )
+                case_result.update(
+                    arguments=case.arguments,
+                    bindings=case.values,
+                    type_bindings=case.types,
+                    spec=case.spec,
+                    generated_inputs=generated,
+                )
             specialized, entry_spec = specialize_entry_source(
                 source,
                 function,
@@ -2046,6 +2090,8 @@ def run_job(
                 vc_dir,
             )
             command.extend(guard_args)
+            if automatic:
+                command.append("--concrete-instance")
             run_started = time.monotonic()
             completed, peak_rss_kb, cpu_seconds = _run_measured(
                 command,
@@ -2071,6 +2117,15 @@ def run_job(
             )
             verdict = _executor_result(completed.stdout, completed.returncode, vc,
                                        expected_strategy=config.execution_strategy)
+            if automatic:
+                try:
+                    check_observation(verdict, completed.stdout, generated)
+                except JobError as error:
+                    verdict.update(
+                        status="ERROR", overall="ERROR", satisfied=None,
+                        reason="invalid_instance_observation", error=str(error),
+                        test_result=None,
+                    )
             if "field_layout_context" in job:
                 from .layout_job import validate_layout_context
 
@@ -2094,6 +2149,14 @@ def run_job(
                     "stderr": str(stderr_path),
                     "vc": vc,
                 }
+            )
+        except NoInstance as error:
+            case_result.update(
+                status="UNKNOWN", reason="no_concrete_candidate", error=str(error),
+                execution_completed=False, satisfied=None,
+                phases={"precondition": "UNKNOWN", "execution": "NOT_RUN",
+                        "safety": "NOT_RUN", "postcondition": "NOT_RUN",
+                        "annotations": "NOT_RUN"},
             )
         except JobError as error:
             case_result.update(
@@ -2189,7 +2252,9 @@ def run_job(
             from .native_boundary import finalize_native_boundary
 
             finalize_native_boundary(case_result, function)
-        if config.spatial_smt:
+        if config.spatial_smt and (
+            not automatic or case_result.get("instance", {}).get("complete")
+        ):
             from .spatial_smt import refine_case
 
             refine_case(case_result, stdout_path, case_dir / "spatial-smt",
@@ -2211,6 +2276,7 @@ def run_job(
     }
     itp_vcs = [
         task for result in results
+        if not automatic or result.get("instance", {}).get("complete")
         if (task := decision_itp_task(result, function)) is not None
     ]
     report = {
@@ -2271,6 +2337,20 @@ def run_job(
             ),
         },
     }
+    if automatic:
+        report["vc_policy"]["auto_bind"] = True
+        resolved = [
+            {"id": r["id"], "args": r["arguments"], "values": r["bindings"],
+             "types": r["type_bindings"], "spec": r["spec"]}
+            for r in results if "generated_inputs" in r
+        ]
+        # Keep generated bindings separate from the user's input file.
+        replay = output_dir / "artifacts" / "resolved-binds.json"
+        replay.write_text(json.dumps(resolved, indent=2) + "\n", encoding="utf-8")
+        report["resolved_binds"] = str(replay)
+        report["summary"]["concrete_executions"] = sum(
+            r.get("instance", {}).get("complete") is True for r in results
+        )
     if config.spatial_smt:
         report["vc_policy"]["spatial_smt"] = {
             "enabled": True, "timeout_ms_per_query": config.spatial_smt_timeout_ms,

@@ -24,7 +24,8 @@ required = (b"--spec-test", b"--execution-strategy", b"copy-only/v1",
             b"inline-with-symbolic-contracts", b"contract-symbolic/v1",
             b"missing_read_permission", b"missing_write_permission",
             b"uninitialized_read", b"missing_call_permission",
-            b"unresolved_call_permission")
+            b"unresolved_call_permission", b"--concrete-instance",
+            b"sac-concrete-instance/v1")
 missing = [item.decode() for item in required if item not in payload]
 if missing:
     raise SystemExit("Executor lacks required teSpec capabilities: " + ", ".join(missing))
@@ -45,6 +46,8 @@ binary = Path(sys.argv[2]).resolve()
 cache = (Path(sys.argv[3]) / "CMakeCache.txt").read_text()
 build_type = next((line.split("=", 1)[1] for line in cache.splitlines()
                    if line.startswith("CMAKE_BUILD_TYPE:STRING=")), None)
+zig_target = next((line.split("=", 1)[1] for line in cache.splitlines()
+                   if line.startswith("ZIG_TARGET:STRING=")), None)
 def git(root, *args):
     run = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
     return run.stdout.strip() if run.returncode == 0 else None
@@ -66,11 +69,15 @@ metadata = {
     "execution_semantics": "inline-preserve/v1",
     "query_semantics": ("copy-only/v1" if b"copy-only/v1" in binary.read_bytes() else None),
     "result_semantics": "three-valued-conjunction/v1",
+    "concrete_instance_semantics": "sac-concrete-instance/v1",
     "vc_semantics": "path-vc/v1",
     "architecture_bits": 32,
     "binary_ground_truth": False,
     "certificate": "NOT_CHECKED",
 }
+if zig_target:
+    metadata["zig_target"] = zig_target
+    metadata["zig_version"] = subprocess.check_output(["zig", "version"], text=True).strip()
 previous_path = binary.with_name(binary.name + ".build.json")
 previous = json.loads(previous_path.read_text()) if previous_path.exists() else {}
 # Preserve tested semantic declarations, never stale source or build provenance.

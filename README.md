@@ -5,7 +5,7 @@
 ### Concrete specification testing for QCP-annotated C
 
 输入 **C implementation + QCP spec**、spec 引用的 **Coq definitions /
-strategies** 和具体 **binds**，直接得到逐测试用例的
+strategies**，可以从 **Require** 自动构造一组输入，也可以提供 **binds**。逐例返回
 `PASS / FAIL / CRASH / UNKNOWN / ERROR / INVALID`。
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -22,7 +22,22 @@ strategies** 和具体 **binds**，直接得到逐测试用例的
 
 ---
 
-TeSpec 先检查实例化的 Require 是否可满足，再检查安全性和 Ensure。指针地址默认符号化；通过逻辑变量绑定内存内容，允许部分实例化。
+TeSpec 先检查实例化的 Require 是否可满足，再检查安全性和 Ensure。手工模式允许部分实例化。自动构造模式要求入口、实际返回值和终态内存都可确定。
+
+## 直接测试一条规约
+
+在仓库根目录运行下面的例子。省略 `--binds` 时，TeSpec 从指定规约的 Require 生成一个候选初态，用 QCP 检查整个前置条件，然后在 QCP 内联执行器中运行函数体。多个规约共用一个函数时，用 `--spec 名称` 选定目标。
+
+```bash
+python3 -m pip install -e '.[instance]'
+python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
+  --function array_reverse_in_place --include-dir QCP_examples/QCP_demos_human \
+  --output-dir .spectest/reverse
+```
+
+这个例子会把 `[1, 2, 3]` 原地反转为 `[3, 2, 1]`。在 `report.json` 的 `results[].instance` 中按地址查看 `initial_memory` 和 `final_memory`。返回值记录在 `return_value`，此例为 `void`。只有 `complete=true` 才有一次完整的具体执行，Ensure 仍可能失败或待证明。
+
+用 `--auto-bind --binds partial.json` 固定部分输入，剩余输入自动生成。用 `--auto-bind --binds .spectest/reverse/artifacts/resolved-binds.json` 重放已生成的输入。只传 `--binds` 保留原有手工模式。参见[自动构造的语义与限制](docs/usage-reference.md#自动构造具体初态)和[500 条 QCP 规约的测试记录](docs/evaluation/concrete-instance.md)。
 
 执行策略与 VC 生成范围使用两个独立参数，四种组合均可使用：
 
@@ -65,7 +80,7 @@ python3 -m pip install -e .
 scripts/check-runtime.sh
 ```
 
-运行原生 spec test 需要 Linux x86-64、glibc 和 Python 3.10+。要使用 Auto 的内核判定或检查手写证明，请安装与 QCP 运行库匹配的 Coq 8.20.1。内核判定使用 opam 的 `qcp-8.20` switch；未安装 opam 时从 PATH 读取 `coqc`。若设置了 `COQC`，它须指向同一个编译器。
+仓库附带的执行器是静态链接的 Linux x86-64 程序，Python 接口需要 3.10+。要使用 Auto 的内核判定或检查手写证明，请安装与 QCP 运行库匹配的 Coq 8.20.1。内核判定使用 opam 的 `qcp-8.20` switch；未安装 opam 时从 PATH 读取 `coqc`。若设置了 `COQC`，它须指向同一个编译器。
 
 运行时无需 QCP/sac 源码，使用仓库自带的 `bin/tespec-symexec` 和
 `runtime/qcip`（验证头文件、策略和逻辑库）。重新构建执行器才需要仓库外的

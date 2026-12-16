@@ -1,0 +1,421 @@
+"""Propose concrete inputs from Require. Only the native witness check admits them."""
+
+from __future__ import annotations
+
+import ast
+import operator
+import re
+from dataclasses import replace
+
+from .errors import JobError
+
+MAX_LIST = 64
+_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+}
+_CONSTANTS = {
+    "INT_MAX": 2**31 - 1,
+    "INT_MIN": -(2**31),
+    "UINT_MAX": 2**32 - 1,
+    "NULL": 0,
+    "CHAR_MAX": 127,
+    "CHAR_MIN": -128,
+}
+
+
+class NoInstance(Exception):
+    """The bounded generator could not supply a fully bound candidate."""
+
+
+def _parts(text, separator):
+    """Split only at the current assertion level, outside strings/callbacks."""
+    start = depth = 0
+    for token in re.finditer(r'"(?:\\.|[^"\\])*"|[(){}\[\]]|&&|\|\||<=>|=>', text):
+        op = token[0]
+        if op in ("(", "{", "["):
+            depth += 1
+        elif op in (")", "}", "]"):
+            depth -= 1
+        elif not depth and op == separator:
+            yield text[start : token.start()]
+            start = token.end()
+    yield text[start:]
+
+
+def _range(decl, pointer, bits):
+    if pointer:
+        return 0, 2**bits - 1
+    if re.search(r"\b(?:float|double|struct|union)\b|\(\s*\*", decl):
+        raise NoInstance("unsupported C argument type: " + decl)
+    width = (
+        8
+        if re.search(r"\bchar\b", decl)
+        else 16
+        if re.search(r"\bshort\b", decl)
+        else (64 if re.search(r"\blong\s+long\b", decl) else 32)
+    )
+    if re.search(r"\b(?:_Bool|bool)\b", decl):
+        return 0, 1
+    if re.search(r"\bunsigned\b", decl):
+        return 0, 2**width - 1
+    return -(2 ** (width - 1)), 2 ** (width - 1) - 1
+
+
+def _integer(value):
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"-?\d+", value):
+        return int(value)
+    raise JobError(
+        "automatic binding accepts fixed integer or integer-list inputs only"
+    )
+
+
+def propose(source, signatures, function, case, bits):
+    from .core import (
+        _c_parameters,
+        _find_function_spec,
+        _instantiate_spec_type_variables,
+        _is_symbolic_binding,
+        _list_element_type,
+        _require_span,
+        _strip_outer_parentheses,
+        _with_analysis,
+    )
+
+    try:
+        import z3
+    except ImportError as exc:
+        raise JobError(
+            "auto_bind requires z3-solver (install qcp-spectest[instance])"
+        ) from exc
+
+    spec = _find_function_spec(source, function, case.spec)
+    info = _with_analysis(spec.body, signatures)
+    types = dict(case.types)
+    for name, kind in info.types:
+        if kind in (None, "*"):
+            types.setdefault(name, "Z")
+    generated = [name for name in types if name not in case.types]
+    case = replace(case, types=types)
+    body = _instantiate_spec_type_variables(spec.body, info.types, types)
+    info = _with_analysis(body, signatures)
+    start, end = _require_span(body)
+    require = body[start:end]
+    params = {p.name: p for p in _c_parameters(spec)}
+    for supplied, declared in [(case.arguments, params), (case.values, info.values)]:
+        extra = supplied.keys() - declared.keys()
+        if extra:
+            raise JobError("unknown instance bindings: " + ", ".join(sorted(extra)))
+    if info.types or params.keys() & info.values.keys():
+        raise NoInstance("unresolved types or shadowed input names")
+    # A private Z3 context also isolates parallel test jobs.
+    ctx = z3.Context()
+    opt = z3.Optimize(ctx=ctx)
+    opt.set(timeout=750)
+    names, lengths, elements, defaults = {}, {}, {}, []
+    explicit = {**case.arguments, **case.values}
+    lists, indexed, literals = set(), set(), {}
+    pointers = []
+    addresses = set(
+        re.findall(
+            r"\b(?:\w+Array::\w+|data_at|undef_data_at|store(?:_\w+)?)\s*\(\s*(\w+)\s*,",
+            require,
+        )
+    )
+    addresses.update(re.findall(r"\*\s*\)\s*([A-Za-z_]\w*)\b", require))
+    for i, name in enumerate([*params, *info.values]):
+        fixed = name in explicit and not _is_symbolic_binding(explicit[name])
+        if not fixed:
+            generated.append(name)
+        if name in params:
+            p = params[name]
+            if re.search(
+                r"\(\s*\*|\blong\s+double\b|\b__int128\b|\b_BitInt\b", p.declaration
+            ):
+                raise NoInstance(f"unsupported automatic C type: {p.declaration}")
+            fp = re.search(r"\b(float|double)\b", p.declaration)
+            if fp and not p.pointer_like:
+                ty = "fp32" if fp[1] == "float" else "fp64"
+                x = explicit[name] if fixed else float(i + 1)
+                if type(x) not in (float, int) and not (
+                    isinstance(x, str)
+                    and re.fullmatch(
+                        ty + r"\(\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*\)",
+                        x,
+                    )
+                ):
+                    raise JobError(f"{name} requires a numeric {ty} value")
+                literals[name] = x
+                continue
+            lo, hi = _range(p.declaration, p.pointer_like, bits)
+            default = (i + 1) * 4096 if p.pointer_like else 1
+        else:
+            ty = info.values[name]
+            if ty == "option Z" and not fixed:
+                some = re.search(
+                    rf"\b{re.escape(name)}\s*==\s*Some\(\s*(-?\d+)\s*\)", require
+                )
+                literals[name] = (
+                    {"ctor": "Some", "type_args": ["Z"], "args": [int(some[1])]}
+                    if some
+                    else {"ctor": "None", "type_args": ["Z"]}
+                )
+                continue
+            if _list_element_type(ty) in ("Z", "int", "nat", "A"):
+                if fixed and (
+                    not isinstance(explicit[name], list)
+                    or any(isinstance(v, (list, dict)) for v in explicit[name])
+                ):
+                    # Keep QCP constructors verbatim. Only JSON lists provide SMT hints.
+                    continue
+                if (
+                    not fixed
+                    and ty == "list A"
+                    and re.search(
+                        rf"\b\w+Array\d+::full\s*\([^;]*?,\s*{re.escape(name)}\s*\)",
+                        require,
+                    )
+                ):
+                    raise NoInstance(
+                        f"multidimensional array {name} needs a nested list binding"
+                    )
+                lists.add(name)
+                lengths[name] = z3.Int("length_" + name, ctx)
+                elements[name] = z3.Array(
+                    "cells_" + name, z3.IntSort(ctx), z3.IntSort(ctx)
+                )
+                if fixed:
+                    seq = explicit[name]
+                    opt.add(lengths[name] == len(seq))
+                    for idx, item in enumerate(seq):
+                        opt.add(elements[name][idx] == _integer(item))
+                else:
+                    opt.add(lengths[name] >= 0, lengths[name] <= MAX_LIST)
+                    opt.add_soft(lengths[name] == 3, weight=2)
+                continue
+            if ty not in (None, "Z", "int", "nat"):
+                if fixed:
+                    continue
+                raise NoInstance(f"unsupported automatic With type for {name}: {ty}")
+            lo, hi = (0 if ty == "nat" else -(2**63)), 2**64 - 1
+            if name in addresses:
+                lo, hi = 0, 2**bits - 1
+            default = (i + 1) * 4096 if name in addresses else i - len(params) + 1
+        var = names[name] = z3.Int("input_" + name, ctx)
+        if (name in params and params[name].pointer_like) or name in addresses:
+            pointers.append(var)
+            if not fixed:
+                defaults.extend((var > 0, var % 4 == 0))
+        if fixed:
+            value = _integer(explicit[name])
+            if name in params and not lo <= value <= hi:
+                raise JobError(f"C argument {name} is outside its type range")
+            opt.add(var == value)
+        else:
+            opt.add(var >= lo, var <= hi)
+            defaults.append(var == default)
+
+    def term(t):
+        if isinstance(t, ast.Name):
+            if t.id in names:
+                return names[t.id]
+            return z3.IntVal(_CONSTANTS[t.id], ctx)
+        if isinstance(t, ast.Constant) and type(t.value) is int:
+            return z3.IntVal(t.value, ctx)
+        if isinstance(t, ast.UnaryOp) and isinstance(t.op, ast.USub):
+            return -term(t.operand)
+        if isinstance(t, ast.BinOp):
+            return _OPS[type(t.op)](term(t.left), term(t.right))
+        if isinstance(t, ast.Compare) and len(t.ops) == 1:
+            return _OPS[type(t.ops[0])](term(t.left), term(t.comparators[0]))
+        if isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name):
+            indexed.add(t.value.id)
+            return elements[t.value.id][term(t.slice)]
+        if isinstance(t, ast.Call) and isinstance(t.func, ast.Name):
+            if (
+                t.func.id == "Zlength"
+                and len(t.args) == 1
+                and isinstance(t.args[0], ast.Name)
+            ):
+                return lengths[t.args[0].id]
+            if (
+                t.func.id == "Znth"
+                and len(t.args) == 3
+                and isinstance(t.args[1], ast.Name)
+            ):
+                indexed.add(t.args[1].id)
+                return elements[t.args[1].id][term(t.args[0])]
+        raise ValueError
+
+    def hints(expr):
+        # Never evaluate source text. Unknown predicates weaken proposals only;
+        # the complete original expression is always checked by the executor.
+        expr = _strip_outer_parentheses(expr)
+        if re.match(r"(?:exists|forall)\b", expr) or (
+            "=>" in expr
+            and any(len(list(_parts(expr, op))) > 1 for op in ("=>", "<=>"))
+        ):
+            return z3.BoolVal(True, ctx)
+        for op, combine in (("||", z3.Or), ("&&", z3.And)):
+            parts = list(_parts(expr, op))
+            if len(parts) > 1:
+                return combine(*[hints(p) for p in parts])
+        try:
+            node = ast.parse(" ".join(expr.split()), mode="eval").body
+            result = term(node)
+            if z3.is_bool(result):
+                return result
+        except (ValueError, KeyError, SyntaxError, TypeError, z3.Z3Exception):
+            pass
+        return z3.BoolVal(True, ctx)
+
+    try:
+        opt.add(hints(require))
+    except RecursionError as exc:
+        raise NoInstance("Require nesting exceeds the input generator limit") from exc
+    # Builtin full arrays link their logical length to their storage extent.
+    for n, seq in re.findall(
+        r"\b\w+Array::full\s*\(\s*\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*\)", require
+    ):
+        if seq in lengths and (n in names or n.isdecimal()):
+            opt.add_soft(
+                lengths[seq] == (int(n) if n.isdecimal() else names[n]), weight=4
+            )
+    for constraint in defaults:
+        opt.add_soft(constraint)
+    if len(pointers) > 1:
+        opt.add_soft(z3.Distinct(*pointers), weight=4)
+    if not generated:
+        return replace(case, spec=spec.name), generated
+    if opt.check() != z3.sat:
+        raise NoInstance("no candidate within the Require generator bounds")
+    model = opt.model()
+
+    def read(expr):
+        return model.eval(expr, model_completion=True).as_long()
+
+    def value(name):
+        if name not in generated:
+            return explicit[name]
+        if name in literals:
+            return literals[name]
+        if name not in lists:
+            return read(names[name])
+        length = read(lengths[name])
+        if not 0 <= length <= MAX_LIST:
+            raise NoInstance("generated list length out of range")
+        if name not in indexed:
+            return list(range(1, length + 1))
+        return [read(elements[name][i]) for i in range(length)]
+
+    return replace(
+        case,
+        arguments={k: value(k) for k in params},
+        values={k: value(k) for k in info.values},
+        spec=spec.name,
+    ), generated
+
+
+def check_observation(verdict, output, generated):
+    """Never present a symbolic proof, bad input or cutoff as a concrete test."""
+    import json
+
+    if verdict.get("status") == "ERROR":
+        return
+    native = json.loads(output).get("spec_test") or {}
+    record = native.get("instance")
+    if (
+        not isinstance(record, dict)
+        or record.get("schema") != "sac-concrete-instance/v1"
+    ):
+        raise JobError("executor does not support checked concrete instances")
+
+    def integer(v):
+        if not isinstance(v, str) or not re.fullmatch(r"-?[0-9]{1,20}", v):
+            raise JobError("invalid concrete scalar observation")
+        return int(v)
+
+    def scalar(v):
+        if isinstance(v, str) and re.fullmatch(
+            r"fp32:0x[0-9a-f]{8}|fp64:0x[0-9a-f]{16}", v
+        ):
+            return v
+        return integer(v)
+
+    def memory(cells):
+        if cells is None:
+            return None
+        if not isinstance(cells, list):
+            raise JobError("invalid concrete memory observation")
+        result = []
+        for cell in cells:
+            if (
+                not isinstance(cell, dict)
+                or not isinstance(cell.get("type"), str)
+                or "value" not in cell
+            ):
+                raise JobError("invalid concrete memory cell")
+            result.append(
+                {
+                    "address": integer(cell.get("address")),
+                    "type": cell["type"],
+                    "value": None if cell["value"] is None else scalar(cell["value"]),
+                }
+            )
+        return result
+
+    for k in ("entry_branch", "return_count"):
+        if type(record.get(k)) is not int or record[k] < 0:
+            raise JobError("invalid concrete execution count")
+    before = memory(record.get("initial_memory"))
+    after = memory(record.get("final_memory"))
+    value = record.get("return_value")
+    admitted = (
+        verdict["precondition_result"] == "SAT"
+        and record["entry_branch"] > 0
+        and before is not None
+        and verdict["scope"] == "execution"
+        and verdict["result_scope"] == "concrete-execution"
+        and verdict["execution_strategy"] == "inline"
+        and not native.get("limit_reason")
+    )
+    complete = (
+        admitted
+        and verdict["execution_completed"] is True
+        and record["return_count"] == 1
+        and after is not None
+        and "return_value" in record
+        and any(v.get("kind") == "return" for v in verdict["vc_results"])
+    )
+    verdict["instance"] = {
+        **record,
+        "initial_memory": before,
+        "final_memory": after,
+        "complete": complete,
+        "return_value": None if value is None else scalar(value),
+    }
+    if complete or (admitted and verdict["status"] == "CRASH"):
+        return
+    status = "UNKNOWN"
+    reason = native.get("limit_reason") or "incomplete_concrete_execution"
+    if verdict["precondition_result"] == "UNSAT":
+        status = "UNKNOWN" if generated else "INVALID"
+        reason = (
+            "generated_candidate_rejected" if generated else "bindings_violate_require"
+        )
+    verdict.update(
+        status=status,
+        overall=status,
+        reason=reason,
+        satisfied=None,
+        test_result="UNKNOWN" if status == "UNKNOWN" else None,
+    )

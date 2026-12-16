@@ -43,6 +43,20 @@ LOCAL_QCP = bundled_qcp_binary()
 
 
 class SpecializationTests(unittest.TestCase):
+    def test_bindings_apply_to_the_entire_require(self):
+        for pre in ("x == a || x == 1", "x == a => x == 0",
+                    "x == a || (cb |= int (int n) Require emp Ensure emp)",
+                    'x == a || pred("Ensure")'):
+            with self.subTest(pre=pre):
+                source = ("int f(int x) /*@ chosen With (a: Z) Require "
+                          + pre + " Ensure __return == x */ { return x; }")
+                result, name = specialize_entry_source(
+                    source, "f", {"a": 1}, "chosen", argument_bindings={"x": 0}
+                )
+                self.assertIn(f"(x == (0)) && (a == (1)) && ({pre}) Ensure", result)
+                self.assertIn(f"Require {pre} Ensure __return == x", result)
+                self.assertEqual(name, "__tespec_entry")
+
     def test_extern_spellings_in_signature_and_predicate_discovery(self):
         for prefix in ("/*@ Extern", "//@ Extern Coq", "//@ Extern\tLean", "/*@ Extern Isabelle"):
             with self.subTest(prefix=prefix):

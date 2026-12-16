@@ -8,7 +8,8 @@ import re
 
 from .core import (
     JobError,
-    _parse_bind_cases,
+    _extern_logic_signatures,
+    _job_bind_cases,
     _report_provenance,
     _parse_qcp_config,
     _qcp_command,
@@ -92,10 +93,7 @@ def export_program_preflight(
             read_source_text(spec_file_path),
             function,
         )
-    raw_binds = job.get("binds")
-    if not isinstance(raw_binds, list) or not raw_binds:
-        raise JobError("binds must be a non-empty array")
-    cases = _parse_bind_cases(raw_binds, job.get("spec"))
+    automatic, cases = _job_bind_cases(job)
     selected = [case for case in cases if case_id is None or case.case_id == case_id]
     if len(selected) != 1:
         raise JobError("preflight requires exactly one case; select it with --case")
@@ -104,6 +102,18 @@ def export_program_preflight(
     signature_source = source_with_local_includes(
         source_path, config.include_dirs, primary_source=source
     )
+    if automatic:
+        from .instance import NoInstance, propose
+
+        if config.execution_strategy != "inline":
+            raise JobError("auto_bind requires inline execution")
+        try:
+            case, _ = propose(
+                source, _extern_logic_signatures(signature_source), function,
+                case, config.architecture_bits,
+            )
+        except NoInstance as exc:
+            raise JobError(f"no concrete candidate for preflight: {exc}") from exc
     provenance = _report_provenance(
         source_path,
         job_path,

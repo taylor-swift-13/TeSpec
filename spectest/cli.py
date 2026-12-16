@@ -165,7 +165,7 @@ def _run_analyze(argv: list[str]) -> int:
 def _run_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="qcp-spectest run",
-        description="Check a source file using a human- or model-written binds file.",
+        description="Execute a supplied instance or build one from the selected Require.",
     )
     parser.add_argument(
         "source",
@@ -181,9 +181,12 @@ def _run_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--binds",
-        required=True,
         type=Path,
-        help="JSON array of bind cases, or an object containing a binds array",
+        help="JSON bindings. Omit to generate one concrete test from Require.",
+    )
+    parser.add_argument(
+        "--auto-bind", action="store_true",
+        help="Complete partial binds from Require and require a concrete inline execution",
     )
     parser.add_argument(
         "--output-dir",
@@ -260,8 +263,8 @@ def _run_source(argv: list[str]) -> int:
     args = _run_parser().parse_args(argv)
     try:
         source = args.source.expanduser().resolve()
-        binds_path = args.binds.expanduser().resolve()
-        payload = json.loads(binds_path.read_text(encoding="utf-8"))
+        payload = ([{"id": "auto", "args": {}, "values": {}}] if args.binds is None
+                   else json.loads(args.binds.expanduser().read_text(encoding="utf-8")))
         binds = payload.get("binds") if isinstance(payload, dict) else payload
         if not isinstance(binds, list):
             raise JobError(
@@ -292,6 +295,8 @@ def _run_source(argv: list[str]) -> int:
                 "timeout_seconds": args.timeout,
             },
         }
+        if args.auto_bind or args.binds is None:
+            job["auto_bind"] = True
         job["qcp"]["loop_unroll_limit"] = (
             args.loop_unroll_limit if args.loop_unroll_limit is not None else 64
         )

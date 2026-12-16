@@ -12,6 +12,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import threading
 import time
 
 from .itp_schedule import bind_proof_roots, decision_goals, native_negative_for_test
@@ -581,10 +582,22 @@ def _refine_records(original, layout, artifact_dir, timeout_ms, solver, info, *,
     return refined
 
 
+_spatial_context_lock = threading.Lock()
+
+
 def refine_case(
     case: dict, stdout_path: Path, artifact_dir: Path, *, timeout_ms: int
 ) -> None:
     """Refine supported UNKNOWN VCs; leave all original proof files intact."""
+    # The finite-heap encoders share Z3's default context. Concurrent calls
+    # into it can abort the interpreter. Only serialize this optional stage.
+    with _spatial_context_lock:
+        _refine_case(case, stdout_path, artifact_dir, timeout_ms=timeout_ms)
+
+
+def _refine_case(
+    case: dict, stdout_path: Path, artifact_dir: Path, *, timeout_ms: int
+) -> None:
     started = time.monotonic()
     info = {
         "backend": "finite-spatial-smt/v1",

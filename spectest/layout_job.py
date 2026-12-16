@@ -21,7 +21,7 @@ from .core import (
     _coq_required_modules,
     _stage_source_coq_dependencies,
     _default_coqc_command,
-    _parse_bind_cases,
+    _job_bind_cases,
     _parse_qcp_config,
     _relocate_strategy_includes,
     _require_object,
@@ -343,10 +343,8 @@ def prepare_auto_layout(job_path, output, *, project_guards=True):
 def prepare_layout_job(job_path, modules, output, *, coqc_command=None, project_guards=True):
     job_path, output = Path(job_path).resolve(), Path(output).resolve()
     job = _require_object(json.loads(job_path.read_text()), "job")
-    binds = job.get("binds")
-    if not isinstance(binds, list) or not binds:
-        raise JobError("binds must be a non-empty array")
-    first = _parse_bind_cases(binds, job.get("spec"))[0]
+    _, cases = _job_bind_cases(job)
+    first = cases[0]
     if (
         not modules
         or len(set(modules)) != len(modules)
@@ -444,7 +442,7 @@ def prepare_layout_job(job_path, modules, output, *, coqc_command=None, project_
                     raise JobError("prepared projection and execution contexts differ")
                 guards, guard_receipt = prepare_guards(
                     proposals, active, base / "coq", output / "guards", compiler,
-                    list_lengths={len(v) for c in _parse_bind_cases(binds, job.get("spec"))
+                    list_lengths={len(v) for c in cases
                                   for v in c.values.values()
                                   if isinstance(v, list) and len(v) <= 16 and all(type(e) == int for e in v)}
                 )
