@@ -196,6 +196,194 @@ class ConcreteInstanceTests(unittest.TestCase):
         self.assertEqual(row["status"], "PASS")
         self.assertEqual(row["instance"]["return_value"], 1)
 
+    def test_recursive_let_uses_a_single_disjoint_heap(self):
+        program = """/*@ Let stripe(p,n) = (n == 0 && emp) ||
+           (n > 0 && data_at(p,int,n) * stripe(p+4,n-1)) */
+        int change(int *p, int *flag)
+        /*@ Require stripe(p,3) * data_at(flag,int,9)
+            Ensure __return == 3 && data_at(p,int,4) * stripe(p+1,2) *
+                   data_at(flag,int,9) */
+        { int x = *p; *p = x+1; return x; }"""
+        ok, overlap = self.execute(
+            program, "change", binds=[{}, {"args": {"p": 4096, "flag": 4100}}]
+        )
+        self.assertEqual(ok["status"], "PASS")
+        obs = ok["instance"]
+        self.assertEqual(obs["predicate_unfolds"], 4)
+        self.assertEqual(obs["return_value"], 3)
+        self.assertEqual(
+            {c["address"]: c["value"] for c in obs["final_memory"]},
+            {4096: 4, 4100: 2, 4104: 1, 8192: 9},
+        )
+        self.assertFalse(overlap["instance"]["complete"])
+        self.assertEqual(overlap["instance"]["return_count"], 0)
+
+    def test_recursive_existential_and_false_return_disjunction(self):
+        program = """/*@ Let chain(p) = (p == 0 && emp) ||
+            (p != 0 && exists q, data_at(p,int*,q) * chain(q)) */
+        int test(int **p)
+        /*@ Require p != 0 && chain(p)
+            Ensure __return == 0 && chain(p) */
+        {return *p == 0;}"""
+        [row] = self.execute(program, "test")
+        self.assertEqual(row["status"], "FAIL")
+        self.assertEqual(row["instance"]["return_value"], 1)
+        self.assertTrue(row["instance"]["complete"])
+
+    def test_recursive_binary_tree_allocates_disjoint_siblings(self):
+        [row] = self.execute(
+            """struct node { int value; struct node *lo; struct node *hi; };
+            /*@ Let forest(p,n) = (n == 0 && p == 0 && emp) ||
+                (n > 0 && p != 0 && exists l r,
+                  data_at(field_addr(p,node,value),int,n) *
+                  data_at(field_addr(p,node,lo),struct node*,l) *
+                  data_at(field_addr(p,node,hi),struct node*,r) *
+                  forest(l,n-1) * forest(r,n-1)) */
+            int read_children(struct node *p)
+            /*@ Require forest(p,2) Ensure __return == 2 && forest(p,2) */
+            {return p->lo->value + p->hi->value;}""",
+            "read_children",
+        )
+        self.assertEqual(row["status"], "PASS")
+        root = row["arguments"]["p"]
+        cells = {c["address"]: c["value"] for c in row["instance"]["initial_memory"]}
+        self.assertEqual(len(cells), 9)
+        self.assertEqual(len({root, cells[root + 4], cells[root + 8]}), 3)
+        self.assertEqual(row["instance"]["return_value"], 2)
+
+    def test_unproductive_recursive_definition_stops(self):
+        [row] = self.execute(
+            """/*@ Let again(p) = (p == 0 && emp) || (p != 0 && again(p)) */
+            int f(int *p) /*@ Require p != 0 && again(p) Ensure emp */
+            {return 1;}""",
+            "f",
+        )
+        self.assertEqual(row["reason"], "predicate_unfold_limit")
+        self.assertEqual(row["instance"]["return_count"], 0)
+
+    def test_shape_generates_initialized_cells_and_checks_the_value(self):
+        program = """int probe(int *buf)
+        /*@ Require IntArray::full_shape(buf,3)
+            Ensure __return == 2 && IntArray::full_shape(buf,3) */
+        {return buf[1];}"""
+        [ok] = self.execute(program, "probe")
+        [bad] = self.execute(program.replace("== 2", "== 7"), "probe")
+        self.assertEqual([ok["status"], bad["status"]], ["PASS", "FAIL"])
+        self.assertEqual(ok["instance"], bad["instance"])
+        self.assertEqual(ok["instance"]["return_value"], 2)
+
+    def test_nested_list_and_rank_are_checked_even_with_generic_length(self):
+        program = """/*@ Extern (Zlength: {A} -> list A -> Z)
+          (IntArray2::full: Z -> Z -> Z -> list (list Z) -> Assertion) */
+        int read_at(int a[][3])
+        /*@ With matrix Require Zlength(matrix) == 2 &&
+              IntArray2::full(a,2,3,matrix)
+            Ensure __return == 1 && IntArray2::full(a,2,3,matrix) */
+        {return a[1][1];}"""
+        ok, ragged = self.execute(
+            program,
+            "read_at",
+            binds=[{}, {"values": {"matrix": [[0, 1, 0], [0, 1]]}}],
+        )
+        self.assertEqual(ok["bindings"]["matrix"], [[0, 1, 0], [0, 1, 0]])
+        self.assertEqual(ok["status"], "PASS")
+        self.assertEqual(len(ok["instance"]["final_memory"]), 6)
+        self.assertFalse(ragged["instance"]["complete"])
+        self.assertEqual(ragged["instance"]["entry_branch"], 0)
+
+    def test_global_slot_and_local_shadow_are_independent(self):
+        [row] = self.execute(
+            """int balance;
+            int tick(int *p)
+            /*@ With v Require 0 < balance && balance < 100 && data_at(p,int,v)
+                Ensure balance == balance@pre + 1 && __return == v + 1 &&
+                       data_at(p,int,v) */
+            { int v = *p + 1; balance += 1; return v; }""",
+            "tick",
+        )
+        self.assertEqual(row["status"], "PASS")
+        self.assertEqual(row["instance"]["return_value"], row["bindings"]["v"] + 1)
+        before, after = [
+            {c["address"]: c["value"] for c in row["instance"][k]}
+            for k in ("initial_memory", "final_memory")
+        ]
+        self.assertEqual(sorted(after[a] - b for a, b in before.items()), [0, 1])
+
+    def test_closed_ordered_fp_require_and_integer_conversion(self):
+        [row] = self.execute(
+            """float plus(float x, float y)
+            /*@ Require fp32_isFinite(x) && x > y
+                Ensure __return == fp32_add(x,fp32(1.0)) */
+            {return x + 1;}""",
+            "plus",
+        )
+        self.assertGreater(row["arguments"]["x"], row["arguments"]["y"])
+        self.assertEqual(row["status"], "PASS")
+
+    def test_only_goal_rules_can_construct_an_external_predicate(self):
+        header = """/*@ Extern (ribbon : Z -> list Z -> Assertion) */"""
+        (self.base / "ribbon.h").write_text(header)
+        program = """#include "ribbon.h"
+        /*@ include strategies "ribbon.strategies" */
+        int inspect(int *p)
+        /*@ With xs Require ribbon(p,xs)
+            Ensure __return == 1 && ribbon(p,xs) */
+        {return *p;}"""
+        rules = """#include "ribbon.h"
+        id : 21
+        priority : core(2)
+        right : ribbon(?p, nil{Z}) at 0
+        action : right_erase(0);
+        id : 22
+        priority : core(3)
+        right : ribbon(?p, cons{Z}(?v, ?rest)) at 0
+        action : right_erase(0);
+                 right_add(data_at(p, I32, v));
+                 right_add(ribbon(p + 4, rest));
+        """
+        path = self.base / "ribbon.strategies"
+        path.write_text(rules)
+        [ok] = self.execute(program, "inspect")
+        self.assertEqual(ok["status"], "PASS")
+        self.assertEqual(ok["instance"]["predicate_unfolds"], 4)
+        path.write_text(rules.replace("right", "left"))
+        [unsupported] = self.execute(program, "inspect")
+        self.assertEqual(unsupported["status"], "UNKNOWN")
+        self.assertFalse(unsupported["instance"]["complete"])
+
+    def test_typed_recursive_proposals_do_not_admit_opaque_predicates(self):
+        [row] = self.execute(
+            """/*@ Extern (shape :: *) */
+            /*@ Extern (leaf : shape)
+                  (fork : shape -> Z -> shape -> shape)
+                  (describes : Z -> shape -> Assertion) */
+            int f(int *p) /*@ With t Require describes(p,t) Ensure emp */
+            {return *p;}""",
+            "f",
+        )
+        tree = row["bindings"]["t"]
+        self.assertEqual(tree["ctor"], "fork")
+        self.assertEqual([x["ctor"] for x in tree["args"][::2]], ["leaf", "leaf"])
+        self.assertEqual(row["status"], "UNKNOWN")
+        self.assertEqual(row["instance"]["entry_branch"], 0)
+
+    def test_pointer_rows_own_separate_blocks(self):
+        [row] = self.execute(
+            """/*@ Extern (IntPtrArray2::full : Z -> Z -> list (list Z) -> Assertion) */
+            int at(int **a)
+            /*@ With m Require IntPtrArray2::full(a,2,m)
+                Ensure __return == 9 && IntPtrArray2::full(a,2,m) */
+            {return a[1][1];}""",
+            "at",
+            binds=[{"values": {"m": [[7], [8, 9]]}}],
+        )
+        self.assertEqual(row["status"], "PASS")
+        cells = {c["address"]: c["value"] for c in row["instance"]["initial_memory"]}
+        table = row["arguments"]["a"]
+        self.assertEqual(len(cells), 5)
+        self.assertEqual(cells[cells[table]], 7)
+        self.assertEqual(cells[cells[table + 4] + 4], 9)
+
     def test_cli_without_binds_selects_named_contract(self):
         self.source.write_text(BUMP)
         p = subprocess.run(

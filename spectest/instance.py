@@ -79,14 +79,80 @@ def _integer(value):
     )
 
 
+def _structured_value(ty, signatures, dimensions=()):
+    """Build a bounded ground term. Extern functions supply types, never axioms."""
+    from .core import _list_element_type, _split_top_level, _strip_outer_parentheses
+
+    fuel = 2048
+
+    def build(kind, sizes, path, seed):
+        nonlocal fuel
+        fuel -= 1
+        if fuel < 0 or len(path) >= 12:
+            raise NoInstance("structured input exceeds the term budget")
+        kind = _strip_outer_parentheses(kind)
+        if kind in ("Z", "int", "nat"):
+            return seed
+        if kind == "bool":
+            return False
+        if "->" in kind or kind in ("Assertion", "Prop"):
+            raise NoInstance(f"no closed value for {kind}")
+        product = _split_top_level(kind, "*")
+        if len(product) > 1 and "pair" in signatures:
+            left = " * ".join(product[:-1])
+            return {
+                "ctor": "pair",
+                "args": [
+                    build(left, (), path + (kind,), seed),
+                    build(product[-1], (), path + (kind,), seed + 1),
+                ],
+            }
+        item = _list_element_type(kind)
+        if item and len(product) == 1:
+            count = sizes[0] if sizes else (0 if kind in path else 1)
+            if not 0 <= count <= MAX_LIST:
+                raise NoInstance("generated list dimension out of range")
+            row = path and _list_element_type(path[-1]) and item == "Z"
+            values = [
+                build(item, sizes[1:], path + (kind,), i % 2 if row else seed + i)
+                for i in range(count)
+            ]
+            # Nested constructor arguments have no expected type at serialization.
+            return (
+                {"type": kind, "value": values}
+                if path and not _list_element_type(path[-1])
+                else values
+            )
+        producers = getattr(signatures, "producers", {}).get(kind, ())
+        # Prefer a nonempty constructor, then bottom out on repeated types.
+        for name, args in sorted(producers, key=lambda p: -len(p[1])):
+            if kind in path and args:
+                continue
+            try:
+                terms = [
+                    build(arg, (), path + (kind,), seed + j)
+                    for j, arg in enumerate(args)
+                ]
+            except NoInstance:
+                if fuel < 0:
+                    raise
+                continue
+            return {"ctor": name, "args": terms}
+        raise NoInstance(f"no finite constructor found for {kind}")
+
+    return build(ty, dimensions, (), 1)
+
+
 def propose(source, signatures, function, case, bits):
     from .core import (
         _c_parameters,
+        _consume_balanced,
         _find_function_spec,
         _instantiate_spec_type_variables,
         _is_symbolic_binding,
         _list_element_type,
         _require_span,
+        _split_top_level,
         _strip_outer_parentheses,
         _with_analysis,
     )
@@ -123,7 +189,8 @@ def propose(source, signatures, function, case, bits):
     opt.set(timeout=750)
     names, lengths, elements, defaults = {}, {}, {}, []
     explicit = {**case.arguments, **case.values}
-    lists, indexed, literals = set(), set(), {}
+    lists, indexed, literals, fp_hints = set(), set(), {}, {}
+    structured, shapes = {}, {}
     pointers = []
     addresses = set(
         re.findall(
@@ -155,6 +222,12 @@ def propose(source, signatures, function, case, bits):
                 ):
                     raise JobError(f"{name} requires a numeric {ty} value")
                 literals[name] = x
+                if not fixed:
+                    # Small integer samples are exactly representable at both
+                    # precisions. Only compare candidates, never approximate FP arithmetic.
+                    hint = fp_hints[name] = z3.Int("fp_sample_" + name, ctx)
+                    opt.add(hint >= -1024, hint <= 1024)
+                    defaults.append(hint == i + 1)
                 continue
             lo, hi = _range(p.declaration, p.pointer_like, bits)
             default = (i + 1) * 4096 if p.pointer_like else 1
@@ -170,34 +243,28 @@ def propose(source, signatures, function, case, bits):
                     else {"ctor": "None", "type_args": ["Z"]}
                 )
                 continue
-            if _list_element_type(ty) in ("Z", "int", "nat", "A"):
+            item = _list_element_type(ty)
+            if item and len(_split_top_level(ty, "*")) == 1:
                 if fixed and (
                     not isinstance(explicit[name], list)
                     or any(isinstance(v, (list, dict)) for v in explicit[name])
                 ):
                     # Keep QCP constructors verbatim. Only JSON lists provide SMT hints.
                     continue
-                if (
-                    not fixed
-                    and ty == "list A"
-                    and re.search(
-                        rf"\b\w+Array\d+::full\s*\([^;]*?,\s*{re.escape(name)}\s*\)",
-                        require,
-                    )
-                ):
-                    raise NoInstance(
-                        f"multidimensional array {name} needs a nested list binding"
-                    )
                 lists.add(name)
                 lengths[name] = z3.Int("length_" + name, ctx)
-                elements[name] = z3.Array(
-                    "cells_" + name, z3.IntSort(ctx), z3.IntSort(ctx)
-                )
+                if item in ("Z", "int", "nat", "A"):
+                    elements[name] = z3.Array(
+                        "cells_" + name, z3.IntSort(ctx), z3.IntSort(ctx)
+                    )
+                elif not fixed:
+                    structured[name] = ty
                 if fixed:
                     seq = explicit[name]
                     opt.add(lengths[name] == len(seq))
-                    for idx, item in enumerate(seq):
-                        opt.add(elements[name][idx] == _integer(item))
+                    if name in elements:
+                        for idx, item in enumerate(seq):
+                            opt.add(elements[name][idx] == _integer(item))
                 else:
                     opt.add(lengths[name] >= 0, lengths[name] <= MAX_LIST)
                     opt.add_soft(lengths[name] == 3, weight=2)
@@ -205,7 +272,8 @@ def propose(source, signatures, function, case, bits):
             if ty not in (None, "Z", "int", "nat"):
                 if fixed:
                     continue
-                raise NoInstance(f"unsupported automatic With type for {name}: {ty}")
+                structured[name] = ty
+                continue
             lo, hi = (0 if ty == "nat" else -(2**63)), 2**64 - 1
             if name in addresses:
                 lo, hi = 0, 2**bits - 1
@@ -271,6 +339,17 @@ def propose(source, signatures, function, case, bits):
                 return combine(*[hints(p) for p in parts])
         try:
             node = ast.parse(" ".join(expr.split()), mode="eval").body
+            if (
+                isinstance(node, ast.Compare)
+                and len(node.ops) == 1
+                and isinstance(node.left, ast.Name)
+                and isinstance(node.comparators[0], ast.Name)
+                and node.left.id in fp_hints
+                and node.comparators[0].id in fp_hints
+            ):
+                return _OPS[type(node.ops[0])](
+                    fp_hints[node.left.id], fp_hints[node.comparators[0].id]
+                )
             result = term(node)
             if z3.is_bool(result):
                 return result
@@ -283,13 +362,23 @@ def propose(source, signatures, function, case, bits):
     except RecursionError as exc:
         raise NoInstance("Require nesting exceeds the input generator limit") from exc
     # Builtin full arrays link their logical length to their storage extent.
-    for n, seq in re.findall(
-        r"\b\w+Array::full\s*\(\s*\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*\)", require
-    ):
-        if seq in lengths and (n in names or n.isdecimal()):
-            opt.add_soft(
-                lengths[seq] == (int(n) if n.isdecimal() else names[n]), weight=4
-            )
+    for match in re.finditer(r"\b\w+Array\d*::(full|full_shape)\s*\(", require):
+        args, _ = _consume_balanced(require, match.end() - 1, "(", ")")
+        parts = _split_top_level(args, ",")
+        if match[1] == "full_shape":
+            if len(parts) == 2 and parts[1] in names:
+                opt.add_soft(names[parts[1]] == 3, weight=2)
+            continue
+        if len(parts) < 3 or parts[-1] not in lengths:
+            continue
+        seq = parts[-1]
+        try:
+            dims = [term(ast.parse(p.strip(), mode="eval").body) for p in parts[1:-1]]
+        except (ValueError, KeyError, SyntaxError, TypeError, z3.Z3Exception):
+            continue
+        if all(z3.is_int(d) for d in dims):
+            opt.add_soft(lengths[seq] == dims[0], weight=4)
+            shapes[seq] = dims[1:]
     for constraint in defaults:
         opt.add_soft(constraint)
     if len(pointers) > 1:
@@ -306,8 +395,14 @@ def propose(source, signatures, function, case, bits):
     def value(name):
         if name not in generated:
             return explicit[name]
+        if name in fp_hints:
+            return float(read(fp_hints[name]))
         if name in literals:
             return literals[name]
+        if name in structured:
+            dims = [read(lengths[name])] if name in lengths else []
+            dims.extend(read(d) for d in shapes.get(name, ()))
+            return _structured_value(structured[name], signatures, dims)
         if name not in lists:
             return read(names[name])
         length = read(lengths[name])

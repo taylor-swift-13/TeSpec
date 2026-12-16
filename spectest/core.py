@@ -574,7 +574,7 @@ def _top_level_colon(text: str) -> int | None:
         elif char in closing:
             depths[closing[char]] -= 1
         elif char == ":" and not any(depths.values()):
-            if index + 1 < len(text) and text[index + 1] == ":":
+            if text.startswith("::", index) or (index and text[index - 1] == ":"):
                 continue
             return index
     return None
@@ -733,15 +733,26 @@ def source_with_local_includes(
     return "\n".join(chunks)
 
 
-def _extern_logic_signatures(source: str) -> dict[str, tuple[str, ...]]:
-    signatures: dict[str, tuple[str, ...]] = {
-        "IntArray::full": ("Z", "Z", "list Z"),
-        "IntArray::seg": ("Z", "Z", "Z", "list Z"),
-        "UIntArray::full": ("Z", "Z", "list Z"),
-        "CharArray::full": ("Z", "Z", "list Z"),
-        "LongArray::full": ("Z", "Z", "list Z"),
-        "sll": ("Z", "list Z"),
-    }
+class _LogicSignatures(dict):
+    """Argument types plus the information needed to build closed input terms."""
+
+    def __init__(self, builtins):
+        super().__init__(builtins)
+        self.generic: set[tuple[str, int]] = set()
+        self.producers: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
+
+
+def _extern_logic_signatures(source: str) -> _LogicSignatures:
+    signatures = _LogicSignatures(
+        {
+            "IntArray::full": ("Z", "Z", "list Z"),
+            "IntArray::seg": ("Z", "Z", "Z", "list Z"),
+            "UIntArray::full": ("Z", "Z", "list Z"),
+            "CharArray::full": ("Z", "Z", "list Z"),
+            "LongArray::full": ("Z", "Z", "list Z"),
+            "sll": ("Z", "list Z"),
+        }
+    )
     for body in extern_declarations(source):
         index = 0
         while index < len(body):
@@ -759,15 +770,29 @@ def _extern_logic_signatures(source: str) -> dict[str, tuple[str, ...]]:
                 raw_names,
             )
             arrows = _split_top_level(raw_type, "->")
-            if len(arrows) < 2:
-                continue
+            parameters = set()
+            for part in arrows[:-1]:
+                if part.lstrip().startswith("{"):
+                    parameters.update(re.findall(r"\w+", part.split(":")[0]))
             arguments = tuple(
                 _normalize_type(item)
                 for item in arrows[:-1]
                 if not item.lstrip().startswith("{")
             )
             for name in names:
-                signatures[name] = arguments
+                if len(arrows) >= 2:
+                    signatures[name] = arguments
+                    for i, typ in enumerate(arguments):
+                        key = (name, i)
+                        if parameters.intersection(re.findall(r"\w+", typ)):
+                            signatures.generic.add(key)
+                        else:
+                            signatures.generic.discard(key)
+                if not parameters and arrows:
+                    result = _strip_outer_parentheses(_normalize_type(arrows[-1]))
+                    signatures.producers.setdefault(result, []).append(
+                        (name, arguments)
+                    )
     return signatures
 
 
@@ -780,6 +805,7 @@ def _type_from_function_arguments(
         r"(?P<function>[A-Za-z_][A-Za-z0-9_]*"
         r"(?:::[A-Za-z_][A-Za-z0-9_]*)?)\s*\("
     )
+    fallback = None
     for match in application.finditer(spec_body):
         signature = signatures.get(match.group("function"))
         if signature is None:
@@ -792,8 +818,11 @@ def _type_from_function_arguments(
             if index >= len(signature):
                 break
             if _strip_outer_parentheses(argument) == name:
+                if (match["function"], index) in getattr(signatures, "generic", ()):
+                    fallback = fallback or signature[index]
+                    continue
                 return signature[index]
-    return None
+    return fallback
 
 
 def _infer_logic_type(
