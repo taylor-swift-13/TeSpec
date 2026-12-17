@@ -1,1 +1,1 @@
-"""Optional standalone finite spatial SMT backend (Z3 is loaded on use)."""
+"""Offline regression tools and frozen fixtures for Auto heap encoding."""

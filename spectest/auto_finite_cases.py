@@ -5,8 +5,8 @@ import time
 
 import z3
 
-from tools.finite_spatial_smt import qcp_import as qcp
-from tools.finite_spatial_smt.finite_spatial_smt import Expressions, Unsupported, boolean
+from . import qcp_import as qcp
+from .heap_encoding import Expressions, Unsupported, boolean
 
 
 def _symbol(name):

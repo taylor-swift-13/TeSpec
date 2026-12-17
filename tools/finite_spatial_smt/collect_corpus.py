@@ -11,8 +11,8 @@ import json
 from pathlib import Path
 import time
 
-from finite_spatial_smt import Unsupported, encode
-from qcp_import import import_record
+from spectest.heap_encoding import Unsupported, encode
+from spectest.qcp_import import import_record
 
 
 def digest(data):return hashlib.sha256(data).hexdigest()

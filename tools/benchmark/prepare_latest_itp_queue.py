@@ -56,7 +56,7 @@ def prepare(args):
     for group, batch in metadata.get("batches", []):
         before = read(args.final/group/batch/"routes.json")
         after = read(refresh/group/batch/"routes.json")
-        if any(before[k] != after[k] for k in ("native_report_sha256","spatial_smt_timeout_ms","cases")):
+        if any(before[k] != after[k] for k in ("native_report_sha256","smt_timeout_ms","cases")):
             raise ValueError("certificate refresh changed the original input or its Auto outcome")
     for group, scope, route_path, items in jobs(args.guard, args.final, args.remainder):
         if group not in groups:
@@ -118,7 +118,7 @@ def prepare(args):
                              native_report_sha256=native_sha, batch_native_path=str(batch), executor_case_id=case_id,
                              expected=expected, expected_fault_code=fault, native_status=c["status"],
                              auto_status=r["auto_status"], scope=scope, route_path=str(route_path),
-                             spatial_smt_timeout_ms=rt["spatial_smt_timeout_ms"]))
+                             smt_timeout_ms=rt["smt_timeout_ms"]))
     index = read(RESULTS/"paired-tool-comparison.json")
     if len(seen) != index["unique_auto"]["executions"] or len({r["native_report_sha256"] for r in rows}) != len(rows):
         raise ValueError("incomplete matrix or duplicated projected report")

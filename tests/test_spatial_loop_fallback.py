@@ -33,8 +33,8 @@ class SpatialLoopFallbackTests(unittest.TestCase):
                 "include_dirs": [str(ROOT / "runtime/qcip/QCP_examples/QCP_demos_human")],
             },
         }))
-        off = run_job(job, folder / "off", spatial_smt=False)["results"][0]
-        on = run_job(job, folder / "on", spatial_smt=True)["results"][0]
+        off = run_job(job, folder / "off", backend="native")["results"][0]
+        on = run_job(job, folder / "on")["results"][0]
         for kind in ("goal", "proof_auto", "proof_manual", "goal_check"):
             self.assertEqual(
                 Path(off["vc"]["files"][kind]).read_bytes(),
@@ -51,8 +51,8 @@ class SpatialLoopFallbackTests(unittest.TestCase):
                     off, on = self.run_loop(strategy, mode, missing_owner=True)
                     self.assertEqual(off["status"], "UNKNOWN", off)
                     self.assertEqual(on["status"], "FAIL", on)
-                    self.assertEqual(on["spatial_smt"]["attempted"], 1)
-                    self.assertFalse(on["spatial_smt"]["itp_required"])
+                    self.assertEqual(on["auto_route"]["attempted"], 1)
+                    self.assertFalse(on["auto_route"]["itp_required"])
                     self.assertEqual(on["vc_results"][-1]["status"], "INVALID")
 
     def test_correct_loop_remains_pass(self):
@@ -62,4 +62,4 @@ class SpatialLoopFallbackTests(unittest.TestCase):
                     off, on = self.run_loop(strategy, mode)
                     self.assertEqual(off["status"], "PASS", off)
                     self.assertEqual(on["status"], "PASS", on)
-                    self.assertEqual(on["spatial_smt"]["attempted"], 0)
+                    self.assertEqual(on["auto_route"]["attempted"], 0)

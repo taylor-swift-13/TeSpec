@@ -3,7 +3,7 @@ import time
 
 import z3
 
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported, check, encode, type_info
+from .heap_encoding import Unsupported, check, encode, type_info
 
 
 def _owned_bytes(alternative, bits):

@@ -25,7 +25,7 @@ class ModularFrameTransferTests(unittest.TestCase):
                     "execution": "modular", "vc_scope": "all-boundaries",
                     "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),
                                      str(repo / "arxiv/benchmark-support/selection/qcp-migration/simple")]}}))
-        native = run_job(job, root / "native")
+        native = run_job(job, root / "native", backend="native")
         return native, run_auto(native, root / "auto")
 
     def test_loop_preserves_unmentioned_parameter_cells(self):

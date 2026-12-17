@@ -31,7 +31,7 @@ class WhichImpliesObservationTests(unittest.TestCase):
                 "execution_mode": mode, "include_dirs": [str(INCLUDES)],
             },
         }))
-        report = run_job(job, folder / "run", spatial_smt=True)
+        report = run_job(job, folder / "run")
         return report["results"][0]
 
     def assert_pass(self, case):
@@ -132,7 +132,7 @@ class WhichImpliesObservationTests(unittest.TestCase):
         self.assertEqual(case["precondition_result"], "SAT", case)
         self.assertTrue(case["execution_completed"], case)
         self.assertEqual(case["status"], "UNKNOWN", case)
-        self.assertTrue(case["spatial_smt"]["itp_required"], case)
+        self.assertTrue(case["auto_route"]["itp_required"], case)
         self.assertTrue(case["vc"]["residual_goals"], case)
         files = case["vc"]["files"]
         goal = Path(files["goal"]).read_text()

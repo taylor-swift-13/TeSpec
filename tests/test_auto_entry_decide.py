@@ -66,7 +66,7 @@ class AutoEntryDecideTests(unittest.TestCase):
                     }
                 )
             )
-            native = run_job(job, root / "native")
+            native = run_job(job, root / "native", backend="native")
             self.assertEqual(
                 [c["precondition_result"] for c in native["results"]], ["UNKNOWN"] * 3
             )

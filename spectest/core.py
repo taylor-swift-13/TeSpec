@@ -206,8 +206,6 @@ class QcpConfig:
     loop_unroll_limit: int
     call_depth_limit: int
     architecture_bits: int
-    spatial_smt: bool = False
-    spatial_smt_timeout_ms: int = 2000
     execution_strategy: str = "inline"
 
 
@@ -1440,12 +1438,9 @@ def _parse_qcp_config(job: dict[str, Any], base: Path, source_dir: Path) -> QcpC
     architecture_bits = raw.get("architecture_bits", 32)
     if type(architecture_bits) is not int or architecture_bits not in (32, 64):
         raise JobError("qcp.architecture_bits must be 32 or 64")
-    spatial_smt = raw.get("spatial_smt", False)
-    if type(spatial_smt) is not bool:
-        raise JobError("qcp.spatial_smt must be a boolean")
-    spatial_timeout = raw.get("spatial_smt_timeout_ms", 2000)
-    if type(spatial_timeout) is not int or not 1 <= spatial_timeout <= 60000:
-        raise JobError("qcp.spatial_smt_timeout_ms must be an integer from 1 to 60000")
+    for name in ("spatial_smt", "spatial_smt_timeout_ms"):
+        if name in raw:
+            raise JobError(f"qcp.{name} was removed. Auto is the default backend.")
     instance_trace = raw.get("instance_trace", False)
     if not isinstance(instance_trace, bool):
         raise JobError("qcp.instance_trace must be a boolean")
@@ -1485,8 +1480,6 @@ def _parse_qcp_config(job: dict[str, Any], base: Path, source_dir: Path) -> QcpC
         loop_unroll_limit=loop_unroll_limit,
         call_depth_limit=call_depth_limit,
         architecture_bits=architecture_bits,
-        spatial_smt=spatial_smt,
-        spatial_smt_timeout_ms=spatial_timeout,
     )
 
 
@@ -1997,7 +1990,7 @@ def _report_provenance(
 
 def run_job(
     job_path: Path, output_override: Path | None = None, *,
-    spatial_smt: bool | None = None, spatial_smt_timeout_ms: int | None = None,
+    backend: str = "auto", smt_timeout_ms: int | None = None, rocq_timeout_ms: int | None = None,
 ) -> dict[str, Any]:
     job_path = job_path.expanduser().resolve()
     output_dir = output_override.expanduser().resolve() if output_override is not None else None
@@ -2011,16 +2004,18 @@ def run_job(
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise JobError(f"cannot read job file {job_path}: {error}") from error
     job = _require_object(job, "job")
-    if spatial_smt is not None or spatial_smt_timeout_ms is not None:
-        job["qcp"] = dict(_require_object(job.get("qcp", {}), "qcp"))
-        if spatial_smt is not None:
-            job["qcp"]["spatial_smt"] = spatial_smt
-        if spatial_smt_timeout_ms is not None:
-            job["qcp"]["spatial_smt_timeout_ms"] = spatial_smt_timeout_ms
     base = job_path.parent
     if output_dir is None:
         output_dir = _resolve(base, job.get("output_dir", ".spectest"), "output_dir")
         (output_dir / "report.json").unlink(missing_ok=True)
+
+    if backend == "auto":
+        from .auto_job import run_auto_job
+        return run_auto_job(job_path, output_dir, smt_timeout_ms, rocq_timeout_ms)
+    if backend != "native":
+        raise JobError("backend must be auto or native")
+    if smt_timeout_ms is not None or rocq_timeout_ms is not None:
+        raise JobError("solver timeouts require the Auto backend")
 
     source_path = _resolve(base, job.get("source"), "source")
     source, source_sha256 = _read_source_snapshot(source_path)
@@ -2281,13 +2276,6 @@ def run_job(
             from .native_boundary import finalize_native_boundary
 
             finalize_native_boundary(case_result, function)
-        if config.spatial_smt and (
-            not automatic or case_result.get("instance", {}).get("complete")
-        ):
-            from .spatial_smt import refine_case
-
-            refine_case(case_result, stdout_path, case_dir / "spatial-smt",
-                        timeout_ms=config.spatial_smt_timeout_ms)
         results.append(case_result)
 
     # Do not publish a verdict for old execution bytes under newly edited inputs.
@@ -2380,12 +2368,6 @@ def run_job(
         report["summary"]["concrete_executions"] = sum(
             r.get("instance", {}).get("complete") is True for r in results
         )
-    if config.spatial_smt:
-        report["vc_policy"]["spatial_smt"] = {
-            "enabled": True, "timeout_ms_per_query": config.spatial_smt_timeout_ms,
-            "backend": "finite-spatial-smt/v1", "certificate": "NOT_CHECKED",
-            "fallback": "original_itp_vcs", "stage": "after_executor",
-        }
     report_path = output_dir / "report.json"
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",

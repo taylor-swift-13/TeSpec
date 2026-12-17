@@ -107,7 +107,7 @@ class AutoRunTests(unittest.TestCase):
                         "vc_scope": "all-boundaries",
                         "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),
                                          str(repo / "arxiv/benchmark-support/selection/qcp-migration/simple")]}}))
-            native = run_job(job, folder / "native")
+            native = run_job(job, folder / "native", backend="native")
             original = deepcopy(native)
             selected = route_case_ids(native)
             self.assertTrue({"n1", "n3"} <= selected)
@@ -212,7 +212,7 @@ class AutoRunTests(unittest.TestCase):
                            "binds":[{"id":"cell", "args":{"p":4096}, "values":{"xs":[7,9]}}],
                            "qcp":{"binary":str(repo / "bin/tespec-symexec"),"qcip_root":str(repo / "runtime/qcip"),
                                   "include_dirs":[str(repo / "runtime/qcip/QCP_examples/QCP_demos_human")]}}))
-            native = run_job(job, folder / "raw")
+            native = run_job(job, folder / "raw", backend="native")
             original = deepcopy(native)
             case = native["results"][0]
             self.assertEqual(case["status"], "UNKNOWN")

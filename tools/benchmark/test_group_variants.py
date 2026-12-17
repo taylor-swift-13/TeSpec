@@ -107,7 +107,7 @@ def main():
             if 'qcp_input_fixture' in case:
                 row['qcp_input_fixture']=case['qcp_input_fixture']
             for mode in ['off','on']:
-                dest=folder/('tespec-'+mode);command=[sys.executable,'-m','spectest','run',qcp_input,'--function',pair.get('function',plan['function']),'--binds',binds,'--execution-mode','all-boundaries','--output-dir',dest/'artifacts','--timeout','30','--compact','--spatial-smt' if mode=='on' else '--no-spatial-smt','--spatial-smt-timeout-ms','2000','-I',str(ROOT/'runtime/qcip/QCP_examples/QCP_demos_human'),*[flag for inc in selected.get('include_dirs',[]) for flag in ['-I',str(ROOT/inc)]]]
+                dest=folder/('tespec-'+mode);command=[sys.executable,'-m','spectest','run',qcp_input,'--function',pair.get('function',plan['function']),'--binds',binds,'--execution-mode','all-boundaries','--output-dir',dest/'artifacts','--timeout','30','--compact','--backend','auto' if mode=='on' else 'native','-I',str(ROOT/'runtime/qcip/QCP_examples/QCP_demos_human'),*[flag for inc in selected.get('include_dirs',[]) for flag in ['-I',str(ROOT/inc)]]]
                 if re.search(r'include\s+strategies\s+"/home/yangfp/teSpec/benchmark/selection/',qcp.read_text()):
                     locator=ROOT/'tools/benchmark/with_legacy_strategy_locator.py';row['qcp_execution_wrapper']={'path':str(locator.relative_to(ROOT)),'sha256':sha(locator),'policy':'Temporary byte-identical strategy locator compatibility, source unchanged.'};command=[sys.executable,locator,'--source',qcp,'--',*command]
                 m=measure(command,dest,timeout=90)

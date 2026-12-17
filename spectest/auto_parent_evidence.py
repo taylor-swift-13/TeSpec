@@ -13,8 +13,8 @@ from .auto_definitions import (
 from .certificates import strip_comments
 from .core import JobError, _C_COMMENT_PATTERN, _c_parameters, _consume_balanced, _function_specs
 from .rocq_predicates import _application_parts
-from tools.finite_spatial_smt import qcp_import
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported, encode, type_info
+from . import qcp_import
+from .heap_encoding import Unsupported, encode, type_info
 
 
 # The concrete naive STS model uses exact singleton byte heaps. Undefined

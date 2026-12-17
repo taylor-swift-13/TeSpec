@@ -2,8 +2,8 @@
 import json
 from pathlib import Path
 import unittest
-from finite_spatial_smt import check, Unsupported
-from qcp_import import import_record
+from spectest.heap_encoding import check, Unsupported
+from spectest.qcp_import import import_record
 from concrete_oracle import judge
 
 

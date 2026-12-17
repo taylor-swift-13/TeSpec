@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure singleton/dll_add across execution strategy, VC policy and spatial SMT.
+"""Measure singleton/dll_add across execution strategy, VC policy and Auto.
 Original sources, expectations and inputs are immutable. This is a native
 regression report, not a replacement for universal CN/QCP or ITP certificates.
 """
@@ -109,7 +109,7 @@ def main():
                         cli = ["--vc-scope" if arg == "--execution-mode" else arg for arg in original[3:]]
                         cli[cli.index("--output-dir") + 1] = str(folder / "artifacts")
                         cli[cli.index("--vc-scope") + 1] = mode
-                        cli[cli.index("--no-spatial-smt")] = "--spatial-smt" if spatial == "on" else "--no-spatial-smt"
+                        cli = shared_measurement.benchmark_backend(cli, spatial)
                         cli += ["--qcp-binary", str(binary), "--execution", strategy]
                         phase_path = folder / "phase-metrics.json"
                         command = [sys.executable, "-B", str(Path(__file__).resolve()), "--_worker",
@@ -133,15 +133,15 @@ def main():
                             "matches_expected": ok_transport and case.get("status") == old["expected"],
                             "native": {k: case.get(k) for k in (
                                 "executor_reported_status", "precondition_result", "residual_vcs",
-                                "vc_results", "sampling_events", "abstraction_events", "spatial_smt")},
+                                "vc_results", "sampling_events", "abstraction_events", "auto_route")},
                             "measurement": measurement,
                             "report": str(report_path.relative_to(ROOT)) if report else None,
                             "report_sha256": digest(report_path) if report else None,
                             "stage_measurements": {
                                 "executor": case.get("resources"),
-                                "spatial_smt": json.loads(phase_path.read_text())["phases"] if phase_path.exists() else [],
+                                "auto_route": json.loads(phase_path.read_text())["phases"] if phase_path.exists() else [],
                                 "tokens": 0, "model_calls": 0,
-                                "itp": "NOT_RUN", "scope": "CLI, executor and spatial stages are nested, not additive.",
+                                "itp": "NOT_RUN", "scope": "CLI, executor and Auto stages are nested, not additive.",
                             },
                         }
                         save(folder / "receipt.json", row)

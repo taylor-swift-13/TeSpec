@@ -72,7 +72,7 @@ class AutoListCutTests(unittest.TestCase):
                     }
                 )
             )
-            native = run_job(job, root / "native")
+            native = run_job(job, root / "native", backend="native")
             self.assertEqual(
                 [case["status"] for case in native["results"]],
                 ["UNKNOWN"] * len(samples),
@@ -109,7 +109,7 @@ class AutoListCutTests(unittest.TestCase):
                 row for row in mutated_job["binds"] if row["id"] == "empty"
             ]
             job.write_text(json.dumps(mutated_job))
-            mutated_native = run_job(job, root / "mutant-native")
+            mutated_native = run_job(job, root / "mutant-native", backend="native")
             (case,) = run_auto(mutated_native, root / "mutant-auto", timeout_ms=10000)[
                 "results"
             ]

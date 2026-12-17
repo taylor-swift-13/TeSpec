@@ -141,7 +141,7 @@ class IndependentRoutesTests(unittest.TestCase):
                     "agent_timeout": 12,
                     "check_timeout": 30,
                 },
-                spatial_smt_timeout_ms=10,
+                smt_timeout_ms=10,
                 rocq_timeout_ms=2301,
             )
 

@@ -49,7 +49,7 @@ def group_inputs():
     return plan["function"], variant, layout["architecture_bits"], unique
 
 
-def execute(folder, function, source, bits, bind, strategy, spatial):
+def execute(folder, function, source, bits, bind, strategy, backend):
     folder.mkdir()
     output = folder / "auto"
     job = {
@@ -58,9 +58,8 @@ def execute(folder, function, source, bits, bind, strategy, spatial):
         "qcp": {
             "binary": str(ROOT / "bin/tespec-symexec"), "qcip_root": str(RUNTIME),
             "architecture_bits": bits, "vc_scope": "all-boundaries",
-            "execution": strategy, "spatial_smt": spatial == "on",
+            "execution": strategy,
             "loop_unroll_limit": 64, "call_depth_limit": 64, "timeout_seconds": 30,
-            "spatial_smt_timeout_ms": 2000,
             "include_dirs": [str(RUNTIME / "QCP_examples/QCP_demos_human"),
                              *(str(ROOT / d) for d in source["include_dirs"])],
         },
@@ -72,7 +71,7 @@ def execute(folder, function, source, bits, bind, strategy, spatial):
         "/usr/bin/time", "--quiet", "-f",
         '{"max_process_rss_kib":%M,"user_seconds":%U,"system_seconds":%S}',
         "-o", str(resource_file), sys.executable, "-B", str(Path(__file__).resolve()),
-        "--worker", str(folder), "check", str(job_file), "--output-dir", str(output), "--compact",
+        "--worker", str(folder), "check", str(job_file), "--output-dir", str(output), "--compact", "--backend", backend,
     ]
     started = time.monotonic()
     with (folder / "stdout.log").open("wb") as out, (folder / "stderr.log").open("wb") as err:
@@ -131,7 +130,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="fresh output directory")
     parser.add_argument("--case", action="append", help="select an input ID (repeatable)")
     parser.add_argument("--strategy", choices=("inline", "modular"))
-    parser.add_argument("--spatial", choices=("off", "on"))
+    parser.add_argument("--backend", choices=("native", "auto"))
     parser.add_argument("--with-proofs", action="store_true",
                         help="independently recheck archived proof source for every unresolved execution")
     args = parser.parse_args()
@@ -144,13 +143,13 @@ def main():
     if any(root.iterdir()):
         parser.error("the reproduction output directory must be empty")
     mismatches = 0
-    for strategy, spatial, case in product([args.strategy] if args.strategy else ("inline", "modular"),
-                                          [args.spatial] if args.spatial else ("off", "on"), cases):
-        folder = root / f"{strategy}-{spatial}-{case}"
+    for strategy, backend, case in product([args.strategy] if args.strategy else ("inline", "modular"),
+                                          [args.backend] if args.backend else ("native", "auto"), cases):
+        folder = root / f"{strategy}-{backend}-{case}"
         bind, oracle = binds[case]
-        report, native = execute(folder, fn, source, bits, bind, strategy, spatial)
+        report, native = execute(folder, fn, source, bits, bind, strategy, backend)
         final = replay_proof(report, folder / "proof") if args.with_proofs and native == "UNKNOWN" else native
-        expectation = oracle[(strategy, spatial)]
+        expectation = oracle[(strategy, "on" if backend == "auto" else "off")]
         mismatches += final != expectation
         print(f"{folder.name} native={native} final={final} expected={expectation}", flush=True)
     return 1 if args.with_proofs and mismatches else 0

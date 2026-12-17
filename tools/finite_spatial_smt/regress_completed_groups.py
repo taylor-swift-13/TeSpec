@@ -12,7 +12,7 @@ publisher or formal result files are run/rewritten. Existing ITP is a comparison
 oracle only, never a certificate attached to newly generated VCs.
 
 Each fresh worker calls spectest.cli.main with the recorded CLI arguments. Its
-sole instrumentation wraps refine_case for time and /proc/self/status VmRSS
+sole instrumentation wraps Auto for time and /proc/self/status VmRSS
 sampling every 1 ms, including entry/exit samples. Sampled RSS is not exact.
 Entry/exit getrusage high water includes earlier phases. GNU time measures the
 complete invocation's largest-process RSS; native executor resources are also
@@ -338,10 +338,16 @@ def cli_arguments(task, mode, destination):
     require(repo_path(args[args.index("--binds") + 1]) == ROOT / task["binds"]["path"],
             "Recorded binds path mismatch")
     args[args.index("--output-dir") + 1] = str(destination / "artifacts")
-    args = [a for a in args if a not in ("--spatial-smt", "--no-spatial-smt")]
-    args.append("--spatial-smt" if mode == "on" else "--no-spatial-smt")
-    if "--spatial-smt-timeout-ms" not in args:
-        args += ["--spatial-smt-timeout-ms", "2000"]
+    return benchmark_backend(args, mode)
+
+
+def benchmark_backend(args, mode):
+    """Extract the native invocation from immutable 2026 comparison receipts."""
+    args = [arg for arg in args if arg not in ("--spatial-smt", "--no-spatial-smt")]
+    if "--spatial-smt-timeout-ms" in args:
+        i = args.index("--spatial-smt-timeout-ms")
+        del args[i:i+2]
+    args.extend(["--backend", {"on": "auto", "off": "native"}[mode]])
     return args
 
 
@@ -379,7 +385,10 @@ def strategy_comparison(comparison, current, expected, transport_ok, fault_code=
 
 
 def resident_kib():
-    for line in Path("/proc/self/status").read_text().splitlines():
+    status = Path("/proc/self/status")
+    if not status.is_file():
+        return None
+    for line in status.read_text().splitlines():
         if line.startswith("VmRSS:"):
             return int(line.split()[1])
     return None
@@ -389,9 +398,9 @@ def worker(phase_path, cli_args):
     """Only measurement surrounds the same CLI and refinement functions."""
     phase_path = output_path(phase_path)
     sys.path.insert(0, str(ROOT))
-    import spectest.spatial_smt as spatial
+    from spectest import auto_route
     from spectest.cli import main as cli_main
-    original = spatial.refine_case
+    original = auto_route._auto_case
     phases = []
 
     @functools.wraps(original)
@@ -418,9 +427,9 @@ def worker(phase_path, cli_args):
             stop.set()
             monitor.join()
             case = args[0] if args else {}
-            info = case.get("spatial_smt") or {}
+            info = case.get("auto_route") or {}
             phases.append({
-                "stage": "spatial_smt_refinement", "wall_seconds": elapsed,
+                "stage": "auto_decision", "wall_seconds": elapsed,
                 "solver_reported_wall_seconds": info.get("wall_seconds"),
                 "attempted": info.get("attempted"),
                 "sampled_peak_process_rss_kib": max(samples) if samples else None,
@@ -432,12 +441,12 @@ def worker(phase_path, cli_args):
                 "tokens": 0, "model_calls": 0,
             })
             save(phase_path, {"schema": "tespec-regression-phase-measurement/v1", "phases": phases})
-    spatial.refine_case = measured
+    auto_route._auto_case = measured
     sys.argv = ["spectest", *cli_args]
     try:
         return cli_main()
     finally:
-        spatial.refine_case = original
+        auto_route._auto_case = original
         save(phase_path, {"schema": "tespec-regression-phase-measurement/v1", "phases": phases})
 
 
@@ -499,7 +508,7 @@ def run_task(task, mode, out, timeout):
                             and case.get("status") in STATES)
             current = {k: case.get(k) for k in (
                 "status", "reason", "precondition_result", "execution_completed",
-                "executor_error", "residual_vcs", "phases", "spatial_smt")}
+                "executor_error", "residual_vcs", "phases", "auto_route")}
             if current["status"] == "CRASH":
                 current.update({k: case.get(k) for k in ("scope", "test_result", "returncode", "limit_reason")})
                 current["vc_results"] = [
@@ -534,7 +543,7 @@ def run_task(task, mode, out, timeout):
                   "native_cli": {"wall_seconds": measurement["wall_seconds"],
                                  "resources": measurement["resources"], "tokens": 0, "model_calls": 0},
                   "symbolic_executor": executor,
-                  "spatial_smt": measured_phases,
+                  "auto_route": measured_phases,
                   "scope": "Nested stages, not additive. Executor resources from native report. No ITP rerun; historical ITP cost excluded."}}
     for name in ("stdout", "stderr"):
         measurement[name + "_sha256"] = digest(ROOT / measurement[name])
@@ -590,7 +599,7 @@ def publish_local(out, rows, coverage, audit_changes, complete):
              "- Baseline and input hashes unchanged: " + str(not audit_changes),
              "- Regression gate passed: " + str(summary["passed"]), "",
              "UNKNOWN_REMAINS is preserved incompleteness, never a successful check. Timeout/crash is a regression.",
-             "Times are nested: CLI total, executor resources and spatial stage must not be summed.",
+             "Times are nested: CLI total, executor resources and Auto stage must not be summed.",
              "Spatial RSS is a 1 ms observed VmRSS peak; entry/exit process high water includes preceding phases.",
              "tokens=0 describes this native run only; no model or ITP calls were made.", "",
              "| Comparison | Executions |", "| --- | ---: |"]

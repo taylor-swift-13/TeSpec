@@ -13,7 +13,7 @@
 
 ## 自动构造具体初态
 
-安装 `python3 -m pip install -e '.[instance]'`。使用 `run` 时省略 `--binds`，或在 `check` 的作业中设置顶层 `"auto_bind": true`。自动构造只适用于 `inline`。默认 `entry-exit` 检查入口、执行安全性和出口。可以另选 `all-boundaries` 检查中间注解。
+安装 `python3 -m pip install -e .`。使用 `run` 时省略 `--binds`，或在 `check` 的作业中设置顶层 `"auto_bind": true`。自动构造只适用于 `inline`。默认 `entry-exit` 检查入口、执行安全性和出口。可以另选 `all-boundaries` 检查中间注解。
 
 ```json
 {
@@ -28,10 +28,10 @@
 
 这里假定 `bump(int *p)` 的 `inc` 规约声明了 `With (v: Z)` 和 `data_at(p, int, v)`。给定 `v=7` 后，工具为 `p` 选择地址。给定 `args`、`values` 或 `types` 中的值保持不变。未填写的输入和 `{"symbolic": true}` 标记的值由工具补全。省略整个 `binds` 可生成一例。分离的规约可用 `--spec-file` 或作业字段 `spec_file`。
 
-1. 生成器从 Require 提取整数比较、加减乘、合取与析取、列表长度、部分下标约束和数组长度关系。Z3 每次求解限时 750 毫秒，自动列表长度上限为 64。默认偏好短列表和互异、对齐的地址。未指定的普通类型参数可尝试 `Z`，浮点输入可用数值或 `fp32(...)`、`fp64(...)` 字面量。未约束的 With 也会选值，包括仅在 Ensure 中出现的预期值。生成器不会用 Ensure 反推这些值。
+1. 生成器从 Require 提取整数比较、加减乘、合取与析取、列表长度、部分下标约束和数组长度关系。Z3 首次求解限时 750 毫秒。仅当结果为 unknown 时，保留全部约束和偏好再试一次，限时 1500 毫秒。自动列表长度上限为 64。默认偏好短列表和互异、对齐的地址。未指定的普通类型参数可尝试 `Z`，浮点输入可用数值或 `fp32(...)`、`fp64(...)` 字面量。未约束的 With 也会选值，包括仅在 Ensure 中出现的预期值。生成器不会用 Ensure 反推这些值。
 2. 新入口把绑定与完整 Require 合取，保留原始规约供递归调用。每个析取分支最多搜索 256 个节点，深度达到 64 就停止该路径。整数存在量和隐式全局变量可以从等式、区间端点和小整数中选值。指针可尝试空指针或不同的对齐地址。执行器检验整个分支的纯条件、值域、存储范围和分离性，无法确认具体堆时跳过函数体。
 3. 执行器在代入 Ensure 之前记录实际返回值和终态堆。原 QCP 返回检查器把该值代入 `__return`，在实际终态上检查原 Ensure 和资源归属。内存是 QCP 目标机的逻辑内存，按地址比较，未初始化单元的值为 `null`。浮点值保留 IEEE 位串，例如 `fp32:0x3f800000`。这里没有编译并运行宿主机的 C 程序。
-4. 查看 `results[].generated_inputs` 和 `results[].instance`。后者包含入口分支序号、初末内存、返回次数和返回值。`predicate_unfolds` 统计成功入口路径上用于构造堆的谓词展开次数，包括形状数组和多维数组，不计失败分支。`summary.concrete_executions` 统计完整执行，包含 Ensure 未决的执行。用 `--auto-bind --binds 输出目录/artifacts/resolved-binds.json` 重放候选输入。分支选择、局部存在量和隐式全局变量由同一版本的执行器重算。无候选的用例不会写入重放列表。
+4. 查看 `results[].generated_inputs` 和 `results[].instance`。后者包含入口分支序号、初末内存、返回次数和返回值。`predicate_unfolds` 统计成功入口路径上用于构造堆的谓词展开次数，包括形状数组和多维数组，不计失败分支。`summary.concrete_executions` 统计完整执行，包含 Ensure 未决的执行。用 `--auto-bind --binds 输出目录/native/artifacts/resolved-binds.json` 重放候选输入。分支选择、局部存在量和隐式全局变量由同一版本的执行器重算。无候选的用例不会写入重放列表。
 
 ### 递归谓词和数组
 
@@ -43,9 +43,15 @@
 
 一次 PASS 仅覆盖本次初态。已完全指定的输入违反 Require 时为 INVALID。自动搜索失败或生成的候选被拒绝时为 UNKNOWN。缺少函数体、使用外部契约的符号结果、循环截断、多个返回状态、内存未具体化或存在未决 VC 也可能得到 UNKNOWN。更复杂的高阶谓词、递归堆、自定义归纳类型和多维数组常需显式绑定或额外证明。当前具体堆检查以 32 位目标布局为准。
 
+## Auto 后端与原生结果
+
+`run`、`check` 和 `run_job` 默认运行 Auto。使用 `--backend native` 或 `run_job(path, backend="native")` 可直接取得原生报告。预算参数 `--smt-timeout-ms` 和 `--rocq-timeout-ms` 分别控制单次 SMT 查询和单次原始目标内核检查。Python 参数为 `smt_timeout_ms` 和 `rocq_timeout_ms`。默认值为 2000 和 10000，取值范围均为 1 到 60000 毫秒。
+
+默认输出的 `report.json` 包含原生报告路径 `native_report`、逐例 `auto_route` 和尚需处理的 `itp_vcs`。自动生成的绑定见 `resolved_binds` 指向的文件。旧作业要删除 `qcp.spatial_smt` 和 `qcp.spatial_smt_timeout_ms`，这两个字段会触发配置错误。
+
 ## 原生执行后的求解路线
 
-`python3 -m spectest routes job.json --output-dir out/test` 默认走 Auto。双路线评测显式指定 `--route both`，只做证明重放使用 `--route itp --itp-replay-only`。作业中的 `qcp.execution` 选择 inline 或 modular，`qcp.vc_scope` 选择 entry-exit 或 all-boundaries。[路线参数和配置示例](spatial-smt.md#auto-与-itp-的独立对照)
+`python3 -m spectest routes job.json --output-dir out/test` 默认走 Auto。双路线评测显式指定 `--route both`，只做证明重放使用 `--route itp --itp-replay-only`。作业中的 `qcp.execution` 选择 inline 或 modular，`qcp.vc_scope` 选择 entry-exit 或 all-boundaries。[路线参数和配置示例](auto.md#auto-与-itp-的独立对照)
 
 ## 执行语义
 

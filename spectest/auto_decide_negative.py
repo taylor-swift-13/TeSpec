@@ -4,8 +4,8 @@ import re
 import subprocess
 import time
 
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
-from tools.finite_spatial_smt.qcp_import import assertion_parts
+from .heap_encoding import Unsupported
+from .qcp_import import assertion_parts
 
 from .auto_decide import (
     _TACTICS,

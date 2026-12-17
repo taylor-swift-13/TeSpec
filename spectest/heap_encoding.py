@@ -1,4 +1,4 @@
-"""Standalone finite spatial VC encoder. No executor or proof-driver integration.
+"""Finite heap encoding and solver primitives for Auto.
 
 Semantic profile: QCP naive_C_Rules32/64, big endian, finite symbolic heaps.
 Heap bytes are quotiented by Byte.eqm; undef_store accepts initialized bytes too.
@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
-import json
 import re
 import time
 from typing import Any
@@ -330,21 +329,3 @@ def check(vc: dict, *, timeout_ms=5000, max_bytes=512, include_smt=False,
     else: result['reason']='solver_unknown:'+s.reason_unknown()
     result['wall_seconds']=time.monotonic()-start
     return result
-
-
-def main():
-    import argparse
-    from pathlib import Path
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('vc',type=Path);p.add_argument('--timeout-ms',type=int,default=5000)
-    p.add_argument('--smt2',type=Path);p.add_argument('--output',type=Path)
-    args=p.parse_args()
-    result=check(json.loads(args.vc.read_text()),timeout_ms=args.timeout_ms,include_smt=bool(args.smt2))
-    smt=result.pop('smt2',None)
-    if smt is not None: args.smt2.write_text(smt)
-    text=json.dumps(result,indent=2)+'\n'
-    if args.output: args.output.write_text(text)
-    else: print(text,end='')
-
-
-if __name__=='__main__': main()

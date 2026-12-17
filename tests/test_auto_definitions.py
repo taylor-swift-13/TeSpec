@@ -548,7 +548,7 @@ Fixpoint add_each (n : Z) (xs : list Z) : list Z :=
 
     def test_heap_witnesses_follow_pointers_in_original_scopes(self):
         from spectest.auto_heap_witnesses import check_cell_witnesses
-        from tools.finite_spatial_smt import qcp_import
+        from spectest import qcp_import
 
         # The arbitrary pre address collides in spelling with the post binder.
         left = "EX dest \nPROP[dest == 4096]LOCAL[]SEP[store(8192, dest, PTR);store(dest, 17, signed int)]"
@@ -683,7 +683,7 @@ Fixpoint add_each (n : Z) (xs : list Z) : list Z :=
 
     def test_definition_scope_excludes_later_module(self):
         from spectest.auto_definitions import Reduction, parse_library
-        from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+        from spectest.heap_encoding import Unsupported
 
         a = parse_library(
             "From Coq Require Import Lists.List. Definition pick (xs:list Z) : Z := last xs 0.",

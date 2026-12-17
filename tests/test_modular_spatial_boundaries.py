@@ -1,7 +1,7 @@
 """Completed modular contract/annotation states use the same finite VC solver."""
 from copy import deepcopy
 import unittest
-from tests import test_spatial_smt as spatial_tests
+from tests import test_auto_backend as spatial_tests
 
 
 def symbolic_sample(value=7):
@@ -17,12 +17,12 @@ def symbolic_sample(value=7):
 
 
 class ModularSpatialBoundaryTests(unittest.TestCase):
-    apply = spatial_tests.SpatialAdapterTests.apply
+    apply = spatial_tests.AutoBackendTests.apply
 
     def test_positive_array_split_keeps_pass(self):
         result, _ = self.apply(*symbolic_sample())
         self.assertEqual(result["status"], "PASS")
-        self.assertTrue(result["spatial_smt"]["annotation_residual_coverage"])
+        self.assertTrue(result["auto_route"]["parent_coverage"])
 
     def test_wrong_array_contents_fails(self):
         result, _ = self.apply(*symbolic_sample(99))

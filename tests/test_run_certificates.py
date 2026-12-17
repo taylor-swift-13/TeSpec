@@ -116,11 +116,11 @@ class RunCertificateTests(unittest.TestCase):
             "binds": [{"id": "head_one_successor", "args": {"element": 7, "n": 4096},
                        "values": {"h": 10, "p": 0, "q": 12288, "ll": [], "lr": [20]}}],
             "qcp": {"binary": str(repo / "bin/tespec-symexec"), "execution_strategy": "modular",
-                    "execution_mode": "all-boundaries", "spatial_smt": True,
+                    "execution_mode": "all-boundaries",
                     "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),
                                      str(repo / "arxiv/benchmark-support/selection/qcp-migration/supplemental/dll_add_orig")]},
         }))
-        auto = run_job(job, self.root / "run")
+        auto = run_job(job, self.root / "run", backend="native")
         case = auto["results"][0]
         self.assertEqual(case["reason"], "precondition_requires_proof", case)
         roots = ["proof_of_add_precondition_wit_1"]
@@ -160,7 +160,7 @@ class RunCertificateTests(unittest.TestCase):
         self.assertEqual(completed["results"][0]["status"], "PASS")
         self.assertEqual(completed["results"][0]["vc_results"], old["vc_results"])
 
-    def test_partial_decision_requires_matching_spatial_receipt(self):
+    def test_partial_decision_requires_matching_auto_receipt(self):
         from spectest.core import run_job
         from spectest.run_certificates import _decision_binding
 
@@ -175,20 +175,20 @@ class RunCertificateTests(unittest.TestCase):
         job.write_text(json.dumps({
             "source": str(source), "function": "f",
             "binds": [{"id": "cells", "args": {"p": 4096}, "values": {"xs": [7, 9]}}],
-            "qcp": {"binary": str(repo / "bin/tespec-symexec"), "spatial_smt": True,
+            "qcp": {"binary": str(repo / "bin/tespec-symexec"),
                     "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human")]},
         }))
         case = run_job(job, self.root / "run")["results"][0]
         self.assertIsNotNone(_decision_binding(case))
         changed = next(row for row in case["vc_results"] if row.get("original_status") == "UNKNOWN")
         self.assertEqual(changed["status"], "VALID")
-        path = Path(changed["spatial_smt"]["artifact"])
+        path = Path(changed["auto_decision"]["artifact"])
         receipt = json.loads(path.read_bytes())
         missing = copy.deepcopy(case)
-        missing["vc_results"][changed["spatial_smt"]["vc_index"]].pop("spatial_smt")
+        missing["vc_results"][changed["auto_decision"]["vc_index"]].pop("auto_decision")
         self.assertIsNone(_decision_binding(missing))
         wrong_hash = copy.deepcopy(case)
-        wrong_hash["spatial_smt"]["executor_sha256"] = "0" * 64
+        wrong_hash["auto_route"]["executor_sha256"] = "0" * 64
         self.assertIsNone(_decision_binding(wrong_hash))
         for error in ("old_goal", "other_layout", "other_index", "opposite_result", "missing"):
             with self.subTest(error=error):

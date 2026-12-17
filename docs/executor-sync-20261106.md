@@ -78,7 +78,7 @@ and erased `PTR`; the Python adapter now accepts the checked formats. The replay
 also found pre-existing array_load discrepancies: translation9 returns native
 FAIL in both strategies, while inline translation7/12 remain UNKNOWN. The earlier
 compatibility receipts must not be read as a full installed-binary benchmark pass.
-See docs/spatial-smt.md for scope, negative-writeback protection and focused checks.
+See docs/auto.md for scope, negative-writeback protection and focused checks.
 
 ## Native entry and annotation fixes
 

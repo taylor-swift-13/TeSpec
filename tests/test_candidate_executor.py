@@ -987,7 +987,7 @@ end."""
                         }
                     )
                 )
-                result = run_job(job, root / "output")["results"][0]
+                result = run_job(job, root / "output", backend="native")["results"][0]
                 self.assertEqual(result["status"], "UNKNOWN", result)
                 self.assertTrue(result["execution_completed"], result)
                 self.assertEqual(result["phases"]["precondition"], "SAT")
@@ -1229,7 +1229,7 @@ end."""
                     }
                 )
             )
-            return run_job(job, root / "output")["results"][0]
+            return run_job(job, root / "output", backend="native")["results"][0]
 
     def test_contract_cannot_forget_executed_memory_write(self):
         for forgotten in (False, True):

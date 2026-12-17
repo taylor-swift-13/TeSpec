@@ -160,9 +160,7 @@ def propose(source, signatures, function, case, bits):
     try:
         import z3
     except ImportError as exc:
-        raise JobError(
-            "auto_bind requires z3-solver (install qcp-spectest[instance])"
-        ) from exc
+        raise JobError("auto_bind requires z3-solver (install qcp-spectest)") from exc
 
     spec = _find_function_spec(source, function, case.spec)
     info = _with_analysis(spec.body, signatures)
@@ -385,7 +383,15 @@ def propose(source, signatures, function, case, bits):
         opt.add_soft(z3.Distinct(*pointers), weight=4)
     if not generated:
         return replace(case, spec=spec.name), generated
-    if opt.check() != z3.sat:
+    result = opt.check()
+    if result == z3.unknown:
+        # A busy host can interrupt optimization before the first model.
+        # Retry once with the same constraints, bounds and preferences.
+        opt.set(timeout=1500)
+        result = opt.check()
+    if result == z3.unknown:
+        raise NoInstance("Require optimizer inconclusive: " + opt.reason_unknown())
+    if result != z3.sat:
         raise NoInstance("no candidate within the Require generator bounds")
     model = opt.model()
 

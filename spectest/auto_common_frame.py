@@ -2,8 +2,8 @@
 import re
 from collections import Counter
 
-from tools.finite_spatial_smt import qcp_import as qcp
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+from . import qcp_import as qcp
+from .heap_encoding import Unsupported
 
 from .auto_definitions import definitions_for, frozen_bytes
 from .certificates import strip_comments

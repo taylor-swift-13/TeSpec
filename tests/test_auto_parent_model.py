@@ -125,6 +125,18 @@ class ParentModelTests(unittest.TestCase):
         arms = [a.replace("IntArray.full " + ADDRESS + " 2", "IntArray.full " + ADDRESS + " 3") for a in self.weak_arms()]
         self.assertIsNone(self.solve(arms))
 
+    def test_inline_ground_arms_need_all_disjuncts_and_a_bound_local_address(self):
+        left = arrays("(cons 1 (cons 2 (@nil Z)))")
+        right = arrays("(cons 1 (cons 3 (@nil Z)))")
+        invalid = left + " |-- " + right
+        valid = left + " |-- " + left
+        context = dict(execution_strategy="inline", result_scope="concrete-execution")
+        proof = self.solve([invalid, invalid], **context)
+        self.assertEqual(proof["all_original_disjuncts"], 2)
+        self.assertEqual(proof["concrete_replay_result"], "sat")
+        self.assertIsNone(self.solve([invalid, valid], **context))
+        self.assertIsNone(self.solve([invalid, invalid.replace("buffer_spec_71", "buffer_spec_99")], **context))
+
     def test_address_aliasing_cannot_create_a_fake_antecedent(self):
         arms = [a.replace(CELL, ADDRESS) for a in self.weak_arms()]
         self.assertIsNone(self.solve(arms))
@@ -194,7 +206,7 @@ class ParentModelIntegrationTests(unittest.TestCase):
                             "qcip_root": str(repo / "runtime/qcip"), "architecture_bits": 32,
                             "execution": "modular", "vc_scope": "all-boundaries",
                             "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human")]}}))
-                native = run_job(job, work / "native")
+                native = run_job(job, work / "native", backend="native")
                 before = deepcopy(native)
                 result = run_auto(native, work / "auto")
                 self.assertEqual(result["results"][0]["status"], expected, result)

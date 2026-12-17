@@ -80,9 +80,9 @@ def main(argv=()):
         if mode_stats_path.is_file():
             test_modes=read(mode_stats_path)
             on=test_modes['modes']['on']
-            costs.append({'tool':'tespec --spatial-smt','stage':'测试执行、VC 生成与空间 SMT','unit':'每次测试执行均值；内存为逐次峰值均值','wall_seconds':on['mean_execution_wall_seconds'],'peak_process_memory_mib':on['mean_execution_peak_rss_mib'],'tokens':0,'estimated':False,'status':'MEASURED','source':mode_stats_path.relative_to(ROOT).as_posix()})
+            costs.append({'tool':'TeSpec (historical heap solver)','stage':'测试执行、VC 生成与空间 SMT','unit':'每次测试执行均值；内存为逐次峰值均值','wall_seconds':on['mean_execution_wall_seconds'],'peak_process_memory_mib':on['mean_execution_peak_rss_mib'],'tokens':0,'estimated':False,'status':'MEASURED','source':mode_stats_path.relative_to(ROOT).as_posix()})
             if on['executions_requiring_itp_for_verdict']==0:
-                costs.append({'tool':'tespec --spatial-smt','stage':'ITP（无需）','unit':'本批无需额外 ITP，总成本为 0；均值不适用','wall_seconds':0,'peak_process_memory_mib':None,'tokens':0,'estimated':False,'status':'NOT_REQUIRED','source':mode_stats_path.relative_to(ROOT).as_posix()})
+                costs.append({'tool':'TeSpec (historical heap solver)','stage':'ITP（无需）','unit':'本批无需额外 ITP，总成本为 0；均值不适用','wall_seconds':0,'peak_process_memory_mib':None,'tokens':0,'estimated':False,'status':'NOT_REQUIRED','source':mode_stats_path.relative_to(ROOT).as_posix()})
             else:
                 meanpath=folder/'tespec/itp-average-on.json';avg=read(meanpath) if meanpath.is_file() else None
                 if avg and avg.get('execution_count')!=on['executions_requiring_itp_for_verdict']:avg=None
@@ -91,10 +91,10 @@ def main(argv=()):
                     seconds=avg.get(mkey) if avg else None
                     memory=avg.get('process_memory',{}).get(sid,{}).get('mean_per_execution_peak_mib') if avg else None
                     tokens=(avg.get('mean_total_tokens') if sid=='agent_proof_filling' else 0) if avg else None
-                    costs.append({'tool':'tespec --spatial-smt','stage':label,'unit':unit,'wall_seconds':seconds,'peak_process_memory_mib':memory,'tokens':tokens,'estimated':bool(avg and avg.get('estimated',True)),'status':'MEASURED' if all(x is not None for x in [seconds,memory,tokens]) else 'PENDING','source':meanpath.relative_to(ROOT).as_posix() if avg else None})
+                    costs.append({'tool':'TeSpec (historical heap solver)','stage':label,'unit':unit,'wall_seconds':seconds,'peak_process_memory_mib':memory,'tokens':tokens,'estimated':bool(avg and avg.get('estimated',True)),'status':'MEASURED' if all(x is not None for x in [seconds,memory,tokens]) else 'PENDING','source':meanpath.relative_to(ROOT).as_posix() if avg else None})
                 itprows=costs[-3:];measured=all(x['status']=='MEASURED' for x in itprows)
                 memory=avg.get('process_memory',{}).get('itp',{}).get('mean_per_execution_peak_mib') if avg else None
-                costs.append({'tool':'tespec --spatial-smt','stage':'ITP 平均合计','unit':unit,'wall_seconds':sum(x['wall_seconds'] for x in itprows) if measured else None,'peak_process_memory_mib':memory,'tokens':sum(x['tokens'] for x in itprows) if measured else None,'estimated':bool(avg and avg.get('estimated',True)),'status':'MEASURED' if measured and memory is not None else 'PENDING','source':meanpath.relative_to(ROOT).as_posix() if avg else None})
+                costs.append({'tool':'TeSpec (historical heap solver)','stage':'ITP 平均合计','unit':unit,'wall_seconds':sum(x['wall_seconds'] for x in itprows) if measured else None,'peak_process_memory_mib':memory,'tokens':sum(x['tokens'] for x in itprows) if measured else None,'estimated':bool(avg and avg.get('estimated',True)),'status':'MEASURED' if measured and memory is not None else 'PENDING','source':meanpath.relative_to(ROOT).as_posix() if avg else None})
         supplementary_path=folder/'supplementary-costs.json';supplementary=None
         if supplementary_path.is_file():
             supplementary=read(supplementary_path);fields=set(costs[0]);identities={(x['tool'],x['stage'],x['unit'],x['source']) for x in costs}

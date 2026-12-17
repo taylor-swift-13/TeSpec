@@ -68,7 +68,7 @@ class AutoDecideTests(unittest.TestCase):
                 }
             )
         )
-        cls.native = run_job(job, cls.root / "native")
+        cls.native = run_job(job, cls.root / "native", backend="native")
 
     def predicate_call(self, source, name, arity=1):
         """Read the actual binders used as arguments in the frozen postcondition."""
@@ -131,7 +131,7 @@ class AutoDecideTests(unittest.TestCase):
         )
         path = self.root / "threshold.json"
         path.write_text(json.dumps(job))
-        native = run_job(path, self.root / "threshold-native")
+        native = run_job(path, self.root / "threshold-native", backend="native")
         self.assertEqual(
             [c["status"] for c in native["results"]], ["UNKNOWN", "UNKNOWN"]
         )
@@ -262,7 +262,7 @@ class AutoDecideTests(unittest.TestCase):
         job["binds"] = [job["binds"][1]]
         path = self.root / "caller.json"
         path.write_text(json.dumps(job))
-        (case,) = run_job(path, self.root / "symbolic-call")["results"]
+        (case,) = run_job(path, self.root / "symbolic-call", backend="native")["results"]
         self.assertEqual(case["result_scope"], "inline-with-symbolic-contracts")
         pending = [
             vc
@@ -301,7 +301,7 @@ class AutoDecideTests(unittest.TestCase):
         ]
         path = self.root / "shape.json"
         path.write_text(json.dumps(job))
-        native = run_job(path, self.root / "shape-native")
+        native = run_job(path, self.root / "shape-native", backend="native")
         self.assertEqual(
             [case["status"] for case in native["results"]], ["UNKNOWN"] * 3
         )

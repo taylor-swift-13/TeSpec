@@ -7,14 +7,8 @@ No arbitrary predicate unfolding, unknown function approximation, or LOCAL loss.
 import ast
 import re
 import z3
-if __package__:
-    from .finite_spatial_smt import Expressions, Unsupported, integer, boolean, type_info
-else:
-    from finite_spatial_smt import Expressions, Unsupported, integer, boolean, type_info
-if __package__:
-    from .finite_qcp_terms import list_values, pure_terms, materialize_list_binders, normalize_diagnostic_arithmetic
-else:
-    from finite_qcp_terms import list_values, pure_terms, materialize_list_binders, normalize_diagnostic_arithmetic
+from .heap_encoding import Expressions, Unsupported, integer, type_info
+from .finite_qcp_terms import list_values, pure_terms, materialize_list_binders, normalize_diagnostic_arithmetic
 
 
 TYPES={'signed int':'i32','unsigned int':'u32','signed I8':'i8','unsigned I8':'u8',

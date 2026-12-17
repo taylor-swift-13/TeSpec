@@ -26,15 +26,16 @@ from .core import (
 )
 
 
-def _spatial_smt_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--spatial-smt", action=argparse.BooleanOptionalAction, default=None,
-        help="opt in to finite spatial SMT for residual return VCs; default keeps ITP behavior",
-    )
-    parser.add_argument(
-        "--spatial-smt-timeout-ms", type=int, default=None,
-        help="SMT query timeout (1..60000 ms; default 2000); unresolved VCs keep ITP fallback",
-    )
+def _backend_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--backend", choices=("auto", "native"), default="auto",
+                        help="run full Auto (default) or stop after native execution")
+    parser.add_argument("--smt-timeout-ms", type=int, help="Auto SMT query budget (default 2000 ms)")
+    parser.add_argument("--rocq-timeout-ms", type=int, help="Auto kernel check budget (default 10000 ms)")
+
+
+def _backend_options(args):
+    return {"backend": args.backend, "smt_timeout_ms": args.smt_timeout_ms,
+            "rocq_timeout_ms": args.rocq_timeout_ms}
 
 
 def _check_parser(prog: str = "qcp-spectest") -> argparse.ArgumentParser:
@@ -55,7 +56,7 @@ def _check_parser(prog: str = "qcp-spectest") -> argparse.ArgumentParser:
         action="store_true",
         help="print compact JSON instead of indented JSON",
     )
-    _spatial_smt_arguments(parser)
+    _backend_arguments(parser)
     return parser
 
 
@@ -255,7 +256,7 @@ def _run_parser() -> argparse.ArgumentParser:
         help="extra include directory, absolute or relative to qcip-root",
     )
     parser.add_argument("--compact", action="store_true")
-    _spatial_smt_arguments(parser)
+    _backend_arguments(parser)
     return parser
 
 
@@ -300,10 +301,6 @@ def _run_source(argv: list[str]) -> int:
         job["qcp"]["loop_unroll_limit"] = (
             args.loop_unroll_limit if args.loop_unroll_limit is not None else 64
         )
-        if args.spatial_smt is not None:
-            job["qcp"]["spatial_smt"] = args.spatial_smt
-        if args.spatial_smt_timeout_ms is not None:
-            job["qcp"]["spatial_smt_timeout_ms"] = args.spatial_smt_timeout_ms
         if args.spec_file is not None:
             job["spec_file"] = str(args.spec_file.expanduser().resolve())
         if args.spec is not None:
@@ -314,7 +311,7 @@ def _run_source(argv: list[str]) -> int:
             json.dumps(job, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-        report = run_job(job_path, output_dir)
+        report = run_job(job_path, output_dir, **_backend_options(args))
     except (JobError, OSError, json.JSONDecodeError) as error:
         print(
             json.dumps(
@@ -566,12 +563,7 @@ def main(argv: list[str] | None = None) -> int:
         argv = argv[1:]
     args = _check_parser("qcp-spectest check").parse_args(argv)
     try:
-        options = {}
-        if args.spatial_smt is not None:
-            options["spatial_smt"] = args.spatial_smt
-        if args.spatial_smt_timeout_ms is not None:
-            options["spatial_smt_timeout_ms"] = args.spatial_smt_timeout_ms
-        report = run_job(args.job, args.output_dir, **options)
+        report = run_job(args.job, args.output_dir, **_backend_options(args))
     except JobError as error:
         print(
             json.dumps(

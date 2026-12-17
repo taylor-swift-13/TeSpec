@@ -83,7 +83,7 @@ def main():
             or fingerprint(Path(goal)) != row["goal_sha256"]
         ):
             raise ValueError("Different original VC")
-        timeout = row["spatial_smt_timeout_ms"]
+        timeout = row["smt_timeout_ms"]
         receipt = root / f"measured-auto-{implementation}-{timeout}.json"
         if receipt.exists():
             rec = read(receipt)
@@ -102,7 +102,7 @@ def main():
                 raise ValueError(
                     "A missing primary measurement requires the original engine or a fresh scratch directory"
                 )
-            result = replay(row, args.scratch, spatial_smt_timeout_ms=timeout)
+            result = replay(row, args.scratch, smt_timeout_ms=timeout)
             rec = {
                 k: row[k]
                 for k in (
@@ -118,7 +118,7 @@ def main():
                     "expected",
                     "expected_fault_code",
                     "native_status",
-                    "spatial_smt_timeout_ms",
+                    "smt_timeout_ms",
                 )
             }
             rec.update(result)
@@ -149,7 +149,7 @@ def main():
             and rec["batch_auto_status"] != rec["effective_status"]
             and not diagnostic.exists()
         ):
-            save(diagnostic, replay(row, args.scratch, spatial_smt_timeout_ms=timeout))
+            save(diagnostic, replay(row, args.scratch, smt_timeout_ms=timeout))
         primary_diag = root / f"diagnostic-auto-{implementation}-{timeout}.json"
         if primary_diag.exists():
             rec["same_budget_diagnostic"] = read(primary_diag)
@@ -161,7 +161,7 @@ def main():
             extended = root / f"budget-auto-{engine}-{budget}.json"
             if not any(root.glob(f"budget-auto-*-{budget}.json")):
                 before = implementation_hash()
-                diagnostic_result = replay(row, args.scratch, spatial_smt_timeout_ms=budget)
+                diagnostic_result = replay(row, args.scratch, smt_timeout_ms=budget)
                 after = implementation_hash()
                 if before != after:
                     save(root / f"changed-profile-{before}-{after}-{budget}.json", diagnostic_result)

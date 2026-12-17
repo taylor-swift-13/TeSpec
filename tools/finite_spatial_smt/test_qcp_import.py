@@ -2,9 +2,9 @@
 import copy
 import unittest
 
-from finite_spatial_smt import check, Unsupported
-from qcp_import import import_record, LOCAL_SEMANTICS
-from finite_qcp_terms import list_values, pure_terms, materialize_list_binders
+from spectest.heap_encoding import check, Unsupported
+from spectest.qcp_import import import_record, LOCAL_SEMANTICS
+from spectest.finite_qcp_terms import list_values, pure_terms, materialize_list_binders
 
 
 LAYOUT = {

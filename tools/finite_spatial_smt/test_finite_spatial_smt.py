@@ -5,9 +5,9 @@ import random
 import unittest
 from unittest.mock import patch
 import z3
-from finite_spatial_smt import check, encode, Unsupported, Expressions
-from qcp_import import assertions, import_record
-from finite_qcp_terms import list_values, pure_terms
+from spectest.heap_encoding import check, encode, Unsupported
+from spectest.qcp_import import assertions, import_record
+from spectest.finite_qcp_terms import list_values, pure_terms
 from concrete_oracle import judge as ground_judge
 
 
@@ -153,7 +153,7 @@ class SemanticTests(unittest.TestCase):
         out=self.expect(vc(a(cell(v=None)),a(cell())),'INVALID')
         self.assertTrue(any(not b['initialized'] or b['byte']!=v for b,v in zip(out['countermodel']['heap'],[0,0,0,7])))
     def test_timeout_never_valid(self):
-        with patch('finite_spatial_smt.z3.Solver') as solver:
+        with patch('spectest.heap_encoding.z3.Solver') as solver:
             solver.return_value.check.return_value=z3.unknown
             solver.return_value.reason_unknown.return_value='timeout'
             out=self.expect(vc(a(),a()),'UNKNOWN')

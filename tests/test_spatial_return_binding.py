@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from spectest.core import run_job
-from spectest.spatial_smt import refine_case
+from spectest.auto_route import run_auto
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = Path(os.environ.get("SAC_SYMEXEC", ROOT / "bin/tespec-symexec"))
@@ -30,10 +30,9 @@ class NativeReturnArtifactBindingTests(unittest.TestCase):
             "source": str(source), "function": "sample",
             "binds": [{"id": "cell", "args": {"p": 4096}, "values": {"xs": [7, 9]}}],
             "qcp": {"binary": str(BINARY), "include_dirs": [
-                str(ROOT / "runtime/qcip/QCP_examples/QCP_demos_human")],
-                "spatial_smt": False},
+                str(ROOT / "runtime/qcip/QCP_examples/QCP_demos_human")]},
         }))
-        self.case = run_job(job, self.folder / "run")["results"][0]
+        self.case = run_job(job, self.folder / "run", backend="native")["results"][0]
         self.assertEqual(self.case["status"], "UNKNOWN")
         self.assertEqual([v["kind"] for v in self.case["vc_results"]
                           if v["status"] == "UNKNOWN"], ["return"])
@@ -41,8 +40,8 @@ class NativeReturnArtifactBindingTests(unittest.TestCase):
         self.raw_bytes = self.raw.read_bytes()
 
     def refine(self, suffix):
-        case = deepcopy(self.case)
-        refine_case(case, self.raw, self.folder / suffix, timeout_ms=2000)
+        report = {"schema": "qcp-spectest-report/v1", "function": "sample", "results": [self.case]}
+        case = run_auto(report, self.folder / suffix)["results"][0]
         self.assertEqual(self.raw.read_bytes(), self.raw_bytes)
         self.assertEqual(case["residual_vcs"], self.case["residual_vcs"])
         return case
@@ -52,9 +51,9 @@ class NativeReturnArtifactBindingTests(unittest.TestCase):
         before = {k: Path(p).read_bytes() for k, p in files.items()}
         case = self.refine("untouched")
         self.assertEqual(case["status"], "PASS")
-        self.assertTrue(case["spatial_smt"]["return_residual_coverage"])
-        self.assertFalse(case["spatial_smt"]["itp_required"])
-        self.assertIn("return_artifact_binding", case["spatial_smt"])
+        self.assertTrue(case["auto_route"]["parent_coverage"])
+        self.assertFalse(case["auto_route"]["itp_required"])
+        self.assertIn("original_goal_sha256", case["auto_route"])
         self.assertEqual({k: Path(p).read_bytes() for k, p in files.items()}, before)
 
     def test_missing_or_changed_original_files_never_clear_itp(self):
@@ -80,11 +79,9 @@ class NativeReturnArtifactBindingTests(unittest.TestCase):
                             path.write_bytes(original + b"\n(* changed original bytes *)\n")
                         case = self.refine(name + "-" + action)
                         self.assertEqual(case["status"], "UNKNOWN")
-                        self.assertFalse(case["spatial_smt"]["return_residual_coverage"])
-                        self.assertTrue(case["spatial_smt"]["itp_required"])
-                        self.assertTrue(all(v["status"] == "VALID" for v in case["vc_results"]))
-                        self.assertIn("original_artifact_binding_failed:",
-                                      case["spatial_smt"]["return_coverage_reason"])
+                        self.assertTrue(case["auto_route"]["itp_required"])
+                        self.assertEqual(case["vc_results"], self.case["vc_results"])
+                        self.assertIn("error", case["auto_route"])
                     finally:
                         path.write_bytes(original)
 
@@ -92,13 +89,13 @@ class NativeReturnArtifactBindingTests(unittest.TestCase):
         source = self.folder / "sample.c"
         source.write_text(source.read_text().replace("data_at(p+1,int,9)",
                                                      "data_at(p+1,int,8)"))
-        self.case = run_job(self.folder / "job.json", self.folder / "run")["results"][0]
+        self.case = run_job(self.folder / "job.json", self.folder / "run", backend="native")["results"][0]
         self.raw_bytes = self.raw.read_bytes()
         self.assertEqual(self.case["status"], "UNKNOWN")
         control = self.refine("negative-control")
         self.assertEqual(control["status"], "FAIL")
         self.assertEqual(control["phases"]["postcondition"], "FAIL")
-        self.assertFalse(control["spatial_smt"]["itp_required"])
+        self.assertFalse(control["auto_route"]["itp_required"])
         before = {key: deepcopy(self.case[key]) for key in
                   ("status", "overall", "test_result", "satisfied", "reason", "phases")}
         paths = {"goal": Path(self.case["vc"]["files"]["goal"]),
@@ -116,12 +113,10 @@ class NativeReturnArtifactBindingTests(unittest.TestCase):
                         else:
                             path.write_bytes(original + b"\n(* changed original goal *)\n")
                         case = self.refine("negative-" + name + "-" + action)
-                        self.assertTrue(any(v["status"] == "INVALID" for v in case["vc_results"]))
+                        self.assertEqual(case["vc_results"], self.case["vc_results"])
                         self.assertEqual({key: case[key] for key in before}, before)
-                        self.assertTrue(case["spatial_smt"]["itp_required"])
-                        self.assertFalse(case["spatial_smt"]["execution_result_eligible"])
-                        self.assertEqual(case["spatial_smt"]["aggregate_preserved_reason"],
-                                         "original_artifact_binding_failed")
+                        self.assertTrue(case["auto_route"]["itp_required"])
+                        self.assertIn("error", case["auto_route"])
                     finally:
                         path.write_bytes(original)
 
@@ -129,8 +124,7 @@ class NativeReturnArtifactBindingTests(unittest.TestCase):
         self.case.pop("vc")
         case = self.refine("no-manifest")
         self.assertEqual(case["status"], "UNKNOWN")
-        self.assertTrue(case["spatial_smt"]["itp_required"])
-        self.assertFalse(case["spatial_smt"]["return_residual_coverage"])
+        self.assertEqual(case["auto_route"]["status"], "NOT_RUN")
 
 
 if __name__ == "__main__":

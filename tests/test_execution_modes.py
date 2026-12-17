@@ -68,7 +68,7 @@ class ExecutionModeTests(unittest.TestCase):
                         "binds": [{"id": "one", "values": {}}],
                         "qcp": {"execution_mode": mode, "loop_unroll_limit": 4},
                     }))
-                    report = run_job(job, root / mode)
+                    report = run_job(job, root / mode, backend="native")
                     result = report["results"][0]
                     self.assertEqual(result["status"], expected, result)
                     self.assertEqual(result["mode"], canonical)

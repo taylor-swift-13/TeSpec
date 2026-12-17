@@ -108,7 +108,7 @@ class LayoutJobTest(unittest.TestCase):
                 dest = root / status
                 prepare_layout_job(job, ["ParcelCells"], dest, coqc_command=[compiler])
                 derived = dest / "job.json"
-                native = run_job(derived, dest / "native")
+                native = run_job(derived, dest / "native", backend="native")
                 result = run_auto(native, dest / "auto")["results"][0]
                 self.assertEqual(
                     (result["status"], result["auto_route"]["entry"]["status"]),
@@ -194,7 +194,7 @@ class LayoutJobTest(unittest.TestCase):
             def run(function, label, config):
                 file = root / (label + ".json")
                 file.write_text(json.dumps(dict(config, function=function)))
-                native = run_job(file, root / (label + "-native"))
+                native = run_job(file, root / (label + "-native"), backend="native")
                 return run_auto(native, root / (label + "-auto"))["results"][0]
 
             positive = run("check_tag", "checked", job)

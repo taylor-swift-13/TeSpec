@@ -7,7 +7,7 @@ from pathlib import Path
 import resource
 import time
 import z3
-from finite_spatial_smt import check
+from spectest.heap_encoding import check
 from concrete_oracle import judge
 
 

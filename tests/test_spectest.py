@@ -542,7 +542,7 @@ int f(int n)
                 ),
                 encoding="utf-8",
             )
-            report = run_job(job_path, root / "output")
+            report = run_job(job_path, root / "output", backend="native")
             self.assertEqual(report["summary"]["PASS"], 1)
             self.assertEqual(report["spec_file"], str(spec_path))
 
@@ -822,7 +822,7 @@ void scan(void)
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(JobError, "duplicate bind case id"):
-                run_job(job, output)
+                run_job(job, output, backend="native")
             self.assertFalse(output.exists())
 
     def test_rerun_does_not_reuse_stale_vc_files(self) -> None:
@@ -856,7 +856,7 @@ void scan(void)
             with patch(
                 "spectest.core._run_measured", return_value=(completed, None, None)
             ):
-                report = run_job(job, output)
+                report = run_job(job, output, backend="native")
 
             self.assertEqual(report["results"][0]["reason"], "invalid_executor_json")
             self.assertIn("duration_seconds", report["results"][0])
@@ -1191,7 +1191,7 @@ class EndToEndTests(unittest.TestCase):
                         if call == "default":
                             code = code.replace(" /*@ where(chosen) */", "")
                         subject.write_text(code)
-                        report = run_job(job, root / f"{strategy}-{call}-{increment}")
+                        report = run_job(job, root / f"{strategy}-{call}-{increment}", backend="native")
                         case = report["results"][0]
                         self.assertEqual(case["precondition_result"], "SAT")
                         self.assertEqual(case["status"], expected, case)
@@ -1227,7 +1227,7 @@ class EndToEndTests(unittest.TestCase):
                         }
                     )
                 )
-                report = run_job(job, root / "output")
+                report = run_job(job, root / "output", backend="native")
                 self.assertEqual(
                     [r["status"] for r in report["results"]],
                     ["PASS", "PASS", "FAIL" if mutate else "PASS"],
@@ -1277,7 +1277,7 @@ class EndToEndTests(unittest.TestCase):
                             }
                         )
                     )
-                    report = run_job(job, root / "output")
+                    report = run_job(job, root / "output", backend="native")
                     for n, result in zip((0, 1, 3), report["results"]):
                         bad = family == "recursive_heap_bad_boundary"
                         expected = (
@@ -1299,7 +1299,7 @@ class EndToEndTests(unittest.TestCase):
     def _run(self, relative_job: str) -> dict:
         job_path = ROOT / relative_job
         with tempfile.TemporaryDirectory(prefix="qcp-spectest-test-") as temp:
-            return run_job(job_path, Path(temp))
+            return run_job(job_path, Path(temp), backend="native")
 
     def test_opaque_list_requires_existence_proof(self) -> None:
         report = self._run("cases/sll_first_value/job.json")
@@ -1340,7 +1340,7 @@ class ConcreteLoopEndToEndTests(unittest.TestCase):
     def _run(self, relative_job: str) -> dict:
         job_path = ROOT / relative_job
         with tempfile.TemporaryDirectory(prefix="qcp-spectest-loop-test-") as temp:
-            return run_job(job_path, Path(temp))
+            return run_job(job_path, Path(temp), backend="native")
 
     def _assert_manual_residual(self, result: dict) -> None:
         self.assertEqual(result["status"], "UNKNOWN")
@@ -1554,7 +1554,7 @@ class ConcreteLoopEndToEndTests(unittest.TestCase):
     def test_closed_znth_safety_vc_is_classified_as_auto(self) -> None:
         job = ROOT / "cases/znth_concrete_auto/job.json"
         with tempfile.TemporaryDirectory(prefix="qcp-spectest-znth-test-") as temp:
-            report = run_job(job, Path(temp))
+            report = run_job(job, Path(temp), backend="native")
             self.assertEqual(report["summary"]["PASS"], 4)
             for result in report["results"]:
                 with self.subTest(case=result["id"]):

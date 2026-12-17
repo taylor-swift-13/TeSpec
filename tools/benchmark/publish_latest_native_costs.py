@@ -105,7 +105,7 @@ def measure(args):
                 superseded=stage_measure(replay,final,"batch_auto")
                 if superseded:extra_phases[group,items[0][0][2],"superseded_certificates","batch_auto"].append(superseded)
                 refreshed=read(refresh)
-                if any(refreshed[k]!=final[k] for k in ("native_report_sha256","cases","spatial_smt_timeout_ms")):
+                if any(refreshed[k]!=final[k] for k in ("native_report_sha256","cases","smt_timeout_ms")):
                     raise ValueError("refreshed Auto certificate changed the original execution")
                 replay,final=refresh,refreshed
             folder=args.guard/group/replay.parent.name

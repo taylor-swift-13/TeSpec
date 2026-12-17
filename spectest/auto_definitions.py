@@ -15,20 +15,19 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from .auto_heap_witnesses import check_cell_witnesses
 from .certificates import strip_comments
 from .core import JobError, _coq_required_modules
 from .ground_reduction import GroundFunction, functions_for, rewrite_closed_calls
 from .layout import generate_layout_source, resolve_field_path
 from .layout_libraries import ADDRESS_ALIASES
 from .rocq_predicates import _application_parts, _strip_outer_parens, field_access
-from tools.finite_spatial_smt.finite_spatial_smt import (
+from .heap_encoding import (
     CONSTANTS,
     Unsupported,
     encode,
 )
-from tools.finite_spatial_smt import qcp_import as qcp
-from tools.finite_spatial_smt.finite_qcp_terms import normalize_builtin_type_arguments
+from . import qcp_import as qcp
+from .finite_qcp_terms import normalize_builtin_type_arguments
 import z3
 
 
@@ -1268,43 +1267,10 @@ def solve_path(record, case, *, timeout_ms, ground_cache=None):
         copied = record | {
             "vc": vc | {"path": "".join(s for s, _ in ant), "goal": post_text}
         }
-        ir = qcp.import_record(
-            copied,
-            check_mode=record.get("check_mode"),
-            local_semantics=record.get("local_semantics"),
-        )
-        result = None
-        # For aliased typed-cell addresses, try an instance before the
-        # quantified array query. Other VCs retain their ordinary schedule.
-        alias_witnesses = (
-            len(ir["pre"]) == 1 and any(p["exists"] and p["spatial"] for p in ir["post"])
-            and any(re.fullmatch(r"[A-Za-z_]\w* == [A-Za-z_]\w*", str(fact))
-                    for fact in ir["pre"][0]["pure"])
-        )
-        if red.list_splits or relation_instances or alias_witnesses:
-            try:
-                result = check_cell_witnesses(ir, timeout_ms)
-            except (Unsupported, RecursionError, z3.Z3Exception):
-                pass
-        if result is None:
-            from .auto_frame_evidence import check_auto_heap
-            result = check_auto_heap(ir, timeout_ms=timeout_ms, include_smt=True, match_pre_witnesses=True)
-            if (result.get("reason") == "solver_unknown:timeout" and result["status"] == "UNKNOWN"
-                    and not (red.list_splits or relation_instances or alias_witnesses)
-                    and any(part["exists"] and part["spatial"] for part in ir["post"])):
-                # A quantified heap query can time out even when the typed cells determine
-                # every post witness. Check the entire body with those values substituted.
-                try:
-                    witnessed = check_cell_witnesses(ir, min(timeout_ms, 1000))
-                except (Unsupported, RecursionError, z3.Z3Exception):
-                    witnessed = None
-                if witnessed and witnessed["status"] == "VALID":
-                    witnessed["prior_heap_query"] = {k:result.get(k) for k in ("status","reason","wall_seconds")}
-                    result = witnessed
-        result.update(
-            normalized_vc=ir,
-            expanded_definitions=sorted(red.used | {f.name for f, _ in used}),
-        )
+        from .auto_vc import solve_heap
+
+        result = solve_heap(copied, timeout_ms, prefer_witnesses=bool(red.list_splits or relation_instances))
+        result["expanded_definitions"] = sorted(red.used | {f.name for f, _ in used})
         if red.list_splits:
             result["list_splits"] = red.list_splits
         if relation_instances:

@@ -6,15 +6,30 @@ import json
 from pathlib import Path
 import re
 import time
+import threading
 
 from .core import JobError, _consume_balanced, _safe_case_id
-from .itp_schedule import bind_proof_roots, completed_boundary_residual
+from .itp_schedule import (
+    bind_proof_roots, completed_boundary_residual, decision_goals,
+    decision_itp_task, native_negative_for_test, route_case_ids,
+)
 from .rocq_predicates import _strip_outer_parens
-from .spatial_smt import _checked_events, _has_unmapped_local_scope, _obligation_artifacts, _refine_records, _solve_record
+from .auto_vc import _has_unmapped_local_scope, _refine_records, _solve_record
+from .native_obligations import _checked_events, _obligation_artifacts, native_cases
 from .verdict import CASE_STATUSES, _executor_result
 
 
+DEFAULT_SMT_TIMEOUT_MS = 2000
 DEFAULT_ROCQ_TIMEOUT_MS = 10000
+# Z3's default context is shared by the path, entry and parent solvers.
+_solver_lock = threading.Lock()
+
+
+def validate_timeouts(timeout_ms, rocq_timeout_ms):
+    if type(timeout_ms) is not int or not 1 <= timeout_ms <= 60000:
+        raise JobError("invalid Auto solver timeout")
+    if type(rocq_timeout_ms) is not int or not 1 <= rocq_timeout_ms <= 60000:
+        raise JobError("invalid Auto Rocq timeout")
 
 
 def _checked_c_source(case):
@@ -129,7 +144,9 @@ def _same_counterexample(goal, root, nonempty, timeout_ms):
         return False
     arms[0] = arms[0].strip().removeprefix("(")
     arms[-1] = arms[-1].strip().removesuffix(")")
-    from tools.finite_spatial_smt.finite_spatial_smt import Expressions, boolean, z3
+    if all(arm.strip() == arms[0].strip() for arm in arms[1:]):
+        return True
+    from .heap_encoding import Expressions, boolean, z3
 
     def parse_arm(arm):
         quantifiers, formula = arm.strip().removeprefix("forall ").split(",", 1)
@@ -184,6 +201,12 @@ def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None, 
                                      finite_cases=finite_cases)
     if shapes:
         result["array_segment_list_shapes"] = shapes
+    vc = record["vc"]
+    if (result["status"] == "INVALID" and vc["kind"] in {"entailment", "which_implies"}
+            and _has_unmapped_local_scope(vc)):
+        result.update(status="UNKNOWN", solver_status="INVALID",
+                      reason="local_stack_frame_requires_original_obligation_check",
+                      countermodel_scope="diagnostic_entailment_only")
     return result
 
 
@@ -195,8 +218,7 @@ def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=N
         name in compiled_names for name in re.findall(r"[A-Za-z_][A-Za-z0-9_']*", vc["path"] + "\n" + vc["goal"])
     )
     if not mentions_import:
-        from .auto_frame_evidence import check_auto_heap
-        decision = _solve_record(record, budget, checker=check_auto_heap)
+        decision = _solve_record(record, budget)
         if decision["status"] != "UNKNOWN" or decision.get("supported") is not False:
             return decision
     from .auto_definitions import solve_path
@@ -238,9 +260,6 @@ def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=N
             budget, excluded=compiled_names)
         if partitioned is not None:
             decision = partitioned
-    if (decision["status"] == "INVALID" and vc["kind"] in {"entailment", "which_implies"}
-            and _has_unmapped_local_scope(vc)):
-        decision.update(status="UNKNOWN", reason="unmapped_local_stack_frame")
     return decision
 
 
@@ -254,6 +273,11 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
     original_status = case["status"]
     baseline = _executor_result(raw.decode(), case["returncode"], case["vc"],
                                 expected_strategy=case.get("execution_strategy"))
+    if "instance" in case:
+        from .instance import check_observation
+        check_observation(baseline, raw.decode(), case.get("generated_inputs"))
+        if baseline.get("instance") != case["instance"] or not case["instance"].get("complete"):
+            raise ValueError("incomplete_or_unbound_instance")
     for key in ("status", "reason", "vc_results", "preconditions", "execution_completed",
                 "precondition_result", "phases", "target_layout", "scope", "residual_vcs",
                 "sampling_events", "abstraction_events", "execution_semantics", "mode"):
@@ -289,6 +313,8 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
     # Older reports without printer identities cannot establish which raw
     # countermodel belongs to which parent, even if their line numbers match.
     owners = bind_proof_roots(function, original, binding)
+    info["proof_root_vc_indices"] = owners
+    info["result_scope"] = case.get("result_scope")
     info["original_goal_sha256"] = binding["sha256"]["goal"]
     entry_roots = {"proof_of_" + p["goal"] for p in case["preconditions"] if p.get("status") == "UNKNOWN"}
     entry = case["precondition_result"]
@@ -312,10 +338,10 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
             entry = result["status"]
             for p in case["preconditions"]:
                 if p["status"] == "UNKNOWN":
-                    method = "auto-decide" if result.get("certificate") == "KERNEL_CHECKED" else "auto-spatial-smt"
+                    method = "auto-decide" if result.get("certificate") == "KERNEL_CHECKED" else "auto-heap"
                     p.update(status=entry, proof=method)
             case["precondition_result"] = case["phases"]["precondition"] = entry
-    from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+    from .heap_encoding import Unsupported
     from .auto_definitions import frozen_bytes
     from .opaque_imports import checked_names, original_interface
     compiled_names = set()
@@ -379,8 +405,7 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
         checked["prior_reason"] = decision.get("reason")
         return checked
 
-    refined = _refine_records(original, case["target_layout"], output, timeout_ms, solve, info,
-                              kernel_certificates=True)
+    refined = _refine_records(original, case["target_layout"], output, timeout_ms, solve, info)
     case["vc_results"] = refined
     resolved_entries = entry_roots if entry == "SAT" else set()
     covered = set(owners) | resolved_entries
@@ -409,7 +434,7 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
         for root, i in owners.items():
             if i not in unknown or refined[i]["status"] != "INVALID":
                 continue
-            decision = json.loads(Path(refined[i]["spatial_smt"]["artifact"]).read_bytes())
+            decision = json.loads(Path(refined[i]["auto_decision"]["artifact"]).read_bytes())
             kind = refined[i]["kind"]
             if kind in {"return", "entailment", "which_implies"} and _has_unmapped_local_scope(original[i]):
                 continue
@@ -472,61 +497,83 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
             status, reason = "PASS", "auto_original_obligations_valid"
     if status != original_status:
         attempts = info["results"] + ([info["entry"]] if "entry" in info else [])
-        backends = {d.get("decision_backend", "auto-spatial-smt") for d in attempts
+        backends = {d.get("decision_backend", "auto-heap") for d in attempts
                     if d.get("status") in {"SAT", "UNSAT", "VALID", "INVALID"}}
-        backend = "+".join(sorted(backends)) or "auto-spatial-smt"
+        backend = "+".join(sorted(backends)) or "auto-heap"
         case.update(status=status, overall=status, reason=reason, satisfied=status == "PASS",
                     test_result="FAIL" if status == "CRASH" else status,
                     evidence={"decision_backend": backend, "certificate": "NOT_CHECKED"})
+    if status == "UNKNOWN":
+        # Preserve the proof task if the only counterexample is diagnostic.
+        for i in unknown:
+            if refined[i]["status"] == "INVALID":
+                refined[i]["status"] = "UNKNOWN"
+    # A diagnostic INVALID for one arm alone cannot suppress the parent task.
+    # Keep the immutable VC inventory intact even when no decision task remains.
+    if status in {"PASS", "CRASH"} or (status == "FAIL" and status != original_status):
+        info["decision_goals"] = []
+    elif unknown <= set(owners.values()) and roots - covered <= entry_roots:
+        info["decision_goals"] = decision_goals(
+            case, binding, owners, native_negative=native_negative_for_test(case, original, owners)
+        )
     info["status"] = status
 
 
-def run_auto(native_report: dict, output: Path, *, timeout_ms: int = 2000,
+def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT_TIMEOUT_MS,
              rocq_timeout_ms: int = DEFAULT_ROCQ_TIMEOUT_MS, only_case_ids=None) -> dict:
     """Run automatic decisions on a fresh copy. Never dispatch proof tasks."""
-    from .itp_schedule import route_case_ids
-    if (native_report.get("schema") != "qcp-spectest-report/v1" or
-            native_report.get("vc_policy", {}).get("spatial_smt", {}).get("enabled") or
-            "proof_completion" in native_report or
-            any("spatial_smt" in case or "auto_route" in case for case in native_report["results"])):
-        raise JobError("Auto requires an unrefined native report")
-    if type(timeout_ms) is not int or not 1 <= timeout_ms <= 60000:
-        raise JobError("invalid Auto solver timeout")
-    if type(rocq_timeout_ms) is not int or not 1 <= rocq_timeout_ms <= 60000:
-        raise JobError("invalid Auto Rocq timeout")
+    native_cases(native_report)
+    validate_timeouts(timeout_ms, rocq_timeout_ms)
     output = Path(output).resolve()
     if output.exists() and any(output.iterdir()):
         raise JobError("Auto output must be fresh")
     output.mkdir(parents=True, exist_ok=True)
     selected = set(route_case_ids(native_report))
     if only_case_ids is not None:
-        if set(only_case_ids) - selected:
+        only_case_ids = set(only_case_ids)
+        if only_case_ids - selected:
             raise JobError("ineligible Auto case")
-        selected = set(only_case_ids)
+        selected = only_case_ids
     started = time.monotonic()
     report = deepcopy(native_report)
     report["schema"] = "qcp-spectest-auto-route/v1"
     report["report"] = str(output / "report.json")
+    report["vc_policy"] = dict(report.get("vc_policy", {}), backend="auto",
+                               smt_timeout_ms=timeout_ms, rocq_timeout_ms=rocq_timeout_ms)
     report["itp_vcs"] = []
     for i, case in enumerate(report["results"]):
         key = _safe_case_id(case["id"], i)
-        info = {"status": "NOT_RUN", "native_status":case["status"], "results":[]}
+        info = {"status": "NOT_RUN", "native_status": case["status"], "attempted": 0, "results": []}
         case["auto_route"] = info
-        if key not in selected:
-            continue
-        tick = time.monotonic()
-        info["status"] = case["status"]
-        try:
-            _auto_case(case, report["function"], output / key, timeout_ms, rocq_timeout_ms)
-        except (OSError, KeyError, ValueError, TypeError, AttributeError, ImportError, RecursionError) as error:
-            # Preserve raw verdict and phases on malformed inputs, including
-            # exceptions after entry processing. Keep the diagnostic separate.
-            case = report["results"][i] = deepcopy(native_report["results"][i])
-            case["auto_route"] = info
-            info.update(status=case["status"], error=str(error))
-        info["wall_seconds"] = time.monotonic() - tick
+        if key in selected:
+            tick = time.monotonic()
+            folder = output / key
+            try:
+                with _solver_lock:
+                    _auto_case(case, report["function"], folder, timeout_ms, rocq_timeout_ms)
+            except (OSError, KeyError, ValueError, TypeError, AttributeError, ImportError,
+                    RecursionError) as error:
+                # Discard all writeback on malformed evidence, even after entry solving.
+                case = report["results"][i] = deepcopy(native_report["results"][i])
+                case["auto_route"] = info
+                info.pop("decision_goals", None)
+                info.update(status=case["status"], error=str(error))
+            info["wall_seconds"] = time.monotonic() - tick
+        concrete = not report["vc_policy"].get("auto_bind") or case.get("instance", {}).get("complete") is True
+        task = decision_itp_task(case, report["function"]) if concrete else None
+        info["itp_required"] = task is not None
+        if task:
+            report["itp_vcs"].append(task)
+        if key in selected:
+            folder.mkdir(exist_ok=True)
+            summary = folder / "summary.json"
+            info["summary"] = str(summary)
+            summary.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     counts = Counter(c["status"] for c in report["results"])
-    report["summary"] = {"total":len(report["results"]), **{s:counts[s] for s in CASE_STATUSES},
-                         "attempted":len(selected), "duration_seconds":time.monotonic()-started}
+    report["summary"] = {
+        **native_report.get("summary", {}), "total": len(report["results"]),
+        **{s: counts[s] for s in CASE_STATUSES}, "attempted": len(selected),
+        "duration_seconds": time.monotonic() - started,
+    }
     (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     return report

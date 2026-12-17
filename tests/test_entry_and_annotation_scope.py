@@ -34,7 +34,7 @@ class EntryAndAnnotationScopeTests(unittest.TestCase):
                 "execution_mode": "all-boundaries", "include_dirs": [str(INCLUDES)],
             },
         }))
-        report = run_job(job, folder / "run", spatial_smt=True)
+        report = run_job(job, folder / "run")
         return report["results"][0]
 
     @staticmethod

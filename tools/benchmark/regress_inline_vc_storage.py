@@ -246,7 +246,7 @@ def run_pairs(args, out):
                    "--vc-scope", fixture["mode"],
                    "--loop-unroll-limit", str(max(16, fixture["n"] + 4)),
                    "--output-dir", str(run / "artifacts"),
-                   "--timeout", str(args.timeout), "--no-spatial-smt"]
+                   "--timeout", str(args.timeout), "--backend", "native"]
             if row["trace_enabled"]:
                 cli.append("--instance-trace")
             measurement = measure(cli, run, args.timeout + 15)

@@ -86,7 +86,7 @@ def replay(binary, output, cases, modes=MODES):
             }
             job_path = dest / "job.json"
             job_path.write_text(json.dumps(job, indent=2) + "\n")
-            result = run_job(job_path, dest / "result")["results"][0]
+            result = run_job(job_path, dest / "result", backend="native")["results"][0]
             row = {
                 "case": case["id"],
                 "mode": mode,

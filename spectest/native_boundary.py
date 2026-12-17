@@ -26,7 +26,7 @@ def finalize_native_boundary(case, function):
             or not any(r.get("kind") == "entailment" for r in records)):
         return False
     from .itp_schedule import bind_proof_roots
-    from .spatial_smt import _checked_events, _obligation_artifacts
+    from .native_obligations import _checked_events, _obligation_artifacts
     from .verdict import _executor_result
 
     try:

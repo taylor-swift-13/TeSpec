@@ -32,7 +32,7 @@ class OriginalResourceTests(unittest.TestCase):
                                    "((segment q l) ** (segment p l)) || ((segment p l) ** (segment p l))"))
 
     def test_disjunction_under_implication_is_not_a_sufficient_arm(self):
-        from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+        from spectest.heap_encoding import Unsupported
         with self.assertRaises(Unsupported):
             _first_spatial_arm(r"(forall (x: Z), emp |-- emp) \/ (False) -> False")
 

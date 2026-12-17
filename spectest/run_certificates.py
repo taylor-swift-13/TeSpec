@@ -18,6 +18,8 @@ from .verdict import CASE_STATUSES
 
 
 def _eligible(case: dict, *, decision_only=False) -> bool:
+    if "instance" in case and case["instance"].get("complete") is not True:
+        return False
     # A known functional failure may still have a higher-priority safety VC.
     pending_safety = (
         decision_only and case.get("status") == "FAIL"
@@ -83,14 +85,14 @@ def _precondition_refutation_goal(case: dict) -> str:
     return "proof_of_" + preconditions[0]["goal"]
 
 
-def _checked_refinements(case, stdout_path, stdout, native, records):
-    """A partial kernel check may rely only on spatial decisions from this run."""
+def _checked_refinements(case, stdout, native, records):
+    """A partial kernel check may rely only on Auto decisions from this run."""
     changed = [i for i, (old, new) in enumerate(zip(native, records))
                if old["status"] != new["status"]]
     if not changed:
         return True
-    info = case.get("spatial_smt", {})
-    folder = stdout_path.parent / "spatial-smt"
+    info = case.get("auto_route", {})
+    folder = Path(info["summary"]).parent
     summary = json.loads((folder / "summary.json").read_bytes())
     executor_hash = hashlib.sha256(stdout).hexdigest()
     if (info.get("executor_sha256") != executor_hash
@@ -104,12 +106,15 @@ def _checked_refinements(case, stdout_path, stdout, native, records):
         if native[i]["status"] != "UNKNOWN" or new_status not in {"VALID", "INVALID"}:
             return False
         receipt_path = folder / f"vc-{i:04d}.json"
-        item = records[i].get("spatial_smt")
+        item = records[i].get("auto_decision")
         if (not isinstance(item, dict) or item.get("vc_index") != i
                 or item.get("status") != new_status or item.get("artifact") != str(receipt_path)
                 or summary_items.get(i) != item):
             return False
-        receipt = json.loads(receipt_path.read_bytes())
+        data = receipt_path.read_bytes()
+        if item.get("sha256") != hashlib.sha256(data).hexdigest():
+            return False
+        receipt = json.loads(data)
         if (receipt.get("status") != new_status or receipt.get("vc_index") != i
                 or receipt.get("solver_result") != ("unsat" if new_status == "VALID" else "sat")
                 or receipt["input"].get("layout") != case["target_layout"]
@@ -120,7 +125,7 @@ def _checked_refinements(case, stdout_path, stdout, native, records):
 
 def _decision_binding(case):
     """Bind original diagnostic formulas to parent names printed by this executor."""
-    from .spatial_smt import _obligation_artifacts
+    from .native_obligations import _obligation_artifacts
 
     try:
         stdout_path = Path(case["stdout"])
@@ -138,7 +143,7 @@ def _decision_binding(case):
             for old, new in zip(native, records)
         ):
             return None
-        if not _checked_refinements(case, stdout_path, stdout, native, records):
+        if not _checked_refinements(case, stdout, native, records):
             return None
         owners = bind_proof_roots(case["vc"]["function"], native, binding)
         if executor.get("preconditions") != case.get("preconditions"):
@@ -202,7 +207,7 @@ def prepare_run_certificates(
 ) -> dict:
     """Freeze a trusted automatic report before handing proof files to an agent."""
     report = json.loads(report_path.read_text())
-    if report.get("schema") != "qcp-spectest-report/v1":
+    if report.get("schema") not in {"qcp-spectest-report/v1", "qcp-spectest-auto-route/v1"}:
         raise JobError("expected an automatic spec-test report")
     results = report["results"]
     if not isinstance(results, list) or not results:

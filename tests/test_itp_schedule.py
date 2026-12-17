@@ -4,11 +4,11 @@ from copy import deepcopy
 import unittest
 
 from spectest.itp_schedule import decision_itp_task
-from tests import test_spatial_smt as fixtures
+from tests import test_auto_backend as fixtures
 
 
 class DecisionScheduleTests(unittest.TestCase):
-    apply = fixtures.SpatialAdapterTests.apply
+    apply = fixtures.AutoBackendTests.apply
 
     def case(self, other_kind="entailment", other_goal=fixtures.PRE, native_fail=False):
         case, raw = fixtures.annotation_sample()
@@ -37,7 +37,7 @@ class DecisionScheduleTests(unittest.TestCase):
         self.assertEqual(result["status"], "PASS")
         self.assertIsNone(decision_itp_task(result, "inspect"))
         self.assertEqual(result["vc"]["residual_goals"], case["residual_vcs"])
-        self.assertEqual(len(result["spatial_smt"]["proof_root_vc_indices"]), 3)
+        self.assertEqual(len(result["auto_route"]["proof_root_vc_indices"]), 3)
 
     def test_only_unresolved_parent_remains(self):
         case, raw = self.case(other_goal="PROP[]\nLOCAL[]\nSEP[unknown(4096)]\n")
@@ -71,13 +71,14 @@ class DecisionScheduleTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAIL")
         self.assertIsNone(decision_itp_task(result, "inspect"))
 
-    def test_raw_spatial_refutation_does_not_suppress_sibling_obligation(self):
+    def test_established_parent_refutation_retains_sibling_inventory(self):
         case, raw = self.case(other_goal="PROP[]\nLOCAL[]\nSEP[unknown(4096)]\n")
         case["vc_results"][0]["goal"] = fixtures.EMPTY
         raw["spec_test"]["vc_results"] = deepcopy(case["vc_results"])
         result, _ = self.apply(case, raw)
         self.assertEqual(result["status"], "FAIL")
-        self.assertEqual(decision_itp_task(result, "inspect")["goals"], case["residual_vcs"])
+        self.assertIsNone(decision_itp_task(result, "inspect"))
+        self.assertEqual(result["vc"]["residual_goals"], case["residual_vcs"])
 
     def test_unmapped_entry_remains_in_full_unknown_case(self):
         case, raw = self.case()

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Matched read benchmark with spatial SMT disabled/enabled; no universal reruns."""
+"""Matched read benchmark with native and Auto decisions; no universal reruns."""
 from pathlib import Path
-import collections,csv,datetime,hashlib,io,json,subprocess,sys
+import collections,datetime,json,subprocess,sys
 from test_read_variants import ROOT,measure,sha,save
-OUT=ROOT/'benchmark/results/read/20261015-spatial-smt'
+OUT=ROOT/'benchmark/results/read/auto-comparison'
 RAW=ROOT/'benchmark/results/read/20261015-variants/results.json'
 def fingerprints():
     files=sorted((ROOT/'spectest').glob('*.py'))+sorted((ROOT/'tools/finite_spatial_smt').glob('*.py'))+[ROOT/'bin/tespec-symexec',Path(__file__)]
@@ -16,7 +16,7 @@ def main():
     for p in (ROOT/'benchmark/programs/read/variants').glob('*/manifest.json'):
         m=json.loads(p.read_text());manifests[m['id']]=m
     locked=fingerprints()
-    report={'schema':'tespec-read-spatial-smt-benchmark/v1','started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_fingerprints':locked,
+    report={'schema':'tespec-read-auto-benchmark/v1','started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_fingerprints':locked,
         'git_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
         'working_tree_feature_uncommitted':bool(subprocess.check_output(['git','status','--porcelain','--','spectest','tools/finite_spatial_smt','pyproject.toml'],cwd=ROOT,text=True)),
         'python':sys.version,'z3_version':subprocess.check_output([sys.executable,'-c','import z3; print(z3.get_version_string())'],text=True).strip(),
@@ -26,15 +26,18 @@ def main():
     for old in original['runs']:
         source=ROOT/manifests[old['paired_qcp_variant']]['files']['qcp']['path'];binds=ROOT/old['binds']
         assert sha(source)==old['qcp_source_sha256'] and sha(binds)==old['binds_sha256']
-        slug=Path(old['tespec']['report']).parts[-5]
         row={'variant':old['variant'],'case':old['case'],'initial':old['initial'],'source':source.relative_to(ROOT).as_posix(),'source_sha256':sha(source),'binds':old['binds'],'binds_sha256':sha(binds),'historical_native_status':old['tespec']['statuses'][0],'expected':expected[old['variant'],old['case']]['expected_result']}
-        for mode,flag in [('off','--no-spatial-smt'),('on','--spatial-smt')]:
+        for mode,flag in [('off','native'),('on','auto')]:
             folder=OUT/mode/old['variant'].replace(':','_')/old['case'];artifacts=folder/'artifacts'
-            stage=measure([sys.executable,'-m','spectest','run',source,'--function','read','--binds',binds,'--execution-mode','all-boundaries','--output-dir',artifacts,'--timeout','30','--compact',flag,'--spatial-smt-timeout-ms','2000'],folder,timeout=90)
+            stage=measure([sys.executable,'-m','spectest','run',source,'--function','read','--binds',binds,'--execution-mode','all-boundaries','--output-dir',artifacts,'--timeout','30','--compact','--backend',flag],folder,timeout=90)
             path=artifacts/'report.json';assert path.is_file(),(folder,stage)
             data=json.loads(path.read_text());assert len(data['results'])==1
-            case=data['results'][0];stage.update(report=path.relative_to(ROOT).as_posix(),report_sha256=sha(path),status=case['status'],itp_vcs=data.get('itp_vcs'),spatial_smt=case.get('spatial_smt'))
-            goal=list(artifacts.glob('artifacts/*/vc/input_goal.v'));stage['goal']=goal[0].relative_to(ROOT).as_posix() if len(goal)==1 else None;stage['goal_sha256']=sha(goal[0]) if len(goal)==1 else None
+            case=data['results'][0];stage.update(report=path.relative_to(ROOT).as_posix(),report_sha256=sha(path),status=case['status'],itp_vcs=data.get('itp_vcs'),auto_route=case.get('auto_route'))
+            goal=case.get('vc',{}).get('files',{}).get('goal')
+            if goal and Path(goal).is_file():
+                stage.update(goal=Path(goal).relative_to(ROOT).as_posix(),goal_sha256=sha(Path(goal)))
+            else:
+                stage.update(goal=None,goal_sha256=None)
             row[mode]=stage
         row['off_matches_historical']=row['off']['status']==row['historical_native_status']
         row['on_matches_expected']=row['on']['status']==row['expected']

@@ -116,11 +116,12 @@ class ExecutionStrategyTests(unittest.TestCase):
             for strategy in ("inline", "modular"):
                 for mode in ("entry-exit", "all-boundaries"):
                     output = root / (strategy + "-" + mode)
-                    def check_job(path, override):
+                    def check_job(path, override, **options):
+                        self.assertEqual(options["backend"], "auto")
                         job = json.loads(path.read_text())
                         self.assertEqual(job["qcp"]["execution"], strategy)
                         self.assertEqual(job["qcp"]["vc_scope"], mode)
-                        self.assertEqual(override, output)
+                        self.assertEqual(override, output.resolve())
                         return {"summary": {"PASS": 1, "total": 1}}
                     with self.subTest(strategy=strategy, mode=mode),                          patch("spectest.cli.run_job", side_effect=check_job),                          patch("sys.stdout", new_callable=io.StringIO):
                         code = _run_source([
@@ -226,7 +227,7 @@ class ExecutionStrategyTests(unittest.TestCase):
                     }))
                     completed = SimpleNamespace(stdout=json.dumps(payload), stderr="", returncode=0)
                     with patch("spectest.core._run_measured", return_value=(completed, 123, 0.01)),                          patch("spectest.core._write_vc_manifest", return_value=deepcopy(VC)):
-                        report = run_job(job, root / (strategy + "-" + mode))
+                        report = run_job(job, root / (strategy + "-" + mode), backend="native")
                     with self.subTest(strategy=strategy, mode=mode):
                         self.assertEqual(report["summary"]["PASS"], 1)
                         policy = report["vc_policy"]
@@ -264,7 +265,7 @@ class NativeExecutionStrategyTests(unittest.TestCase):
                     **options,
                 },
             }))
-            report = run_job(job, root / "out")
+            report = run_job(job, root / "out", backend="native")
             case = report["results"][0]
             self.assertIn("stdout", case, case)
             raw = json.loads(Path(case["stdout"]).read_text())

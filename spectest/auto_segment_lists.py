@@ -1,13 +1,12 @@
 """Auto-only, definition-bound finite list shapes for builtin array segments."""
 from copy import deepcopy
-import hashlib
 from pathlib import Path
 import re
 
 from .auto_definitions import definitions_for, frozen_bytes
-from tools.finite_spatial_smt import qcp_import as qcp
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
-from tools.finite_spatial_smt.finite_qcp_terms import normalize_builtin_type_arguments
+from . import qcp_import as qcp
+from .heap_encoding import Unsupported
+from .finite_qcp_terms import normalize_builtin_type_arguments
 
 _RUNTIME = {"ArrayLib.v": "61ea8eae89d837d37c249abe59d313354369a7579f57b71ab9e56b0459273480", "ArrayLibCore.v": "d1c3f069fd9c3602ce52178014b929b5706d890835ba6573a3510ccccaa67535"}
 _ID = r"[A-Za-z_]\w*"

@@ -1,7 +1,7 @@
 """Symbolic array shapes must preserve all values and binder scopes."""
 import unittest
-from tools.finite_spatial_smt.qcp_import import import_record
-from tools.finite_spatial_smt.finite_spatial_smt import check, Unsupported
+from spectest.qcp_import import import_record
+from spectest.heap_encoding import check, Unsupported
 
 LAYOUT = {"architecture_bits": 32, "byte_order": "big", "memory_rules": "naive_C_Rules",
           "field_address_semantics": "base-plus-byte-offset/v1"}

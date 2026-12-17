@@ -82,7 +82,7 @@ def _native_decision_goals(case):
     if (case.get("reason") not in {"invalid_path_vc", "invalid_safety_vc"}
             or not any(v.get("proof_roots") and v.get("status") == "INVALID" for v in records)):
         return None
-    from .spatial_smt import _checked_events, _obligation_artifacts
+    from .native_obligations import _checked_events, _obligation_artifacts
     try:
         raw = json.loads(Path(case["stdout"]).read_bytes())
         native = raw["spec_test"]
@@ -107,17 +107,13 @@ def decision_itp_task(case, function):
     residual = manifest.get("residual_goals", [])
     if not residual:
         return None
-    spatial = case.get("spatial_smt", {})
-    if spatial.get("itp_required") is False:
-        return None
-    goals = spatial.get("decision_goals")
-    if goals is None and (not spatial or spatial.get("reason") == "no_unknown_vcs"):
+    auto = case.get("auto_route", {})
+    goals = auto.get("decision_goals")
+    if goals is None:
         goals = _native_decision_goals(case)
     if not isinstance(goals, list) or any(name not in residual for name in goals):
         goals = residual
     if not goals:
-        if spatial:
-            spatial["itp_required"] = False
         return None
     return {"case_id": case["id"], "function": function, "manifest": manifest["manifest"],
             "goals": list(goals)}
@@ -161,6 +157,8 @@ def route_case_ids(report):
 
     return {
         case["id"] for case in report["results"]
-        if _eligible(case, decision_only=True)
+        if (not report.get("vc_policy", {}).get("auto_bind")
+            or case.get("instance", {}).get("complete") is True)
+        and _eligible(case, decision_only=True)
         and decision_itp_task(case, report["function"]) is not None
     }

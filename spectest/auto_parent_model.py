@@ -1,4 +1,4 @@
-"""Concrete models of every disjunct of a supported original modular parent.
+"""Concrete models of every disjunct of a supported original QCP parent.
 
 Ground C address expressions are shared uninterpreted constants. Candidate
 layouts are checked for type, alignment and separation; those checks restrict
@@ -20,8 +20,8 @@ from .auto_parent_evidence import _PARENT_RUNTIME, _ExactAssertions
 from .certificates import strip_comments
 from .core import JobError, _C_COMMENT_PATTERN, _consume_balanced, _function_specs
 from .rocq_predicates import _application_parts
-from tools.finite_spatial_smt import qcp_import as qcp
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported, encode, type_info
+from . import qcp_import as qcp
+from .heap_encoding import Unsupported, encode, type_info
 
 # These definitions bind the builtin array modules to the same byte stores as
 # the diagnostic encoder. No user-defined predicate is recognized by its name.
@@ -35,8 +35,8 @@ def _code(text):
     return re.sub(_C_COMMENT_PATTERN, lambda m: "\n" * m[0].count("\n"), text, flags=re.S)
 
 
-def _objects(case, function, source, bits):
-    """A checked straight-line, acyclic, parameterless entry fragment.
+def _objects(case, function, source, bits, *, bound_parameters=False):
+    """Check an acyclic, straight-line entry with absent or bound parameters.
 
     This only gates execution reachability. The original parent and its guards
     supply the actual values; C array initializer values are never assumed.
@@ -78,7 +78,7 @@ def _objects(case, function, source, bits):
     require(function in functions, "missing_c_function")
     selected = functions[function]
     params = selected.decl.type.args
-    require(params is None or (len(params.params) == 1
+    require(bound_parameters or params is None or (len(params.params) == 1
             and isinstance(params.params[0], c_ast.Typename)
             and isinstance(params.params[0].type, c_ast.TypeDecl)
             and isinstance(params.params[0].type.type, c_ast.IdentifierType)
@@ -179,7 +179,10 @@ def _texts(goal, root, layout):
     result = []
     for arm in arms:
         arm = unparen(arm)
-        require(arm.startswith("forall ") and r"\/" not in arm, "unsupported_original_arm")
+        require(r"\/" not in arm, "unsupported_original_arm")
+        if not arm.startswith("forall "):
+            result.append(("", arm))
+            continue
         pair = split_operator(arm[7:], ",")
         require(pair is not None, "missing_original_binders")
         result.append(pair)
@@ -201,7 +204,32 @@ class _OriginalAssertions(_ExactAssertions):
             if local[1] not in self.addresses:
                 self.addresses[local[1]] = ("tespec_parent_addr_" + str(len(self.addresses)), name)
             return self.addresses[local[1]][0]
+        parts = _application_parts(text)
+        if len(parts) == 4 and parts[0] == "Znth":
+            index, values, default = (self.term(p, env, depth + 1) for p in parts[1:])
+            require(isinstance(index, str) and re.fullmatch(r"[0-9]+", index)
+                    and isinstance(values, tuple) and isinstance(default, str), "unsupported_list_index")
+            return values[int(index)] if int(index) < len(values) else default
         return super().term(text, env, depth)
+
+    def address(self, text, env, depth):
+        """Normalize printer-emitted constant element offsets in the pinned C layout."""
+        base, offset = unparen(text), 0
+        addition = split_operator(base, "+")
+        if addition:
+            base, tail = addition
+            scaled = re.fullmatch(r"(\d+)\s*\*\s*sizeof\(([A-Z0-9]+)\)", unparen(tail))
+            sizes = {name.upper(): type_info(qcp.scalar_type(t), 32).size for name, t in TYPES.items()}
+            require(scaled and scaled[2] in sizes, "unsupported_local_offset")
+            offset = int(scaled[1]) * sizes[scaled[2]]
+        address = unparen(self.term(base, env, depth + 1))
+        owner = next((n for symbol, n in self.addresses.values() if symbol == address), None)
+        if owner is None:
+            require(address.isdecimal() and int(address) > 0, "unbound_heap_base")
+            limit = 2**32 - int(address)
+        else:
+            limit = self.objects[owner][0]
+        return address, offset, limit
 
     def formula(self, text, env, depth, lists=frozenset()):
         text = unparen(text)
@@ -210,11 +238,10 @@ class _OriginalAssertions(_ExactAssertions):
             return Reduction.formula(self, text, env, depth, lists)
         cell = re.fullmatch(r"(.+?)\s*#\s*(" + "|".join(TYPES) + r")\s*\|->\s*(.+)", text)
         if cell:
-            address = self.term(cell[1], env, depth + 1)
-            owner = next((name for symbol, name in self.addresses.values() if symbol == address), None)
-            require(owner is not None, "resource_without_c_object_bridge")
+            base, offset, limit = self.address(cell[1], env, depth)
             width = type_info(qcp.scalar_type(TYPES[cell[2]]), self.layout["architecture_bits"]).size
-            require(width <= self.objects[owner][0], "cell_outside_c_object")
+            require(offset + width <= limit, "cell_outside_c_object")
+            address = f"({base} + {offset})" if offset else base
             if cell[3].strip() == "_":
                 atom = f"has_permission({address}, {TYPES[cell[2]]})"
             else:
@@ -224,7 +251,9 @@ class _OriginalAssertions(_ExactAssertions):
             return [Branch([], [atom], [], True)]
         parts = _application_parts(text)
         if parts and "." in parts[0] and parts[0].split(".")[0] in qcp.ARRAYS:
-            values = [self.term(t, env, depth + 1) for t in parts[1:]]
+            base, offset, limit = self.address(parts[1], env, depth)
+            require(not offset, "array_offset_requires_object_bridge")
+            values = [base] + [self.term(t, env, depth + 1) for t in parts[2:]]
             def native(value):
                 if isinstance(value, str):
                     return value
@@ -236,12 +265,10 @@ class _OriginalAssertions(_ExactAssertions):
             # Validate arity, exact list length and every builtin operation
             # with the existing importer; unsupported methods stay unknown.
             parsed = qcp.spatial(atom)
-            owner = next((name for symbol, name in self.addresses.values() if symbol == values[0]), None)
-            require(owner is not None, "array_without_c_object_bridge")
             for resource in parsed if isinstance(parsed, list) else [parsed]:
                 width = type_info(resource["type"], self.layout["architecture_bits"]).size
                 start = resource.get("start", 0)
-                require(start >= 0 and (start + resource["length"]) * width <= self.objects[owner][0],
+                require(start >= 0 and (start + resource["length"]) * width <= limit,
                         "array_outside_c_object")
             return [Branch([], [atom], [], True)]
         return super().formula(text, env, depth, lists)
@@ -298,7 +325,10 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
     def remaining():
         return max(0, int(timeout_ms - 1000 * (time.monotonic() - started)))
     try:
-        require(kind == "entailment" and case.get("execution_strategy") == "modular"
+        inline = (case.get("execution_strategy") == "inline"
+                  and case.get("result_scope") == "concrete-execution")
+        require(((kind == "entailment" and case.get("execution_strategy") == "modular")
+                 or (inline and kind in {"entailment", "return"}))
                 and case.get("scope") == "execution" and case.get("execution_completed") is True
                 and case.get("precondition_result") == "SAT"
                 and case.get("phases", {}).get("safety") == "PASS", "unsupported_execution_context")
@@ -317,12 +347,19 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
         for filename, digest in (_PARENT_RUNTIME | _ARRAY_RUNTIME).items():
             frozen_bytes(lib / filename, digest)
         source = frozen_bytes(case["generated_source"], case["generated_source_sha256"]).decode()
+        if "Znth" in goal:
+            frozen_bytes(lib.parent / "listlib/Base/Positional.v",
+                         "e684cde823bad5406627506b51e441345ca5c296e89f5362406c9962cef80bf2")
         entry_specs = _function_specs(source, function)
-        require(len(entry_specs) == 1
-                and re.fullmatch(r"\s*Require\s+emp\s+Ensure\b.*", entry_specs[0].body, re.S)
-                and not case.get("arguments") and not case.get("bindings")
-                and not case.get("type_bindings"), "entry_inputs_require_binding_bridge")
-        objects = _objects(case, function, source, layout["architecture_bits"])
+        parameters = inline and kind == "return"
+        if parameters:
+            entry_specs = [s for s in entry_specs if s.name == "__tespec_entry"]
+        require(len(entry_specs) == 1 and not case.get("type_bindings"), "unsupported_entry")
+        if not parameters:
+            require(re.fullmatch(r"\s*Require\s+emp\s+Ensure\b.*", entry_specs[0].body, re.S)
+                    and not case.get("arguments") and not case.get("bindings"),
+                    "entry_inputs_require_binding_bridge")
+        objects = _objects(case, function, source, layout["architecture_bits"], bound_parameters=parameters)
         record = records[owners[0]]
         native_locals = {}
         for side in ("path", "goal"):
@@ -343,9 +380,25 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
         lengths = {}
         for _, formula in arms:
             _hints(formula, list_names, lengths)
+        if inline and not parameters:
+            require(not signature, "unbound_inline_local")
         env = {n: n for n, k in signature if k == "Z"}
         for index, name in enumerate(sorted(list_names)):
             env[name] = tuple(f"tespec_parent_list_{index}_{i}" for i in range(lengths.get(name, 0)))
+        if parameters:
+            # Replay exactly the concrete scalar/list input at every arm. Never
+            # invent an interpretation for a missing argument or a ghost value.
+            inputs = {**case["arguments"], **case["bindings"]}
+            require(set(inputs) == set(env) and not (case["arguments"].keys() & case["bindings"].keys()),
+                    "unbound_original_input")
+            for name, value in inputs.items():
+                if name in list_names:
+                    require(isinstance(value, list) and len(value) <= 128
+                            and all(type(x) is int for x in value), "nonconcrete_list_input")
+                    env[name] = tuple(map(str, value))
+                else:
+                    require(type(value) is int, "nonconcrete_scalar_input")
+                    env[name] = str(value)
         addresses = {}
         encoded = []
         ir_layout = {k: layout[k] for k in ("architecture_bits", "byte_order", "memory_rules")}
@@ -367,14 +420,33 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
                     width = type_info(atom["type"], layout["architecture_bits"]).size
                     start = atom.get("start", 0) * width
                     count = atom.get("length", 1) * width
-                    result.update((atom["address"], offset) for offset in range(start, start + count))
+                    address = atom["address"]
+                    addition = split_operator(unparen(address), "+")
+                    if addition:
+                        address, shift = addition
+                        require(shift.isdecimal(), "nonconstant_resource_offset")
+                        start += int(shift)
+                    if address.isdecimal():
+                        start += int(address)
+                        address = "absolute"
+                    result.update((address, offset) for offset in range(start, start + count))
                 return result
             # Missing local resources could be supplied by an erased caller
             # frame. This value-countermodel rule requires the exact same
             # named object footprint in every consequent alternative.
-            require(all(footprint(pre) == footprint(branch) for branch in post),
-                    "parent_value_countermodel_requires_same_object_footprint")
+            owned = footprint(pre)
+            if not encoded:
+                original_footprint = owned
+            if inline and encoded:
+                # The strategy may have cancelled resources differently on
+                # either side. Its entire frame must belong to the first arm.
+                require(owned <= original_footprint and all(footprint(b) <= original_footprint for b in post),
+                        "strategy_introduces_unbound_resource")
+            else:
+                require(all(owned == footprint(branch) for branch in post),
+                        "parent_value_countermodel_requires_same_object_footprint")
             encoded.append(encode({"layout": ir_layout, "mode": "exact", "pre": [pre], "post": post}))
+        require(not parameters or not addresses, "private_return_address")
         require(all(native_locals.get(name) == term for term, (_, name) in addresses.items()),
                 "original_native_local_identity_mismatch")
         solver = z3.Solver()
@@ -430,7 +502,7 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
                 "goal_sha256": vc["immutable_sha256"]["goal"],
                 "scope": "original_parent_in_supported_memory_model",
                 "bindings": {name: integer(v) for name, v in variables.items()},
-                "list_witnesses": {name: [integer(variables[x]) if x in variables else None for x in env[name]]
+                "list_witnesses": {name: [integer(variables[x]) if x in variables else int(x) if parameters else None for x in env[name]]
                                    for name in list_names},
                 "address_terms": {term: {"symbol": symbol, "c_object": name}
                                   for term, (symbol, name) in addresses.items()},

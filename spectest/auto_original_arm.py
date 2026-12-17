@@ -9,7 +9,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+from .heap_encoding import Unsupported
 
 from .auto_definitions import (
     ID,
@@ -34,17 +34,21 @@ from .layout_job import auto_compiler
 
 
 _RUNTIME_PRELUDE = "SimpleC.Verification.VCPrelude"
-# The committed Coq 8.20 object records the expected digests of its imports.
-_RUNTIME_PRELUDE_OBJECT = (
-    "fe90bf1ebe715f9c20c9e27d2ade6ad9be3cf7071f4b8e4bb6eb606a98248a23"
-)
+# Each Coq object pins the digests of its imports. Both builds use the
+# identical VCPrelude.v. Reproduction and verification are in docs/auto.md.
+_RUNTIME_PRELUDE_OBJECTS = frozenset({
+    "fe90bf1ebe715f9c20c9e27d2ade6ad9be3cf7071f4b8e4bb6eb606a98248a23",  # bundled
+    "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",  # Coq 8.20.1, arm64 macOS
+})
 
 
 def _check_runtime_prelude(qcip):
     source = _runtime_coq_module(_RUNTIME_PRELUDE, qcip)
     require(source is not None, "missing_qcp_runtime_prelude")
     frozen_bytes(source, QCP_INTEGER_PRELUDE["../Verification/VCPrelude.v"])
-    frozen_bytes(source.with_suffix(".vo"), _RUNTIME_PRELUDE_OBJECT)
+    identity = digest(source.with_suffix(".vo"))
+    require(identity in _RUNTIME_PRELUDE_OBJECTS, "unverified_runtime_prelude_object")
+    return identity
 
 
 def _pure_term(body):
@@ -212,22 +216,42 @@ def _compile_original(
         pending[name] = data
 
     def check_runtime():
-        if strict:
-            _check_runtime_prelude(qcip)
+        prelude = _check_runtime_prelude(qcip) if strict else None
+        sources = {}
+        seen = set()
         for dep in manifest["runtime_dependencies"]:
+            name = dep["module"]
+            require(re.fullmatch(QUALIFIED, name) and name not in seen, "ambiguous_runtime_module")
+            seen.add(name)
             if strict:
                 _remaining(deadline)
-                source = _runtime_coq_module(dep["module"], qcip)
+                source = _runtime_coq_module(name, qcip)
                 require(
                     source is not None
-                    and source == Path(dep["source"]).resolve()
-                    and source.with_suffix(".vo") == Path(dep["compiled"]).resolve(),
+                    and source == Path(dep["source"]).resolve(),
                     "wrong_runtime_dependency_path",
                 )
-            frozen_bytes(dep["source"], dep["sha256"])
+            data = frozen_bytes(dep["source"], dep["sha256"])
+            if dep["compiled"] is None:
+                # Some QCP libraries ship as source only. Compile their exact
+                # bytes under the manifest name, with the same import audit and
+                # deadline as staged libraries. Never replace a pinned object.
+                require(strict and dep["compiled_sha256"] is None
+                        and name not in PRELUDE and not source.with_suffix(".vo").exists(),
+                        "missing_runtime_object")
+                _fixed_load_paths(data.decode())
+                sources[name] = data
+                continue
+            if strict:
+                require(source.with_suffix(".vo") == Path(dep["compiled"]).resolve(),
+                        "wrong_runtime_dependency_path")
             frozen_bytes(dep["compiled"], dep["compiled_sha256"])
 
-    check_runtime()
+        return prelude, sources
+
+    prelude, runtime_sources = check_runtime()
+    require(not pending.keys() & runtime_sources.keys(), "ambiguous_runtime_module")
+    pending.update(runtime_sources)
     if strict:
         trusted_modules = set(pending) | {
             dep["module"] for dep in manifest["runtime_dependencies"]
@@ -309,7 +333,7 @@ def _compile_original(
             # of one of its core libraries, including in older generated goal headers.
             suffix += f"\nRequire {_RUNTIME_PRELUDE}.\n"
         log = compile_source(source_name, raw + suffix.encode())
-    check_runtime()
+    require(check_runtime() == (prelude, runtime_sources), "runtime_dependency_changed")
     if strict:
         require(
             digest(Path(identity["path"])) == identity["sha256"], "qcp_compiler_changed"
@@ -317,7 +341,11 @@ def _compile_original(
         _remaining(deadline)
         if compiler_evidence is not None:
             compiler_evidence.update(identity)
-            compiler_evidence["qcp_prelude_object_sha256"] = _RUNTIME_PRELUDE_OBJECT
+            compiler_evidence["qcp_prelude_object_sha256"] = prelude
+            if runtime_sources:
+                compiler_evidence["compiled_runtime_sources"] = {
+                    name: hashlib.sha256(data).hexdigest() for name, data in runtime_sources.items()
+                }
     return log.decode()
 
 

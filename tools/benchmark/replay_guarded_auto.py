@@ -101,6 +101,7 @@ def inventory(frozen):
                 cases,
                 native,
                 raw_hash,
+                # Read the immutable budget from the published baseline only.
                 routes["spatial_smt_timeout_ms"],
             )
         )
@@ -130,7 +131,7 @@ def replay(job, out, publish):
             str(native),
             "--output-dir",
             str(dest),
-            "--spatial-smt-timeout-ms",
+            "--smt-timeout-ms",
             str(timeout),
         ]
         subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=True)
@@ -139,7 +140,7 @@ def replay(job, out, publish):
     if (
         routes["requested_route"] != "auto"
         or routes["native_cost"]["measured_this_run"]
-        or routes["spatial_smt_timeout_ms"] != timeout
+        or routes["smt_timeout_ms"] != timeout
         or routes["native_report_sha256"] != raw_hash
         or (
             stage
@@ -235,14 +236,18 @@ def replay(job, out, publish):
     return group, len(cases), routes["eligible_executions"], stage, targets, bad
 
 
-def implementation_hash():
+def implementation_sources():
     files = [
         p
         for directory in (ROOT / "spectest", ROOT / "tools/finite_spatial_smt")
         for p in directory.rglob("*.py")
         if not p.name.startswith("test_")
     ]
-    return digest({str(p.relative_to(ROOT)): fingerprint(p) for p in files})
+    return {str(p.relative_to(ROOT)): fingerprint(p) for p in files}
+
+
+def implementation_hash():
+    return digest(implementation_sources())
 
 
 def main():
@@ -262,18 +267,19 @@ def main():
     )
     args = parser.parse_args()
     marker = args.output / "implementation.json"
-    before = implementation_hash()
+    sources = implementation_sources()
+    before = digest(sources)
     refresh = args.output / "certificate-refresh"
     metadata = refresh / "implementation.json"
     jobs = inventory(args.frozen)
     if args.refresh_certificates:
         old = read(args.output / "initial-sources.json")
-        now = {str(p.relative_to(ROOT)): fingerprint(p) for p in files}
+        now = sources
         if (
             digest(old) != read(marker)["sha256"]
             or now.keys() != old.keys()
             or {f for f in now if now[f] != old[f]}
-            != {"spectest/auto_route.py", "spectest/spatial_smt.py"}
+            != {"spectest/auto_route.py", "spectest/auto_vc.py"}
             or metadata.exists()
         ):
             raise ValueError(
@@ -310,10 +316,7 @@ def main():
         if marker.exists():
             raise ValueError("choose an unused replay directory")
         save(marker, {"sha256": before})
-        save(
-            args.output / "initial-sources.json",
-            {str(p.relative_to(ROOT)): fingerprint(p) for p in files},
-        )
+        save(args.output / "initial-sources.json", sources)
 
     refreshed = read(metadata)["batches"] if args.publish and metadata.is_file() else []
 

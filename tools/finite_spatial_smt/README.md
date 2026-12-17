@@ -1,16 +1,14 @@
-# Finite spatial VC to SMT: standalone module
+# Auto heap encoding tests and archived VC replay
 
-This directory implements an **offline Python/Z3 backend**, with unit tests and
-replay of frozen QCP path VCs. The standalone interface does not modify symbolic execution, build the executor,
-or change historical PASS/FAIL/UNKNOWN/ERROR records. The teSpec main runner can
-now opt into this backend with `--spatial-smt`; see [integration](../../docs/spatial-smt.md). The executor's existing C SMT library is not replaced or integrated.
+The runtime lives in `spectest/heap_encoding.py`, `spectest/qcp_import.py` and
+`spectest/finite_qcp_terms.py`. [Auto](../../docs/auto.md) runs the same heap solver
+on directly imported and expanded assertions. This directory contains regression
+tests, offline corpus utilities and archived measurements.
 
-## Interface and semantic scope
+## Internal representation and semantic scope
 
-`finite_spatial_smt.check(vc)` returns `VALID`, `INVALID`, or `UNKNOWN` for the
-**entailment VC**, not for an execution or whole program. `encode(vc)` exposes the
-SMT formula and can emit a standalone SMT-LIB query. `INVALID` includes a byte
-heap countermodel; it does not by itself establish path reachability.
+The internal heap query returns a VC status and, where available, a countermodel.
+The enclosing Auto decision checks the evidence against the original parent.
 
 The JSON schema is intentionally small and rejects unknown fields:
 
@@ -133,8 +131,7 @@ that larger inputs cannot be decided.
 ## Reproduce (no end-to-end execution)
 
 ```sh
-python3 -m pip install -r tools/finite_spatial_smt/requirements.txt
-python3 tools/finite_spatial_smt/finite_spatial_smt.py example.json --smt2 query.smt2
+python3 -m pip install -e .
 python3 tools/finite_spatial_smt/run_unit_tests.py --output /tmp/spatial-unit-tests.json
 python3 tools/finite_spatial_smt/scan_history.py \
   --root /path/to/historical/artifacts --output /tmp/spatial-inventory.json
@@ -161,8 +158,6 @@ one concrete input may not expose that variant's bug.
 
 ## Repository layout
 
-This standalone teSpec component lives in `tools/finite_spatial_smt/`; it uses the installed Z3 package and contains no vendored executor or solver source.
-
 - `test_*.py` and `fixtures/`: component tests and frozen regression fixtures.
 - `results/20261015/`: unit-test receipt and provenance.
 - `results/development-pilots/`: development runs, excluded from benchmark counts.
@@ -176,8 +171,3 @@ parameters, plus erased `PTR` storage. Three-argument `pointer_offset` obtains i
 stride from the checked storage type and target layout; legacy explicit strides
 are checked for agreement. Source EX names shared freely with a consequent remain
 unsupported until their native shared scope has a dedicated mapping.
-
-The runner attempts every pending VC, including those from interrupted runs, but
-retains execution errors and limits in the aggregate result. A diagnostic exact
-countermodel with disappearing LOCAL bindings is retained without refuting the
-full parent obligation; see `spectest.spatial_smt` and `docs/spatial-smt.md`.

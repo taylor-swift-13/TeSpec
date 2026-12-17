@@ -5,7 +5,7 @@ import time
 
 import z3
 
-from tools.finite_spatial_smt.finite_spatial_smt import Expressions, encode, integer
+from .heap_encoding import Expressions, encode, integer
 
 
 _IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*\b")

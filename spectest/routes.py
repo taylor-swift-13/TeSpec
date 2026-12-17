@@ -5,13 +5,15 @@ from collections import Counter
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
 import time
 
-from .auto_route import DEFAULT_ROCQ_TIMEOUT_MS
+from .auto_route import DEFAULT_ROCQ_TIMEOUT_MS, DEFAULT_SMT_TIMEOUT_MS, validate_timeouts
 from .errors import JobError
+from .native_obligations import native_cases
 from .itp_schedule import route_case_ids
 from .verdict import CASE_STATUSES
 
@@ -30,25 +32,8 @@ def fingerprint(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def native_cases(report):
-    if (
-        report.get("schema") != "qcp-spectest-report/v1"
-        or "proof_completion" in report
-        or report.get("vc_policy", {}).get("spatial_smt", {}).get("enabled")
-        or any(
-            "spatial_smt" in case or "auto_route" in case or "automatic_status" in case
-            for case in report.get("results", [])
-        )
-    ):
-        raise JobError("routes requires a native report before spatial SMT or ITP")
-    cases = {case["id"]: case for case in report["results"]}
-    if not cases or len(cases) != len(report["results"]):
-        raise JobError("empty or duplicate native case IDs")
-    return cases
-
-
 def measure(command, output):
-    """Charge a whole branch, including descendants, once. GNU time reports KiB."""
+    """Collect the worker exit status and peak RSS. Darwin reports bytes."""
     output.mkdir(parents=True, exist_ok=True)
     resources = output / "rss.txt"
     start = time.monotonic()
@@ -56,11 +41,17 @@ def measure(command, output):
         (output / "stdout.log").open("wb") as out,
         (output / "stderr.log").open("wb") as err,
     ):
-        proc = subprocess.run(
-            ["/usr/bin/time", "-q", "-f", "%M", "-o", str(resources), *command],
-            stdout=out,
-            stderr=err,
-        )
+        if sys.platform == "darwin":
+            with subprocess.Popen(command, stdout=out, stderr=err) as proc:
+                _, status, usage = os.wait4(proc.pid, 0)
+                proc.returncode = os.waitstatus_to_exitcode(status)
+            resources.write_text(str(math.ceil(usage.ru_maxrss / 1024)) + "\n")
+        else:
+            proc = subprocess.run(
+                ["/usr/bin/time", "-q", "-f", "%M", "-o", str(resources), *command],
+                stdout=out,
+                stderr=err,
+            )
     return {
         "wall_seconds": time.monotonic() - start,
         "exit_code": proc.returncode,
@@ -123,7 +114,7 @@ def run_backend(route, args, native, output, selected, cases, raw_hash):
             "spectest.routes",
             str(native),
             str(work),
-            str(args.spatial_smt_timeout_ms),
+            str(args.smt_timeout_ms),
             str(args.rocq_timeout_ms),
         ]
         if route == "auto"
@@ -217,43 +208,20 @@ def compare(args):
             layout_cost.update(read(output / "measurements/layout/stdout.log"), tokens=0, model_calls=0)
             if layout_cost["status"] == "bound":
                 job = Path(layout_cost["job"])
-        context = read(job).get("field_layout_context", {})
-        guarded = args.route == "auto" and context.get("auto_final_guard_check") is True
+        from .auto_job import execute_native
 
-        def execute(active_job, dest, measurements):
+        def execute(active_job, dest, stage):
+            measurements = output / "measurements" / stage
             cost = measure([sys.executable, "-m", "spectest", "check", str(active_job),
-                            "--no-spatial-smt", "--output-dir", str(dest), "--compact"], measurements)
+                            "--backend", "native", "--output-dir", str(dest), "--compact"], measurements)
             if cost["exit_code"] not in (0, 1) or not (dest / "report.json").is_file():
                 raise JobError(f"native run failed; see {measurements / 'stderr.log'}")
             cost.update(measured_this_run=True, tokens=0)
-            return cost
+            return read(dest / "report.json") | {"report": str(dest / "report.json")}, cost
 
-        destination = output / "guarded/native" if guarded else native_dir
-        native_cost = execute(job, destination, output / "measurements/native")
-        if guarded:
-            failed = [c["id"] for c in read(destination / "report.json")["results"]
-                      if c.get("reason") == "field_layout_context_mismatch"]
-            if failed:
-                # The guarded attempt never supplies a verdict after its context check fails.
-                # Re-execute with the same bound libraries and no projected rules.
-                plain = read(job)
-                for k in ("guard_projection", "auto_final_guard_check"):
-                    plain["field_layout_context"].pop(k, None)
-                # Prepared jobs can have relative source/spec paths. Keep resolution
-                # relative to the original job when staging the fallback.
-                for k in ("source", "spec_file"):
-                    if k in plain:
-                        plain[k] = str((job.parent / plain[k]).resolve())
-                fallback = output / "unguarded/job.json"
-                fallback.parent.mkdir()
-                write(fallback, plain)
-                previous = native_cost
-                destination = fallback.parent / "native"
-                native_cost = execute(fallback, destination, output / "measurements/unguarded-native")
-                native_cost["guard_fallback"] = {"cases": failed, "previous":previous,
-                                                 "unguarded":dict(native_cost)}
-                native_cost["wall_seconds"] += previous["wall_seconds"]
-                native_cost["max_process_rss_kib"] = max(previous["max_process_rss_kib"], native_cost["max_process_rss_kib"])
+        result, native_cost = execute_native(job, output, execute, guards=args.route == "auto")
+        destination = Path(result["report"]).parent
+        if destination != native_dir:
             native_dir.symlink_to(destination, target_is_directory=True)
         native = native_dir / "report.json"
     original = native.read_bytes()
@@ -316,7 +284,7 @@ def compare(args):
         "native_cost": native_cost,
         "parallel_execution": False,
         "requested_route": args.route,
-        "spatial_smt_timeout_ms": args.spatial_smt_timeout_ms,
+        "smt_timeout_ms": args.smt_timeout_ms,
         "rocq_timeout_ms": args.rocq_timeout_ms,
         "itp_config": args.itp_config if args.route in ("itp", "both") else None,
         "routes": routes,
@@ -385,17 +353,14 @@ def routes_cli(argv):
         type=Path,
         help="ITP settings JSON (switch, agent_timeout, check_timeout)",
     )
-    parser.add_argument("--spatial-smt-timeout-ms", type=int, default=2000)
+    parser.add_argument("--smt-timeout-ms", type=int, default=DEFAULT_SMT_TIMEOUT_MS)
     parser.add_argument(
         "--rocq-timeout-ms", type=int, default=DEFAULT_ROCQ_TIMEOUT_MS,
         help="time per original-goal kernel check, including compilation",
     )
     args = parser.parse_args(argv)
-    if not 1 <= args.spatial_smt_timeout_ms <= 60000:
-        parser.error("spatial SMT timeout must be 1..60000 ms")
-    if not 1 <= args.rocq_timeout_ms <= 60000:
-        parser.error("Auto Rocq timeout must be 1..60000 ms")
     try:
+        validate_timeouts(args.smt_timeout_ms, args.rocq_timeout_ms)
         args.itp_config = read_itp_config(args.itp_config)
         result = compare(args)
     except (JobError, OSError, ValueError, KeyError, TypeError) as exc:
@@ -433,5 +398,4 @@ if __name__ == "__main__":
         Path(work),
         timeout_ms=int(timeout),
         rocq_timeout_ms=rocq_timeout,
-        only_case_ids=route_case_ids(original),
     )

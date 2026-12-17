@@ -1,4 +1,19 @@
-# 可选空间 SMT 后端
+# Auto 规约测试后端
+
+`run`、`check` 和 `run_job` 默认从一次原生执行得到最终测试结果。入口绑定、判定后端和是否启动交互证明是三个独立选择。
+
+```sh
+python3 -m pip install -e .
+python3 -m spectest run sample.c --function read --output-dir out/read
+python3 -m spectest check job.json --smt-timeout-ms 2000 --rocq-timeout-ms 10000
+python3 -m spectest check job.json --backend native --output-dir out/baseline
+```
+
+省略 `--binds` 时，`run` 尝试按 Require 构造初态。JSON 作业用顶层 `auto_bind` 控制这一步。Auto 只在证据齐全时处理剩余验证条件（VC）。对自动构造的输入，还会核对执行器给出的初态、实际返回值和最终内存。即使有原始 VC，缺少完整执行也不能据此补判为通过。
+
+Python 使用 `run_job(path, backend="auto", smt_timeout_ms=2000, rocq_timeout_ms=10000)`。只取基线用 `backend="native"`。已有的原生报告可交给 `run_auto` 重新求解。命令行与 Python 共用相同的预算范围，每次查询或内核检查为 1 到 60000 毫秒。旧空间求解开关、Python 参数和可选安装包均已移除。
+
+[原生结果与独立路线](#auto-与-itp-的独立对照) · [求解规则](#调用与判定) · [报告和证据](#产物与证据) · [500 条规约复测](evaluation/concrete-instance.md)
 
 ## 跑道组具体结构体输入复测
 
@@ -94,21 +109,6 @@ Auto 在展开路径 VC 的堆谓词之前，检查前件各分支中必须成�
 | 15 | 队列 12 次、链表反转 3 次需要为路径 VC 的存在量词构造中间列表，并且同时满足分离堆约束。 |
 | 24 | 已得到局部 VC 反例，尚未建立同一反例也推翻原始父目标的其余选择。 |
 
-teSpec 的 `run`、`check` 和 `run_job` 支持显式开启有限空间 VC 编码。
-默认关闭；不开启时不加载 Python Z3、不改变执行器命令、判定或 ITP VC 输出。
-
-```sh
-python3 -m pip install -e '.[spatial-smt]'
-python3 -m spectest run sample.c --function read --binds binds.json --spatial-smt
-python3 -m spectest check job.json --spatial-smt --spatial-smt-timeout-ms 2000
-python3 -m spectest check job.json --no-spatial-smt
-```
-
-保存的 job 可在 `qcp` 中设置 `"spatial_smt": true` 和
-`"spatial_smt_timeout_ms": 2000`。CLI 显式开关覆盖 job；超时参数自身不启用后端。
-超时范围是 1–60000 毫秒，预算针对每个 SMT 查询，非整个进程。
-`run_job(..., spatial_smt=True)` 同样可用。
-
 ## Auto 与 ITP 的独立对照
 
 ```sh
@@ -117,9 +117,9 @@ python3 -m spectest routes job.json --output-dir out/test
 python3 -m spectest routes --native-report out/comparison/native/report.json --route itp --itp-replay-only --output-dir out/replay
 ```
 
-`routes` 将作业中的空间 SMT 关闭后执行一次，或者通过 `--native-report PATH` 读取已有的原生报告及其配套产物。原生已确定的输入保留原始判断，两条后续路线均记为 `NOT_RUN`。对于尚有可能改变最终判断的原始义务，两条路线独立读取相同的报告、输入和 VC。默认只运行 Auto。显式选择 `--route both` 时依次计时，选择 `--route itp` 时只运行 ITP。Auto 的判定过程使用固定规则，可以调用本地 Coq 编译器，模型调用数和 token 数均为零。ITP 从原始目标重放匹配的证明源码，必要时调用 `gpt-6.1-sol`，并由本地检查器核验。指定 `--itp-replay-only` 时，仅尝试已有候选；没有匹配证明的执行保留原判，并在 ITP 报告给出 `missing_candidates`。
+`routes` 先运行一次原生执行器，或者通过 `--native-report PATH` 读取已有的原生报告及其配套产物。原生已确定的输入保留原始判断，两条后续路线均记为 `NOT_RUN`。对于尚有可能改变最终判断的原始义务，两条路线独立读取相同的报告、输入和 VC。默认只运行 Auto。显式选择 `--route both` 时依次计时，选择 `--route itp` 时只运行 ITP。Auto 的判定过程使用固定规则，可以调用本地 Coq 编译器，模型调用数和 token 数均为零。ITP 从原始目标重放匹配的证明源码，必要时调用 `gpt-6.1-sol`，并由本地检查器核验。指定 `--itp-replay-only` 时，仅尝试已有候选；没有匹配证明的执行保留原判，并在 ITP 报告给出 `missing_candidates`。
 
-`--itp-config FILE` 读取独立的 JSON 对象，可覆盖以下默认值。两个超时以秒计，实际配置记录在双路线或 ITP 的 `routes.json` 中。Auto 的单次 SMT 查询默认 2000 毫秒（`--spatial-smt-timeout-ms`），每次原始目标的 Rocq 检查默认 10000 毫秒（`--rocq-timeout-ms`）。
+`--itp-config FILE` 读取独立的 JSON 对象，可覆盖以下默认值。两个超时以秒计，实际配置记录在双路线或 ITP 的 `routes.json` 中。Auto 的单次 SMT 查询默认 2000 毫秒（`--smt-timeout-ms`），每次原始目标的 Rocq 检查默认 10000 毫秒（`--rocq-timeout-ms`）。
 
 ```json
 {"switch": "qcp-8.20", "agent_timeout": 900, "check_timeout": 600}
@@ -133,7 +133,7 @@ Auto 分别查询入口堆可满足性和路径蕴含。对于绑定的透明定
 
 带类型的空间存在量词 `EX` 在入口和透明断言定义中使用同一套作用域规则。分支内的必要等式可以确定整数列表的结构，所有原等式仍参与求解。已知列表结构即可计算 `Zlength`，元素值可以是符号。QCP 的 `Z.rem` 对任意整数除数都有定义，C 执行的除零安全条件仍是独立义务。取余编码的算术等价性可用 Coq 重放。[取余等价证明](../tools/finite_spatial_smt/rem_abs_encoding.v)
 
-`routes.json` 按执行记录 `native_status`、`auto_status`、`itp_status`。能力比较以实际分流的执行数为分母，分别报告 PASS、FAIL、CRASH、UNKNOWN 和工具错误；有用例预期时另核对逐例匹配数。两条路线对同一输入给出相反的确定判断会列入 `conflicts`。效率比较单列原生成本及两条路线的额外成本：墙钟时间、整个阶段内单个进程的最大 RSS、实际 token。ITP 另列模型、Coq 编译审计及独立内核的成本，命中已有证明源码的任务计入本次重放成本。重放缺少候选、从头调用模型和成功重放应分别标注。旧的 `check --spatial-smt` 继续提供有限空间后端的单路线结果。
+`routes.json` 按执行记录 `native_status`、`auto_status`、`itp_status`。能力比较以实际分流的执行数为分母，分别报告 PASS、FAIL、CRASH、UNKNOWN 和工具错误；有用例预期时另核对逐例匹配数。两条路线对同一输入给出相反的确定判断会列入 `conflicts`。效率比较单列原生成本及两条路线的额外成本：墙钟时间、整个阶段内单个进程的最大 RSS、实际 token。ITP 另列模型、Coq 编译审计及独立内核的成本，命中已有证明源码的任务计入本次重放成本。重放缺少候选、从头调用模型和成功重放应分别标注。
 
 重放存档的逐例对照时，显式指定双路线，并使用空输出目录。例如：
 
@@ -155,6 +155,21 @@ python3 -m spectest routes cases/ip_check_cal08/job.json --route auto --output-d
 Auto 先尝试既有的入口和空间规则。对仍待判定的入口，若只有一个待定入口根，Auto 可在原始 Coq 命题上构造见证或证明它不成立。对剩余 VC，执行器的 `proof_roots` 须能关联到原始接口。Auto 展开 QCP 蕴含和纯断言，用等式代入实际绑定，再尝试构造逻辑证明，或用 `DecidableClass.Decidable P` 实例计算并证明 `P`。测试依赖中定义的可计算实例也可参与。对形如 `∃ l r, l ++ r = xs ∧ P l r` 的纯断言，若 `xs` 是具体列表，Auto 可以枚举其全部切分，构造满足条件的见证，或逐一排除所有切分。[列表切分及变异测试](../tests/test_auto_list_cuts.py)
 
 Coq 在冻结目标及其依赖的上下文中检查完整证明，Auto 逐根审计 `Print Assumptions` 输出及获准公理的身份。
+
+有些 QCP 运行库只分发源码。若清单明确记录没有对象且磁盘上确实没有对应的 `.vo`，Auto 按原逻辑模块名在临时目录编译已固定哈希的源码。它与作业依赖共用编译预算和导入审计。内核通过时，`compiler.compiled_runtime_sources` 记录这些源码的 SHA-256。已有对象缺失、哈希不符、未声明的依赖或不受信的加载路径都会阻止该证明生效。
+
+内核检查要求 `VCPrelude.v` 源码哈希匹配，且在检查前后核对同一份 `VCPrelude.vo`。目前接受仓库随附的对象和 macOS ARM64 上用 Coq 8.20.1、OCaml 4.14.1 重建的对象，具体 SHA-256 见[校验代码](../spectest/auto_original_arm.py)。后者经过两次独立构建，产物逐字节相同，并通过 `coqchk`。证明记录包含实际对象的哈希。其他构建不能据此自动获得信任。
+
+要复核本机对象，在 `runtime/qcip` 的全新副本中移除已有编译产物，并从副本的 `SeparationLogic` 目录运行以下命令。将作业的 `qcp.qcip_root` 指向副本的根目录。仓库内的发布文件保持原样。
+
+```sh
+set -- $(cat _CoqProject)
+printf '%%.vo: %%.v\n\tcoqc -q %s $<\n' "$*" > rebuild.mk
+coqdep "$@" $(find . -name '*.v') >> rebuild.mk
+make -f rebuild.mk Verification/VCPrelude.vo
+coqchk -silent "$@" SimpleC.Verification.VCPrelude
+shasum -a 256 Verification/VCPrelude.vo
+```
 
 一个返回值的负证书需要证明每个原始根的否定，覆盖其中所有析取分支。当前这条反证规则处理已完成的具体 inline 执行，要求入口 SAT、诊断的 LOCAL 和堆为空，且原始蕴含的前件为 `TT && emp`、后件为纯断言与 `emp`。各分支须给出相同的绑定。支持 `Z`、`bool` 及最多 128 项的字面量 `list Z`，反例记录绑定值与实际 QCP 空状态。调用只有契约的函数时，执行范围会标为 `inline-with-symbolic-contracts`，超出这条反证规则的范围。整例产生返回规约失败还须通过父目标覆盖和 safety 检查。开放量词、缺少可计算定义或实例、堆义务或预算耗尽都可能留下 `UNKNOWN`。
 
@@ -181,21 +196,9 @@ python -m spectest routes prepared/job.json --output-dir results/target-layout
 
 ## 调用与判定
 
-`run_job → 原生执行器 → 原始 JSON / Coq VC → 可选空间 SMT → 报告与 ITP 任务`。
-目前是主运行流程中的执行后判定阶段，尚未接管原生执行器内部的分支、循环和调用判定。
-不尝试恢复被循环上限、调用上限、读取权限错误或其他错误中断的执行。
+Auto 先核对结构体布局与依赖，执行器在原始程序上处理分支、循环和调用。Auto 随后读取相同执行的 JSON、Coq 目标和清单。达到上限、执行中断或来源不明的事件保留原始结果。入口到出口模式允许只记录函数体内联执行。检查中间契约时仍核对调用与契约事件。
 
-原生求解后，每条 `UNKNOWN` VC 都进入空间后端适配，不因整次执行是
-FAIL、ERROR、未完成或经过循环而跳过。已为 VALID/INVALID 的 VC 不重判；没有
-UNKNOWN 时直接返回，不读取额外产物或启动空间求解器。原始 JSON 必须与报告中的
-VC 清单一致，协议缺失或损坏时不能猜测公式。
-
-单条 VC 的求解与整次测试的汇总独立。ERROR、执行上限、入口不确定、未知执行事件
-仍保留原始整次状态；已生成的 VC 可以留下单独的求解证据。真实
-`loop-invariant` / `modular-loop-invariant` 事件已接入结果汇总。
-执行完整、入口 SAT、来源一致及原始义务覆盖仍是写回 PASS 的必要条件。
-
-按 QCP 原生 witness 的语义区分：
+Auto 只对待判定的 VC 工作。直接导入和定义展开后都经过同一套堆编码、存在变量见证搜索、超时处理和反例回放。每条验证条件按原生 kind 选择堆语义。
 
 | VC kind | 空间解释 |
 | --- | --- |
@@ -210,7 +213,7 @@ VC 清单一致，协议缺失或损坏时不能猜测公式。
 仍未建立完整映射的组不因此变成 PASS。
 
 适配层依据已核对的原生 VC kind 显式传递 exact/frame 模式；不会根据是否经过
-循环决定模式。来源事件和整个义务组的覆盖情况不再决定是否尝试单条求解。
+循环决定模式。
 支持 `store`、`has_permission`、具体长度内置数组 `full` / `undef_full` / `seg` / `undef_seg`，
 以及有限 `missing_i`。后者按库定义拆为缺失索引前后的数组段，要求完整列表长度
 与范围一致且 `lo <= i < hi`；未知长度、未知索引或越界保留 UNKNOWN。
@@ -233,40 +236,22 @@ VC 清单一致，协议缺失或损坏时不能猜测公式。
 不修改预期；原始 exact VALID 不受该反例限制。
 
 - 语义和作用域检查通过的 SAT 反例对应 INVALID VC；具备执行判定条件时才汇总为 FAIL。
-- 所有原始 VC 都 VALID，且执行完整、各阶段通过、原始 manual 清单和 witness 覆盖一致，才允许 PASS。
-- 对于没有原生目标名的旧执行产物，断言覆盖检查只接受单函数、无命名分支后缀且来源行无歧义的 return/entailment 义务组。
-  manual 条目、UNKNOWN 记录和 witness 的 total/manual/auto 计数须严格一致。
-  同时读取旧 WitnessList 和新 schema_version=1 的 verification_conditions，不补造缺失义务。
-  原始记录可能去重、manual 分支可能聚合；不一致时保留 UNKNOWN，不放宽为集合包含。
-- return-only 与中间断言路径都核对原始 Coq 目标定义、manual 声明、模块接口和 residual 清单，
-  同时核对磁盘 manifest、不可变文件哈希、案例 ID、函数、生成源码和三方布局。
-  文件缺失、修改或不能关联的额外义务会阻止回写 PASS、保留 ITP；单条 VC 的求解结果仍保存。
-  原始产物绑定明确失败时，也禁止把诊断反例回写为整次 FAIL，并保持原状态和阶段；
-  INVALID 与反模型只作为该原始诊断 VC 的结果保留，不能关联到已变动的程序。
-- 只证明部分 VC 不足以产生 PASS；无法关联的额外 Coq 义务仍交给 ITP。
+- 完成执行、入口 SAT、各阶段通过且原始目标全部得到覆盖时，才可把执行改判为 PASS。
+- 使用原生打印的 `proof_roots` 关联原始 Coq 目标、模块接口和清单。行号和数量无法确定父目标。文件、布局或身份不符时保留原判定。
+- 反驳含多个选择的父目标需要覆盖所有选择。局部反例只作为诊断保留。对于可解释的具体数组，Auto 可以按目标布局还原常量字节偏移，在相同实参下逐支回放完整内存模型。
 
 ## 产物与证据
 
-原始 `executor.json`、`vc/*.v`、`vc/manifest.json` 和 `residual_vcs` 保留作为证书输入，
-不会生成伪造的 Coq 证明或把 SMT 结果标为内核检查通过。
-`annotation_artifact_binding` 记录原始义务组的覆盖情况。新版执行器还在 return、
-entailment 和 safety 记录的 `proof_roots` 中列出生成这条诊断的所有原始 Coq 父目标。
-执行器去重后仍保留各次出现所对应的父目标。调度器将这些名字与本次保存的 Goal、
-接口及 manifest 核对。旧记录或无法核对的记录仍使用完整义务组。
-部分生成的根目标为“原始 VC 或策略化 VC”，`split_goal_*` 是另一证明路径的辅助引理；
-原始 VC 被 SMT 判 VALID 可以使本次测试无需 ITP，但不代表这些辅助引理已逐个获证。
-`report.json` 中 `vc_results` 表示经过可选后端判定后的 VC 状态，附带原始状态和证据路径。
-`spatial_smt.original_status` 保存进入后端前的测试分类。
+默认输出的 `report.json` 记录最终结果、`native_report` 和布局准备状态 `layout`。原生报告、`executor.json`、Coq 目标和原始清单保留在各自的路径。复测同一输出目录时按报告里的路径读取当次证据。
 
-使用 `check --spatial-smt` 时，每个候选测试的 `artifacts/<id>/spatial-smt/` 保存原始 VC、规范化编码、SMT-LIB、
-反例堆、判定、查询哈希和耗时。`certificate` 保持 `NOT_CHECKED`。
-报告顶层 `itp_vcs` 是待处理列表；已判定且覆盖完整的组无需 ITP，
-未判定或无法关联的组继续使用原始 manifest。
-旧 `vc.residual_goals` 是执行器原始记录，不等同于开启后端后的待办列表。
+- `results[].auto_route` 保存原生结果、原始目标的归属、入口检查、各次求解和剩余证明任务。
+- `vc_results[].auto_decision` 指向对应 VC 的 JSON 及其 SHA-256。记录包括原始输入、判定理由和可用的反例。产生 SMT 查询时保存 SMT-LIB 和摘要。
+- `residual_vcs` 与 `vc.residual_goals` 保留原始完整清单。`itp_vcs` 列出判定仍需的任务。Auto 不启动证明代理。
+- SMT 判定使用 `NOT_CHECKED`。原始目标的内核判定单独标为 `KERNEL_CHECKED`，该标记仅覆盖核验过的目标。
 
 ## 测试位置
 
-- 主流程集成回归：`tests/test_spatial_smt.py`。
+- 主流程集成回归：`tests/test_auto_backend.py`。
 - return 原始产物绑定回归：`tests/test_spatial_return_binding.py`，实际原生正例及文件缺失/修改负例。
 - 编码模块单元测试：`tools/finite_spatial_smt/test_*.py`，包括通用 missing_i 和 LOCAL 的正反例。
 - 已完成组实际回归：`tools/finite_spatial_smt/regress_completed_groups.py`，读取发布的基线并
@@ -363,7 +348,7 @@ Auto 对原始父目标的反证增加了有限模型路径，补充原有的堆
 
 该路径目前只用于 modular 的已完成执行：入口恰为 Require emp，无形参和额外逻辑/类型输入，安全阶段已通过，候选前的 VC 全部 VALID，源码是无分支、无递归的标量/定长数组片段。C 头文件须仅含规约注释。分支、宏、聚合、未绑定输入、范围越界、歧义作用域、导入定义或预算不足均保留 UNKNOWN。原始文件与依赖哈希、父根覆盖及其他回写保护继续生效。
 
-此证据标为 NOT_CHECKED，表示支持内存模型中的完整父 VC 反例，不冒充 Coq 内核接受的否定证明。Auto 不调用 ITP。实现及正反控制见 spectest/auto_parent_model.py、tests/test_auto_parent_model.py；Auto 可选依赖增加 pycparser，用其 C AST 拒绝不在支持片段中的程序。安装现有 spatial-smt 依赖组即可包含它。
+此证据标为 NOT_CHECKED，表示支持内存模型中的完整父 VC 反例，不冒充 Coq 内核接受的否定证明。Auto 不调用 ITP。实现及正反控制见 spectest/auto_parent_model.py、tests/test_auto_parent_model.py；Auto 依赖 pycparser，用其 C AST 拒绝不在支持片段中的程序。安装现有 spatial-smt 依赖组即可包含它。
 
 ## 已知区间长度与任意列表内容
 

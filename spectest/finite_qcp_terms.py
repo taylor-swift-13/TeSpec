@@ -5,10 +5,7 @@ not a general Coq interpreter or a user-defined predicate unfolding mechanism.
 """
 import ast
 import re
-if __package__:
-    from .finite_spatial_smt import Unsupported, Expressions, integer, boolean
-else:
-    from finite_spatial_smt import Unsupported, Expressions, integer, boolean
+from .heap_encoding import Unsupported, Expressions, integer, boolean
 import z3
 
 

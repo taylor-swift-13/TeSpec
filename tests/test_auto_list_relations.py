@@ -24,8 +24,8 @@ class FiniteListPartitionTests(unittest.TestCase):
 
     def check(self, guard, cells, *, extra="", names="alpha beta"):
         from spectest.auto_list_relations import expand_post
-        from tools.finite_spatial_smt import qcp_import
-        from tools.finite_spatial_smt.finite_spatial_smt import check
+        from spectest import qcp_import
+        from spectest.heap_encoding import check
 
         pre = "PROP[]LOCAL[]SEP[" + ";".join(f"store({p},{v},signed int)" for p, v in cells) + "]"
         post = f"EX {names} \nPROP[{guard}{extra}]LOCAL[]SEP[band(4096,alpha);band(8192,beta)]"
@@ -88,7 +88,7 @@ class FiniteListPartitionTests(unittest.TestCase):
         from unittest.mock import patch
         from spectest.auto_list_relations import original_list_scope
         from spectest.auto_definitions import QCP_INTEGER_PRELUDE
-        from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+        from spectest.heap_encoding import Unsupported
 
         runtime = Path(__file__).resolve().parents[1] / "runtime/qcip"
         goal = "Definition sample := forall (x: Z), x = INT_MAX."
@@ -126,11 +126,11 @@ class FiniteListPartitionTests(unittest.TestCase):
 
     def test_no_unbound_aliased_or_shadowed_witnesses(self):
         from spectest.auto_list_relations import _relation
-        from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+        from spectest.heap_encoding import Unsupported
         lit = self.literal([3, 5])
         for expr in (
-            f"app{{Z_1}}(alpha, beta) == free_list",
-            f"app{{Z_1}}(alpha, beta) == cons{{Z_1}}(INT_MAX, nil{{Z_1}})",
+            "app{Z_1}(alpha, beta) == free_list",
+            "app{Z_1}(alpha, beta) == cons{Z_1}(INT_MAX, nil{Z_1})",
             f"app{{Z_1}}(alpha, alpha) == {lit}",
             f"app{{Z_1}}(alpha, global_list) == {lit}",
             f"app{{Z_1}}(alpha, beta) != {lit}",

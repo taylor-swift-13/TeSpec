@@ -13,9 +13,9 @@ import time
 
 from .core import _consume_balanced, _default_coqc_command
 from .rocq_predicates import _strip_outer_parens
-from tools.finite_spatial_smt import qcp_import as qcp
-from tools.finite_spatial_smt.finite_qcp_terms import normalize_builtin_type_arguments
-from tools.finite_spatial_smt.finite_spatial_smt import CONSTANTS, Unsupported
+from . import qcp_import as qcp
+from .finite_qcp_terms import normalize_builtin_type_arguments
+from .heap_encoding import CONSTANTS, Unsupported
 
 
 @dataclass(frozen=True)

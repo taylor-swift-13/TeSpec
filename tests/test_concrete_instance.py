@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from spectest.core import JobError, bundled_qcp_binary, run_job
 from spectest.preflight import export_program_preflight
@@ -68,6 +69,29 @@ class ConcreteInstanceTests(unittest.TestCase):
         self.assertEqual(c["instance"]["entry_branch"], 0)
         self.assertEqual(c["instance"]["return_count"], 0)
         self.assertFalse(c["execution_completed"])
+
+    def test_require_retries_only_an_inconclusive_optimizer(self):
+        import z3
+
+        check = z3.Optimize.check
+        attempts = []
+
+        def interrupted(opt):
+            attempts.append(opt)
+            return z3.unknown if len(attempts) == 1 else check(opt)
+
+        with patch.object(z3.Optimize, "check", interrupted):
+            case, = self.execute(PICK, "pick")
+        self.assertEqual(case["status"], "PASS")
+        self.assertEqual(len(attempts), 2)
+        self.assertIs(attempts[0], attempts[1])
+
+        for status, count in ((z3.unknown, 2), (z3.unsat, 1)):
+            with patch.object(z3.Optimize, "check", return_value=status) as solve:
+                case, = self.execute(PICK, "pick")
+            self.assertEqual(solve.call_count, count)
+            self.assertEqual(case["status"], "UNKNOWN")
+            self.assertFalse(case["execution_completed"])
 
     def test_actual_post_state_is_independent_of_selected_ensure(self):
         cases = [

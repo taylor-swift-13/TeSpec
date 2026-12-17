@@ -29,7 +29,7 @@ TeSpec 先检查实例化的 Require 是否可满足，再检查安全性和 Ens
 在仓库根目录运行下面的例子。省略 `--binds` 时，TeSpec 从指定规约的 Require 生成一个候选初态，用 QCP 检查整个前置条件，然后在 QCP 内联执行器中运行函数体。多个规约共用一个函数时，用 `--spec 名称` 选定目标。
 
 ```bash
-python3 -m pip install -e '.[instance]'
+python3 -m pip install -e .
 python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
   --function array_reverse_in_place --include-dir QCP_examples/QCP_demos_human \
   --output-dir .spectest/reverse
@@ -37,7 +37,7 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 
 这个例子会把 `[1, 2, 3]` 原地反转为 `[3, 2, 1]`。在 `report.json` 的 `results[].instance` 中按地址查看 `initial_memory` 和 `final_memory`。返回值记录在 `return_value`，此例为 `void`。只有 `complete=true` 才有一次完整的具体执行，Ensure 仍可能失败或待证明。
 
-用 `--auto-bind --binds partial.json` 固定部分输入，剩余输入自动生成。用 `--auto-bind --binds .spectest/reverse/artifacts/resolved-binds.json` 重放已生成的输入。只传 `--binds` 保留原有手工模式。参见[自动构造的语义与限制](docs/usage-reference.md#自动构造具体初态)和[500 条 QCP 规约的测试记录](docs/evaluation/concrete-instance.md)。
+用 `--auto-bind --binds partial.json` 固定部分输入，剩余输入自动生成。用 `--auto-bind --binds .spectest/reverse/native/artifacts/resolved-binds.json` 重放已生成的输入。只传 `--binds` 保留原有手工模式。参见[自动构造的语义与限制](docs/usage-reference.md#自动构造具体初态)和[500 条 QCP 规约的测试记录](docs/evaluation/concrete-instance.md)。
 
 执行策略与 VC 生成范围使用两个独立参数，四种组合均可使用：
 
@@ -56,15 +56,15 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 
 modular 报告使用 `modular-symbolic/v1`、`contract-symbolic/v1` 和 `result_scope=contract-and-invariant-symbolic`，`sampling_events=[]`。这是固定入口下的模块化检查，不能据此声称真实函数体的完整运行已被验证。inline 的声明调用同样使用 `contract-symbolic/v1`，发生这类调用时报告 `result_scope=inline-with-symbolic-contracts`；没有规约调用时仍为 `concrete-execution`。两种策略的 `sampling_events` 均为空，不能把符号规约结果称为重新选取的一次具体执行。入口不可满足为 INVALID；剩余 VC 为 UNKNOWN；自动流程不启动证明 Agent。
 
-新默认执行器为 `bin/tespec-symexec`，旧的 `bin/qcp-symexec` 保留给已冻结的历史实验。运行目录只保留 `report.json` 和 `artifacts/`；每例记录分阶段结果、VC、墙钟时间、CPU 时间和最大进程 RSS。
+默认执行器为 `bin/tespec-symexec`。输出目录中的 `report.json` 给出最终判定，`native/report.json` 保留同一次执行的原始结果。逐例的 VC、耗时和内存记录可从报告中的路径访问。
 
 [本次实现与验收记录](docs/evaluation/spec-test-implementation.md)包含两种模式的使用方式、实际测试结果和剩余障碍。
 
-可选 `--spatial-smt` 逐条尝试原生未决 VC，按各类 VC 的堆语义编码；默认关闭，不支持或证据不完整的 VC 保留给 ITP。参见[空间 SMT 后端](docs/spatial-smt.md)。
+`run`、`check` 和 Python 的 `run_job` 默认使用[完整 Auto 后端](docs/auto.md)。Auto 对未决目标统一尝试定义展开、有限堆求解和原始目标的内核检查。仅需原生基线时加 `--backend native`。
 
 作业 JSON 用 `qcp.execution` 和 `qcp.vc_scope` 设置上面两个参数。已有作业中的 `execution_strategy` 和 `execution_mode` 仍可读取。
 
-`python3 -m spectest routes job.json --output-dir out/test` 默认只对原生未决输入运行 Auto。双路线评测显式加 `--route both`，Auto 和 ITP 依次处理同一份原生执行的剩余义务。只重放已有证明可用 `--route itp --itp-replay-only`。各路线的结果和成本保存在输出目录的 `routes.json`。[独立路线与统计口径](docs/spatial-smt.md#auto-与-itp-的独立对照)
+`python3 -m spectest routes job.json --output-dir out/test` 默认只对原生未决输入运行 Auto。双路线评测显式加 `--route both`，Auto 和 ITP 依次处理同一份原生执行的剩余义务。只重放已有证明可用 `--route itp --itp-replay-only`。各路线的结果和成本保存在输出目录的 `routes.json`。[独立路线与统计口径](docs/auto.md#auto-与-itp-的独立对照)
 
 ## 使用流程
 
@@ -263,7 +263,7 @@ Python 预先认识。无法唯一推断的任意 Coq 类型可以使用显式 `
 | `CRASH` | 合法入口下，被测操作在当前执行策略的路径上违反内存访问、调用资源或 C 运行安全要求（例如除零）；具体原因见 `reason`。 |
 | `ERROR` | 输入、解析、依赖、执行器或报告协议发生故障。例如，执行器进程自身崩溃。 |
 
-原生执行器将自动解决的义务写入 `proof_auto.v`。对原生未决输入运行 `routes` 时，Auto 还会尝试空间 SMT 和原始 Coq 目标的确定性判定。后者在具体绑定下计算可判定的命题，核验成功的入口或 VC 在 `auto/report.json` 中有独立的 `KERNEL_CHECKED` 记录。整例还依赖原生执行及其他义务，Auto 更新的整例证据仍标为 `NOT_CHECKED`。未决原因和对应的原始目标可在 `auto_route` 的逐条记录中查看。[Auto 的原始目标判定](docs/spatial-smt.md#auto-对原始目标的内核判定)
+原生执行器将自动解决的义务写入 `proof_auto.v`。遇到原生未决输入时，Auto 还会尝试空间 SMT 和原始 Coq 目标的确定性判定。后者在具体绑定下计算可判定的命题，核验成功的入口或 VC 在 `auto/report.json` 中有独立的 `KERNEL_CHECKED` 记录。整例还依赖原生执行及其他义务，Auto 更新的整例证据仍标为 `NOT_CHECKED`。未决原因和对应的原始目标可在 `auto_route` 的逐条记录中查看。[Auto 的原始目标判定](docs/auto.md#auto-对原始目标的内核判定)
 
 `Import Coq` 引入的 `.v` 文件提供逻辑定义和证明环境；它不自动等价于可执行的
 heap 规则。自定义 separation predicate 如果使用 QCP `Let` 定义，可以直接展开；
@@ -322,7 +322,7 @@ Assert、Inv、Require、Ensure 只在副本上生成检查义务，不替换 P�
 
 可添加 `--instance-trace`，或设置 `qcp.instance_trace: true`。
 该兼容选项记录逐程序点的 P、内存和纯约束；它不维护另一份可变实例状态。
-轨迹位于 `artifacts/<case>/executor.json`，默认关闭。
+默认 Auto 的轨迹位于 `native/artifacts/<case>/executor.json`，默认关闭。
 
 详见 [形式化](paper/instance-semantics.md) 和
 [执行保持语义的回归记录](docs/evaluation/inline-preserve-implementation.md)。

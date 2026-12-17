@@ -12,11 +12,11 @@ from unittest.mock import patch
 
 from spectest.auto_decide import prove_original_decide
 from spectest.auto_original_arm import _check_runtime_prelude
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+from spectest.heap_encoding import Unsupported
 
 
 class DecideInstanceTests(unittest.TestCase):
-    def decide(self, library, proposition, *, runtime_dependencies=()):
+    def decide(self, library, proposition, *, runtime_dependencies=(), qcip_root=None):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
         if not compiler or "version 8.20" not in subprocess.check_output(
             [compiler, "-v"], text=True
@@ -40,7 +40,7 @@ class DecideInstanceTests(unittest.TestCase):
             manifest = {
                 "files": {"goal": str(goal)},
                 "immutable_sha256": {"goal": sha256(goal.read_bytes()).hexdigest()},
-                "qcip_root": str(Path(__file__).resolve().parents[1] / "runtime/qcip"),
+                "qcip_root": str(qcip_root or Path(__file__).resolve().parents[1] / "runtime/qcip"),
                 "target_layout": {},
                 "runtime_dependencies": list(runtime_dependencies),
                 "generated_coq_dependencies": [],
@@ -124,3 +124,37 @@ Global Opaque ok.
                 (qcip / "SeparationLogic/Verification/VCPrelude.vo").read_bytes()
             ).hexdigest(),
         )
+
+    def test_source_only_runtime_is_compiled_privately_and_rechecked(self):
+        runtime = Path(__file__).resolve().parents[1] / "runtime/qcip/SeparationLogic"
+        with tempfile.TemporaryDirectory() as tmp:
+            qcip = Path(tmp)
+            base = qcip / "SeparationLogic"
+            (base / "examples").mkdir(parents=True)
+            for directory in runtime.iterdir():
+                if directory.is_dir() and directory.name != "examples":
+                    (base / directory.name).symlink_to(directory, target_is_directory=True)
+            source = base / "examples/DomainSource.v"
+            source.write_text("Definition answer : nat := 42.\n")
+            name = "SimpleC.EE.DomainSource"
+            dep = {
+                "module": name, "source": str(source),
+                "sha256": sha256(source.read_bytes()).hexdigest(),
+                "compiled": None, "compiled_sha256": None,
+            }
+
+            def check(record):
+                return self.decide(
+                    "Require Import SimpleC.EE.DomainSource.\nDefinition n := answer.\n",
+                    "n = 42%nat", runtime_dependencies=[record], qcip_root=qcip,
+                )
+
+            evidence = check(dep)
+            self.assertIsNotNone(evidence)
+            self.assertEqual(evidence["compiler"]["compiled_runtime_sources"], {name: dep["sha256"]})
+            self.assertFalse(source.with_suffix(".vo").exists())
+            self.assertIsNone(check(dep | {"compiled_sha256": "0" * 64}))
+            self.assertIsNone(check(dep | {"module": "SimpleC.EE.Wrong"}))
+            self.assertIsNone(check(dep | {"sha256": "0" * 64}))
+            source.with_suffix(".vo").write_bytes(b"not a pinned object")
+            self.assertIsNone(check(dep))

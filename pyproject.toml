@@ -8,17 +8,16 @@ version = "0.3.0"
 description = "Run binding-specialized QCP symbolic specification tests"
 readme = "README.md"
 requires-python = ">=3.10"
+dependencies = ["z3-solver==4.13.3.0", "pycparser>=2.22,<3"]
 
 [project.optional-dependencies]
 dev = ["ruff>=0.11,<1"]
-instance = ["z3-solver==4.13.3.0"]
-spatial-smt = ["z3-solver==4.13.3.0", "pycparser>=2.22,<3"]
 
 [project.scripts]
 qcp-spectest = "spectest.cli:main"
 
 [tool.setuptools]
-packages = ["spectest", "tools.finite_spatial_smt"]
+packages = ["spectest"]
 
 [tool.ruff]
 target-version = "py310"

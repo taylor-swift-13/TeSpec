@@ -4,8 +4,8 @@ import collections
 import gzip
 import json
 from pathlib import Path
-from finite_spatial_smt import Unsupported
-from qcp_import import import_record
+from spectest.heap_encoding import Unsupported
+from spectest.qcp_import import import_record
 from concrete_oracle import judge
 
 

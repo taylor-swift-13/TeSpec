@@ -10,7 +10,7 @@ from .auto_definitions import (
 from .certificates import strip_comments
 from .core import JobError
 from .rocq_predicates import _application_parts
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+from .heap_encoding import Unsupported
 
 
 class _Sequent:

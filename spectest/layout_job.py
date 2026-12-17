@@ -327,6 +327,9 @@ def prepare_auto_layout(job_path, output, *, project_guards=True):
     modules = auto_layout_modules(job_path)
     if not modules:
         return {"status": "prebound" if "field_layout_context" in job else "not_required"}
+    if output.exists():
+        # Preserve the bound libraries referenced by a previous report on retry.
+        output = Path(tempfile.mkdtemp(dir=output.parent, prefix="layout-")) / "bound"
     receipt = prepare_layout_job(job_path, modules, output, coqc_command=auto_compiler(), project_guards=project_guards)
     derived = Path(receipt["job"])
     prepared = json.loads(derived.read_bytes())

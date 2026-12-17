@@ -7,7 +7,7 @@ import re
 import subprocess
 import time
 
-from tools.finite_spatial_smt.finite_spatial_smt import Unsupported
+from .heap_encoding import Unsupported
 
 from .auto_definitions import frozen_bytes, require
 from .auto_original_arm import _compile_original
