@@ -60,7 +60,7 @@ modular 报告使用 `modular-symbolic/v1`、`contract-symbolic/v1` 和 `result_
 
 [本次实现与验收记录](docs/evaluation/spec-test-implementation.md)包含两种模式的使用方式、实际测试结果和剩余障碍。
 
-`run`、`check` 和 Python 的 `run_job` 默认使用[完整 Auto 后端](docs/auto.md)。Auto 对未决目标统一尝试定义展开、有限堆求解和原始目标的内核检查。仅需原生基线时加 `--backend native`。
+`run`、`check` 和 Python 的 `run_job` 默认使用[完整 Auto 后端](docs/auto.md)。Auto 先尝试定义展开和有限堆求解，再对确定的候选结论重建证明，交给 Rocq 内核检查。仅需原生基线时加 `--backend native`。
 
 作业 JSON 用 `qcp.execution` 和 `qcp.vc_scope` 设置上面两个参数。已有作业中的 `execution_strategy` 和 `execution_mode` 仍可读取。
 
@@ -263,7 +263,7 @@ Python 预先认识。无法唯一推断的任意 Coq 类型可以使用显式 `
 | `CRASH` | 合法入口下，被测操作在当前执行策略的路径上违反内存访问、调用资源或 C 运行安全要求（例如除零）；具体原因见 `reason`。 |
 | `ERROR` | 输入、解析、依赖、执行器或报告协议发生故障。例如，执行器进程自身崩溃。 |
 
-原生执行器将自动解决的义务写入 `proof_auto.v`。遇到原生未决输入时，Auto 还会尝试空间 SMT 和原始 Coq 目标的确定性判定。后者在具体绑定下计算可判定的命题，核验成功的入口或 VC 在 `auto/report.json` 中有独立的 `KERNEL_CHECKED` 记录。整例还依赖原生执行及其他义务，Auto 更新的整例证据仍标为 `NOT_CHECKED`。未决原因和对应的原始目标可在 `auto_route` 的逐条记录中查看。[Auto 的原始目标判定](docs/auto.md#auto-对原始目标的内核判定)
+Auto 把原生执行器和 SMT 的结果作为候选结论，自动为 QCP 的原始目标重建证明。查看 `results[].reconstruction` 可对照 `proposed_status`、检查状态和证明文件。缺少依赖、超时或证明失败时，最终结果为 `UNKNOWN`。直接观察到的执行故障单独记录。自动绑定失败时，`memory_search.physical_replay` 可能仍有一条诊断轨迹。它不能证明原始 Require，也不计入完整执行。[Auto 的原始目标判定](docs/auto.md#auto-对原始目标的内核判定)
 
 `Import Coq` 引入的 `.v` 文件提供逻辑定义和证明环境；它不自动等价于可执行的
 heap 规则。自定义 separation predicate 如果使用 QCP `Let` 定义，可以直接展开；

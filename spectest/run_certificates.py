@@ -91,6 +91,9 @@ def _checked_refinements(case, stdout, native, records):
                if old["status"] != new["status"]]
     if not changed:
         return True
+    # A solver receipt by itself never permits omission of an original root.
+    if case.get("reconstruction", {}).get("status") != "KERNEL_CHECKED":
+        return False
     info = case.get("auto_route", {})
     folder = Path(info["summary"]).parent
     summary = json.loads((folder / "summary.json").read_bytes())

@@ -141,14 +141,21 @@ def _verified_assumptions(log, count):
 
 
 def check_original_decision(
-    case, record, deadline, program_builder, *, entry_decision=False
+    case,
+    record,
+    deadline,
+    program_builder,
+    *,
+    entry_decision=False,
+    full_interface=False,
 ):
     """Bind the checker to the exact goal, layout, imports and original proof roots."""
     roots = record["vc"]["proof_roots"]
     require(
         record.get("check_mode") in {"exact", "frame"}
         and isinstance(roots, list)
-        and 0 < len(roots) <= 8
+        and 0 < len(roots)
+        and (full_interface or len(roots) <= 8)
         and all(isinstance(r, str) and re.fullmatch(IDENT, r) for r in roots)
         and len(set(roots)) == len(roots),
         "original_decide_roots",
@@ -175,7 +182,8 @@ def check_original_decision(
     raw = frozen_bytes(manifest["files"]["goal"], sha)
     interface = dict(goal_interface(raw.decode()))
     require(
-        all(interface.get("proof_of_" + root) == root for root in roots),
+        all(interface.get("proof_of_" + root) == root for root in roots)
+        and (not full_interface or len(interface) == len(roots)),
         "original_decide_interface",
     )
     program = program_builder(roots)

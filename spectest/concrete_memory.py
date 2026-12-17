@@ -1,0 +1,570 @@
+"""Bounded C storage and read-back of logical inputs.
+
+Only the original Require can admit a candidate. A physical replay is evidence
+of execution, never a replacement contract or a proof of the user's Require.
+"""
+
+from dataclasses import dataclass, field
+import ast
+import operator
+import re
+
+from .core import _consume_balanced, _split_top_level, _list_element_type, JobError
+
+_WIDTH = {"char": 1, "short": 2, "int": 4, "long long": 8}
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul}
+
+
+class Unrepresentable(ValueError):
+    pass
+
+
+def extent(text, values):
+    def evaluate(node):
+        if isinstance(node, ast.Name):
+            v = values[node.id]
+        elif isinstance(node, ast.Constant):
+            v = node.value
+        elif isinstance(node, ast.BinOp):
+            v = _OPS[type(node.op)](evaluate(node.left), evaluate(node.right))
+        else:
+            raise Unrepresentable("nonintegral extent")
+        if type(v) is not int or abs(v) > 2**32:
+            raise Unrepresentable("unbounded extent")
+        return v
+
+    try:
+        return evaluate(ast.parse(text.strip(), mode="eval").body)
+    except (SyntaxError, KeyError, RecursionError) as exc:
+        raise Unrepresentable("unknown array extent") from exc
+
+
+def calls(text):
+    for match in re.finditer(r"\b([a-zA-Z_]\w*(?:::\w+)*)\s*\(", text):
+        try:
+            body, _ = _consume_balanced(text, match.end() - 1, "(", ")")
+        except JobError:
+            continue
+        yield match[1], [s.strip() for s in _split_top_level(body, ",")]
+
+
+def scalar_type(decl):
+    if "*" in decl:
+        return "void*"
+    words = re.findall(
+        r"\b(?:unsigned|char|short|int|long|float|double|struct|union)\b", decl
+    )
+    if (
+        words.count("long") == 1
+        or not words
+        or set(words) & {"struct", "union", "float", "double"}
+    ):
+        raise Unrepresentable("unsupported scalar")
+    ty = (
+        "long long"
+        if words.count("long") == 2
+        else next((k for k in ("char", "short", "int") if k in words), "int")
+    )
+    return ("unsigned " if "unsigned" in words else "") + ty
+
+
+@dataclass
+class Memory:
+    bits: int
+    cells: dict = field(default_factory=dict)
+    bindings: dict = field(default_factory=dict)
+    sources: dict = field(default_factory=dict)
+    occupied: set = field(default_factory=set)
+    skipped: list = field(default_factory=list)
+    unbound: list = field(default_factory=list)
+    blocks: dict = field(default_factory=dict)
+
+    def put(self, address, ctype, value):
+        pointer = ctype == "void*"
+        width = self.bits // 8 if pointer else _WIDTH[ctype.removeprefix("unsigned ")]
+        unsigned = pointer or ctype.startswith("unsigned ")
+        low = 0 if unsigned else -(1 << (8 * width - 1))
+        if (
+            type(address) is not int
+            or address <= 0
+            or address % min(width, self.bits // 8)
+            or address + width > 2**self.bits
+            or (
+                value is not None
+                and (
+                    type(value) is not int
+                    or not low <= value < low + (1 << (8 * width))
+                )
+            )
+        ):
+            raise Unrepresentable("invalid address or cell value")
+        if self.cells.get(address) == (ctype, value):
+            return
+        slots = range(address, address + width)
+        if self.occupied.intersection(slots) or len(self.cells) >= 256:
+            raise Unrepresentable("overlapping cells or heap budget")
+        self.cells[address] = ctype, value
+        self.occupied.update(slots)
+
+    def read(self, address):
+        value = self.cells[address][1]
+        if value is None:
+            raise Unrepresentable("read from uninitialized cell")
+        return value
+
+    def bind(self, name, addresses, value):
+        if name in self.bindings and self.bindings[name] != value:
+            raise Unrepresentable("inconsistent views")
+        self.bindings[name] = value
+        self.sources[name] = list(
+            dict.fromkeys([*self.sources.get(name, ()), *addresses])
+        )
+
+    def snapshot(self):
+        return [
+            {"address": a, "type": t, "value": v}
+            for a, (t, v) in sorted(self.cells.items())
+        ]
+
+    def assertion(self):
+        return (
+            " * ".join(
+                f"data_at({a},{t},{v})" if v is not None else f"undef_data_at({a},{t})"
+                for a, (t, v) in sorted(self.cells.items())
+            )
+            or "emp"
+        )
+
+    @staticmethod
+    def _observed(actual):
+        return {
+            c["address"]: (
+                "void*" if c["type"] == "PTR" else c["type"].removeprefix("signed "),
+                c["value"],
+            )
+            for c in actual
+        }
+
+    def matches(self, actual):
+        return (
+            actual is not None
+            and len(actual) == len(self.cells)
+            and self._observed(actual) == self.cells
+        )
+
+    def readback(self, actual, arguments):
+        """Check the full graph up to renaming of internal allocations.
+
+        C argument addresses stay fixed. Every edge and field offset has
+        to agree and two distinct cells cannot map to the same address.
+        """
+        if actual is None or len(actual) != len(self.cells):
+            return None
+        seen = self._observed(actual)
+        if len(seen) != len(actual):
+            return None
+        fields = {}
+        for address in self.cells:
+            fields.setdefault(self.blocks.get(address, address), []).append(address)
+        todo = [(p, p) for p in arguments if p in fields]
+        mapping = {}
+        while todo:
+            old, new = todo.pop()
+            if old in mapping:
+                if mapping[old] != new:
+                    return None
+                continue
+            for addr in fields[old]:
+                dest = new + addr - old
+                ty, v = self.cells[addr]
+                if dest not in seen or seen[dest][0] != ty:
+                    return None
+                value = seen[dest][1]
+                if ty == "void*" and v and v in fields:
+                    if not value:
+                        return None
+                    todo.append((v, value))
+                elif v != value:
+                    return None
+                mapping[addr] = dest
+        if set(mapping.values()) != seen.keys() or len(mapping) != len(seen):
+            return None
+        return {
+            k: [mapping[a] for a in addresses] for k, addresses in self.sources.items()
+        }
+
+    def receipt(self):
+        return {
+            "schema": "tespec-c-memory/v1",
+            "cells": self.snapshot(),
+            "read_addresses": self.sources,
+            "bindings": self.bindings,
+            "unsupported": self.skipped,
+            "unbound_views": self.unbound,
+        }
+
+
+def _fields(desc):
+    if not desc.get("defined") or desc.get("kind") != "struct":
+        raise Unrepresentable("incomplete aggregate")
+    result = []
+    for item in desc["fields"]:
+        typ = item["type"]
+        if typ["kind"] == "basic":
+            ty = scalar_type(typ["name"])
+        elif typ["kind"] == "pointer":
+            ty = "void*"
+        else:
+            raise Unrepresentable("unsupported aggregate field")
+        result.append((item["offset"], ty))
+    return result
+
+
+def _constructor(signatures, ty, arity, recursive=0):
+    for constructor, params in signatures.producers.get(ty, ()):
+        if (
+            params.count(ty) == recursive
+            and len(params) == arity + recursive
+            and all(p in (ty, "Z", "int", "nat") for p in params)
+        ):
+            return constructor, params
+    raise Unrepresentable("no matching algebraic constructor")
+
+
+def _fold_tree(mem, root, desc, ty, signatures):
+    fields = _fields(desc)
+    data = [off for off, t in fields if t != "void*"]
+    links = [off for off, t in fields if t == "void*"]
+    leaf, _ = _constructor(signatures, ty, 0)
+    node, params = _constructor(signatures, ty, len(data), len(links))
+    seen = set()
+
+    def fold(address):
+        if not address:
+            return {"ctor": leaf, "args": []}
+        if address in seen or len(seen) >= 32:
+            raise Unrepresentable("cyclic or shared tree")
+        seen.add(address)
+        payload = iter(mem.read(address + k) for k in data)
+        children = iter(address + k for k in links)
+        return {
+            "ctor": node,
+            "args": [
+                fold(mem.read(next(children))) if t == ty else next(payload)
+                for t in params
+            ],
+        }
+
+    return fold(root)
+
+
+def _struct(mem, base, desc, count, linked, seed, *, uninitialized=False):
+    fields = _fields(desc)
+    if count < 0 or count > 64:
+        raise Unrepresentable("aggregate length")
+    for i in range(count):
+        addr = base + i * desc["size"]
+        j = link = 0
+        for offset, ty in fields:
+            if ty == "void*":
+                value = 0
+                if linked:
+                    target = i + 1 if link == 0 else i - 1
+                    if 0 <= target < count:
+                        value = base + target * desc["size"]
+                link += 1
+            else:
+                value = i + j + seed
+                j += 1
+            mem.put(addr + offset, ty, None if uninitialized else value)
+            mem.blocks[addr + offset] = addr if linked else base
+
+
+def _record_views(mem, base, desc, count, seq, kind, signatures):
+    fields = _fields(desc)
+    data = [k for k, t in fields if t != "void*"]
+    links = [k for k, t in fields if t == "void*"]
+    payload = []
+    addresses = []
+    current = base
+    visited = set()
+    for _ in range(count):
+        if not current or current in visited:
+            raise Unrepresentable("short record sequence")
+        visited.add(current)
+        row = [current + k for k in data]
+        values = [mem.read(a) for a in row]
+        addresses.extend(row)
+        if kind in ("Z", "int", "nat") and len(values) == 1:
+            payload.append(values[0])
+        else:
+            ctor, _ = _constructor(signatures, kind, len(values))
+            payload.append({"ctor": ctor, "args": values})
+        if links:
+            addresses.append(current + links[0])
+            current = mem.read(current + links[0])
+        else:
+            current += desc["size"]
+    if links and current:
+        raise Unrepresentable("non-terminated list")
+    mem.bind(seq, addresses, payload)
+
+
+def plan(
+    require,
+    params,
+    args,
+    types,
+    signatures,
+    layout,
+    scalars,
+    sizes,
+    element,
+    generated,
+    bits,
+    *,
+    compact=False,
+):
+    """Allocate C objects before folding them into ghost lists/records/trees."""
+    mem = Memory(bits)
+    structs = {s["name"]: s for s in (layout or {}).get("aggregates", [])}
+    views = []
+    values = {**args, **scalars}
+    # Direct field reads can be the only description of a root. Materialize
+    # the object first, then read scalar aliases and recursive child views.
+    for pointer, parameter in params.items():
+        if not parameter.pointer_like:
+            continue
+        tag = re.search(r"\bstruct\s+(\w+)\b", parameter.declaration)
+        if not tag or tag[1] not in structs:
+            continue
+        desc = structs[tag[1]]
+        root = re.escape(pointer)
+        indirect = parameter.declaration.count("*") == 2
+        path = rf"\(\s*\*\s*{root}\s*\)" if indirect else rf"\b{root}"
+        field = path + r"\s*->\s*(\w+)"
+        aliases = (
+            re.findall(rf"\*\s*\b{root}\s*==\s*(\w+)\b", require) if indirect else []
+        )
+        if not aliases and not re.search(field, require):
+            continue
+        try:
+            base = args[pointer]
+            if indirect:
+                target = base + 512
+                mem.put(base, "void*", target)
+                for key in aliases:
+                    views.append(("scalar", key, base))
+                base = target
+            _struct(mem, base, desc, 1, False, 1)
+            offsets = {item["name"]: item["offset"] for item in desc["fields"]}
+            for name, variable in re.findall(field + r"\s*==\s*(\w+)", require):
+                views.append(("scalar", variable, base + offsets[name]))
+            for _, terms in calls(require):
+                if len(terms) < 2:
+                    continue
+                target = re.fullmatch(field, terms[0])
+                kind = types.get(terms[-1])
+                if target and kind and kind not in ("Z", "int", "nat"):
+                    addr = base + offsets[target[1]]
+                    views.append(("tree", mem.read(addr), desc, terms[-1], kind))
+        except (Unrepresentable, KeyError, TypeError) as exc:
+            mem.skipped.append(str(exc))
+    for op, parts in calls(require):
+        if not parts:
+            continue
+        # A predicate may take a higher-order parameter before its C root.
+        roots = [name for name in parts if name in params and params[name].pointer_like]
+        if (
+            len(roots) == 1
+            and parts[0] != roots[0]
+            and not parts[0].startswith("*")
+            and len(parts) > 2
+        ):
+            parts = parts[parts.index(roots[0]) :]
+        pointer = parts[0].lstrip("* ").strip()
+        if pointer not in params or not params[pointer].pointer_like:
+            continue
+        base = args[pointer]
+        decl = params[pointer].declaration
+        try:
+            if parts[0].startswith("*"):
+                if decl.count("*") < 2:
+                    continue
+                target = 0 if compact or parts[-1] == "nil" else base + 512
+                mem.put(base, "void*", target)
+                base = target
+            tag = re.search(r"\bstruct\s+(\w+)\b", decl)
+            seq = parts[-1]
+            kind = types.get(seq)
+            item = _list_element_type(kind) if kind else None
+            array = op.endswith(
+                ("::full", "::seg", "::full_shape", "::undef_full", "::undef_seg")
+            )
+            segment = op.endswith(("::seg", "::undef_seg"))
+            uninitialized = op.endswith(("::undef_full", "::undef_seg"))
+            if tag and tag[1] in structs:
+                desc = structs[tag[1]]
+                fields = _fields(desc)
+                linked = any(t == "void*" for _, t in fields)
+                n = sizes.get(seq, 1) if item and (linked or array) else 1
+                if array:
+                    start = extent(parts[1], values) if segment else 0
+                    n = extent(parts[2] if segment else parts[1], values) - start
+                    base += start * desc["size"]
+                    if (
+                        not linked
+                        and item in ("Z", "int", "nat")
+                        and fields
+                        and all(t == fields[0][1] for _, t in fields)
+                        and sizes.get(seq) == n
+                        and len(fields) > 1
+                    ):
+                        if n % len(fields):
+                            raise Unrepresentable("incomplete flat record")
+                        n //= len(fields)
+                        views.append(
+                            (
+                                "array",
+                                seq,
+                                [
+                                    base + i * desc["size"] + off
+                                    for i in range(n)
+                                    for off, _ in fields
+                                ],
+                            )
+                        )
+                        item = None
+                if not base:
+                    if array and n:
+                        raise Unrepresentable("nonempty null array")
+                    n = 0
+                _struct(
+                    mem,
+                    base,
+                    desc,
+                    n,
+                    linked and bool(item),
+                    1,
+                    uninitialized=uninitialized,
+                )
+                if uninitialized:
+                    continue
+                if item:
+                    views.append(("records", base, desc, n, seq, item))
+                elif linked and kind and kind not in ("Z", "int", "nat"):
+                    views.append(("tree", base, desc, seq, kind))
+                elif (
+                    not linked
+                    and kind
+                    and kind not in ("Z", "int", "nat")
+                    and len(parts) == 2
+                ):
+                    views.append(
+                        ("record", seq, kind, [base + off for off, _ in fields])
+                    )
+                elif not linked and len(fields) == len(parts) - 1:
+                    for name, (off, _) in zip(parts[1:], fields):
+                        views.append(("scalar", name, base + off))
+            elif array and len(parts) in (2, 3, 4):
+                if (
+                    decl.count("*") > 1
+                    or (item and item not in ("Z", "int", "nat", "A"))
+                    or (len(parts) == 4 and not op.endswith("::seg"))
+                ):
+                    raise Unrepresentable("nested or abstract array")
+                ty = scalar_type(decl.split("*")[0])
+                width = _WIDTH[ty.removeprefix("unsigned ")]
+                start = extent(parts[1], values) if segment else 0
+                stop = extent(parts[2] if segment else parts[1], values)
+                if not 0 <= start <= stop or stop - start > 128:
+                    raise Unrepresentable("array range")
+                tail = re.fullmatch(
+                    r"app\(\s*(\w+)\s*,\s*cons\(\s*0\s*,\s*nil\s*\)\s*\)", seq
+                )
+                if tail:
+                    seq = tail[1]
+                addresses = []
+                for i in range(stop - start):
+                    addr = base + (start + i) * width
+                    if uninitialized:
+                        value = None
+                    elif tail and start + i + 1 == stop:
+                        value = 0
+                    else:
+                        value = element(seq, i)
+                    mem.put(addr, ty, value)
+                    mem.blocks[addr] = base
+                    addresses.append(addr)
+                if (
+                    not uninitialized
+                    and not op.endswith("_shape")
+                    and (
+                        not tail
+                        or compact
+                        or seq not in sizes
+                        or sizes[seq] == len(addresses) - 1
+                    )
+                ):
+                    views.append(("array", seq, addresses[:-1] if tail else addresses))
+            elif (
+                not tag
+                and len(roots) >= 1
+                and kind
+                and kind not in ("Z", "int", "nat")
+                and not item
+            ):
+                # An opaque record view over several scalar pointers.
+                addresses = []
+                for index, name in enumerate(roots):
+                    cell = args[name]
+                    ty = scalar_type(params[name].declaration.rsplit("*", 1)[0])
+                    mem.put(cell, ty, index + 1)
+                    addresses.append(cell)
+                views.append(("record", seq, kind, addresses))
+            elif op == "undef_data_at" and len(parts) in (1, 2):
+                ty = scalar_type(
+                    parts[1] if len(parts) == 2 else decl.rsplit("*", 1)[0]
+                )
+                mem.put(base, ty, None)
+            elif op in ("store", "data_at") and len(parts) in (2, 3):
+                ty = scalar_type(
+                    parts[1] if len(parts) == 3 else decl.rsplit("*", 1)[0]
+                )
+                mem.put(base, ty, extent(seq, values))
+                views.append(("scalar", seq, base))
+        except (Unrepresentable, KeyError, IndexError, TypeError) as exc:
+            mem.skipped.append(str(exc))
+    for view, *parts in views:
+        try:
+            if view == "scalar":
+                name, addr = parts
+                if name in generated:
+                    mem.bind(name, [addr], mem.read(addr))
+            elif view == "array":
+                name, addresses = parts
+                if name in generated and name in sizes:
+                    mem.bind(name, addresses, [mem.read(a) for a in addresses])
+            elif view == "record":
+                name, kind, addresses = parts
+                if name in generated:
+                    ctor, _ = _constructor(signatures, kind, len(addresses))
+                    mem.bind(
+                        name,
+                        addresses,
+                        {"ctor": ctor, "args": [mem.read(a) for a in addresses]},
+                    )
+            elif view == "records":
+                if parts[3] in generated:
+                    _record_views(mem, *parts, signatures)
+            elif view == "tree":
+                base, desc, name, kind = parts
+                if name in generated:
+                    mem.bind(
+                        name,
+                        sorted(mem.cells),
+                        _fold_tree(mem, base, desc, kind, signatures),
+                    )
+        except (Unrepresentable, KeyError, StopIteration) as exc:
+            mem.unbound.append(str(exc))
+    return mem

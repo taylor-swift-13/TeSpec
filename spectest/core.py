@@ -1536,6 +1536,24 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _wait4_darwin(process, timeout):
+    """Reap a non-piped child and collect Darwin byte RSS with a deadline."""
+    deadline = time.monotonic() + timeout
+    while True:
+        pid, status, usage = os.wait4(process.pid, os.WNOHANG)
+        if pid:
+            process.returncode = os.waitstatus_to_exitcode(status)
+            return {
+                "max_process_rss_kib": (usage.ru_maxrss + 1023) // 1024,
+                "user_seconds": usage.ru_utime,
+                "system_seconds": usage.ru_stime,
+            }
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(process.args, timeout)
+        time.sleep(min(0.01, remaining))
+
+
 def _run_measured(
     command: list[str], *, cwd: Path, timeout: float, metrics_path: Path
 ) -> tuple[subprocess.CompletedProcess[str], int | None, float | None]:
@@ -2034,7 +2052,8 @@ def run_job(
             function,
         )
 
-    from .instance import NoInstance, check_observation, propose
+    from .instance import NoInstance, check_observation
+    from .concrete_search import search
 
     automatic, bind_cases = _job_bind_cases(job)
 
@@ -2083,8 +2102,10 @@ def run_job(
         }
         try:
             if automatic:
-                case, generated = propose(
-                    source, signatures, function, case, config.architecture_bits
+                info = case_result["memory_search"] = {}
+                case, generated, memory = search(
+                    source, signature_source, signatures, source_path, function,
+                    case, config, case_dir, info,
                 )
                 case_result.update(
                     arguments=case.arguments,
@@ -2144,6 +2165,13 @@ def run_job(
             if automatic:
                 try:
                     check_observation(verdict, completed.stdout, generated)
+                    if memory is not None:
+                        actual = verdict.get("instance", {}).get("initial_memory")
+                        info["exact_memory_match"] = memory.matches(actual)
+                        if memory.sources:
+                            info["observed_read_addresses"] = memory.readback(
+                                actual, (value for value in case.arguments.values() if type(value) is int)
+                            )
                 except JobError as error:
                     verdict.update(
                         status="ERROR", overall="ERROR", satisfied=None,

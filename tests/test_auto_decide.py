@@ -138,10 +138,9 @@ class AutoDecideTests(unittest.TestCase):
         report = run_auto(native, self.root / "threshold-auto", timeout_ms=10000)
         self.assertEqual([c["status"] for c in report["results"]], ["PASS", "FAIL"])
         for case in report["results"]:
-            self.assertEqual(
-                case["evidence"],
-                {"decision_backend": "auto-decide", "certificate": "NOT_CHECKED"},
-            )
+            self.assertEqual(case["evidence"]["decision_backend"], "auto-decide")
+            self.assertEqual(case["evidence"]["certificate"], "KERNEL_CHECKED")
+            self.assertEqual(case["evidence"]["reconstruction"], case["reconstruction"]["artifact"])
             (item,) = case["auto_route"]["results"]
             self.assertEqual(item["certificate"], "KERNEL_CHECKED")
 

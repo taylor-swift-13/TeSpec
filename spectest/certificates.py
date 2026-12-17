@@ -19,7 +19,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 
-from .core import COQ_VERSION_RE, JobError, _coq_load_path_args, _runtime_coq_module, _coq_required_modules
+from .core import COQ_VERSION_RE, JobError, _coq_load_path_args, _runtime_coq_module, _coq_required_modules, _wait4_darwin
 from .kernel_replay import KernelReplayCache
 
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
@@ -623,7 +623,11 @@ def check_certificate(
             if limit <= 0:
                 raise JobError("invalid ITP candidate process address-space limit")
             checked_command = ["/usr/bin/prlimit", "--as=" + str(limit), "--", *command]
-        measured = [
+        # BSD time lacks GNU -f, and macOS has no /usr/bin/timeout.
+        # Run the very same checker in the controller's process group
+        # wrapper and measure CPU and peak memory using wait4.
+        direct = sys.platform == "darwin"
+        measured = checked_command if direct else [
             "/usr/bin/time",
             "--quiet",
             "-f",
@@ -648,15 +652,23 @@ def check_certificate(
                     **({"pass_fds": tuple(job_fds)} if job_fds else {}),
                 )
                 try:
-                    code = process.wait(timeout=timeout + 10)
+                    if direct:
+                        usage = _wait4_darwin(process, timeout)
+                        code = process.returncode
+                        resource.write_text(json.dumps(usage))
+                    else:
+                        code = process.wait(timeout=timeout + 10)
                     if code in (124, 137) and time.monotonic() - start >= timeout:
                         code = "TIMEOUT"
                 except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
                     process.wait()
                     code = "TIMEOUT"
         resources = None
-        if resource.exists():
+        if resource.exists() and (not direct or code != "TIMEOUT"):
             try:
                 resources = json.loads(resource.read_text())
             except json.JSONDecodeError:

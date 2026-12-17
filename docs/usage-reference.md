@@ -43,9 +43,19 @@
 
 一次 PASS 仅覆盖本次初态。已完全指定的输入违反 Require 时为 INVALID。自动搜索失败或生成的候选被拒绝时为 UNKNOWN。缺少函数体、使用外部契约的符号结果、循环截断、多个返回状态、内存未具体化或存在未决 VC 也可能得到 UNKNOWN。更复杂的高阶谓词、递归堆、自定义归纳类型和多维数组常需显式绑定或额外证明。当前具体堆检查以 32 位目标布局为准。
 
+### 从 C 内存恢复绑定
+
+在 `auto_bind` 下，生成器先根据 C 参数、目标机布局和 Require 的数值约束选择对象大小及地址。它分配有类型的单元，从数组、记录字段和指针连接中读取标量、列表或树，并保留已显式给定的输入。初次尝试失败时可以重试空结构、小结构及非空地址上的零长度结构。搜索最多尝试五组偏好，进入新尝试前检查四秒或作业时限中较小的预算。执行器仍用完整的原始 Require 和选中的绑定执行一次。
+
+`results[].memory_search` 中的 `plan` 记录候选单元及逻辑变量的读地址。`exact_memory_match` 比较完整内存，`observed_read_addresses` 在内部节点重分配后核对根地址、字段偏移、类型、值和指针连接。值为 `null` 表示无法从观测确认整个计划。正式判断以 QCP 实际接纳的初态、实际返回值及终态为准。
+
+当原始入口无法完成执行时，`physical_replay` 可提供独立的诊断轨迹。该入口把 Require 替换为选中的具体单元。若高阶逻辑变量无法绑定，使用占位的 `Ensure emp` 并记录 `NOT_CHECKED`。必要时仅对诊断副本移除函数体内的证明注释，标为 `body_annotations: OMITTED`。即使保留并提交了原 Ensure，原 Require 仍为 `NOT_ESTABLISHED`，回放不参与整例判定。
+
 ## Auto 后端与原生结果
 
 `run`、`check` 和 `run_job` 默认运行 Auto。使用 `--backend native` 或 `run_job(path, backend="native")` 可直接取得原生报告。预算参数 `--smt-timeout-ms` 和 `--rocq-timeout-ms` 分别控制单次 SMT 查询和单次原始目标内核检查。Python 参数为 `smt_timeout_ms` 和 `rocq_timeout_ms`。默认值为 2000 和 10000，取值范围均为 1 到 60000 毫秒。
+
+默认 Auto 对候选结论执行[自动证明重建](auto.md#自动证明重建automatic-proof-reconstruction)。未能核验的候选结论保存在 `results[].reconstruction.proposed_status`，最终状态为 `UNKNOWN`。
 
 默认输出的 `report.json` 包含原生报告路径 `native_report`、逐例 `auto_route` 和尚需处理的 `itp_vcs`。自动生成的绑定见 `resolved_binds` 指向的文件。旧作业要删除 `qcp.spatial_smt` 和 `qcp.spatial_smt_timeout_ms`，这两个字段会触发配置错误。
 

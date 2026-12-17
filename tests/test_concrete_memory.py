@@ -1,0 +1,124 @@
+"""C input construction and observation independent of benchmark names."""
+
+from types import SimpleNamespace
+import unittest
+
+from spectest.concrete_memory import Memory, Unrepresentable, _fold_tree, plan
+from spectest.concrete_search import _c_body
+
+
+def aggregate(pointers):
+    fields = [
+        {"offset": 0, "type": {"kind": "basic", "name": "int"}, "name": "payload"}
+    ]
+    fields.extend(
+        {"offset": 4 * (i + 1), "type": {"kind": "pointer"}, "name": "link" + str(i)}
+        for i in range(pointers)
+    )
+    return {
+        "kind": "struct",
+        "defined": True,
+        "name": "edge",
+        "fields": fields,
+        "size": 4 * len(fields),
+    }
+
+
+class ReadBackTests(unittest.TestCase):
+    def test_scalar_storage_bounds_and_overlap(self):
+        h = Memory(32)
+        h.put(128, "int", -2)
+        for x in [
+            (130, "short", 1),
+            (1, "int", 1),
+            (0, "char", 1),
+            (256, "unsigned char", -1),
+            (256, "void*", 2**32),
+            (256, "int", True),
+            (2**32, "char", 0),
+        ]:
+            with self.assertRaises(Unrepresentable):
+                h.put(*x)
+        h.put(132, "int", None)
+        with self.assertRaises(Unrepresentable):
+            h.read(132)
+        self.assertIn("undef_data_at(132,int)", h.assertion())
+
+    def test_follow_recursive_links_check_aliases_and_payload(self):
+        h = plan(
+            "relation(root, xs)",
+            {
+                "root": SimpleNamespace(
+                    pointer_like=True, declaration="struct edge *root"
+                )
+            },
+            {"root": 128},
+            {"xs": "list Z"},
+            SimpleNamespace(producers={}),
+            {"aggregates": [aggregate(1)]},
+            {},
+            {"xs": 2},
+            None,
+            {"xs"},
+            32,
+        )
+        self.assertEqual(h.bindings, {"xs": [1, 2]})
+        seen = [
+            {"address": 128, "type": "signed int", "value": 1},
+            {"address": 132, "type": "PTR", "value": 4096},
+            {"address": 4096, "type": "signed int", "value": 2},
+            {"address": 4100, "type": "PTR", "value": 0},
+        ]
+        self.assertFalse(h.matches(seen))
+        self.assertEqual(h.readback(seen, [128]), {"xs": [128, 132, 4096, 4100]})
+        for index, value in [(2, 42), (1, 128), (3, 4096)]:
+            variant = [dict(x) for x in seen]
+            variant[index]["value"] = value
+            self.assertIsNone(h.readback(variant, [128]))
+        self.assertIsNone(h.readback(seen, []))
+
+    def test_binary_tree_folds_actual_children_and_rejects_sharing(self):
+        shapes = SimpleNamespace(
+            producers={"Shape": [("tip", ()), ("node", ("Shape", "Z", "Shape"))]}
+        )
+        h = Memory(32)
+        for addr, value, left, right in [
+            (96, 8, 128, 160),
+            (128, 5, 0, 0),
+            (160, 17, 0, 0),
+        ]:
+            h.put(addr, "int", value)
+            h.put(addr + 4, "void*", left)
+            h.put(addr + 8, "void*", right)
+        tree = _fold_tree(h, 96, aggregate(2), "Shape", shapes)
+        left, root, right = tree["args"]
+        self.assertEqual((left["args"][1], root, right["args"][1]), (5, 8, 17))
+        for target in (96, 128):
+            h.cells[104] = ("void*", target)
+            with self.assertRaises(Unrepresentable):
+                _fold_tree(h, 96, aggregate(2), "Shape", shapes)
+
+    def test_compound_extent_and_explicit_bindings(self):
+        args = (
+            "SomeArray::seg(data,1,1+count,seq)",
+            {"data": SimpleNamespace(pointer_like=True, declaration="int *data")},
+            {"data": 128, "count": 2},
+            {"seq": "list Z"},
+            None,
+            None,
+            {},
+            {"seq": 2},
+            lambda _, i: 8 - i,
+        )
+        h = plan(*args, {"seq"}, 32)
+        self.assertEqual(h.sources["seq"], [132, 136])
+        self.assertEqual(h.bindings["seq"], [8, 7])
+        self.assertEqual(plan(*args, set(), 32).bindings, {})
+
+    def test_c_only_projection_is_local(self):
+        source = 'int f() /*@ Require emp Ensure emp */ { char *s="/*@ } */"; /*@ Inv X */ return 1; } int g() { /*@ Inv Y */ return 0; }'
+        self.assertEqual(_c_body(source, "f"), source.replace("/*@ Inv X", "/*  Inv X"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -143,7 +143,18 @@ def _structured_value(ty, signatures, dimensions=()):
     return build(ty, dimensions, (), 1)
 
 
-def propose(source, signatures, function, case, bits):
+def propose(
+    source,
+    signatures,
+    function,
+    case,
+    bits,
+    *,
+    layout=None,
+    trace=None,
+    sample=None,
+    partial=False,
+):
     from .core import (
         _c_parameters,
         _consume_balanced,
@@ -185,6 +196,8 @@ def propose(source, signatures, function, case, bits):
     ctx = z3.Context()
     opt = z3.Optimize(ctx=ctx)
     opt.set(timeout=750)
+    length_hint = 3 if sample is None else max(0, sample)
+    compact = sample == 0
     names, lengths, elements, defaults = {}, {}, {}, []
     explicit = {**case.arguments, **case.values}
     lists, indexed, literals, fp_hints = set(), set(), {}, {}
@@ -229,6 +242,10 @@ def propose(source, signatures, function, case, bits):
                 continue
             lo, hi = _range(p.declaration, p.pointer_like, bits)
             default = (i + 1) * 4096 if p.pointer_like else 1
+            if (compact and p.declaration.count("*") < 2) or (
+                sample == -1 and not p.pointer_like
+            ):
+                default = 0
         else:
             ty = info.values[name]
             if ty == "option Z" and not fixed:
@@ -265,7 +282,7 @@ def propose(source, signatures, function, case, bits):
                             opt.add(elements[name][idx] == _integer(item))
                 else:
                     opt.add(lengths[name] >= 0, lengths[name] <= MAX_LIST)
-                    opt.add_soft(lengths[name] == 3, weight=2)
+                    opt.add_soft(lengths[name] == length_hint, weight=2)
                 continue
             if ty not in (None, "Z", "int", "nat"):
                 if fixed:
@@ -280,7 +297,9 @@ def propose(source, signatures, function, case, bits):
         if (name in params and params[name].pointer_like) or name in addresses:
             pointers.append(var)
             if not fixed:
-                defaults.extend((var > 0, var % 4 == 0))
+                defaults.append(var % 4 == 0)
+                if not compact:
+                    defaults.append(var > 0)
         if fixed:
             value = _integer(explicit[name])
             if name in params and not lo <= value <= hi:
@@ -326,6 +345,11 @@ def propose(source, signatures, function, case, bits):
         # Never evaluate source text. Unknown predicates weaken proposals only;
         # the complete original expression is always checked by the executor.
         expr = _strip_outer_parentheses(expr)
+        # Quantified witnesses are not C inputs. Only use the other
+        # conjuncts when the binder cannot shadow a known free name.
+        quantified = re.fullmatch(r"exists\s+([a-zA-Z_]\w*)\s*,(.*)", expr, re.S)
+        if quantified and quantified[1] not in names.keys() | lengths.keys():
+            return hints(quantified[2])
         if re.match(r"(?:exists|forall)\b", expr) or (
             "=>" in expr
             and any(len(list(_parts(expr, op))) > 1 for op in ("=>", "<=>"))
@@ -365,8 +389,18 @@ def propose(source, signatures, function, case, bits):
         parts = _split_top_level(args, ",")
         if match[1] == "full_shape":
             if len(parts) == 2 and parts[1] in names:
-                opt.add_soft(names[parts[1]] == 3, weight=2)
+                opt.add_soft(names[parts[1]] == length_hint, weight=2)
             continue
+        if sample is not None and len(parts) == 3:
+            terminated = re.fullmatch(
+                r"app\(\s*(\w+)\s*,\s*cons\(\s*0\s*,\s*nil\s*\)\s*\)", parts[-1].strip()
+            )
+            if terminated and terminated[1] in lengths:
+                try:
+                    dim = term(ast.parse(parts[1].strip(), mode="eval").body)
+                    opt.add_soft(lengths[terminated[1]] + 1 == dim, weight=5)
+                except (ValueError, KeyError, SyntaxError, TypeError, z3.Z3Exception):
+                    pass
         if len(parts) < 3 or parts[-1] not in lengths:
             continue
         seq = parts[-1]
@@ -379,7 +413,7 @@ def propose(source, signatures, function, case, bits):
             shapes[seq] = dims[1:]
     for constraint in defaults:
         opt.add_soft(constraint)
-    if len(pointers) > 1:
+    if len(pointers) > 1 and not compact:
         opt.add_soft(z3.Distinct(*pointers), weight=4)
     if not generated:
         return replace(case, spec=spec.name), generated
@@ -418,12 +452,44 @@ def propose(source, signatures, function, case, bits):
             return list(range(1, length + 1))
         return [read(elements[name][i]) for i in range(length)]
 
-    return replace(
-        case,
-        arguments={k: value(k) for k in params},
-        values={k: value(k) for k in info.values},
-        spec=spec.name,
-    ), generated
+    args = {k: value(k) for k in params}
+    from .concrete_memory import plan
+
+    def element(name, index):
+        if name in explicit and name not in generated:
+            seq = explicit[name]
+            if not isinstance(seq, list) or index >= len(seq):
+                raise KeyError("explicit sequence length")
+            return _integer(seq[index])
+        if name in indexed and name in elements:
+            return read(elements[name][index])
+        return index + 1 if sample is None else max(0, sample)
+
+    heap = plan(
+        require,
+        params,
+        args,
+        info.values,
+        signatures,
+        layout,
+        {k: read(v) for k, v in names.items()},
+        {k: read(v) for k, v in lengths.items()},
+        element,
+        set(generated),
+        bits,
+        compact=compact,
+    )
+    if trace is not None:
+        trace["memory"] = heap
+    bindings = {}
+    for k in info.values:
+        try:
+            bindings[k] = heap.bindings[k] if k in heap.bindings else value(k)
+        except NoInstance:
+            if not partial or trace is None:
+                raise
+            trace.setdefault("unresolved", []).append(k)
+    return replace(case, arguments=args, values=bindings, spec=spec.name), generated
 
 
 def check_observation(verdict, output, generated):

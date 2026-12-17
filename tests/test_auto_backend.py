@@ -88,6 +88,17 @@ def sample(goal=EMPTY):
     return deepcopy(case), deepcopy(raw)
 
 
+def assert_unproved(test, case, proposal):
+    # Synthetic manifests have no checked Rocq closure. Inspect both the
+    # solver's proposal and the public verdict when reconstruction fails.
+    test.assertEqual(case["reconstruction"]["proposed_status"], proposal)
+    test.assertEqual(case["reconstruction"]["status"], "UNKNOWN")
+    test.assertEqual(case["status"], "UNKNOWN")
+    test.assertEqual(case["test_result"], "UNKNOWN")
+    test.assertIsNone(case["satisfied"])
+    test.assertTrue(case["auto_route"]["itp_required"])
+
+
 class AutoBackendTests(unittest.TestCase):
     def apply(self, case, raw, mutate=None):
         temp = tempfile.TemporaryDirectory()
@@ -126,10 +137,8 @@ class AutoBackendTests(unittest.TestCase):
 
     def test_missing_ownership_becomes_fail(self):
         case, root = self.apply(*sample())
-        self.assertEqual(case["status"], "FAIL")
-        self.assertEqual(case["test_result"], "FAIL")
+        assert_unproved(self, case, "FAIL")
         self.assertEqual(case["phases"]["postcondition"], "FAIL")
-        self.assertFalse(case["auto_route"]["itp_required"])
         self.assertEqual(case["evidence"]["certificate"], "NOT_CHECKED")
         evidence = json.loads((root / "vc-0000.json").read_text())
         self.assertEqual(len(evidence["countermodel"]["heap"]), 4)
@@ -137,9 +146,7 @@ class AutoBackendTests(unittest.TestCase):
 
     def test_valid_return_can_pass_with_complete_coverage(self):
         case, _ = self.apply(*sample(PRE))
-        self.assertEqual(case["status"], "PASS")
-        self.assertTrue(case["satisfied"])
-        self.assertFalse(case["auto_route"]["itp_required"])
+        assert_unproved(self, case, "PASS")
 
     def test_unsupported_predicate_keeps_itp(self):
         case, _ = self.apply(*sample("PROP[]\nLOCAL[]\nSEP[listrep(4096)]\n"))
@@ -203,8 +210,11 @@ def ineligible(field, value):
             case, _ = self.apply(case, raw)
             solve.assert_not_called()
         info = case["auto_route"]
-        for key in ("status", "reason", "phases", "overall", "test_result", "satisfied"):
-            self.assertEqual(case[key], baseline[key])
+        if field == "status" and value in {"PASS", "FAIL", "INVALID"}:
+            assert_unproved(self, case, value)
+        else:
+            for key in ("status", "reason", "phases", "overall", "test_result", "satisfied"):
+                self.assertEqual(case[key], baseline[key])
         self.assertEqual(case["vc_results"], baseline["vc_results"])
         self.assertEqual(info["attempted"], 0)
 
@@ -337,19 +347,17 @@ class AnnotationAdapterTests(unittest.TestCase):
 
     def test_array_split_annotation_passes(self):
         case, root = self.apply(*annotation_sample())
-        self.assertEqual(case["status"], "PASS")
+        assert_unproved(self, case, "PASS")
         self.assertEqual(case["phases"]["annotations"], "PASS")
         self.assertTrue(case["auto_route"]["parent_coverage"])
-        self.assertFalse(case["auto_route"]["itp_required"])
         evidence = json.loads((root / "vc-0000.json").read_text())
         self.assertEqual(evidence["input"]["check_mode"], "exact")
         self.assertEqual(evidence["certificate"], "NOT_CHECKED")
 
     def test_wrong_array_value_is_rejected(self):
         case, _ = self.apply(*annotation_sample(value=8))
-        self.assertEqual(case["status"], "FAIL")
+        assert_unproved(self, case, "FAIL")
         self.assertEqual(case["phases"]["annotations"], "FAIL")
-        self.assertFalse(case["auto_route"]["itp_required"])
 
     def test_dropped_local_scope_countermodel_keeps_parent_unknown(self):
         case, raw = annotation_sample(value=8)
@@ -372,7 +380,7 @@ class AnnotationAdapterTests(unittest.TestCase):
         case["abstraction_events"].extend(events)
         raw["spec_test"]["abstraction_events"] = deepcopy(case["abstraction_events"])
         case, _ = self.apply(case, raw)
-        self.assertEqual(case["status"], "PASS")
+        assert_unproved(self, case, "PASS")
 
     def test_unknown_event_and_unpaired_contract_stay_unknown(self):
         for event in [{"kind":"havoc","function":"helper","count":1},
@@ -449,8 +457,7 @@ class AnnotationAdapterTests(unittest.TestCase):
         raw["spec_test"]["vc_results"] = deepcopy(case["vc_results"])
         pending_case, pending_raw = deepcopy(case), deepcopy(raw)
         case, _ = self.apply(case, raw)
-        self.assertEqual(case["status"], "PASS")
-        self.assertFalse(case["auto_route"]["itp_required"])
+        assert_unproved(self, case, "PASS")
         pending_case["vc_results"][1]["goal"] = "PROP[]\nLOCAL[]\nSEP[opaque(4096)]\n"
         pending_raw["spec_test"]["vc_results"] = deepcopy(pending_case["vc_results"])
         pending_case, _ = self.apply(pending_case, pending_raw)
@@ -673,18 +680,22 @@ class NativeAnnotationIntegrationTests(unittest.TestCase):
             with self.subTest(values=values,index=index):
                 off, on = self.run_array(values,index)
                 self.assertIn(off["results"][0]["status"], ("UNKNOWN", "PASS"))
-                self.assertEqual(on["results"][0]["status"], "PASS")
+                result = on["results"][0]
+                self.assertEqual(result["reconstruction"]["proposed_status"], "PASS")
+                self.assertEqual(result["status"], "UNKNOWN")
+                self.assertEqual(bool(on["itp_vcs"]), bool(result["residual_vcs"]))
+                self.assertEqual(result["reconstruction"]["status"], "UNKNOWN")
                 pending = sum(vc["status"] == "UNKNOWN" for vc in off["results"][0]["vc_results"])
                 self.assertEqual(on["results"][0]["auto_route"]["attempted"], pending)
-                self.assertEqual(on["itp_vcs"], [])
 
     def test_wrong_values_and_ownership_are_rejected(self):
         for defect in ("wrong_value","duplicate_ownership"):
             with self.subTest(defect=defect):
                 off, on = self.run_array([13,-9,4,26],1,defect)
                 self.assertIn(off["results"][0]["status"], ["UNKNOWN","FAIL"])
-                self.assertEqual(on["results"][0]["status"], "FAIL")
-                self.assertNotEqual(on["results"][0]["status"], "PASS")
+                self.assertEqual(on["results"][0]["reconstruction"]["proposed_status"], "FAIL")
+                self.assertEqual(on["results"][0]["status"], "UNKNOWN")
+                self.assertTrue(on["itp_vcs"])
 
 
     def test_missing_resources_with_dropped_stack_scope_need_parent_check(self):
@@ -745,19 +756,18 @@ class ContractSampleAutoBackendTests(unittest.TestCase):
                 with self.subTest(strategy=strategy, mode=mode):
                     case, raw = contract_sample(strategy, mode)
                     case, _ = self.apply(case, raw)
-                    self.assertEqual(case["status"], "PASS", case)
+                    assert_unproved(self, case, "PASS")
                     self.assertEqual(case["result_scope"], "contract-and-invariant-model")
                     self.assertEqual(case["auto_route"]["result_scope"],
                                      "contract-and-invariant-model")
                     self.assertIn("executor_sha256", case["auto_route"])
-                    self.assertFalse(case["auto_route"]["itp_required"])
 
     def test_invalid_sampled_return_remains_a_model_counterexample(self):
         case, raw = contract_sample("inline", goal=EMPTY)
         case, _ = self.apply(case, raw)
-        self.assertEqual(case["status"], "FAIL", case)
+        assert_unproved(self, case, "FAIL")
         self.assertEqual(case["result_scope"], "contract-and-invariant-model")
-        self.assertEqual(case["reason"], "auto_spatial_invalid_parent")
+        self.assertEqual(case["reconstruction"]["proposed_reason"], "auto_spatial_invalid_parent")
 
     def test_incomplete_or_mismatched_sample_evidence_preserves_aggregate(self):
         mutations = [
@@ -809,7 +819,7 @@ class ContractSampleAutoBackendTests(unittest.TestCase):
         case["abstraction_events"].append(deepcopy(event))
         raw["spec_test"]["abstraction_events"].append(deepcopy(event))
         case, _ = self.apply(case, raw)
-        self.assertEqual(case["status"], "PASS", case)
+        assert_unproved(self, case, "PASS")
         self.assertEqual(case["result_scope"], "contract-and-invariant-model")
 
 
@@ -837,7 +847,7 @@ class ContractSymbolicAutoBackendTests(unittest.TestCase):
                 with self.subTest(strategy=strategy, mode=mode):
                     case, raw = self.symbolic(strategy, mode)
                     case, _ = self.apply(case, raw)
-                    self.assertEqual(case["status"], "PASS", case)
+                    assert_unproved(self, case, "PASS")
                     self.assertEqual(case["sampling_events"], [])
 
     def test_symbolic_inline_admission_rejects_bad_or_sampled_metadata(self):

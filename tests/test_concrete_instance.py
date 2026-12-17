@@ -55,7 +55,9 @@ class ConcreteInstanceTests(unittest.TestCase):
             "qcp": {"binary": str(BINARY), **(config or {})},
         }
         self.job.write_text(json.dumps({**job, **extra}))
-        return run_job(self.job, self.out)["results"]
+        # This suite exercises the executor protocol, including unproved
+        # observations. The public Auto verdict is tested in test_reconstruction.
+        return run_job(self.job, self.out, backend="native")["results"]
 
     def test_one_entry_and_no_disjunct_can_escape_input(self):
         cases = [{"args": {"x": n}} for n in (0, 1, 2)]

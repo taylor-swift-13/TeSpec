@@ -8,10 +8,12 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+from spectest.core import _wait4_darwin
 from spectest.proof_reuse import proof_key, publish_candidate, published_candidates  # noqa: E402
 from spectest.run_certificates import prepare_run_certificates, check_run_certificates  # noqa: E402
 
@@ -37,7 +39,8 @@ def token_usage(events):
 def run_agent(command, prompt, out, timeout):
     started = time.monotonic()
     resource_path = out / "agent.resources.json"
-    measured = [
+    direct = sys.platform == "darwin"
+    measured = command if direct else [
         "/usr/bin/time",
         "--quiet",
         "-f",
@@ -48,20 +51,24 @@ def run_agent(command, prompt, out, timeout):
     ]
     (out / "agent-prompt.txt").write_text(prompt)
     with (
+        (out / "agent-prompt.txt").open() as prompt_file,
         (out / "agent.stdout.jsonl").open("w") as stdout,
         (out / "agent.stderr.log").open("w") as stderr,
     ):
         process = subprocess.Popen(
             measured,
             cwd=ROOT,
-            stdin=subprocess.PIPE,
+            stdin=prompt_file if direct else subprocess.PIPE,
             stdout=stdout,
             stderr=stderr,
             text=True,
             start_new_session=True,
         )
         try:
-            process.communicate(prompt, timeout=timeout)
+            if direct:
+                resource_path.write_text(json.dumps(_wait4_darwin(process, timeout)))
+            else:
+                process.communicate(prompt, timeout=timeout)
             exit_code = process.returncode
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
@@ -69,7 +76,8 @@ def run_agent(command, prompt, out, timeout):
             exit_code = "TIMEOUT"
     resources = None
     try:
-        resources = json.loads(resource_path.read_text())
+        if not direct or exit_code != "TIMEOUT":
+            resources = json.loads(resource_path.read_text())
     except (OSError, ValueError):
         pass
     usage = token_usage((out / "agent.stdout.jsonl").read_text(errors="replace"))
