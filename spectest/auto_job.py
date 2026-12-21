@@ -9,7 +9,7 @@ from pathlib import Path
 from . import auto_route
 from .auto_bound_entry import admit_entries
 from .coq_objects import entry_dependency_cache
-from .core import JobError, _run_job
+from .core import JobError, _coq_required_modules, _run_job
 from .layout_job import prepare_auto_layout
 from .predicate_imports import audit_job, qualify_job
 
@@ -62,12 +62,53 @@ def execute_native(job, output, execute, *, guards):
     return retry, new_costs
 
 
-def _resolve_entries(job, output, native, pending, layout):
-    """Retry unresolved short imports only for entries without a native branch."""
-    if not pending or layout["status"] != "not_required":
+def _unqualified_post(case):
+    """A native execution may finish before Rocq sees the short import."""
+    if (
+        case["status"] != "UNKNOWN"
+        or case["reason"] != "residual_vc_requires_proof"
+        or not (case.get("instance") or {}).get("complete")
+    ):
+        return False
+    name = case.get("vc", {}).get("files", {}).get("goal")
+    if not name or not Path(name).is_file():
+        return False
+    return any(
+        "." not in module for module in _coq_required_modules(Path(name).read_text())
+    )
+
+
+def _same_execution(original, staged):
+    fields = (
+        "arguments",
+        "bindings",
+        "type_bindings",
+        "spec",
+        "target_layout",
+        "instance",
+    )
+    return (
+        staged.get("status") == original["status"]
+        and staged.get("precondition_result")
+        == original.get("precondition_result")
+        == "SAT"
+        and all(
+            key in original and key in staged and staged[key] == original[key]
+            for key in fields
+        )
+    )
+
+
+def _resolve_predicates(job, output, native, pending, layout):
+    """Resolve missing imports for pending entries and concrete residual VCs."""
+    if layout["status"] != "not_required":
         return native, pending
     try:
-        audit = audit_job(job, case_ids=pending.keys())
+        completed = {c["id"]: c for c in native["results"] if _unqualified_post(c)}
+        selected = pending.keys() | completed.keys()
+        if not selected:
+            return native, pending
+        audit = audit_job(job, case_ids=selected)
         layout["predicate_imports"] = audit
         if not audit["eligible"]:
             if any(
@@ -102,18 +143,24 @@ def _resolve_entries(job, output, native, pending, layout):
             for key in ("binary_sha256", "runtime_source_sha256")
         ):
             raise JobError("execution context changed during predicate resolution")
-        if audit_job(job, case_ids=pending.keys()) != audit:
+        if audit_job(job, case_ids=selected) != audit:
             raise JobError("changed predicate resolution")
+        by_id = {case["id"]: case for case in staged["results"]}
+        if any(
+            key not in by_id or not _same_execution(case, by_id[key])
+            for key, case in completed.items()
+        ):
+            raise JobError("changed concrete execution after qualifying imports")
         layout.update(
             prepared,
             original_source_sha256=audit["source_sha256"],
             original_job_sha256=audit["job_sha256"],
             resolved_report=staged["report"],
         )
-        by_id = {case["id"]: case for case in staged["results"]}
         choices = {key: retry[key] for key in pending.keys() & retry.keys()}
         results = [
-            by_id[c["id"]] if c["id"] in choices else c for c in native["results"]
+            by_id[c["id"]] if c["id"] in choices or c["id"] in completed else c
+            for c in native["results"]
         ]
         return dict(native, results=results), choices
     except (JobError, OSError, ValueError, subprocess.SubprocessError) as error:
@@ -153,7 +200,7 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
     if evidence.exists():
         evidence = Path(tempfile.mkdtemp(dir=output, prefix="auto-"))
     match_started = time.monotonic()
-    resolved, attempts = _resolve_entries(job, output, native, pending, layout)
+    resolved, attempts = _resolve_predicates(job, output, native, pending, layout)
     checked = admit_entries(resolved, attempts, rocq_timeout_ms, output)
     match_seconds = time.monotonic() - match_started
     report = auto_route.run_auto(

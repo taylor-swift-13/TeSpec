@@ -328,7 +328,7 @@ def propose(
             return elements[t.value.id][term(t.slice)]
         if isinstance(t, ast.Call) and isinstance(t.func, ast.Name):
             if (
-                t.func.id == "Zlength"
+                t.func.id in ("Zlength", "string_length")
                 and len(t.args) == 1
                 and isinstance(t.args[0], ast.Name)
             ):

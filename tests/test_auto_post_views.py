@@ -1,0 +1,287 @@
+"""Post witnesses must preserve both the replay and the original proof context."""
+
+import hashlib
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from spectest.auto_bound_entry import bound_post_program
+from spectest.auto_decide import _verified_assumptions
+from spectest.auto_job import _same_execution
+from spectest.auto_post_views import checked_sizes, list_terms, scalar_runs, size_checks
+from spectest.concrete_memory import plan
+from spectest.core import _coq_load_path_args, bundled_qcip_root
+from spectest.heap_encoding import Unsupported
+from spectest.layout import generate_layout_source, target_layout_digest
+
+
+def cell(address, value, type_name="signed int"):
+    return {"type": type_name, "address": address, "value": value}
+
+
+def variant_layout():
+    def field(identity, name, offset, desc):
+        return {
+            "id": identity,
+            "name": name,
+            "offset": offset,
+            "size": 4,
+            "alignment": 4,
+            "computational": True,
+            "type": desc,
+        }
+
+    return {
+        "schema": "sac-target-layout/v1",
+        "architecture_bits": 32,
+        "memory_rules": "naive_C_Rules",
+        "pointer_size": 4,
+        "aliases": [],
+        "aggregates": [
+            {
+                "id": 1,
+                "name": "Packet",
+                "kind": "struct",
+                "defined": True,
+                "alignment": 4,
+                "size": 8,
+                "fields": [
+                    field(3, "discriminant", 0, {"kind": "enum", "id": 42}),
+                    field(4, "data", 4, {"kind": "union", "id": 2}),
+                ],
+            },
+            {
+                "id": 2,
+                "name": "Payload",
+                "kind": "union",
+                "defined": True,
+                "alignment": 4,
+                "size": 4,
+                "fields": [
+                    field(5, "link", 0, {"kind": "pointer"}),
+                    field(6, "code", 0, {"kind": "basic", "name": "int"}),
+                ],
+            },
+        ],
+    }
+
+
+class MemoryViewTests(unittest.TestCase):
+    def test_runs_respect_holes_pointers_and_uninitialized_storage(self):
+        final = [
+            cell(20, 5),
+            cell(4, 2),
+            cell(8, 1),
+            cell(24, None),
+            cell(28, 8),
+            cell(32, 40, "PTR"),
+            cell(36, 6),
+        ]
+        self.assertEqual(list(scalar_runs(final)), [[2, 1], [5], [8], [6]])
+        hints = {"records": [{"ctor": "pair_of", "args": [555, 666]}]}
+        terms = list_terms(final, hints)
+        self.assertIn("((pair_of (2) (1)) :: nil)%list", terms)
+        self.assertEqual(sum("pair_of" in term for term in terms), 1)
+        self.assertNotIn("555", str(terms))
+        hints["records"][0]["ctor"] = "pair_of). Abort. ("
+        self.assertNotIn("Abort", str(list_terms(final, hints)))
+
+    def test_resolving_imports_cannot_change_an_execution(self):
+        original = {
+            "status": "UNKNOWN",
+            "precondition_result": "SAT",
+            "arguments": {"p": 4},
+            "bindings": {"z": 6},
+            "type_bindings": {},
+            "spec": "bound",
+            "target_layout": {},
+            "instance": {
+                "complete": True,
+                "return_value": 7,
+                "final_memory": [cell(4, 7)],
+            },
+        }
+        self.assertTrue(_same_execution(original, dict(original)))
+        for patch in (
+            {"bindings": {}},
+            {"precondition_result": "UNKNOWN"},
+            {"instance": dict(original["instance"], return_value=8)},
+            {"instance": dict(original["instance"], final_memory=[])},
+        ):
+            self.assertFalse(_same_execution(original, {**original, **patch}))
+
+    def test_one_active_union_member_and_replay(self):
+        args = (
+            "owns(p, value)",
+            {"p": SimpleNamespace(pointer_like=True, declaration="struct Packet *p")},
+            {"p": 256},
+            {"value": "Atom"},
+            SimpleNamespace(producers={"Atom": [("atom_of", ("Z",))]}),
+            variant_layout(),
+            {},
+            {},
+            None,
+        )
+        h = plan(*args, {"value"}, 32)
+        self.assertEqual(h.skipped, [])
+        self.assertEqual(h.cells, {256: ("int", 1), 260: ("int", 1)})
+        self.assertEqual(h.sources["value"], [256, 260])
+        self.assertEqual(h.bindings["value"], {"ctor": "atom_of", "args": [1]})
+        self.assertEqual(plan(*args, set(), 32).cells, h.cells)
+
+    def test_char_sequence_excludes_only_terminator(self):
+        args = (
+            "owns(buf, chars)",
+            {"buf": SimpleNamespace(pointer_like=True, declaration="const char *buf")},
+            {"buf": 256},
+            {"chars": "list Z"},
+            None,
+            None,
+            {},
+            {"chars": 2},
+        )
+        h = plan(*args, None, {"chars"}, 32)
+        self.assertEqual(h.bindings, {"chars": [65, 66]})
+        self.assertEqual(h.read(258), 0)
+        fixed = plan(*args, lambda _, i: [77, 78][i], set(), 32)
+        self.assertEqual(
+            fixed.cells, {256: ("char", 77), 257: ("char", 78), 258: ("char", 0)}
+        )
+        self.assertEqual(fixed.bindings, {})
+
+    def test_enum_field_width_must_be_consistent(self):
+        layout = variant_layout()
+        self.assertIn('"discriminant"', generate_layout_source(layout))
+        fields = layout["aggregates"][0]["fields"]
+        fields[1].update(type=fields[0]["type"], size=2)
+        with self.assertRaisesRegex(ValueError, "enum width"):
+            generate_layout_source(layout)
+
+
+class LayoutPremiseTests(unittest.TestCase):
+    def test_only_pinned_unique_matching_declarations(self):
+        layout = variant_layout()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "library.v"
+            path.write_text(
+                'Axiom width : sizeof_front_end_type (FET_alias "Packet") = 8.\n'
+                'Axiom wrong : sizeof_front_end_type (FET_alias "Packet") = 4.\n'
+                "Axiom unrelated : False.\n"
+                '(* Axiom commented : sizeof_front_end_type (FET_alias "Packet") = 8. *)\n'
+            )
+            module = "TeSpecLayout_" + "f" * 24
+            dep = {
+                "module": module,
+                "staged": str(path),
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }
+            attempt = {
+                "target_layout_sha256": target_layout_digest(layout),
+                "layout_premises": {"Packet": 8, "Payload": 4},
+                "proof": {"certificate": "KERNEL_CHECKED"},
+            }
+            case = {
+                "target_layout": layout,
+                "vc": {"target_layout": layout, "coq_dependencies": [dep]},
+                "entry_match": {"status": "MATCHED", "attempts": [attempt]},
+            }
+            sizes = checked_sizes(case)
+            self.assertEqual(sizes, {"width": (module + ".width", "Packet", 8)})
+            self.assertIn("type of " + module + ".width", size_checks(sizes))
+            self.assertIn("constr_eq actual expected", size_checks(sizes))
+            case["vc"]["coq_dependencies"].append(
+                dict(dep, module="TeSpecLayout_" + "a" * 24)
+            )
+            self.assertEqual(checked_sizes(case), {})
+            case["vc"]["coq_dependencies"].pop()
+            attempt["layout_premises"]["Packet"] = 4
+            self.assertEqual(checked_sizes(case), {})
+            attempt["layout_premises"]["Packet"] = 8
+            path.write_text("Axiom width : False.")
+            with self.assertRaises(Unsupported):
+                checked_sizes(case)
+
+    def test_assumptions_remain_local_to_the_checked_identity(self):
+        sizes = {"width": ("Module.width", "Packet", 8)}
+        log = (
+            "TESPEC_DECIDE_ASSUMPTIONS\nTESPEC_DECIDE_ROOT 0\nAxioms:\n"
+            'width : sizeof_front_end_type (FET_alias "Packet") = 8\n'
+            "TESPEC_LOCATE width\nConstant Module.width\n"
+        )
+        self.assertEqual(_verified_assumptions(log, 1, sizes=sizes), ["Module.width"])
+        with self.assertRaises(Unsupported):
+            _verified_assumptions(log, 1)
+        with self.assertRaises(Unsupported):
+            _verified_assumptions(
+                log.replace("Module.width", "Other.width"), 1, sizes=sizes
+            )
+        with self.assertRaises(Unsupported):
+            _verified_assumptions(
+                log.replace("Axioms:", "Axioms:\nbad : False"), 1, sizes=sizes
+            )
+
+
+@unittest.skipUnless(
+    os.environ.get("TESPEC_COQ_INTEGRATION"), "requires QCP Rocq runtime"
+)
+class PostProgramTests(unittest.TestCase):
+    def compile_goal(self, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "Post.v"
+            path.write_text(
+                """From SimpleC.Verification Require Import VCPrelude.
+Import naive_C_Rules.
+Local Open Scope sac.
+Local Open Scope Z_scope.
+"""
+                + text
+            )
+            args = _coq_load_path_args(bundled_qcip_root() / "SeparationLogic", root)
+            return subprocess.run(
+                [os.environ.get("COQC", "coqc"), "-q", *args, str(path)],
+                cwd=root,
+                timeout=20,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+    def test_checked_type_cannot_be_replaced_by_another_equality(self):
+        checks = size_checks({"width": ("Local.width", "Packet", 8)})
+        header = """Module Local.
+Axiom width : sizeof_front_end_type (FET_alias "Packet"%string) = 8.
+End Local.
+"""
+        valid = self.compile_goal(header + checks)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        for wrong in [
+            header.replace("= 8", "= 9"),
+            header.replace('"Packet"', '"Other"'),
+        ]:
+            invalid = self.compile_goal(wrong + checks)
+            self.assertNotEqual(invalid.returncode, 0)
+
+    def test_witness_cannot_hide_a_wrong_cell_or_missing_resource(self):
+        final = [cell(132, -3), cell(128, 7)]
+        bindings = {"prior": [{"ctor": "bundle", "args": [1, 2]}]}
+        program = bound_post_program(["obligation"], final, bindings, {})
+        original = """Definition bundle (x y : Z) := (x,y).
+Definition obligation :=
+  128 # Int |-> 7 ** 132 # Int |-> (-3)
+  |-- EX (xs : list (Z * Z)),
+      “ xs = (bundle 7 (-3) :: nil)%list ” &&
+      (128 # Int |-> 7 ** 132 # Int |-> (-3)).
+"""
+        valid = self.compile_goal(original + program)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        _verified_assumptions(valid.stdout, 1)
+        for wrong in [
+            original.replace("|-> 7", "|-> 6", 1),
+            original.replace(" ** 132 # Int |-> (-3)", "", 1),
+        ]:
+            invalid = self.compile_goal(wrong + program)
+            self.assertNotEqual(invalid.returncode, 0)

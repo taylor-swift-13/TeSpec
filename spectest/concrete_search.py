@@ -18,7 +18,9 @@ def _trial(source, name, config, function, folder, deadline, *, layout=False):
     path = folder / "input.c"
     path.write_text(source, encoding="utf-8")
     cmd = core._qcp_command(config, path, function, name, folder / "vc")
-    cmd.append("--spec-test-preflight" if layout else "--concrete-instance")
+    cmd.append("--concrete-instance")
+    if layout:
+        cmd.append("--spec-test-preflight")
     if time.monotonic() >= deadline:
         return {}
     try:

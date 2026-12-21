@@ -310,6 +310,65 @@ def _record_views(mem, base, desc, count, seq, kind, signatures):
     mem.bind(seq, addresses, payload)
 
 
+def _tagged_view(mem, base, desc, layout, seq, kind, signatures, generated):
+    """Try a scalar alternative of an enum-tagged union, without overlaying arms.
+
+    The tag ordinal and constructor order are proposals only. The predicate
+    must establish their correspondence on the same observed cells.
+    """
+    if not base or not kind or len(desc["fields"]) != 2:
+        return False
+    tag, payload = desc["fields"]
+    if (
+        tag["type"]["kind"] != "enum"
+        or tag["size"] != 4
+        or payload["type"]["kind"] != "union"
+        or not tag["computational"]
+        or not payload["computational"]
+    ):
+        return False
+    records = {r["id"]: r for r in layout["aggregates"]}
+    union = records[payload["type"]["id"]]
+    if not union["defined"] or union["kind"] != "union":
+        return False
+    for ordinal, arm in enumerate(union["fields"]):
+        if not arm["computational"] or arm["offset"] != 0:
+            continue
+        typ = arm["type"]
+        if typ["kind"] == "struct":
+            record = records[typ["id"]]
+            if not record["defined"]:
+                continue
+            fields = record["fields"]
+        else:
+            fields = [arm]
+        if not fields or any(
+            not f["computational"] or f["type"]["kind"] != "basic" for f in fields
+        ):
+            continue
+        try:
+            ctor, _ = _constructor(signatures, kind, len(fields))
+            cells = [
+                (base + payload["offset"] + f["offset"], scalar_type(f["type"]["name"]))
+                for f in fields
+            ]
+        except Unrepresentable:
+            continue
+        discriminant = base + tag["offset"]
+        mem.put(discriminant, "int", ordinal)
+        for index, (addr, scalar) in enumerate(cells, 1):
+            mem.put(addr, scalar, index)
+        addresses = [addr for addr, _ in cells]
+        if seq in generated:
+            mem.bind(
+                seq,
+                [discriminant, *addresses],
+                {"ctor": ctor, "args": [mem.read(a) for a in addresses]},
+            )
+        return True
+    return False
+
+
 def _list_header(mem, base, desc, structs, seq, types, sizes, generated, shape):
     """Try a header with one or two endpoints into a homogeneous chain."""
     links = desc["fields"]
@@ -502,6 +561,10 @@ def plan(
             uninitialized = op.endswith(("::undef_full", "::undef_seg"))
             if tag and tag[1] in structs:
                 desc = structs[tag[1]]
+                if not array and _tagged_view(
+                    mem, base, desc, layout, seq, kind, signatures, generated
+                ):
+                    continue
                 fields = _fields(desc)
                 if not array and _list_header(
                     mem, base, desc, structs, seq, types, sizes, generated, header_shape
@@ -567,6 +630,27 @@ def plan(
                 elif not linked and len(fields) == len(parts) - 1:
                     for name, (off, _) in zip(parts[1:], fields):
                         views.append(("scalar", name, base + off))
+            elif (
+                not array
+                and len(parts) == 2
+                and item == "Z"
+                and seq in sizes
+                and re.fullmatch(
+                    r"\s*(?:const\s+)?(?:unsigned\s+|signed\s+)?char\s*\*\s*\w+\s*",
+                    decl,
+                )
+            ):
+                # A char pointer and a logical sequence may describe a C
+                # string. Its terminator belongs to storage, not the payload.
+                width = sizes[seq]
+                ty = scalar_type(decl.split("*")[0].replace("const", ""))
+                for offset in range(width):
+                    code = (
+                        (65 + offset % 26) if seq in generated else element(seq, offset)
+                    )
+                    mem.put(base + offset, ty, code)
+                mem.put(base + width, ty, 0)
+                views.append(("array", seq, list(range(base, base + width))))
             elif array and len(parts) in (2, 3, 4):
                 if (
                     decl.count("*") > 1

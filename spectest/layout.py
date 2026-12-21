@@ -161,6 +161,7 @@ def generate_layout_source(layout: dict) -> str:
             names["alias"].setdefault(name, set()).add(term)
 
     fields = []
+    enum_widths = {}
     seen_field_ids = set()
     for rid, record in sorted(records.items()):
         seen_names = set()
@@ -193,6 +194,13 @@ def generate_layout_source(layout: dict) -> str:
                 or (record["kind"] == "union" and offset != 0)
             ):
                 raise ValueError("inconsistent admitted field layout")
+            # The ABI width of an enum is not implied by its name. Only a
+            # concrete field supplies a checked size, never a bare type or array.
+            if field["type"].get("kind") == "enum":
+                enum = integer(field["type"].get("id"), "enum identity")
+                if size not in (1, 2, 4, 8) or enum_widths.setdefault(enum, size) != size:
+                    raise ValueError("inconsistent enum width")
+                term, expected_size = f"(Lprimitive {size})", size
             if term is None or expected_size is None:
                 continue
             if expected_size != size:

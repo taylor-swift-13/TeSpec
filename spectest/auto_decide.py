@@ -2,16 +2,14 @@
 
 import hashlib
 import json
-from pathlib import Path
 import re
 import subprocess
 import time
-
-from .heap_encoding import Unsupported
+from pathlib import Path
 
 from .auto_definitions import frozen_bytes, require
-from .auto_original_arm import _compile_original
 from .auto_list_cuts import LIST_CUT_TACTICS
+from .auto_original_arm import _compile_original
 from .certificates import (
     ASSUMPTION_IDENTITIES,
     IDENT,
@@ -19,7 +17,7 @@ from .certificates import (
     goal_interface,
 )
 from .core import JobError
-
+from .heap_encoding import Unsupported
 
 # Only the proof program selects branches. The compiler checks its completed
 # proof against the unmodified original proposition, including its quantifiers.
@@ -71,6 +69,9 @@ Ltac split_index :=
     assert (H : cover) by
       first [lia | match goal with
               | K : (x < ?hi)%Z |- _ =>
+                is_ground hi; let top := eval vm_compute in hi in
+                change hi with top in K; lia
+              | K : (x <= ?hi)%Z |- _ =>
                 is_ground hi; let top := eval vm_compute in hi in
                 change hi with top in K; lia
               end];
@@ -195,7 +196,7 @@ _ASSUMPTIONS = {
 }
 
 
-def _audited_program(tactics, lemmas, count):
+def _audited_program(tactics, lemmas, count, *, extra_names=()):
     parts = [tactics, *lemmas]
     parts.append("Set Printing Width 1000000.\n")
     parts.append('Goal True. idtac "TESPEC_DECIDE_ASSUMPTIONS". exact I. Qed.\n')
@@ -204,7 +205,7 @@ def _audited_program(tactics, lemmas, count):
             f'Goal True. idtac "TESPEC_DECIDE_ROOT {index}". exact I. Qed.\n'
             f"Print Assumptions checked_{index}.\n"
         )
-    for name in sorted(_ASSUMPTIONS):
+    for name in sorted(_ASSUMPTIONS.keys() | set(extra_names)):
         parts.append(
             f'Goal True. idtac "TESPEC_LOCATE {name}". exact I. Qed.\nLocate {name}.\n'
         )
@@ -220,7 +221,11 @@ def _proof_program(roots):
     return _audited_program(_TACTICS, lemmas, len(roots))
 
 
-def _verified_assumptions(log, count):
+def _verified_assumptions(log, count, *, sizes=None):
+    allowed = dict(_ASSUMPTIONS)
+    for name, (identity, _, _) in (sizes or {}).items():
+        require(name not in allowed, "ambiguous_size_declaration")
+        allowed[name] = identity
     # The original module can import domain axioms. Check every proof's
     # transitive dependencies, including the actual path of each allowed axiom.
     _, audit = log.split("TESPEC_DECIDE_ASSUMPTIONS\n")
@@ -241,7 +246,7 @@ def _verified_assumptions(log, count):
             and body.count("Axioms:") == 1
             and names
             and not unsupported
-            and names <= _ASSUMPTIONS.keys(),
+            and names <= allowed.keys(),
             "original_decide_assumptions",
         )
         observed.update(names)
@@ -249,7 +254,7 @@ def _verified_assumptions(log, count):
     for block in blocks[1:]:
         name, bindings = block.split("\n", 1)
         if name in observed:
-            expected = _ASSUMPTIONS[name]
+            expected = allowed[name]
             require(
                 re.fullmatch(
                     "Constant "
@@ -264,8 +269,23 @@ def _verified_assumptions(log, count):
     return sorted(identities.values())
 
 
+def _use_post_views(case, raw):
+    instance = case.get("instance") or {}
+    return (
+        instance.get("complete")
+        and isinstance(instance.get("final_memory"), list)
+        and (
+            case.get("entry_match", {}).get("status") == "MATCHED"
+            or (
+                case.get("target_layout", {}).get("memory_rules") == "naive_C_Rules"
+                and re.search(rb"\bEX\b", raw)
+            )
+        )
+    )
+
+
 def check_original_decision(
-    case, record, deadline, program_builder, *, entry_decision=False
+    case, record, deadline, program_builder=None, *, entry_decision=False
 ):
     """Bind the checker to the exact goal, layout, imports and original proof roots."""
     roots = record["vc"]["proof_roots"]
@@ -302,7 +322,19 @@ def check_original_decision(
         all(interface.get("proof_of_" + root) == root for root in roots),
         "original_decide_interface",
     )
-    program = program_builder(roots)
+    sizes = {}
+    if program_builder is not None:
+        program = program_builder(roots)
+    elif _use_post_views(case, raw):
+        from .auto_bound_entry import bound_post_program
+        from .auto_post_views import checked_sizes
+
+        sizes = checked_sizes(case)
+        program = bound_post_program(
+            roots, case["instance"]["final_memory"], case.get("bindings", {}), sizes
+        )
+    else:
+        program = _proof_program(roots)
     compiler = {}
     log = _compile_original(
         manifest,
@@ -312,7 +344,7 @@ def check_original_decision(
         deadline,
         compiler_evidence=compiler,
     )
-    assumptions = _verified_assumptions(log, len(roots))
+    assumptions = _verified_assumptions(log, len(roots), sizes=sizes)
     evidence = {
         "certificate": "KERNEL_CHECKED",
         "decision_backend": "auto-decide",
@@ -325,6 +357,12 @@ def check_original_decision(
         "assumptions": assumptions,
         "compiler": compiler,
     }
+    if sizes:
+        evidence["checked_layout_sizes"] = [
+            {"identity": identity, "alias": tag, "bytes": width}
+            for identity, tag, width in sizes.values()
+            if identity in assumptions
+        ]
     if entry_decision:
         # The trusted entry builder prints the sign of its checked sum before
         # the audit. Reject ambiguous output (including text from earlier goals).
@@ -365,13 +403,7 @@ def prove_original_decide(case, record, timeout_ms, *, diagnostics=None):
     """Return a positive certificate only if all original roots check in budget."""
     try:
         deadline = time.monotonic() + timeout_ms / 1000
-        program = _proof_program
-        if case.get("entry_match", {}).get("status") == "MATCHED":
-            from .auto_bound_entry import bound_post_program
-
-            final = case["instance"]["final_memory"]
-            program = lambda roots: bound_post_program(roots, final)
-        evidence = check_original_decision(case, record, deadline, program)
+        evidence = check_original_decision(case, record, deadline)
         return {
             **evidence,
             "status": "VALID",

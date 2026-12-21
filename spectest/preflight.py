@@ -149,6 +149,10 @@ def export_program_preflight(
     context = output / "context"
     command = _qcp_command(config, generated, function, entry_spec, context)
     command.extend(guard_args)
+    # Use the same binding and body-annotation context as the actual run.
+    # Preflight still must report NOT_RUN and NOT_CHECKED.
+    if automatic:
+        command.append("--concrete-instance")
     command.append("--spec-test-preflight")
     binary_digest, input_digest = _sha256(config.binary), _sha256(generated)
     started = time.monotonic()

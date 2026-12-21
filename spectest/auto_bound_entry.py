@@ -65,6 +65,23 @@ Ltac required_at state body :=
   | ~ (naive_C_Rules.derivable1 ?p (naive_C_Rules.coq_prop False)) =>
     exact (p state)
   end.
+(* If a list relation excludes every cons, instantiate its index with nil.
+   Follow only conjunctions and existential witnesses of that relation. *)
+Ltac force_nil :=
+  let rec refute H :=
+    let P := type of H in let Q := eval hnf in P in
+    let K := fresh in
+    lazymatch Q with
+    | _ /\ _ => destruct H as [H K]; first [refute H | refute K]
+    | @ex _ _ => destruct H as [K H]; refute H
+    | _ => discriminate H
+    end in
+  match goal with
+  | xs : list _ |- _ => match goal with H : context [xs] |- _ =>
+    let E := fresh in
+    assert (E : xs = nil) by (destruct xs; [reflexivity | refute H]);
+    subst xs end
+  end.
 Ltac bound_pure :=
   first [solve [reflexivity]
         | solve [hnf; exists (@nil _); certify]
@@ -73,6 +90,8 @@ Ltac bound_pure :=
                  | |- forall i : Z, _ => let i := fresh in let H := fresh in
                    intros i H; normalize_context; split_index; certify
                  end]
+        | solve [hnf; intros; normalize_context; split_index; try split_index; certify]
+        | solve [hnf; intros; force_nil; repeat split; intros; first [lia | certify]]
         | solve [hnf; repeat split; try solve [reflexivity | reflected];
                  intros; normalize_context; repeat fixed_integer;
                  repeat match goal with
@@ -90,7 +109,7 @@ Ltac pointer_witness :=
     match rhs with
     | context [@naive_C_Rules.exp _ ?k] =>
       let probe := eval cbv beta iota zeta delta
-        [Z.add Z.mul Z.sub Z.opp Pos.add Pos.mul Pos.succ] in (k (-1)%Z) in
+        [Z.add Z.mul Z.sub Z.opp Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ] in (k (-1)%Z) in
       match probe with
       | context [naive_C_Rules.store_ptr ?a (-1)%Z] =>
         is_ground a;
@@ -112,6 +131,20 @@ Ltac list_witness :=
     | context [@naive_C_Rules.exp (list Z) _] =>
       Exists (ELEMENTS)%list; try Exists (@nil Z)
     end
+  end.
+(* Cancel identical cells in order. The remaining suffix, including any
+   pure obligations and uninitialized cells, still requires entailment. *)
+Lemma tespec_assoc : forall x y z, (x ** y) ** z |-- x ** (y ** z).
+Proof. intros; entailer!. Qed.
+Ltac cancel_ordered :=
+  lazymatch goal with
+  | |- (_ ** _) ** _ |-- _ =>
+    eapply derivable1_trans; [apply tespec_assoc | cancel_ordered]
+  | |- ?x ** _ |-- ?x ** _ =>
+    apply derivable1_sepcon_mono; [reflexivity | cancel_ordered]
+  | |- _ |-- (_ ** _) ** _ =>
+    eapply derivable1_trans; [ | apply derivable1_sepcon_assoc1 ]; cancel_ordered
+  | _ => entailer!
   end.
 Ltac match_entry m mem :=
   lazymatch goal with
@@ -145,9 +178,13 @@ Ltac match_entry m mem :=
              naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p in
          change (cells |-- q);
          repeat match goal with K : (sizeof_front_end_type _ = _) |- _ => progress rewrite K end;
-         try rewrite !sizeof_int; try rewrite !sizeof_ptr;
-         cbv beta iota zeta delta [Z.add Z.mul Z.sub Z.opp Pos.add Pos.mul Pos.succ];
-         first [reflexivity | repeat pointer_witness; try (list_witness; cbv beta iota; repeat pointer_witness); entailer!; try solve [discriminate]]); exact (H m mem)
+         try rewrite !sizeof_char; try rewrite !sizeof_uchar; try rewrite !sizeof_int; try rewrite !sizeof_ptr;
+         cbv beta iota zeta delta [Z.add Z.mul Z.sub Z.opp Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ];
+         first [reflexivity
+               | solve [cancel_ordered]
+               | repeat pointer_witness;
+                 try (list_witness; cbv beta iota; repeat pointer_witness);
+                 entailer!; try solve [discriminate]]); exact (H m mem)
       end
   end.
 """
@@ -165,15 +202,20 @@ def _matcher(values=()):
         for ty in _STORES.values()
         for prefix in ("", "undef_")
     )
-    return _MATCH.replace("STORES", stores).replace("ELEMENTS", " :: ".join([*values, "nil"]))
+    return _MATCH.replace("STORES", stores).replace(
+        "ELEMENTS", " :: ".join([*values, "nil"])
+    )
 
 
-def bound_post_program(roots, final):
-    """Try the same matcher on the original return entailment after substitution."""
-    values = [str(c["value"]) for c in final or [] if type(c.get("value")) is int]
-    witness = " :: ".join([*values, "nil"])
+def bound_post_program(roots, final, bindings, sizes):
+    """Use the actual final heap to propose witnesses for the unmodified VC."""
+    from .auto_post_views import size_checks, witness_tactic
+
+    facts = "".join(f"pose proof {identity}. " for identity, _, _ in sizes.values())
     tactics = (
-        _matcher()
+        size_checks(sizes)
+        + _matcher()
+        + witness_tactic(final, bindings)
         + r"""
 Ltac bound_post :=
   lazymatch goal with
@@ -181,17 +223,17 @@ Ltac bound_post :=
   | |- naive_C_Rules.derivable1 _ _ =>
     normalize_context;
     let m := fresh "state" in let mem := fresh "cells" in intros m mem;
-    first [solve [exists (VALUES)%list; match_entry m mem] | match_entry m mem]
+    observed_views m mem 3%nat
   | |- forall _, _ => intro; bound_post
   end.
-""".replace("VALUES", witness)
+"""
     )
     lemmas = [
         f"Lemma checked_{i} : {root}.\nProof. unfold {root}. "
-        "first [solve [timeout 3 bound_post] | original]. Qed.\n"
+        f"{facts}first [solve [timeout 4 bound_post] | original]. Qed.\n"
         for i, root in enumerate(roots)
     ]
-    return _audited_program(_TACTICS + tactics, lemmas, len(roots))
+    return _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
 
 
 def _program(roots, memory, sizes):
@@ -207,7 +249,16 @@ def _program(roots, memory, sizes):
             cells.append(f"(naive_C_Rules.undef_{store} ({address}))")
         else:
             cells.append(f"(naive_C_Rules.{store} ({address}) ({value}))")
-    heap = "(" + (" ** ".join(cells) or "naive_C_Rules.emp") + ")"
+    # Array predicates unfold to a right-associated chain.
+    heap = (
+        "("
+        + (
+            " ** (".join(cells) + ")" * (len(cells) - 1)
+            if cells
+            else "naive_C_Rules.emp"
+        )
+        + ")"
+    )
     facts = "".join(
         f'(sizeof_front_end_type (FET_alias "{name}"%string) = {size}) -> '
         for name, size in sizes.items()
@@ -219,7 +270,8 @@ def _program(roots, memory, sizes):
         .replace("FACTS", facts)
     )
     values = [
-        f"({value})" for _, (ty, value) in sorted(memory.cells.items())
+        f"({value})"
+        for _, (ty, value) in sorted(memory.cells.items())
         if ty == "int" and value is not None
     ]
     return _audited_program(_TACTICS + _matcher(values), [lemma], 1)
