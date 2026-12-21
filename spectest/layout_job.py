@@ -4,22 +4,23 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from pathlib import Path
 
+from . import coq_objects
 from .core import (
-    JobError,
     _COQ_LOGICAL_NAME,
     _COQ_REQUIRE_RE,
     _QUOTED_INCLUDE_RE,
+    JobError,
     _coq_dependency_code,
     _coq_load_path_args,
     _coq_required_modules,
-    _stage_source_coq_dependencies,
     _default_coqc_command,
     _job_bind_cases,
     _parse_qcp_config,
@@ -27,14 +28,16 @@ from .core import (
     _require_object,
     _resolve,
     _sha256,
+    _stage_source_coq_dependencies,
+    _subprocess_text,
     qcp_annotations,
     read_source_text,
     source_with_local_includes,
 )
 from .errors import FieldLayoutMismatch
 from .layout import generate_layout_source, target_layout_digest
+from .layout_guards import candidates, check_guard_header, prepare_guards
 from .layout_libraries import elaborate_library
-from .layout_guards import candidates, prepare_guards, check_guard_header
 from .preflight import export_program_preflight
 
 
@@ -137,7 +140,7 @@ def stage_frontend(source, roots, output, names):
     }
     for path, dest in locations.items():
 
-        def include(m):
+        def include(m, path=path):
             target = includes[path].get(m["path"])
             if target is None:
                 return m[0]
@@ -151,7 +154,7 @@ def stage_frontend(source, roots, output, names):
         if re.search(
             r"\b(?:__FILE__|__BASE_FILE__|__FILE_NAME__)\b|^\s*#\s*include_next\b",
             text,
-            re.M,
+            re.MULTILINE,
         ):
             raise JobError(
                 "layout staging cannot preserve a path-sensitive source: " + str(path)
@@ -159,6 +162,55 @@ def stage_frontend(source, roots, output, names):
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(_relocate_strategy_includes(text, path))
     return locations[source]
+
+
+def _compile_auto_libraries(depdir, build, runtime, modules, other_runtime):
+    """Use the original-goal compiler to check and reuse the layout libraries.
+
+    Discover the runtime closure *after* rebinding, as for the actual VC.
+    A renamed source may import modules hidden by an installed object before
+    rebinding. Only the objects audited by the strict compiler can be reused.
+    """
+    from .auto_original_arm import _compile_original
+    from .heap_encoding import Unsupported
+
+    # Include the other imports of this translation unit in the audit.
+    # They may introduce further source-only dependencies under -R.
+    header = "Require " + " ".join([*modules, *other_runtime]) + "."
+    source = depdir.parent.parent / "TeSpecLayoutCheck.c"
+    runtime_deps = []
+    with tempfile.TemporaryDirectory(prefix="tespec-layout-imports-") as tmp:
+        deps = _stage_source_coq_dependencies(
+            source, source, runtime.parent, Path(tmp),
+            "/*@ Import Coq " + header[:-1] + " */", runtime_deps
+        )
+        if {d["module"]: d["sha256"] for d in deps} != {
+            name: _sha256(depdir / Path(*name.split(".")).with_suffix(".v"))
+            for name in modules
+        }:
+            raise JobError("changed layout import closure")
+        manifest = {
+            "qcip_root": str(runtime.parent),
+            "files": {"goal": "TeSpecLayoutCheck.v"},
+            "coq_dependencies": deps,
+            "runtime_dependencies": runtime_deps,
+            "generated_coq_dependencies": [],
+        }
+        try:
+            _compile_original(
+                manifest, None, header.encode(), "\n", time.monotonic() + 120,
+                dependency_output=build,
+            )
+        except subprocess.CalledProcessError as error:
+            message = _subprocess_text(error.stderr)
+            raise JobError("layout library compilation failed: " + message[-1800:]) from error
+        except (Unsupported, OSError):
+            # Standalone layout preparation also supports other installations.
+            # Their objects never enter the audited dependency cache.
+            return False
+        except subprocess.TimeoutExpired as error:
+            raise JobError("layout library compilation timed out") from error
+    return True
 
 
 def _prepare_libraries(inventory, modules, layout, depdir, build, runtime, compiler):
@@ -248,19 +300,27 @@ def _prepare_libraries(inventory, modules, layout, depdir, build, runtime, compi
         for n in ready:
             order.append(n)
             del pending[n]
-    for n in order:
-        unit = build / Path(*n.split(".")).with_suffix(".v")
-        result = subprocess.run(
-            [*compiler, "-q", *args, str(unit)],
-            cwd=build,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if result.returncode:
-            raise JobError(
-                f"layout library compilation failed for {n}: " + result.stderr[-1800:]
+    other_runtime = [
+        n for n, dep in inventory.items() if n not in names and "compiled" in dep
+    ]
+    if not (
+        coq_objects.enabled.get() and compiler == auto_compiler()
+        and _compile_auto_libraries(depdir, build, runtime, order, other_runtime)
+    ):
+        for name in order:
+            unit = Path(*name.split(".")).with_suffix(".v")
+            result = subprocess.run(
+                [*compiler, "-q", *args, str(build / unit)],
+                cwd=build,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
             )
+            if result.returncode:
+                raise JobError(
+                    f"layout library compilation failed for {unit.stem}: " + result.stderr[-1800:]
+                )
 
     from .opaque_imports import compiled_interface
 
@@ -284,9 +344,12 @@ def _uses_field_addresses(source):
     for command in re.split(r"\.(?=\s|$)", code):
         if command.strip() == "Import GeneratedLayout.AddressNotations":
             bound = True
-        if not bound and re.match(r"\s*(?:(?:Local|Global|Program)\s+)*(?:Definition|Fixpoint)\s+", command):
-            if re.search(r"&\s*\([^;]*?(?:->ₛ|\.ₛ)", command, re.S):
-                return True
+        if (
+            not bound
+            and re.match(r"\s*(?:(?:Local|Global|Program)\s+)*(?:Definition|Fixpoint)\s+", command)
+            and re.search(r"&\s*\([^;]*?(?:->ₛ|\.ₛ)", command, re.DOTALL)
+        ):
+            return True
     return False
 
 

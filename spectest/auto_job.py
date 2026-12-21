@@ -1,15 +1,17 @@
 """Run one complete Auto job and retain the unmodified native report."""
 
 import json
-from pathlib import Path
+import subprocess
 import tempfile
 import time
+from pathlib import Path
 
 from . import auto_route
-from .core import JobError, _run_job
 from .auto_bound_entry import admit_entries
-from .auto_original_arm import entry_dependency_cache
+from .coq_objects import entry_dependency_cache
+from .core import JobError, _run_job
 from .layout_job import prepare_auto_layout
+from .predicate_imports import audit_job, qualify_job
 
 
 def _unguarded_job(job, output):
@@ -29,23 +31,97 @@ def _unguarded_job(job, output):
 def execute_native(job, output, execute, *, guards):
     """Use one guard validation and retry policy, including measured route runs."""
     context = json.loads(job.read_bytes()).get("field_layout_context", {})
-    guarded = guards and isinstance(context, dict) and context.get("auto_final_guard_check") is True
+    guarded = (
+        guards
+        and isinstance(context, dict)
+        and context.get("auto_final_guard_check") is True
+    )
     directory = output / ("guarded/native" if guarded else "native")
     report, costs = execute(job, directory, "native")
     if not guarded:
         return report, costs
-    failed = [c["id"] for c in report["results"] if c.get("reason") == "field_layout_context_mismatch"]
+    failed = [
+        c["id"]
+        for c in report["results"]
+        if c.get("reason") == "field_layout_context_mismatch"
+    ]
     if not failed:
         return report, costs
     fallback = _unguarded_job(job, output / "unguarded")
     retry, new_costs = execute(fallback, fallback.parent / "native", "unguarded-native")
-    new_costs["guard_fallback"] = {"cases": failed, "previous": costs, "unguarded": dict(new_costs)}
+    new_costs["guard_fallback"] = {
+        "cases": failed,
+        "previous": costs,
+        "unguarded": dict(new_costs),
+    }
     if costs:
         new_costs["wall_seconds"] += costs["wall_seconds"]
-        new_costs["max_process_rss_kib"] = max(costs["max_process_rss_kib"], new_costs["max_process_rss_kib"])
+        new_costs["max_process_rss_kib"] = max(
+            costs["max_process_rss_kib"], new_costs["max_process_rss_kib"]
+        )
     return retry, new_costs
 
 
+def _resolve_entries(job, output, native, pending, layout):
+    """Retry unresolved short imports only for entries without a native branch."""
+    if not pending or layout["status"] != "not_required":
+        return native, pending
+    try:
+        audit = audit_job(job, case_ids=pending.keys())
+        layout["predicate_imports"] = audit
+        if not audit["eligible"]:
+            if any(
+                x["reason"]
+                in {
+                    "missing_module",
+                    "unresolved_module",
+                    "ambiguous_predicate",
+                    "missing_predicate",
+                }
+                for x in audit["issues"]
+            ):
+                return native, {}
+            return native, pending
+        if not audit["aliases"]:
+            return native, pending
+        folder = Path(tempfile.mkdtemp(prefix="imports-", dir=output))
+        qualified = qualify_job(job, folder, audit)
+        # We already have candidates. No new native guard projection is needed.
+        prepared = prepare_auto_layout(
+            qualified, folder / "layout", project_guards=False
+        )
+        retry = {}
+        staged = _run_job(
+            Path(prepared.get("job", qualified)),
+            folder / "native",
+            backend="native",
+            entry_attempts=retry,
+        )
+        if any(
+            staged["provenance"][key] != native["provenance"][key]
+            for key in ("binary_sha256", "runtime_source_sha256")
+        ):
+            raise JobError("execution context changed during predicate resolution")
+        if audit_job(job, case_ids=pending.keys()) != audit:
+            raise JobError("changed predicate resolution")
+        layout.update(
+            prepared,
+            original_source_sha256=audit["source_sha256"],
+            original_job_sha256=audit["job_sha256"],
+            resolved_report=staged["report"],
+        )
+        by_id = {case["id"]: case for case in staged["results"]}
+        choices = {key: retry[key] for key in pending.keys() & retry.keys()}
+        results = [
+            by_id[c["id"]] if c["id"] in choices else c for c in native["results"]
+        ]
+        return dict(native, results=results), choices
+    except (JobError, OSError, ValueError, subprocess.SubprocessError) as error:
+        layout["predicate_error"] = str(error)
+        return native, {}
+
+
+@entry_dependency_cache()
 def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
     started = time.monotonic()
     if smt_timeout_ms is None:
@@ -77,13 +153,16 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
     if evidence.exists():
         evidence = Path(tempfile.mkdtemp(dir=output, prefix="auto-"))
     match_started = time.monotonic()
-    with entry_dependency_cache():
-        checked = admit_entries(native, pending, rocq_timeout_ms, output)
-        match_seconds = time.monotonic() - match_started
-        report = auto_route.run_auto(
-            checked, evidence, timeout_ms=smt_timeout_ms, rocq_timeout_ms=rocq_timeout_ms,
-            only_case_ids=set() if layout["status"] == "unavailable" else None,
-        )
+    resolved, attempts = _resolve_entries(job, output, native, pending, layout)
+    checked = admit_entries(resolved, attempts, rocq_timeout_ms, output)
+    match_seconds = time.monotonic() - match_started
+    report = auto_route.run_auto(
+        checked,
+        evidence,
+        timeout_ms=smt_timeout_ms,
+        rocq_timeout_ms=rocq_timeout_ms,
+        only_case_ids=set() if layout["status"] == "unavailable" else None,
+    )
     report["native_report"] = native["report"]
     report["layout"] = layout
     summary = report["summary"]
@@ -93,5 +172,7 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
     summary["duration_seconds"] = round(time.monotonic() - started, 6)
     path = output / "report.json"
     report["report"] = str(path)
-    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     return report

@@ -97,14 +97,37 @@ Ltac pointer_witness :=
         match lh with
         | context [naive_C_Rules.store_ptr a ?v] => Exists v
         end
+      | context [naive_C_Rules.store_int ?a (-1)%Z] =>
+        is_ground a;
+        match lh with
+        | context [naive_C_Rules.store_int a ?v] => Exists v
+        end
       end
+    end
+  end.
+Ltac list_witness :=
+  lazymatch goal with
+  | |- _ |-- ?rhs =>
+    lazymatch rhs with
+    | context [@naive_C_Rules.exp (list Z) _] =>
+      Exists (ELEMENTS)%list; try Exists (@nil Z)
     end
   end.
 Ltac match_entry m mem :=
   lazymatch goal with
   | |- @ex _ _ => eexists; match_entry m mem
-  | |- @naive_C_Rules.exp Z _ m =>
-      first [solve [exists 1%Z; match_entry m mem]
+  | |- @naive_C_Rules.exp Z ?k m =>
+      first [solve [
+          let probe := eval cbv beta in (k (-1)%Z) in
+          lazymatch probe with
+          | context [naive_C_Rules.store_ptr _ (-1)%Z] =>
+            let source := type of mem in
+            match source with
+            | context [naive_C_Rules.store_ptr _ ?v] =>
+              solve [exists v; match_entry m mem]
+            end
+          end]
+            |solve [exists 1%Z; match_entry m mem]
             |solve [exists 0%Z; match_entry m mem]
             |eexists; match_entry m mem]
   | |- @naive_C_Rules.exp _ _ m => eexists; match_entry m mem
@@ -124,7 +147,7 @@ Ltac match_entry m mem :=
          repeat match goal with K : (sizeof_front_end_type _ = _) |- _ => progress rewrite K end;
          try rewrite !sizeof_int; try rewrite !sizeof_ptr;
          cbv beta iota zeta delta [Z.add Z.mul Z.sub Z.opp Pos.add Pos.mul Pos.succ];
-         first [reflexivity | repeat pointer_witness; entailer!]); exact (H m mem)
+         first [reflexivity | repeat pointer_witness; try (list_witness; cbv beta iota; repeat pointer_witness); entailer!; try solve [discriminate]]); exact (H m mem)
       end
   end.
 """
@@ -136,13 +159,13 @@ Proof. INTRO intros state mem; match_entry state mem. Qed.
 """
 
 
-def _matcher():
+def _matcher(values=()):
     stores = " ".join(
         f"naive_C_Rules.{prefix}store_{ty}"
         for ty in _STORES.values()
         for prefix in ("", "undef_")
     )
-    return _MATCH.replace("STORES", stores)
+    return _MATCH.replace("STORES", stores).replace("ELEMENTS", " :: ".join([*values, "nil"]))
 
 
 def bound_post_program(roots, final):
@@ -195,7 +218,11 @@ def _program(roots, memory, sizes):
         .replace("THE_ROOT", root)
         .replace("FACTS", facts)
     )
-    return _audited_program(_TACTICS + _matcher(), [lemma], 1)
+    values = [
+        f"({value})" for _, (ty, value) in sorted(memory.cells.items())
+        if ty == "int" and value is not None
+    ]
+    return _audited_program(_TACTICS + _matcher(values), [lemma], 1)
 
 
 def _eligible(case):

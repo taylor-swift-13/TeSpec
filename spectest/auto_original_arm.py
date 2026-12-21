@@ -1,19 +1,16 @@
 """Build and kernel-check a proof term for a pure arm of an original spatial VC."""
 
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from contextlib import contextmanager
-from contextvars import ContextVar
 import hashlib
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
-from tempfile import TemporaryDirectory
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from .heap_encoding import Unsupported
-
+from . import coq_objects
 from .auto_definitions import (
     ID,
     PRELUDE,
@@ -34,8 +31,8 @@ from .core import (
     _runtime_coq_module,
     _runtime_sibling,
 )
+from .heap_encoding import Unsupported
 from .layout_job import auto_compiler
-
 
 _RUNTIME_PRELUDE = "SimpleC.Verification.VCPrelude"
 # Each Coq object pins the digests of its imports. Both builds use the
@@ -171,19 +168,6 @@ def _fixed_load_paths(source):
     )
 
 
-_entry_dependencies = ContextVar("entry_dependencies", default=None)
-
-
-@contextmanager
-def entry_dependency_cache():
-    """Reuse only audited dependencies within one Auto invocation, never goals."""
-    token = _entry_dependencies.set({})
-    try:
-        yield
-    finally:
-        _entry_dependencies.reset(token)
-
-
 def _compile_original(
     manifest,
     receipt,
@@ -193,6 +177,7 @@ def _compile_original(
     *,
     legacy_timeout=None,
     compiler_evidence=None,
+    dependency_output=None,
 ):
     """Compile the frozen goal and proof suffix in its original logical namespace."""
     source_name = Path(manifest["files"]["goal"]).name
@@ -353,26 +338,16 @@ def _compile_original(
                 dependency=True, load_path=load_paths.get(name, ()),
             )
 
-        cache = _entry_dependencies.get() if strict and pending else None
-        if cache is not None:
-            key = (
-                qcip,
-                prelude,
-                identity["sha256"],
-                tuple(sorted(pending.items())),
-                tuple(
-                    (d["module"], d["sha256"], d["compiled_sha256"])
-                    for d in manifest["runtime_dependencies"]
-                ),
+        cache = strict and bool(pending) and coq_objects.enabled.get()
+        if cache:
+            key = coq_objects.dependency_key(
+                qcip, prelude, identity, pending, runtime_sources,
+                manifest["runtime_dependencies"],
             )
-            objects = cache.get(key)
-            if objects:
-                for path, data in objects.items():
-                    (wd / path).parent.mkdir(parents=True, exist_ok=True)
-                    (wd / path).write_bytes(data)
+            paths = [Path(*name.split(".")).with_suffix(".vo") for name in pending]
+            hit = coq_objects.restore(key, wd)
+            if hit:
                 pending.clear()
-            else:
-                paths = [Path(*name.split(".")).with_suffix(".vo") for name in pending]
 
         # A single large layout module and independent runtime libraries can
         # compile concurrently. All subprocesses share the original deadline.
@@ -391,21 +366,22 @@ def _compile_original(
                 for future in completed:
                     future.result()
                     del pending[running.pop(future)]
-        # Keep just one set of modules. Every key includes the exact
-        # compilation inputs. Goal bytes and suffixes are always rechecked.
-        if (
-            cache is not None
-            and not objects
-            and sum((wd / path).stat().st_size for path in paths) <= 32 * 1024**2
-        ):
-            cache.clear()
-            cache[key] = {path: (wd / path).read_bytes() for path in paths}
+        # Goal bytes and proof suffixes are always compiled afresh.
+        if cache and not hit:
+            require(digest(Path(identity["path"])) == identity["sha256"], "qcp_compiler_changed")
+            require(check_runtime() == (prelude, runtime_sources), "runtime_dependency_changed")
+            coq_objects.remember(key, wd, paths)
         if strict:
             # Loading this object *after* the proof leaves the proof's imports and
             # scopes intact. Coq rejects any inconsistent, previously loaded version
             # of one of its core libraries, including in older generated goal headers.
             suffix += f"\nRequire {_RUNTIME_PRELUDE}.\n"
         log = compile_source(source_name, raw + suffix.encode())
+        if dependency_output is not None:
+            require(cache, "unchecked_dependency_output")
+            for path in paths:
+                (dependency_output / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(wd / path, dependency_output / path)
     require(check_runtime() == (prelude, runtime_sources), "runtime_dependency_changed")
     if strict:
         require(
@@ -414,6 +390,7 @@ def _compile_original(
         _remaining(deadline)
         if compiler_evidence is not None:
             compiler_evidence.update(identity)
+            compiler_evidence["dependency_cache_hit"] = bool(cache and hit)
             compiler_evidence["qcp_prelude_object_sha256"] = prelude
             if runtime_sources:
                 compiler_evidence["compiled_runtime_sources"] = {
@@ -453,7 +430,7 @@ def prove_original_arm(case, record, timeout_ms):
             (hit,) = re.finditer(
                 r"^Definition " + re.escape(root) + r"\s*:=\s*(.*?)\.(?=\s|$)",
                 source,
-                re.M | re.S,
+                re.MULTILINE | re.DOTALL,
             )
             term = _arm_term(hit[1])
             if not term:

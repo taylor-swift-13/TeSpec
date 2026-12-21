@@ -49,11 +49,25 @@
 
 `results[].memory_search` 中的 `plan` 记录候选单元及逻辑变量的读地址。`exact_memory_match` 比较完整内存，`observed_read_addresses` 在内部节点重分配后核对根地址、字段偏移、类型、值和指针连接。值为 `null` 表示无法从观测确认整个计划。正式判断以 QCP 实际接纳的初态、实际返回值及终态为准。
 
-如果原生报告为 `concrete_entry_unavailable`，Auto 可以对有完整绑定的候选逐一检查。遇到相互关联的标量列表与记录列表，字段数、元素数和构造器能唯一对应时，从同一段数组按组取值。对于只含端点指针的头结构，可分别分配头和链节点，回读一个或两个端点及节点载荷。它们都是初态建议，仍需通过原谓词检查。
+如果原生报告为 `concrete_entry_unavailable`，Auto 可以对有完整绑定的候选逐一检查。遇到相互关联的标量列表与记录列表，字段数、元素数和构造器能唯一对应时，从同一段数组按组取值。对于只含端点指针的头结构，可分别分配头和链节点，回读一个或两个端点及节点载荷。若两个指针指向同一种单链结构，也会尝试独立的两条链（其中一条为空），或分配一个不计入载荷序列的尾哨兵。它们都是初态建议，仍需通过原谓词检查。
 
 `entry_match.status` 为 `MATCHED` 时，`attempts` 记录入口检查用的原始 VC 清单、源码摘要、目标布局大小前提、检查脚本和已审计的依赖。用 `resolved_binds` 和原作业的 `auto_bind: true` 可以重放选中的绑定。原生报告路径保存在 `native_report`。即使入口匹配，外部函数只留下符号结果、展开超限或出口义务尚未解决时，结论仍可为 `UNKNOWN`。
 
 当原始入口无法完成执行时，`physical_replay` 可提供独立的诊断轨迹。该入口把 Require 替换为选中的具体单元。若高阶逻辑变量无法绑定，使用占位的 `Ensure emp` 并记录 `NOT_CHECKED`。必要时仅对诊断副本移除函数体内的证明注释，标为 `body_annotations: OMITTED`。即使保留并提交了原 Ensure，原 Require 仍为 `NOT_ESTABLISHED`，回放不参与整例判定。
+
+## QCP 基准的谓词预检
+
+对一批固定作业，先生成准入记录。命令接收显式的作业文件列表，不读取运行结果。
+
+```sh
+python3 scripts/audit-qcp-corpus.py --output out/predicate-audit.json group/*/job.json
+```
+
+查看各作业的 `eligible`、`issues`、`aliases` 和 `modules`。缺失模块应补齐该程序依赖的库。多份声明或导入上下文不一致时，在原头文件中写明完整模块名，或在作业的 `dependencies/coq` 下提供准确的逻辑路径。只有 `Extern` 的命题需要提供实际解释。修改输入后重新预检。
+
+`scripts/run-qcp-corpus.py` 在两个执行范围共用的作业上先做预检。被排除的规约进入 `report.json` 的 `excluded`，每条只计一次，不占用 `--limit`，也不计入执行状态。可唯一绑定的短模块名在副本里展开为全名。原始作业与 `predicate-audit.json` 保存在对应的 `artifacts` 子目录。`NEEDS_BINDINGS` 仍表示当前无法生成可执行的绑定模板。
+
+比较两个版本时，应在运行前固定作业与准入名单，并对两个版本采用同一名单。原始覆盖集仍可全部运行，另报全量结果和剔除原因。[500 条实测](evaluation/concrete-instance.md) 给出了这两种统计。
 
 ## Auto 后端与原生结果
 

@@ -96,6 +96,15 @@ int change(struct block *p)
         self.assertEqual(self.good["instance"]["return_value"], 1)
         self.assertEqual(self.good["status"], "PASS")
 
+    def test_cached_libraries_never_reuse_a_goal_or_a_verdict(self):
+        first, second = (
+            case["entry_match"]["attempts"][0]["proof"]
+            for case in (self.good, self.wrong)
+        )
+        self.assertTrue(second["compiler"]["dependency_cache_hit"])
+        self.assertNotEqual(first["goal_sha256"], second["goal_sha256"])
+        self.assertEqual((self.good["status"], self.wrong["status"]), ("PASS", "FAIL"))
+
     def test_bad_return_is_not_filtered_out(self):
         self.assertEqual(self.wrong["entry_match"]["status"], "MATCHED")
         self.assertEqual(self.wrong["status"], "FAIL")

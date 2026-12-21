@@ -348,7 +348,7 @@ def propose(
         expr = _strip_outer_parentheses(expr)
         # Quantified witnesses are not C inputs. Only use the other
         # conjuncts when the binder cannot shadow a known free name.
-        quantified = re.fullmatch(r"exists\s+([a-zA-Z_]\w*)\s*,(.*)", expr, re.S)
+        quantified = re.fullmatch(r"exists\s+([a-zA-Z_]\w*)\s*,(.*)", expr, re.DOTALL)
         if quantified and quantified[1] not in names.keys() | lengths.keys():
             return hints(quantified[2])
         if re.match(r"(?:exists|forall)\b", expr) or (
@@ -506,6 +506,7 @@ def propose(
         set(generated),
         bits,
         compact=compact,
+        header_shape={1: "split", 2: "sentinel"}.get(sample, "endpoints"),
     )
     if trace is not None:
         trace["memory"] = heap

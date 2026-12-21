@@ -1,7 +1,7 @@
 """C input construction and observation independent of benchmark names."""
 
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 
 from spectest.concrete_memory import Memory, Unrepresentable, _fold_tree, plan
 from spectest.concrete_search import _c_body
@@ -164,6 +164,47 @@ class ReadBackTests(unittest.TestCase):
         self.assertEqual((h.read(middle + 4), h.read(last + 8)), (last, middle))
         self.assertEqual((h.read(first + 8), h.read(last + 4)), (0, 0))
         self.assertEqual(h.bindings, {"v": 1, "rest": [2, 3]})
+
+    def test_independent_headers_and_sentinel_read_back_only_payload(self):
+        node = dict(aggregate(1), id=3)
+        link = node["fields"][1]
+        link["type"]["target"] = {"kind": "struct", "id": 3}
+        header = dict(
+            node,
+            id=4,
+            name="roots",
+            fields=[dict(link, offset=0), dict(link, name="end", offset=4)],
+        )
+        for shape in ("split", "sentinel"):
+            with self.subTest(shape=shape):
+                heap = plan(
+                    "view(ptr, seq)",
+                    {
+                        "ptr": SimpleNamespace(
+                            pointer_like=True, declaration="struct roots *ptr"
+                        )
+                    },
+                    {"ptr": 128},
+                    {"seq": "list Z"},
+                    SimpleNamespace(producers={}),
+                    {"aggregates": [node, header]},
+                    {},
+                    {"seq": 1},
+                    None,
+                    {"seq"},
+                    32,
+                    header_shape=shape,
+                )
+                self.assertFalse(heap.skipped)
+                self.assertEqual(heap.bindings["seq"], [1])
+                first, last = heap.read(128), heap.read(132)
+                self.assertEqual(heap.read(first + 4), last)
+                if shape == "split":
+                    self.assertEqual(last, 0)
+                else:
+                    self.assertNotEqual(last, 0)
+                    self.assertEqual(heap.read(last + 4), 0)
+                    self.assertNotIn(last, heap.sources["seq"])
 
     def test_c_only_projection_is_local(self):
         source = 'int f() /*@ Require emp Ensure emp */ { char *s="/*@ } */"; /*@ Inv X */ return 1; } int g() { /*@ Inv Y */ return 0; }'

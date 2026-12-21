@@ -4,12 +4,12 @@ Only the original Require can admit a candidate. A physical replay is evidence
 of execution, never a replacement contract or a proof of the user's Require.
 """
 
-from dataclasses import dataclass, field
 import ast
 import operator
 import re
+from dataclasses import dataclass, field
 
-from .core import _consume_balanced, _split_top_level, _list_element_type, JobError
+from .core import JobError, _consume_balanced, _list_element_type, _split_top_level
 
 _WIDTH = {"char": 1, "short": 2, "int": 4, "long long": 8}
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul}
@@ -310,7 +310,7 @@ def _record_views(mem, base, desc, count, seq, kind, signatures):
     mem.bind(seq, addresses, payload)
 
 
-def _list_header(mem, base, desc, structs, seq, types, sizes, generated):
+def _list_header(mem, base, desc, structs, seq, types, sizes, generated, shape):
     """Try a header with one or two endpoints into a homogeneous chain."""
     links = desc["fields"]
     if not base or len(links) not in (1, 2):
@@ -343,11 +343,17 @@ def _list_header(mem, base, desc, structs, seq, types, sizes, generated):
     if tail not in generated or tail not in sizes or types[tail] != "list Z":
         return False
     count = sizes[tail] + int(bool(cons))
-    head = base + 512 if count else 0
-    last = head + (count - 1) * node["size"] if count else 0
+    # The same C layout may hold two endpoints, two independent lists
+    # (one empty), or an end marker. Only payload cells bind the sequence.
+    paired = len(links) == 2 and len(edges) == 1
+    allocated = count + int(paired and shape == "sentinel")
+    head = base + 512 if allocated else 0
+    last = head + (allocated - 1) * node["size"] if allocated else 0
+    if paired and shape == "split":
+        last = 0
     for endpoint, ptr in zip(links, (head, last)):
         mem.put(base + endpoint["offset"], "void*", ptr)
-    _struct(mem, head, node, count, True, 1)
+    _struct(mem, head, node, allocated, True, 1)
     addresses = [head + i * node["size"] + data[0] for i in range(count)]
     if cons:
         first = addresses.pop(0)
@@ -414,6 +420,7 @@ def plan(
     bits,
     *,
     compact=False,
+    header_shape="endpoints",
 ):
     """Allocate C objects before folding them into ghost lists/records/trees."""
     mem = Memory(bits)
@@ -497,7 +504,7 @@ def plan(
                 desc = structs[tag[1]]
                 fields = _fields(desc)
                 if not array and _list_header(
-                    mem, base, desc, structs, seq, types, sizes, generated
+                    mem, base, desc, structs, seq, types, sizes, generated, header_shape
                 ):
                     continue
                 linked = any(t == "void*" for _, t in fields)
