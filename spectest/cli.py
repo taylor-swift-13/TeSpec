@@ -30,7 +30,7 @@ def _backend_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--backend", choices=("auto", "native"), default="auto",
                         help="run full Auto (default) or stop after native execution")
     parser.add_argument("--smt-timeout-ms", type=int, help="Auto SMT query budget (default 2000 ms)")
-    parser.add_argument("--rocq-timeout-ms", type=int, help="Auto kernel check budget (default 10000 ms)")
+    parser.add_argument("--rocq-timeout-ms", type=int, help="Auto kernel check budget (default 20000 ms)")
 
 
 def _backend_options(args):

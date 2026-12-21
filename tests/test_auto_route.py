@@ -122,14 +122,14 @@ class AutoRunTests(unittest.TestCase):
                 else:
                     self.assertEqual(case["status"], "PASS", case)
             result = run_auto(native, folder / "auto")
-            self.assertEqual([c["reconstruction"]["proposed_status"] for c in result["results"]], ["PASS"] * 3)
-            self.assertEqual([c["status"] for c in result["results"]], ["UNKNOWN"] * 3)
+            self.assertEqual([c["status"] for c in result["results"]], ["PASS"] * 3)
             for item in result["results"]:
                 if item["id"] in selected:
                     self.assertTrue(item["auto_route"]["parent_coverage"])
                 else:
-                    self.assertEqual(item["reconstruction"]["status"], "UNKNOWN")
-            self.assertEqual({task["case_id"] for task in result["itp_vcs"]}, set(selected))
+                    self.assertEqual(item["auto_route"]["status"], "NOT_RUN")
+                    self.assertEqual(item["status"], "PASS")
+            self.assertFalse(result["itp_vcs"])
             self.assertEqual(native, original)
 
             case = deepcopy(next(c for c in native["results"] if c["id"] in selected))

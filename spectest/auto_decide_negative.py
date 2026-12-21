@@ -75,38 +75,33 @@ def _witness_term(typ, value):
     return term
 
 
-def _refutation(body, bindings, depth=0, *, spatial=False):
+def _refutation(body, bindings, depth=0):
     """Generate a proof eliminator for every alternative of this original root."""
     require(depth <= 6, "too_many_counterexample_arms")
     body = unparen(body)
     disjunction = split_operator(body, r"\/")
     if disjunction:
-        left, right = (
-            _refutation(arm, bindings, depth + 1, spatial=spatial)
-            for arm in disjunction
-        )
+        left, right = (_refutation(arm, bindings, depth + 1) for arm in disjunction)
         return f"destruct claim as [claim|claim]; [{left} | {right}]"
 
     header = ""
     if body.startswith("forall "):
         header, body = split_operator(body[7:], ",")
     sides = split_operator(body, "|--")
-    require(sides, "counterexample_requires_entailment")
-    if not spatial:
+    require(
+        sides and unparen(sides[0]).split() == ["TT", "&&", "emp"],
+        "counterexample_requires_empty_heap",
+    )
+    post = unparen(sides[1])
+    facts = 0
+    while pair := split_operator(post, "&&"):
+        fact, post = pair
+        facts += 1
         require(
-            sides and unparen(sides[0]).split() == ["TT", "&&", "emp"],
-            "counterexample_requires_empty_heap",
+            facts <= 64 and re.fullmatch("“[^“”]*”", fact),
+            "nonpure_counterexample_post",
         )
-        post = unparen(sides[1])
-        facts = 0
-        while pair := split_operator(post, "&&"):
-            fact, post = pair
-            facts += 1
-            require(
-                facts <= 64 and re.fullmatch("“[^“”]*”", fact),
-                "nonpure_counterexample_post",
-            )
-        require(facts and post == "emp", "counterexample_requires_empty_heap")
+    require(facts and post == "emp", "counterexample_requires_empty_heap")
 
     binders, types, witnesses = [], {}, {}
     while header:
@@ -155,12 +150,6 @@ def _refutation(body, bindings, depth=0, *, spatial=False):
         else "ltac:(certify)"
         for name, typ in binders
     ]
-    if spatial:
-        return (
-            "let H := fresh in pose proof (claim "
-            + " ".join(args)
-            + ") as H; apr_refute H"
-        )
     args += [
         "(@SimpleC.SL.ConAssertion.empty_state naive_C_Rules.sts)",
         "(Coq.Init.Logic.conj Coq.Init.Logic.I "

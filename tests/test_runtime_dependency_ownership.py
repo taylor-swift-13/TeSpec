@@ -57,6 +57,57 @@ class RuntimeDependencyOwnershipTests(unittest.TestCase):
             with self.assertRaisesRegex(JobError, "shadows pinned runtime"):
                 _stage_source_coq_dependencies(source, source, runtime, root / "vc")
 
+    def test_source_only_closure_stops_at_objects_and_deduplicates_imports(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            runtime, module, source = self.fixture(root)
+            module.write_text("Require Import Terms. From AUXLib Require Import Bounds.")
+            sibling = module.with_name("Terms.v")
+            sibling.write_text("From AUXLib Require Export Bounds.")
+            bounds = runtime / "SeparationLogic/auxlibs/Bounds.v"
+            bounds.parent.mkdir()
+            bounds.write_text("From AUXLib Require Import Other.")
+            bounds.with_suffix(".vo").write_bytes(b"object")
+            bounds.with_name("Other.v").write_text("Definition other := True.")
+            imports = []
+            tasks = _stage_source_coq_dependencies(
+                source, source, runtime, root / "vc", runtime_dependencies=imports
+            )
+            self.assertEqual(tasks, [])
+            self.assertEqual(
+                [item["module"] for item in imports],
+                ["AUXLib.Bounds", "SimpleC.EE.Domain.Terms", "SimpleC.EE.Domain.Shapes"],
+            )
+            (source.parent / "Terms.v").write_text("Definition conflicting := True.")
+            with self.assertRaisesRegex(JobError, "shadows pinned runtime"):
+                _stage_source_coq_dependencies(
+                    source, source, runtime, root / "conflict", runtime_dependencies=[]
+                )
+
+    def test_example_lookup_requires_matching_subdirectory_and_identical_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            runtime, module, source = self.fixture(root)
+            source.write_text("/*@ Import Coq Require Import Rules */")
+            for vendor in ("First", "Second"):
+                library = module.parents[1] / vendor / "case/Rules.v"
+                library.parent.mkdir(parents=True)
+                library.write_text("Definition rule := True.")
+            logical = "SimpleC.EE.case.Rules"
+            self.assertIsNone(_runtime_coq_module("SimpleC.EE.elsewhere.Rules", runtime))
+            self.assertEqual(_runtime_coq_module(logical, runtime).read_bytes(), library.read_bytes())
+            staged, = _stage_source_coq_dependencies(source, source, runtime, root / "vc")
+            self.assertEqual(Path(staged["staged"]).read_bytes(), library.read_bytes())
+            library.write_text("Definition rule := False.")
+            self.assertIsNone(_runtime_coq_module(logical, runtime))
+            self.assertEqual(
+                _stage_source_coq_dependencies(source, source, runtime, root / "other"), []
+            )
+            exact = module.parents[1] / "case/Rules.v"
+            exact.parent.mkdir()
+            exact.write_text("Definition exact_rule := True.")
+            self.assertEqual(_runtime_coq_module(logical, runtime), exact)
+
     def test_task_library_recursively_importing_runtime_keeps_its_own_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -158,3 +158,68 @@ Global Opaque ok.
             self.assertIsNone(check(dep | {"sha256": "0" * 64}))
             source.with_suffix(".vo").write_bytes(b"not a pinned object")
             self.assertIsNone(check(dep))
+
+    def test_concrete_induction_and_interval_cases_check_both_directions(self):
+        library = r"""
+Local Open Scope Z_scope.
+Inductive Above (n : Z) : Prop := above : 1 < n -> Above n.
+Inductive Span (lo hi : Z) : Prop := single : lo >= hi -> Span lo hi.
+Definition segment (xs : list Z) (bound : Z) :=
+  exists range : Z * Z,
+    (let '(lo, hi) := range in lo = 0 /\ hi = Z.of_nat (List.length xs)) /\
+    forall i : Z, 0 <= i < Z.of_nat (List.length xs) ->
+      List.nth (Z.to_nat i) xs 0 <= bound.
+Definition property (bound : Z) :=
+  ~ Above 1 /\ Span 2 2 /\ List.Forall (fun v => 0 < v) (2 :: 7 :: nil)%list /\
+  segment (2 :: 7 :: 1 :: nil)%list bound.
+"""
+        self.assertIsNotNone(self.decide(library, "property 7%Z"))
+        self.assertIsNone(self.decide(library, "property 6%Z"))
+        self.assertIsNone(self.decide(library, "~ Above 4%Z"))
+        self.assertIsNone(self.decide(library, "forall i : Z, (0 <= i < 20 -> i < 8)%Z"))
+
+    def test_permutation_consumes_each_occurrence_once(self):
+        library = r"""
+From Coq Require Import Sorting.Permutation.
+Local Open Scope Z_scope.
+Definition rearranged (x : Z) :=
+  Permutation (2 :: 1 :: 2 :: nil)%list (1 :: 2 :: x :: nil)%list.
+"""
+        self.assertIsNotNone(self.decide(library, "rearranged 2%Z"))
+        self.assertIsNone(self.decide(library, "rearranged 1%Z"))
+
+    def test_recursive_runtime_load_paths_allow_a_source_only_sibling(self):
+        runtime = Path(__file__).resolve().parents[1] / "runtime/qcip/SeparationLogic"
+        with tempfile.TemporaryDirectory() as tmp:
+            qcip = Path(tmp).resolve()
+            base = qcip / "SeparationLogic"
+            domain = base / "examples/Model"
+            domain.mkdir(parents=True)
+            for directory in runtime.iterdir():
+                if directory.is_dir() and directory.name != "examples":
+                    (base / directory.name).symlink_to(directory, target_is_directory=True)
+            deps = []
+            for name, code in [
+                ("Derived", "Require Import ConstantsForModel. Definition answer := value."),
+                ("ConstantsForModel", "Definition value := 23%nat."),
+            ]:
+                source = domain / (name + ".v")
+                source.write_text(code)
+                deps.append({
+                    "module": "SimpleC.EE.Model." + name, "source": str(source),
+                    "sha256": sha256(source.read_bytes()).hexdigest(),
+                    "compiled": None, "compiled_sha256": None,
+                })
+            library = "Require Import SimpleC.EE.Model.Derived. Definition n := answer."
+            evidence = self.decide(
+                library, "n = 23%nat", runtime_dependencies=deps, qcip_root=qcip,
+            )
+            self.assertIsNotNone(evidence)
+            self.assertEqual(
+                evidence["compiler"]["compiled_runtime_sources"],
+                {dep["module"]: dep["sha256"] for dep in deps},
+            )
+            self.assertFalse(list(domain.glob("*.vo")))
+            self.assertIsNone(self.decide(
+                library, "n = 23%nat", runtime_dependencies=deps[:1], qcip_root=qcip,
+            ))

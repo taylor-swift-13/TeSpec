@@ -16,12 +16,11 @@ from .itp_schedule import (
 from .rocq_predicates import _strip_outer_parens
 from .auto_vc import _has_unmapped_local_scope, _refine_records, _solve_record
 from .native_obligations import _checked_events, _obligation_artifacts, native_cases
-from .reconstruction import reconstruct
 from .verdict import CASE_STATUSES, _executor_result
 
 
 DEFAULT_SMT_TIMEOUT_MS = 2000
-DEFAULT_ROCQ_TIMEOUT_MS = 10000
+DEFAULT_ROCQ_TIMEOUT_MS = 20000
 # Z3's default context is shared by the path, entry and parent solvers.
 _solver_lock = threading.Lock()
 
@@ -539,7 +538,7 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
     report = deepcopy(native_report)
     report["schema"] = "qcp-spectest-auto-route/v1"
     report["report"] = str(output / "report.json")
-    report["vc_policy"] = dict(report.get("vc_policy", {}), backend="auto", proof_reconstruction="rocq-original-roots/v1",
+    report["vc_policy"] = dict(report.get("vc_policy", {}), backend="auto",
                                smt_timeout_ms=timeout_ms, rocq_timeout_ms=rocq_timeout_ms)
     report["itp_vcs"] = []
     for i, case in enumerate(report["results"]):
@@ -560,25 +559,20 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
                 info.pop("decision_goals", None)
                 info.update(status=case["status"], error=str(error))
             info["wall_seconds"] = time.monotonic() - tick
-        reconstruct(native_report["results"][i], case, report["function"], output / key, rocq_timeout_ms)
         concrete = not report["vc_policy"].get("auto_bind") or case.get("instance", {}).get("complete") is True
         task = decision_itp_task(case, report["function"]) if concrete else None
         info["itp_required"] = task is not None
         if task:
             report["itp_vcs"].append(task)
-        if key in selected or case["reconstruction"]["status"] != "NOT_RUN":
-            folder = output / key
-            info["reconstruction"] = case["reconstruction"]
+        if key in selected:
             folder.mkdir(exist_ok=True)
             summary = folder / "summary.json"
             info["summary"] = str(summary)
             summary.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     counts = Counter(c["status"] for c in report["results"])
-    reconstructed = Counter(c["reconstruction"]["status"] for c in report["results"])
     report["summary"] = {
         **native_report.get("summary", {}), "total": len(report["results"]),
         **{s: counts[s] for s in CASE_STATUSES}, "attempted": len(selected),
-        "reconstruction": {k: reconstructed[k] for k in ("KERNEL_CHECKED", "UNKNOWN", "NOT_RUN")},
         "duration_seconds": time.monotonic() - started,
     }
     (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")

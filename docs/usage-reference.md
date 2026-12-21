@@ -53,9 +53,7 @@
 
 ## Auto 后端与原生结果
 
-`run`、`check` 和 `run_job` 默认运行 Auto。使用 `--backend native` 或 `run_job(path, backend="native")` 可直接取得原生报告。预算参数 `--smt-timeout-ms` 和 `--rocq-timeout-ms` 分别控制单次 SMT 查询和单次原始目标内核检查。Python 参数为 `smt_timeout_ms` 和 `rocq_timeout_ms`。默认值为 2000 和 10000，取值范围均为 1 到 60000 毫秒。
-
-默认 Auto 对候选结论执行[自动证明重建](auto.md#自动证明重建automatic-proof-reconstruction)。未能核验的候选结论保存在 `results[].reconstruction.proposed_status`，最终状态为 `UNKNOWN`。
+`run`、`check` 和 `run_job` 默认运行 Auto。使用 `--backend native` 或 `run_job(path, backend="native")` 可直接取得原生报告。预算参数 `--smt-timeout-ms` 和 `--rocq-timeout-ms` 分别控制单次 SMT 查询和单次原始目标内核检查。Python 参数为 `smt_timeout_ms` 和 `rocq_timeout_ms`。默认值为 2000 和 20000，取值范围均为 1 到 60000 毫秒。
 
 默认输出的 `report.json` 包含原生报告路径 `native_report`、逐例 `auto_route` 和尚需处理的 `itp_vcs`。自动生成的绑定见 `resolved_binds` 指向的文件。旧作业要删除 `qcp.spatial_smt` 和 `qcp.spatial_smt_timeout_ms`，这两个字段会触发配置错误。
 

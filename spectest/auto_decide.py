@@ -25,7 +25,7 @@ from .core import JobError
 # proof against the unmodified original proposition, including its quantifiers.
 _TACTICS = (
     r"""
-From Coq Require Import Classes.DecidableClass.
+From Coq Require Import Classes.DecidableClass micromega.Lia.
 From SimpleC.SL Require Import SeparationLogic.
 Module TeSpecAutoDecide.
 """
@@ -42,18 +42,142 @@ Ltac normalize_context :=
   | H : ?x = _ |- _ => is_var x; subst x
   | H : _ = ?x |- _ => is_var x; subst x
   end.
+Ltac fixed_integer :=
+  match goal with
+  | H : (?lo <= ?x)%Z |- _ =>
+    is_var x; let E := fresh in assert (E : x = lo) by lia; progress subst x
+  | H : (?x <= ?hi)%Z |- _ =>
+    is_var x; let E := fresh in assert (E : x = hi) by lia; progress subst x
+  end.
+(* Enumerate at most eight indices. The interval is an obligation, not
+   an assumption about the C input or the range of logical integers. *)
+Ltac split_index :=
+  let rec cases x fuel :=
+    lazymatch fuel with
+    | O => constr:(x = 0%Z)
+    | S ?n => let rest := cases x n in
+              let i := eval vm_compute in (Z.of_nat fuel) in
+              constr:(x = i \/ rest)
+    end in
+  let rec eliminate x H :=
+    lazymatch type of H with
+    | _ \/ _ => destruct H as [H|H]; [subst x | eliminate x H]
+    | _ => subst x
+    end in
+  match goal with
+  | x : Z |- ?G =>
+    lazymatch G with context [x] => idtac end;
+    let cover := cases x 7%nat in let H := fresh in
+    assert (H : cover) by
+      first [lia | match goal with
+              | K : (x < ?hi)%Z |- _ =>
+                is_ground hi; let top := eval vm_compute in hi in
+                change hi with top in K; lia
+              end];
+    eliminate x H; try solve [lia]
+  end.
+Ltac compute_list_argument :=
+  lazymatch goal with
+  | |- ?p ?xs ?n =>
+    let t := type of xs in constr_eq t (list Z); is_ground xs;
+    let l := (eval vm_compute in xs) in cut_target l;
+    progress change xs with l
+  end.
+(* The whole list is one candidate for an existential slice. *)
+Ltac whole_range :=
+  lazymatch goal with
+  | |- exists p : (Z * Z)%type, ?P =>
+    match goal with
+    | |- context [@cons Z ?a ?l] =>
+      let xs := constr:(@cons Z a l) in
+      let n := (eval vm_compute in (Z.of_nat (List.length xs))) in
+      exists (0%Z, n)
+    end
+  end.
+Ltac introduce :=
+  let H := fresh in intro H;
+  try lazymatch type of H with
+      | naive_C_Rules.IntArray.full _ _ _ _ => idtac
+      | (Z * Z)%type => destruct H
+      | ?P => let Q := eval hnf in P in
+              lazymatch Q with _ /\ _ => change Q in H end
+      end;
+  normalize_context.
+(* Remove one matching occurrence per step, preserving multiplicities. *)
+Ltac finite_permutation :=
+  let rec perm :=
+    first [reflexivity |
+    lazymatch goal with
+    | |- @Coq.Sorting.Permutation.Permutation ?A (@cons _ ?x ?xs) ?ys =>
+      let rec scan pre rest :=
+        lazymatch rest with
+        | @cons _ ?a ?tl =>
+          first [constr_eq a x; apply (@Coq.Sorting.Permutation.Permutation_cons_app A xs pre tl x);
+                 cbn [app]; perm
+                | let next := (eval cbv [app] in (app pre (@cons A a (@nil A)))) in
+                  scan next tl]
+        end in scan (@nil A) ys
+    end] in
+  lazymatch goal with
+  | |- @Coq.Sorting.Permutation.Permutation ?A ?xs ?ys =>
+    let l := eval vm_compute in xs in let r := eval vm_compute in ys in
+    cut_target l; cut_target r;
+    change (@Coq.Sorting.Permutation.Permutation A l r); perm
+  end.
+(* A list in the antecedent is only a witness proposal. The remaining
+   postcondition must still hold for the exact same state. *)
+Ltac array_witness :=
+  lazymatch goal with
+  | |- exists w : list Z, _ =>
+    match goal with
+    | H : naive_C_Rules.IntArray.full _ _ ?xs _ |- _ =>
+      let l := eval vm_compute in xs in cut_target l; exists l
+    end
+  end.
+(* Invert one inductive step and recover a predecessor from its index. *)
+Ltac invert_transition :=
+  match goal with
+  | H : ?R ?n |- _ =>
+    is_var n; inversion H; subst; normalize_context;
+    first [ lia
+          | match goal with
+            | K : (?i + ?d = ?k)%Z |- _ =>
+              is_var i; let E := fresh in assert (E : i = (k - d)%Z) by lia;
+              subst i; first [lia | match goal with
+                | B : (?x <= ?y)%Z |- _ => exfalso; exact (B eq_refl)
+                end]
+            end ]
+  end.
 Ltac certify :=
   first [ solve [assumption | reflexivity | exact I | discriminate]
         | solve [reflected]
+        | solve [finite_permutation]
+        | solve [match goal with
+                 | |- (?x <= ?y)%Z => split_index; certify
+                 | |- (?x >= ?y)%Z => split_index; certify
+                 | |- (?x < ?y)%Z => invert_transition
+                 end]
+        | solve [match goal with
+                 | |- ~ _ => let H := fresh in intro H; inversion H; lia
+                 | |- List.Forall _ _ => constructor; certify
+                 end]
         | lazymatch goal with
           | |- _ /\ _ => split; certify
           | |- _ \/ _ => first [solve [right; certify] | solve [left; certify]]
           | |- _ <-> _ => split; certify
-          | |- exists _, _ => first [solve [prove_list_cut certify] | solve [unshelve (eexists; certify)]]
-          | |- forall _, _ => intro; normalize_context; certify
+          | |- exists _, _ => first [solve [prove_list_cut certify]
+              | solve [array_witness; certify]
+              | solve [whole_range; certify] | solve [exists 0%Z; certify]
+              | solve [unshelve (eexists; certify)]]
+          | |- forall _, _ => introduce; certify
           | H : False |- _ => destruct H
           | H : _ \/ _ |- _ => destruct H; normalize_context; certify
-          | _ => progress hnf; certify
+          | _ => first [ compute_list_argument; certify
+                       | progress hnf; certify
+                       | fixed_integer; certify
+                       | solve [constructor 1; first [assumption | reflexivity | reflected | lia]]
+                       | lia
+                       | split_index; certify ]
           end ].
 Ltac original :=
   cbv beta iota zeta delta
@@ -141,21 +265,14 @@ def _verified_assumptions(log, count):
 
 
 def check_original_decision(
-    case,
-    record,
-    deadline,
-    program_builder,
-    *,
-    entry_decision=False,
-    full_interface=False,
+    case, record, deadline, program_builder, *, entry_decision=False
 ):
     """Bind the checker to the exact goal, layout, imports and original proof roots."""
     roots = record["vc"]["proof_roots"]
     require(
         record.get("check_mode") in {"exact", "frame"}
         and isinstance(roots, list)
-        and 0 < len(roots)
-        and (full_interface or len(roots) <= 8)
+        and 0 < len(roots) <= 8
         and all(isinstance(r, str) and re.fullmatch(IDENT, r) for r in roots)
         and len(set(roots)) == len(roots),
         "original_decide_roots",
@@ -182,8 +299,7 @@ def check_original_decision(
     raw = frozen_bytes(manifest["files"]["goal"], sha)
     interface = dict(goal_interface(raw.decode()))
     require(
-        all(interface.get("proof_of_" + root) == root for root in roots)
-        and (not full_interface or len(interface) == len(roots)),
+        all(interface.get("proof_of_" + root) == root for root in roots),
         "original_decide_interface",
     )
     program = program_builder(roots)

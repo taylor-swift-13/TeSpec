@@ -1735,6 +1735,43 @@ def _runtime_coq_module(module: str, qcip_root: Path) -> Path | None:
             path = Path(physical) / Path(*relative.split(".")).with_suffix(".v")
             if path.is_file():
                 return path.resolve()
+            # Some packaged examples add a distribution directory between
+            # SimpleC.EE and the original logical subdirectory. Only a missing
+            # source-only module can be rebuilt under the declared name.
+            if (logical == "SimpleC.EE" and "." in relative
+                    and not path.with_suffix(".vo").exists()):
+                candidate = _example_coq_source(
+                    Path(*relative.split(".")).with_suffix(".v"), qcip_root
+                )
+                if candidate and not candidate.with_suffix(".vo").exists():
+                    return candidate
+    return None
+
+
+def _runtime_sibling(module: str, imported: str, qcip_root: Path) -> str | None:
+    """Rocq -R roots permit unqualified imports of a sibling library."""
+    if "." in imported or "." not in module:
+        return None
+    sibling = module.rpartition(".")[0] + "." + imported
+    args = _coq_load_path_args(qcip_root / "SeparationLogic", Path("."))
+    if any(flag == "-R" and sibling.startswith(args[i + 2] + ".")
+           for i, flag in enumerate(args)):
+        if _runtime_coq_module(sibling, qcip_root):
+            return sibling
+    return None
+
+
+def _example_coq_source(relative: Path, qcip_root: Path) -> Path | None:
+    """Find a legacy example library only if all distributions agree."""
+    examples = qcip_root / "SeparationLogic/examples"
+    if not examples.is_dir():
+        return None
+    matches = sorted(
+        path.resolve() for base in examples.iterdir()
+        if (path := base / relative).is_file()
+    )
+    if matches and len({_sha256(path) for path in matches}) == 1:
+        return matches[0]
     return None
 
 
@@ -1780,6 +1817,18 @@ def _stage_source_coq_dependencies(
                 )
             if runtime_dependencies is not None:
                 compiled = runtime_source.with_suffix(".vo")
+                # Source-only libraries are built in a private directory. Pin
+                # their runtime imports too, without allowing task paths to
+                # supply dependencies of a trusted library.
+                if not compiled.is_file():
+                    visiting.add(module)
+                    code = runtime_source.read_text(encoding="utf-8")
+                    for required in _coq_required_modules(code):
+                        if _runtime_coq_module(required, qcip_root) is not None:
+                            stage(required)
+                        elif sibling := _runtime_sibling(module, required, qcip_root):
+                            stage(sibling)
+                    visiting.remove(module)
                 runtime_dependencies.append(
                     {
                         "module": module,
@@ -1804,6 +1853,12 @@ def _stage_source_coq_dependencies(
                 candidates and len({_sha256(item) for item in candidates}) == 1
             ):
                 physical = candidates[0]
+            elif not candidates and "." not in module and original_source.parent.name:
+                # Old C examples import an unqualified sibling library. Keep
+                # the source directory in the lookup to avoid basename matches.
+                physical = _example_coq_source(
+                    Path(original_source.parent.name) / relative, qcip_root
+                )
         if physical is None:
             return
         visiting.add(module)

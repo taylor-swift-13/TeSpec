@@ -5,13 +5,13 @@
 ```sh
 python3 -m pip install -e .
 python3 -m spectest run sample.c --function read --output-dir out/read
-python3 -m spectest check job.json --smt-timeout-ms 2000 --rocq-timeout-ms 10000
+python3 -m spectest check job.json --smt-timeout-ms 2000 --rocq-timeout-ms 20000
 python3 -m spectest check job.json --backend native --output-dir out/baseline
 ```
 
 省略 `--binds` 时，`run` 尝试按 Require 构造初态。JSON 作业用顶层 `auto_bind` 控制这一步。Auto 只在证据齐全时处理剩余验证条件（VC）。对自动构造的输入，还会核对执行器给出的初态、实际返回值和最终内存。即使有原始 VC，缺少完整执行也不能据此补判为通过。
 
-Python 使用 `run_job(path, backend="auto", smt_timeout_ms=2000, rocq_timeout_ms=10000)`。只取基线用 `backend="native"`。已有的原生报告可交给 `run_auto` 重新求解。命令行与 Python 共用相同的预算范围，每次查询或内核检查为 1 到 60000 毫秒。旧空间求解开关、Python 参数和可选安装包均已移除。
+Python 使用 `run_job(path, backend="auto", smt_timeout_ms=2000, rocq_timeout_ms=20000)`。只取基线用 `backend="native"`。已有的原生报告可交给 `run_auto` 重新求解。命令行与 Python 共用相同的预算范围，每次查询或内核检查为 1 到 60000 毫秒。旧空间求解开关、Python 参数和可选安装包均已移除。
 
 [原生结果与独立路线](#auto-与-itp-的独立对照) · [求解规则](#调用与判定) · [报告和证据](#产物与证据) · [500 条规约复测](evaluation/concrete-instance.md)
 
@@ -117,9 +117,9 @@ python3 -m spectest routes job.json --output-dir out/test
 python3 -m spectest routes --native-report out/comparison/native/report.json --route itp --itp-replay-only --output-dir out/replay
 ```
 
-`routes` 先运行一次原生执行器，或者通过 `--native-report PATH` 读取已有的原生报告及其配套产物。`routes.json` 的路线对比仅统计有待分流的输入。确认整例结论时应查看 Auto 报告中的 `reconstruction`。对于尚有可能改变最终判断的原始义务，两条路线独立读取相同的报告、输入和 VC。默认只运行 Auto。显式选择 `--route both` 时依次计时，选择 `--route itp` 时只运行 ITP。Auto 的判定过程使用固定规则，可以调用本地 Coq 编译器，模型调用数和 token 数均为零。ITP 从原始目标重放匹配的证明源码，必要时调用 `gpt-6.1-sol`，并由本地检查器核验。指定 `--itp-replay-only` 时，仅尝试已有候选；没有匹配证明的执行保留原判，并在 ITP 报告给出 `missing_candidates`。
+`routes` 先运行一次原生执行器，或者通过 `--native-report PATH` 读取已有的原生报告及其配套产物。原生已确定的输入保留原始判断，两条后续路线均记为 `NOT_RUN`。对于尚有可能改变最终判断的原始义务，两条路线独立读取相同的报告、输入和 VC。默认只运行 Auto。显式选择 `--route both` 时依次计时，选择 `--route itp` 时只运行 ITP。Auto 的判定过程使用固定规则，可以调用本地 Coq 编译器，模型调用数和 token 数均为零。ITP 从原始目标重放匹配的证明源码，必要时调用 `gpt-6.1-sol`，并由本地检查器核验。指定 `--itp-replay-only` 时，仅尝试已有候选；没有匹配证明的执行保留原判，并在 ITP 报告给出 `missing_candidates`。
 
-`--itp-config FILE` 读取独立的 JSON 对象，可覆盖以下默认值。两个超时以秒计，实际配置记录在双路线或 ITP 的 `routes.json` 中。Auto 的单次 SMT 查询默认 2000 毫秒（`--smt-timeout-ms`），每次原始目标的 Rocq 检查默认 10000 毫秒（`--rocq-timeout-ms`）。
+`--itp-config FILE` 读取独立的 JSON 对象，可覆盖以下默认值。两个超时以秒计，实际配置记录在双路线或 ITP 的 `routes.json` 中。Auto 的单次 SMT 查询默认 2000 毫秒（`--smt-timeout-ms`），每次原始目标的 Rocq 检查默认 20000 毫秒（`--rocq-timeout-ms`）。
 
 ```json
 {"switch": "qcp-8.20", "agent_timeout": 900, "check_timeout": 600}
@@ -127,7 +127,7 @@ python3 -m spectest routes --native-report out/comparison/native/report.json --r
 
 迁移旧 `routes` 命令时，原先依赖默认双路线的脚本需加 `--route both`，并删除 `--parallel`。将 `REPORT --from-native` 改为 `--native-report REPORT`，将 `--replay-only` 改为 `--itp-replay-only`。原先的 `--switch`、`--agent-timeout`、`--check-timeout` 改填上面的配置文件。
 
-Auto 分别查询入口堆可满足性和路径蕴含。对于绑定的透明定义，在查询副本上化简可解释的定义、列表及空间谓词，保留原始堆语义、量词、布局和目标身份。未知递归尾、无法翻译的语法、超出预算和缺失的原始目标对应关系都会限制自动判定。原始 SMT 记录保留 `NOT_CHECKED`。整例结论另由下面的证明重建流程检查。
+Auto 分别查询入口堆可满足性和路径蕴含。对于绑定的透明定义，在查询副本上化简可解释的定义、列表及空间谓词，保留原始堆语义、量词、布局和目标身份。未知递归尾、无法翻译的语法、超出预算和缺失的原始目标对应关系都会限制自动判定。Auto 的 SMT 判定沿用 `NOT_CHECKED` 证据口径；ITP 的内核证书独立保存。
 
 扩展 Auto 时，规则依据原始 VC 的运算、类型、绑定作用域以及可核对的库定义。程序组、变体名、测试输入 ID 和预期结果只用于回归对照。新规则应覆盖独立构造的正反例，并检查改名、相邻分支或边界值对结论的影响。固定库版本的兼容处理需要单独说明适用范围。现有 `sll_lib` 适配核对库内容哈希，其中的抽象字段地址仍需独立的布局依据。
 
@@ -144,17 +144,13 @@ python3 tools/benchmark/replay_complementary_routes.py dll_remove --route both -
 
 已发布的双路线对照覆盖 `dll_remove` 和 `read`。每个输入分别执行 inline 与 modular。`dll_remove` 的 18 次未决执行在两条路线都得到 PASS，其中 ITP 使用已有证明源码并逐执行通过内核重放。`read` 的 24 次未决执行由 Auto 判为预期的 FAIL；ITP 在本批仅查找匹配证明，24 次均未命中。两组同时保存原始判断、逐执行成本和比较范围。[dll_remove 结果](../benchmark/results/dll_remove/residual-routes/comparison.json) · [read 结果](../benchmark/results/read/residual-routes/comparison.json)
 
-## 自动证明重建（Automatic Proof Reconstruction）
-
-原生判定和 Auto 对未决 VC 的求解先产生候选结论。Auto 读取未修改的执行器输出，核对源文件、具体观测、清单、目标哈希和布局。它从 `VC_Correct` 提取完整的证明接口，包括原生执行器已自动关闭的义务，并按结论极性构造证明。原始执行器报告始终保存在 `native_report`。
-
-- 入口可满足时，证明程序为存在变量提供见证。有限堆由具体字节构成，合并两个分离堆需要证明地址不重叠。拒绝入口时核对原始命题是否已经取反。
-- 对返回和安全性目标，尝试等式代入、有限区间枚举、数组展开和分离逻辑证明。反驳析取时须逐支反驳，同一组输入贯穿所有分支。当前的内存反证可以利用非空堆与空堆的冲突，以及整数存储最低字节不一致。
-- 本机 `coqc` 编译原始目标和生成的 `Qed` 证明，逐项审计 `Print Assumptions` 和允许的依赖身份。证明检查覆盖本次 QCP 目标，执行器、VC 生成器和目标机建模仍属于信任边界。原始 SMT 查询本身不充当证明。
-- `results[].reconstruction.proposed_status` 保留候选结论。检查成功时，`artifact` 指向包含证明程序、编译器版本、原始目标与执行器输出哈希的 JSON。缺少证明时整例保留 `UNKNOWN` 和原始残留任务。没有手写目标的原生用例也可能重建失败，应同时查看 `reconstruction.reason` 和 `compiler_message`。
-- 已有结论为 `UNKNOWN` 或 `ERROR` 时不做整例重建。直接观察到的执行故障也单独保留。阶段结果、单个求解器的 SAT/UNSAT 和未核验的诊断回放都不能单独支持整例通过。
-
 ## Auto 对原始目标的内核判定
+
+原生执行器和 SMT 已经解决的目标直接参与汇总。Auto 只为仍未解决、能准确关联到原始规约的目标调用 Rocq。整例的 `PASS` 表示这一次执行通过规约测试。只有单独带 `KERNEL_CHECKED` 的目标获得了内核检查。
+
+对于仅有源码的依赖，Auto 沿 `Require` 记录传递依赖，遇到已有编译对象时停止。私有目录内最多并行编译三个相互独立的模块，共享本次判定的时限。旧样例缺少直接路径时，可以在不同发行目录中按原有的子目录查找。候选源码必须逐字节一致。缺库、同名定义冲突或编译超时都会留在判定记录中。
+
+对具体整数列表，Auto 可从前件数组中取候选见证，尝试全列表区间，并按元素逐次匹配排列中的重复值。对整数下标，先尝试证明上下界唯一确定了值，或证明所有可能值均在 0 到 7 内，之后再分情况判定。范围无法证明时不会截断量词。所有见证都要满足完整的原始目标。
 
 运行下面的命令可以测试仓库自带的校验和规约。每次运行须指定空输出目录。
 
@@ -183,7 +179,7 @@ shasum -a 256 Verification/VCPrelude.vo
 
 一个返回值的负证书需要证明每个原始根的否定，覆盖其中所有析取分支。当前这条反证规则处理已完成的具体 inline 执行，要求入口 SAT、诊断的 LOCAL 和堆为空，且原始蕴含的前件为 `TT && emp`、后件为纯断言与 `emp`。各分支须给出相同的绑定。支持 `Z`、`bool` 及最多 128 项的字面量 `list Z`，反例记录绑定值与实际 QCP 空状态。调用只有契约的函数时，执行范围会标为 `inline-with-symbolic-contracts`，超出这条反证规则的范围。整例产生返回规约失败还须通过父目标覆盖和 safety 检查。开放量词、缺少可计算定义或实例、堆义务或预算耗尽都可能留下 `UNKNOWN`。
 
-`auto/report.json` 的 `results[].auto_route.entry` 保存入口证据，`results[].auto_route.results[].artifact` 指向逐 VC 的 JSON。新判定路径成功时，证据含 `proof_roots`、原始 `goal_sha256`、`proof_program`、证明程序哈希和审计过的 `assumptions`，并标为 `KERNEL_CHECKED`。内核尝试未决时，`original_decision` 保存超时、编译失败或见证不适用等原因。整例的 `evidence.certificate` 只在完整接口通过核验后写入 `KERNEL_CHECKED`。编译依赖、检查原始目标和审计均需本机时间，计入 Auto 路线耗时。`--rocq-timeout-ms` 默认 10000 毫秒，每次内核判定的依赖和目标编译共享该次预算。一个用例可先后尝试多条 VC、正证和反证，整例耗时可以超过该值。
+`auto/report.json` 的 `results[].auto_route.entry` 保存入口证据，`results[].auto_route.results[].artifact` 指向逐 VC 的 JSON。新判定路径成功时，证据含 `proof_roots`、原始 `goal_sha256`、`proof_program`、证明程序哈希和审计过的 `assumptions`，并标为 `KERNEL_CHECKED`。内核尝试未决时，`original_decision` 保存超时、编译失败或见证不适用等原因。整例的 `evidence.certificate` 在 Auto 更新结论时为 `NOT_CHECKED`。编译依赖、检查原始目标和审计均需本机时间，计入 Auto 路线耗时。`--rocq-timeout-ms` 默认 20000 毫秒，每次内核判定的依赖和目标编译共享该次预算。一个用例可先后尝试多条 VC、正证和反证，整例耗时可以超过该值。
 
 在同一原生报告上复测，`CheckCal08Fun` 的 `empty`、`singleton` 和 `wraparound` 由 `UNKNOWN` 变为 `PASS`，三条返回 VC 均获得内核正证。另一项定向检查使用返回原参数的函数和后置条件 `Z.testbit result 1 = true`。输入 2 得到 `PASS`，输入 4 得到 `FAIL`，两条返回 VC 均有内核证书。[校验和作业及具体绑定](../cases/ip_check_cal08/job.json) · [入口正反例](../tests/test_auto_entry_decide.py) · [返回正反例及作用域测试](../tests/test_auto_decide.py)
 

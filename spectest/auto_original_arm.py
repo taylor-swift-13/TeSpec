@@ -1,5 +1,6 @@
 """Build and kernel-check a proof term for a pure arm of an original spatial VC."""
 
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import hashlib
 import os
 from pathlib import Path
@@ -29,6 +30,7 @@ from .core import (
     _coq_load_path_args,
     _coq_required_modules,
     _runtime_coq_module,
+    _runtime_sibling,
 )
 from .layout_job import auto_compiler
 
@@ -278,7 +280,7 @@ def _compile_original(
             *_coq_load_path_args(qcip / "SeparationLogic", wd),
         ]
 
-        def compile_source(name, data, *, dependency=False):
+        def compile_source(name, data, *, dependency=False, load_path=()):
             path = wd / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
@@ -288,7 +290,7 @@ def _compile_original(
                 else (60 if dependency else legacy_timeout)
             )
             result = subprocess.run(
-                [*args, str(path)],
+                [*args, *load_path, str(path)],
                 cwd=wd,
                 env=env,
                 capture_output=True,
@@ -313,20 +315,46 @@ def _compile_original(
                     )
             return result.stdout
 
-        while pending:
-            ready = [
-                name
-                for name, data in pending.items()
-                if not set(_coq_required_modules(data.decode())) & pending.keys()
-            ]
-            require(ready, "cyclic_original_dependencies")
-            for name in ready:
-                # Compile the source closure, as in the checked layout route.
-                compile_source(
-                    Path(*name.split(".")).with_suffix(".v"),
-                    pending.pop(name),
-                    dependency=True,
-                )
+        # -Q <workdir> "" only supports fully qualified imports. Preserve
+        # relative sibling imports from recursively mapped runtime libraries,
+        # while keeping task modules outside those recursive load paths.
+        prerequisites = {}
+        load_paths = {}
+        for name, data in pending.items():
+            imports = set(_coq_required_modules(data.decode()))
+            if name in runtime_sources:
+                for module in list(imports):
+                    sibling = _runtime_sibling(name, module, qcip)
+                    if sibling in runtime_sources:
+                        imports.add(sibling)
+                        prefix = name.rpartition(".")[0]
+                        directory = wd.joinpath(*prefix.split("."))
+                        load_paths[name] = ("-R", str(directory), prefix)
+            prerequisites[name] = imports & pending.keys()
+
+        def compile_dependency(name):
+            compile_source(
+                Path(*name.split(".")).with_suffix(".v"), pending[name],
+                dependency=True, load_path=load_paths.get(name, ()),
+            )
+
+        # A single large layout module and independent runtime libraries can
+        # compile concurrently. All subprocesses share the original deadline.
+        workers = 3 if runtime_sources else 1
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            running = {}
+            while pending:
+                for name in pending:
+                    if len(running) == workers:
+                        break
+                    if name in running.values() or prerequisites[name] & pending.keys():
+                        continue
+                    running[pool.submit(compile_dependency, name)] = name
+                require(running, "cyclic_original_dependencies")
+                completed, _ = wait(running, return_when=FIRST_COMPLETED)
+                for future in completed:
+                    future.result()
+                    del pending[running.pop(future)]
         if strict:
             # Loading this object *after* the proof leaves the proof's imports and
             # scopes intact. Coq rejects any inconsistent, previously loaded version

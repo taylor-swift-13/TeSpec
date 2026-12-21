@@ -55,9 +55,26 @@ class ConcreteInstanceTests(unittest.TestCase):
             "qcp": {"binary": str(BINARY), **(config or {})},
         }
         self.job.write_text(json.dumps({**job, **extra}))
-        # This suite exercises the executor protocol, including unproved
-        # observations. The public Auto verdict is tested in test_reconstruction.
-        return run_job(self.job, self.out, backend="native")["results"]
+        return run_job(self.job, self.out)["results"]
+
+    def test_diagnostic_execution_is_not_an_admission(self):
+        result, = self.execute(
+            """struct branch { int n; struct branch *a; struct branch *b; };
+        /*@ Extern (Shape :: *) */
+        /*@ Extern (zero : Shape) (fork : Shape -> Z -> Shape -> Shape)
+            (image : Z -> Shape -> Assertion) */
+        int payload(struct branch *root)
+        /*@ With (t : Shape) Require root != 0 && image(root,t)
+            Ensure __return == 42 && image(root,t) */
+        { return root->n; }""",
+            "payload",
+            binds=[{}],
+        )
+        probe = result["memory_search"]["physical_replay"]
+        self.assertEqual(probe["original_require"], "NOT_ESTABLISHED")
+        self.assertEqual(probe["instance"]["return_value"], 1)
+        self.assertFalse(result["instance"]["complete"])
+        self.assertEqual(result["status"], "UNKNOWN")
 
     def test_one_entry_and_no_disjunct_can_escape_input(self):
         cases = [{"args": {"x": n}} for n in (0, 1, 2)]
