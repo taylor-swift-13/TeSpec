@@ -1,14 +1,22 @@
 # CN–QCP 配对主实验
 
-[基准首页](../README.md) · [程序组](groups.csv) · [函数配对](pairs.csv) · [输入与预期](cases.csv) · [已有结果](../results/group-result-cost-index.md)
+[基准首页](../README.md) · [程序组](groups.csv) · [函数配对](pairs.csv) · [逐输入实测](cases.csv) · [已有结果](../results/group-result-cost-index.md)
 
-以 CN 原始声明为参照，按组内计划查找对应的 QCP 变体和目标函数。两个语言版本的函数名、变体 ID 以及声明位置都可能不同。下列三张表由 [45 个程序组](../programs/index.json)和[逐项规约审查](../results/cn-qcp-contract-review.json)生成，路径从仓库根目录算起。
+以 CN 原始声明为参照，按组内计划查找对应的 QCP 变体和目标函数。两个语言版本的函数名、变体 ID 以及声明位置都可能不同。下列三张表由 [45 个程序组](../programs/index.json)、[逐项规约审查](../results/cn-qcp-contract-review.json)与[分组回执](../results/README.md)生成，路径从仓库根目录算起。
 
 | 问题 | 查哪张表 | 关键列 |
 | --- | --- | --- |
-| 主程序验证比较哪两个版本 | [groups.csv](groups.csv)，45 行 | `primary_cn_variant`、`primary_qcp_variant`、`results` |
-| 两边的函数、规约和源码在哪里 | [pairs.csv](pairs.csv)，289 行 | `pair_id`、`cn_function`、`qcp_function`、`cn_declaration`、`cn_source`、`qcp_source` |
-| 同一个输入在两边如何运行 | [cases.csv](cases.csv)，1,561 行 | `pair_id`、`case_id`、`value_json`、`plan_pointer`、`qcp_fixture`、`expected_*` |
+| 主程序验证比较哪两个版本 | [groups.csv](groups.csv)，45 行 | `primary_cn_variant`、`primary_qcp_variant`、`cn_verdict`、`qcp_verdict`、`results` |
+| 两边的函数、规约和源码在哪里 | [pairs.csv](pairs.csv)，289 行 | `pair_id`、`cn_function`、`qcp_function`、`cn_declaration`、`*_source`、`*_origin`、`actual_*` |
+| 同一个输入在两边如何运行 | [cases.csv](cases.csv)，1,561 行 | `pair_id`、`case_id`、`value_json`、`plan_pointer`、`qcp_fixture`、`expected_*`、`actual_*`、`*_evidence` |
+
+## 读一行结果
+
+[逐题目录](../README.md)按组列出 CN 原始示例。[来源目录](../../arxiv/fulminate-cn/src/examples/)中有 76 个文件。函数配对里 212 对来自原 CN 示例与 QCP 翻译，77 对来自[配对变体](../../arxiv/benchmark-support/selection/paired-mutations/cases/)。`*_origin` 指向出处，`*_source` 指向本次计划使用的版本，二者的 SHA-256 分别保存。含改写的版本在题目页标明。
+
+例如 [read](../programs/read/README.md) 的主程序验证只适用于表中标出的主变体。每个函数配对下按计划顺序列出输入与三列归档实测。`actual_*` 在函数表中按状态计数，在输入表中逐条给出原判定。`*_evidence` 的 `#` 后是从零计数的 JSON Pointer。`fulminate_relinked=1` 标记经[对齐记录](../results/array_load/evidence/contract-alignment.json)授权复用的实测，36 行复用了 6 次调用。
+
+TeSpec 读取分组 `result-cost.json` 的 `current_evaluation` 所指批次，展示原生与 Auto 合并后的 `effective_status`，不叠加 ITP 或其他诊断重跑。Fulminate 保留原始运行状态，包括 `RUNTIME_FAILURE`。故障码为空表示回执未单列该字段。预期、运行时判定和是否检查了目标合同各有含义，比较前请核对[合同检查范围](../results/fulminate-coverage.json)。
 
 ## 选择比较范围
 
@@ -49,7 +57,7 @@ cn instrument --run --output-dir=.spectest/read-pair/cn .spectest/read-pair/fulm
 
 ## 更新与校验
 
-修改 `programs/<group>/` 下的变体清单、规约或输入计划后，复核对应的规约审查条目，再重建索引。请勿手改 CSV。
+修改 `programs/<group>/` 下的变体清单、规约或输入计划后，复核对应的规约审查条目，再重建索引。生成器维护三张 CSV、主目录、各组 README 和索引。校验失败时先核对计划与回执，不要用预期填补实测。
 
 ```sh
 python3 tools/benchmark/catalog.py --write

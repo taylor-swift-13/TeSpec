@@ -2,7 +2,7 @@
 """Paired C control-flow regression using the existing exact VC/trace comparator.
 
 Run with --baseline-binary OLD --candidate-binary NEW --ignore-storage-metric
-branch_evaluation --output benchmark/results/vc-storage-regressions/FRESH.
+branch_evaluation --output .spectest/regression/vc-storage-regressions/FRESH.
 The inherited output root intentionally keeps the original comparator's safety
 check. Both binaries must agree with independently specified expected outcomes.
 """

@@ -463,7 +463,7 @@ modular 只在函数入口应用测试绑定。函数规约、循环不变式和
 
 修改此层时必须在临时回归目录对比原始 Goal、proof_auto、goal_check 的完整字节，以及原生 VC 公式/状态、所有 witness 数量、最终分类；长期只保存比较摘要、两侧哈希和差异结论。仅比较残余 VC 或总 PASS 数量不够。循环专项同时比较启用的实例轨迹，覆盖最后一轮失败、break/continue 和两个独立模式参数。比较只允许规范化输出目录及显式列出的新增诊断字段；不得屏蔽旧字段差异。
 
-已有证明仅在原目标与依赖仍匹配时复用。本轮是原生差分回归，没有新调用 ITP 或独立内核证明，不重写历史四工具成本。完整结果见 [本次审计](../benchmark/results/vc-storage-regressions/20261019-audit/summary.md)。
+已有证明仅在原目标与依赖仍匹配时复用。本轮是原生差分回归，没有新调用 ITP 或独立内核证明，不重写历史四工具成本。完整结果见 [本次审计](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/vc-storage-regressions/20261019-audit/summary.md)。
 
 ### 分支判定诊断（2026-10-19）
 
@@ -478,7 +478,7 @@ modular 只在函数入口应用测试绑定。函数规约、循环不变式和
 
 求解请求按原节点去重，所有原始义务、源位置、作用域、公式和出现次数保留，提前错误也须保留已产生的义务。spec_test.vc_scheduling 的 solved_witnesses 是已尝试自动求解数量，不是 VALID 数；pending=0 也不等于全部证明成功。策略 inline/modular 与 VC 范围 entry-exit/all-boundaries 仍独立。
 
-精确回归可显式使用 --ignore-runtime-metric branch_evaluation，前提是比较器验证原 schema、完整字段集合、非负整数和 pure_queries=evaluated_true+evaluated_false+smt_fallback，并保存两侧原计数。该共享查询入口也被自动证明调用；减少重复求解会改变计数，不能据此更改逻辑字段。其他旧字段不允许作为运行指标排除；新增诊断仍须证明基线不存在。原始 VC/判定/位置、实例轨迹及 Goal/auto/check 完整字节必须在临时回归中比较，Git 只保存比较哈希和结论。详见 [本次调度审计](../benchmark/results/vc-storage-regressions/20261019-deferred-vc-audit/summary.md)。
+精确回归可显式使用 --ignore-runtime-metric branch_evaluation，前提是比较器验证原 schema、完整字段集合、非负整数和 pure_queries=evaluated_true+evaluated_false+smt_fallback，并保存两侧原计数。该共享查询入口也被自动证明调用；减少重复求解会改变计数，不能据此更改逻辑字段。其他旧字段不允许作为运行指标排除；新增诊断仍须证明基线不存在。原始 VC/判定/位置、实例轨迹及 Goal/auto/check 完整字节必须在临时回归中比较，Git 只保存比较哈希和结论。详见 [本次调度审计](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/vc-storage-regressions/20261019-deferred-vc-audit/summary.md)。
 
 
 ### Modular补充表的发布（2026-10-20）

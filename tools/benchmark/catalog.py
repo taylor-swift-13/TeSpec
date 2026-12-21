@@ -12,17 +12,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
+from tools.benchmark.catalog_pages import TOOLS, counts, pages
+from tools.benchmark.catalog_results import bind_results, observations
 from tools.benchmark.current_test_plan import (
     load_current_plan,
     select_qcp_input,
     sha256,
 )
 from tools.benchmark.evaluation_expectations import expected
-from tools.benchmark.qcp_regression import load_suite
 
 BENCH = ROOT / "benchmark"
 PAIRED = BENCH / "cn-qcp"
 REVIEW = BENCH / "results/cn-qcp-contract-review.json"
+LOCK = ROOT / "arxiv/benchmark-support/selection/fulminate-source-lock.json"
 
 
 def read(path):
@@ -87,7 +89,13 @@ def verified_source(variant, lang):
         sha256(path_at_root(source["path"])) == source["sha256"],
         f"Changed {lang} source: {source['path']}",
     )
-    return source
+    origin = source["provenance_path"]
+    return {
+        **source,
+        "origin": origin,
+        "origin_kind": variant["kind"],
+        "origin_sha256": sha256(path_at_root(origin)),
+    }
 
 
 def case_row(pair, case, pointer, selected):
@@ -148,6 +156,7 @@ def group_records(group, review):
     cases = []
     cn_ids = set()
     qcp_inputs = {}
+    details = []
     for index, pair in enumerate(plan["pairings"]):
         cn, qcp = pair["cn_variant"], pair["qcp_variant"]
         function = pair.get("function", plan["function"])
@@ -187,6 +196,11 @@ def group_records(group, review):
                 "qcp_variant": qcp,
                 "cn_source": cn_source["path"],
                 "qcp_source": qcp_source["path"],
+                **{
+                    lang + "_" + key: src[key]
+                    for lang, src in (("cn", cn_source), ("qcp", qcp_source))
+                    for key in ("origin", "origin_kind", "origin_sha256")
+                },
                 "cn_declaration": entry["cn_declaration"],
                 "plan_pointer": pointer,
                 "cn_sha256": cn_source["sha256"],
@@ -214,6 +228,7 @@ def group_records(group, review):
                 f"Conflicting QCP input: {group}/{qcp}/{cid}",
             )
             cases.append(row)
+            details.append((pairs[-1], case, source, row))
     require(
         not reviews and any(x["primary_variants"] for x in pairs),
         f"Incomplete pairing: {group}",
@@ -231,6 +246,14 @@ def group_records(group, review):
         "plan_sha256": sha256(plan_path),
         "fault_oracle_sha256": oracle_hash or "",
     }
+    cn, auto = observations(summary, pairs)
+    require(len(auto) == 2 * len(qcp_inputs), f"Execution count mismatch: {group}")
+    for detail in details:
+        bind_results(*detail, cn, auto)
+    for pair in pairs:
+        inputs = [row for row in cases if row["pair_id"] == pair["pair_id"]]
+        for tool in TOOLS:
+            pair["actual_" + tool] = counts(inputs, tool)
     return summary, pairs, cases
 
 
@@ -240,6 +263,34 @@ def csv_text(rows):
     writer.writeheader()
     writer.writerows(rows)
     return stream.getvalue()
+
+
+def upstream_sources(pairs):
+    lock = read(LOCK)
+    prefix = "arxiv/fulminate-cn/"
+    originals = {
+        prefix + name
+        for name in lock["files"]
+        if name.startswith("src/examples/") and name.endswith(".c")
+    }
+    linked = {x["cn_origin"] for x in pairs if x["cn_origin_kind"] == "original_cn"}
+    require(
+        linked == originals and len(linked) == lock["all_c_input_count"],
+        "CN roster does not match the upstream source lock",
+    )
+    for name, checksum in lock["files"].items():
+        require(
+            sha256(path_at_root(prefix + name)) == checksum,
+            f"Changed upstream file: {name}",
+        )
+    return {
+        "repository": lock["repository"],
+        "branch": lock["branch"],
+        "revision": lock["revision"],
+        "files": len(linked),
+        "lock": LOCK.relative_to(ROOT).as_posix(),
+        "lock_sha256": sha256(LOCK),
+    }
 
 
 def catalog():
@@ -270,6 +321,7 @@ def catalog():
     )
     paired = {
         "suite": "cn-qcp",
+        "upstream": upstream_sources(pairs),
         "protocol": "benchmark/protocol.json",
         "protocol_sha256": sha256(BENCH / "protocol.json"),
         "review": REVIEW.relative_to(ROOT).as_posix(),
@@ -286,21 +338,8 @@ def catalog():
             for s in sorted(counts)
         },
     }
-    extra, regression = load_suite()
-    index = {
-        "schema": "tespec-benchmark-catalog/v1",
-        "primary": paired,
-        "regression": [
-            {
-                "suite": extra["suite"],
-                "manifest": "benchmark/regression/qcp-401/manifest.json",
-                "cases": len(regression),
-                "manifest_sha256": sha256(BENCH / "regression/qcp-401/manifest.json"),
-                "baseline_commit": extra["baseline"]["commit"],
-            }
-        ],
-    }
-    outputs = {}
+    index = {"schema": "tespec-benchmark-catalog/v2", "primary": paired}
+    outputs = dict(pages(BENCH, groups, pairs, cases, paired["upstream"]))
     for name, rows in [("groups", groups), ("pairs", pairs), ("cases", cases)]:
         path = PAIRED / f"{name}.csv"
         paired[name] = path.relative_to(ROOT).as_posix()
@@ -326,7 +365,7 @@ def main():
     parser.add_argument(
         "--write",
         action="store_true",
-        help="Regenerate only the catalog and three CSV indexes",
+        help="Regenerate the paired catalog, program pages and CSV tables",
     )
     parser.add_argument("--group", help="List the reviewed pairs for one group")
     args = parser.parse_args()

@@ -88,8 +88,9 @@ sharing, cycles or every custom predicate. The current executor also has a
 numeric interior-pointer lookup limitation: an address such as 4104 can lose
 the structure needed to locate element 2 in an array rooted at 4096. Record
 such outcomes as UNKNOWN and keep symbolic/numeric address ablations separate;
-never silently change a frozen input after a failure. See
-`benchmark/paper-cn-qcp/instantiation/` and `memory-controls/` for fixed cases.
+never silently change a frozen input after a failure. See the archived
+[instantiation](https://github.com/taylor-swift-13/TeSpec/tree/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/paper-cn-qcp/instantiation) and
+[memory controls](https://github.com/taylor-swift-13/TeSpec/tree/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/paper-cn-qcp/memory-controls) for fixed cases.
 
 The available predicate definitions and declared strategies determine
 unfolding. For arrays, bind length and contents consistently. The tool checks

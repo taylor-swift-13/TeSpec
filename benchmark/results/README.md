@@ -1,20 +1,16 @@
-# Benchmark results
+# CN–QCP 实测证据
 
-[当前 CN–QCP 配对清单](../cn-qcp/README.md) · [分组结果与成本](group-result-cost-index.md) · [额外 QCP 回归集](../regression/qcp-401/README.md)
+[逐题结果](../README.md) · [逐输入实测与证据位置](../cn-qcp/cases.csv) · [各组成本](group-result-cost-index.md)
 
-All results and statistics for the 45 CN/Fulminate program groups are stored here. Program-group directories contain variant sources, specifications and test inputs; their manifests reference this result directory.
+每组的 `result-cost.json` 记录不同阶段的测量。索引读取 `current_evaluation` 指定的执行记录，并核对两端主变体、源码、输入绑定、执行策略及故障预期。原始证据保留当时的工具链和预算。不同日期的记录不能合并成一次当前版本全量实跑。
 
-- `index.json`: current/historical result entry points and honest coverage summary.
-- `evidence.json`: existing observations, raw statuses, metrics, artifact locations and hashes.
-- `relocation-map.json` records earlier path and digest associations. See the audit limits below before reuse.
-- `historical/selection/`: frozen verification, tests, model receipts, measurement logs and their result bundles.
-- `historical/grouped/`: per-variant historical result associations.
-- `read/index.json`: read variant/input result pointers.
-- `read/20261015-variants/`: new finite tests and statistics; no universal verification rerun.
+- 主程序的 CN 与 QCP 验证结果只在组级列出。源码或规约更新后尚未重验的项目单独标注。
+- Fulminate 优先使用逐例回执。若摘要只保留部分输入，则从其指向的原始运行记录核对源码、变体和输入。复用其他配对的测量需要显式的对齐记录。
+- TeSpec 的 inline 和 modular 分列。共享的 QCP 执行以 `qcp_input_id` 和策略去重。历史 ITP、诊断重跑和成本仍可从组内回执追溯。
 
-Read testing uses six owned-cell values (INT_MIN, -1, 0, 1, 7, INT_MAX), plus null for the no-ownership precondition. Ten paired configurations cover thirteen existing CN/QCP records. Every execution is recorded, including 12 UNKNOWN postcondition results and 7 memory-access ERROR results from teSpec. They are not upgraded to successful negative detection. At INT_MIN, the negated-return implementation reports Fulminate PASS and teSpec FAIL; this signed-overflow case is retained as an observed tool difference.
+## 归档边界
 
-Timing includes separate Fulminate instrumentation/compile/initial-execution pipeline and standalone runtime measurements. GNU time %M records the largest measured process RSS, not total concurrent process-tree memory. Tests make no model calls (zero tokens). Old model calls and resource usage remain in their frozen historical reports.
+[清理前快照](https://github.com/taylor-swift-13/TeSpec/tree/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark)保留了旧论文批次、开发回归、离线求解和重放日志。早期报告中未改写的历史路径按该版本读取。`regression-history.json` 和 `spatial-smt-regressions/` 中少量原始目标与计时文件仍由组内证明或成本回执直接引用。新增回归数据保存到仓库外或 `.spectest/`。
 
 ## 历史归档校验
 
@@ -26,34 +22,3 @@ Timing includes separate Fulminate instrumentation/compile/initial-execution pip
 - `verification-index.json`
 
 保留原始摘要与当前文件供核查。不可将这些差异计作通过审计的历史证据。校验当前 45 组的源码和输入使用 `python3 tools/benchmark/catalog.py`，不需要从旧归档重建数据。
-
-## 历史 read 批次命令
-
-这些命令依赖当时的工具链和完整归档。
-
-```sh
-python3 tools/benchmark/test_read_variants.py
-python3 tools/benchmark/summarize_read_variants.py
-python3 tools/benchmark/validate_read_results.py
-python3 tools/benchmark/build_program_groups.py --check
-python3 tools/benchmark/audit_archive.py
-```
-
-## Read UNKNOWN results adjudicated by Coq
-
-`read/20261015-itp-refutations/receipt.json` records independent kernel-checked refutations of all 12 actual UNKNOWN VCs and their spatial splits, plus 12 proved satisfiable entries. All 36 theorem assumption audits are closed. No executor or solver code was changed.
-
-`resolved-results.json` in that directory gives the separate adjudicated view (22 PASS, 32 FAIL, 7 expected ERROR). The original automatic results are unchanged. Authoritative evidence consists of the exact goal copies, refutation sources, compilation/audit logs and kernel receipt. Replay with `python3 tools/benchmark/refute_read_unknowns.py`; audit saved source hashes and receipts with `python3 tools/benchmark/validate_read_itp.py`.
-
-## teSpec 当前两条路线
-
-[全局索引](tespec-routes-index.json) 指向 45 组的 `tespec/routes.json`，[统计表](tespec-routes.csv) 每组分 inline 和 modular 展示原生、Auto 与 ITP 的时间、峰值 RSS 和 token。正式自动结果使用原生决定和 Auto 决定，ITP 独立记录。[异常台账](tespec-unexpected/routes-auto.json)按输入对照冻结的预期。
-
-`NOT_RUN` 表示没有送入该后续路线，`UNMEASURED` 表示原生证明义务可送入 ITP，当前没有同一证明上下文下的已测结果。旧设置下的 ITP 整批成本、逐例证明与失败尝试通过 `historical_itp` 字段引用。历史账单按原批次记录，已知部分量另列，缺失为 `null`。批次摘要与逐例证明成本会重叠，不可直接相加。
-
-按组重建 Auto 记录的命令如下。第二条只整理账单和校验可复用证明的上下文。
-
-```sh
-python3 tools/benchmark/organize_tespec_routes.py --group read
-python3 tools/benchmark/index_tespec_routes.py
-```

@@ -60,7 +60,7 @@ python3 scripts/run-qcp-corpus.py \
   --output /tmp/corpus --timeout 2
 ```
 
-有语义预期的 QCP 基准数据在 `benchmark/spec-test-qcp-cases.json`，与自动模板烟测分开。40 个配对用例均符合预期：21 PASS、10 INVALID、9 UNKNOWN。9 个 UNKNOWN 明确对应非空形状数组的不展开空间不变式保持性；它们的 Require、安全性及返回后条件通过，不能计作全部 VC 通过。
+有语义预期的 QCP 基准数据在 `regression/spec-test-qcp-cases.json`，与自动模板烟测分开。40 个配对用例均符合预期：21 PASS、10 INVALID、9 UNKNOWN。9 个 UNKNOWN 明确对应非空形状数组的不展开空间不变式保持性；它们的 Require、安全性及返回后条件通过，不能计作全部 VC 通过。
 
 另有 281 项内存前条件矩阵全部符合预期：142 SAT、135 UNSAT、4 UNKNOWN。4 项分别是不透明谓词及其析取、超出字段类型的存储和数组字段越界；没有证明这些 UNKNOWN 已可满足。sac 的 42 项规约执行回归通过。teSpec 的 lint、104 项测试和运行时检查通过，其中一个环境相关测试跳过。另有 18 项候选执行器测试在 ASan/UBSan 下通过（`ASAN_OPTIONS=detect_leaks=0`）。
 
@@ -106,7 +106,7 @@ modular 使用契约。modular 的 assertion 与循环使用 QCP 资源转移，
 `singleton` 7 个输入、`dll_add` 14 个来源配对输入，各运行 8 种参数组合，共 **168 次**
 原生调用全部执行完成。它们都保留 `Dll` 返回 VC，所以最终是 **168 UNKNOWN、0 PASS**，
 不能将本次接通说成两组全通过。SMT ON 的 84 次均尝试该返回 VC，报告未支持的 Dll。
-[完整结果和成本](../../benchmark/results/execution-strategy/20261018-contract-modular-final/summary.md)
+[完整结果和成本](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/execution-strategy/20261018-contract-modular-final/summary.md)
 及[逐输入异常](../../benchmark/results/tespec-unexpected/recheck-20261018-contract-modular.json)
 保留所有源码/输入/VC 哈希。第一批计量器配置错误单独保留为 NOT_RUN，原生执行数为 0。
 
@@ -121,7 +121,7 @@ modular 使用契约。modular 的 assertion 与循环使用 QCP 资源转移，
 新增“条件分支”和“全部分支矛盾”回归保护。最终版的
 [21 组正例抽查](../../benchmark/results/spatial-smt-regressions/20261018-modular-positive-final/summary.md)
 在 modular 下 SMT OFF/ON 共 42 次均为 PASS。这是逐组代表输入检查，并非所有输入的 modular 穷尽回归。
-[定向测试](../../benchmark/results/execution-strategy/20261018-unit-regression-final/receipt.json)
+[定向测试](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/execution-strategy/20261018-unit-regression-final/receipt.json)
 共 219 项，3 项跳过，无失败。
 
 最终二进制（SHA-256 `886ba50b83339375d54a23b2301856068dcab5f19238125991f535e1a5b2e549`）

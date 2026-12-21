@@ -34,16 +34,16 @@ array_load原始日志有modular-assertion事件，contract-prestate含局部has
 
 本批原生模型/token为0。主CN/QCP证据按历史哈希和范围引用，未重跑。第一次启动被旧驱动的输出根目录检查拒绝，尚未执行任何benchmark；日志保留在audit，作为配置诊断，不增加测试输入或模型数。随后在驱动允许的spatial-smt-regressions新目录完成全部运行。没有修改执行器或sac源码。
 
-[异常专项台账](../benchmark/results/tespec-unexpected/recheck-20261020-completed-modular.json)保存全部72次未匹配的组、变体、输入/绑定、预期、原生/最终状态、OFF/ON对照、复现命令、源与VC哈希、日志、采样事件和ITP状态。[审计](../benchmark/results/spatial-smt-regressions/20261020-complete-groups-modular/audit/summary.json)核对运行结束前所有原有证据不变；发布后只有总索引新增补充字段，原索引逐字节快照保留且按原哈希核验。各组旧结果成本字段逐项保持相同。
+[异常专项台账](../benchmark/results/tespec-unexpected/recheck-20261020-completed-modular.json)保存全部72次未匹配的组、变体、输入/绑定、预期、原生/最终状态、OFF/ON对照、复现命令、源与VC哈希、日志、采样事件和ITP状态。[审计](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/spatial-smt-regressions/20261020-complete-groups-modular/audit/summary.json)核对运行结束前所有原有证据不变；发布后只有总索引新增补充字段，原索引逐字节快照保留且按原哈希核验。各组旧结果成本字段逐项保持相同。
 
 ## 复现
 
 ```sh
 python3 -B tools/benchmark/regress_execution_strategies.py \
   --execution-strategy modular --workers 1 \
-  --output benchmark/results/spatial-smt-regressions/<fresh-run>
+  --output .spectest/regression/spatial-smt-regressions/<fresh-run>
 python3 -B tools/benchmark/publish_modular_group_supplement.py \
-  --results benchmark/results/spatial-smt-regressions/<fresh-run>/results.json \
+  --results .spectest/regression/spatial-smt-regressions/<fresh-run>/results.json \
   --run-id <YYYYMMDD>
 ```
 

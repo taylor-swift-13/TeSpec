@@ -117,7 +117,7 @@ class VCStatusTests(unittest.TestCase):
 
     def test_finite_array_wrong_posts_are_refuted(self):
         root = Path(__file__).resolve().parents[1]
-        cases = root / "benchmark/paper-cn-qcp/cases"
+        cases = root / "tests/fixtures/qcp"
         for name in ("cn_array_swap", "qcp_array_sum", "qcp_array_sum_zero"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
                 source = cases / name / "wrong_post.qcp.c"
@@ -142,7 +142,7 @@ class VCStatusTests(unittest.TestCase):
 
     def test_tree_strategy_allows_field_reads(self):
         root = Path(__file__).resolve().parents[1]
-        case = root / "benchmark/paper-cn-qcp/cases/control_tree_size"
+        case = root / "tests/fixtures/qcp/control_tree_size"
         with tempfile.TemporaryDirectory() as directory:
             run = subprocess.run(
                 [sys.executable, "-m", "spectest", "run", str(case / "subject.qcp.c"),

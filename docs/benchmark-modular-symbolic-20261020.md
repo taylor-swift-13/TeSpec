@@ -44,10 +44,10 @@ inline另跑相同1800次，原生回归零退化；与修改前完整inline批�
 ```sh
 python3 -B tools/benchmark/regress_execution_strategies.py \
   --execution-strategy modular --modular-instantiation off --workers 2 \
-  --output benchmark/results/spatial-smt-regressions/<fresh-run>
+  --output .spectest/regression/spatial-smt-regressions/<fresh-run>
 ```
 
 - [原生全部运行与资源](../benchmark/results/regression-history.json)
 - [对照、每组成本索引及58份同目标证据](../benchmark/results/regression-history.json)
 - [异常逐例台账](../benchmark/results/tespec-unexpected/recheck-20261020-modular-symbolic.json)
-- [inline精确差分](../benchmark/results/vc-storage-regressions/20261020-modular-symbolic-inline-exact/summary.md)
+- [inline精确差分](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/vc-storage-regressions/20261020-modular-symbolic-inline-exact/summary.md)

@@ -16,7 +16,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-INPUT = ROOT / "benchmark/comparison/smoke"
+INPUT = ROOT / "regression/comparison/paired/pointer_cell"
 
 
 def sha(path):
@@ -88,23 +88,10 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     cn_prefix = ["opam", "exec", "--switch=" + args.switch, "--", "cn"]
     inputs = args.case.resolve() if args.case else INPUT
-    config = (
-        json.loads((inputs / "case.json").read_text())
-        if args.case
-        else {
-            "function": "bump",
-            "category": "single_cell",
-            "cn_mutation": ["w == v + 1", "w == v + 2"],
-            "qcp_mutation": [
-                "Ensure data_at(p, int, v + 1)",
-                "Ensure data_at(p, int, v + 2)",
-            ],
-        }
-    )
+    config = json.loads((inputs / "case.json").read_text())
     function = config["function"]
-    basename = "case" if args.case else "cell"
-    cn_source = (inputs / f"{basename}.cn.c").read_text()
-    qcp_source = (inputs / f"{basename}.qcp.c").read_text()
+    cn_source = (inputs / "case.cn.c").read_text()
+    qcp_source = (inputs / "case.qcp.c").read_text()
     for source, key in [(cn_source, "cn_mutation"), (qcp_source, "qcp_mutation")]:
         if source.count(config[key][0]) != 1:
             raise RuntimeError("mutation must match exactly one specification location")

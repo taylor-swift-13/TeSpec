@@ -10,7 +10,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPERIMENT = ROOT / "benchmark/experiments/spec-synthesis-tester-ablation-20260731"
+EXPERIMENT = ROOT / "regression/experiments/spec-synthesis-tester-ablation-20260731"
 
 
 class BidirectionalSynthesisTests(unittest.TestCase):

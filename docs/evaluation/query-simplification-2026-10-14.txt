@@ -64,14 +64,14 @@ C. 外部 Coq 谓词、递归逻辑函数与注解绑定：树、部分链表、
    化简依据，而非针对 tree_size、store_dll 等名称硬编码返回值。
 
 证据与复现
-机器报告：benchmark/reports/query-simplification-2026-10-14.json
+机器报告：https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/reports/query-simplification-2026-10-14.json
 固定清单：tests/fixtures/query_simplification/cases.json（含源文件哈希）
 固定重放：scripts/replay-query-simplification.py --binary <binary>
           --output <fresh-directory> --check
 完整测试：SAC_SYMEXEC="$PWD/bin/tespec-symexec" QCIP_ROOT="$PWD/runtime/qcip"
           python3 -m unittest discover -s tests
-扩展测试：python3 benchmark/paper-cn-qcp/qcp-memory-v2/run.py
-          --output <fresh-directory> --timeout 5
+扩展测试脚本见 https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/paper-cn-qcp/qcp-memory-v2/run.py
+在原快照中运行 python3 benchmark/paper-cn-qcp/qcp-memory-v2/run.py --output <fresh-directory> --timeout 5
 本地原始日志：.spectest/query-simplification/ 下 *9a9d7d6* 目录与日志。
 SAC 本地保存至 9a9d7d602c3799ac53f868764aa190bd8324f414，不推送 SAC。
 teSpec 只交付二进制、元信息、测试和报告，不包含 SAC 实现源码。

@@ -35,7 +35,7 @@ branch_evaluation 是共享纯可达性查询入口的统计，正数无法定�
 
 完整具体输入测试、shape-only能力边界、死循环、有限循环预算不足应分别说明。后置/入口/不变式VC的UNKNOWN应与执行未完成分开解释。当前只保留整次执行的既有判定体系，不新增逐VC expected，也不改变输出格式。
 
-证据见 [机器审计与逐例查询记录](../benchmark/results/loop-exit-audit/20261019/audit.json)、[44次benchmark复跑](../benchmark/results/loop-exit-audit/20261019/benchmark-replay/summary.json)、[有限循环预算诊断](../benchmark/results/loop-exit-audit/20261019/finite-limit-diagnostic/summary.json)。原生时间/RSS见各report和measurement；模型/ITP调用为0。仅做定向审查，不更新历史组成本或完整组数。
+证据见 [机器审计与逐例查询记录](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/loop-exit-audit/20261019/audit.json)、[44次benchmark复跑](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/loop-exit-audit/20261019/benchmark-replay/summary.json)、[有限循环预算诊断](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/loop-exit-audit/20261019/finite-limit-diagnostic/summary.json)。原生时间/RSS见各report和measurement；模型/ITP调用为0。仅做定向审查，不更新历史组成本或完整组数。
 
 复现冻结查询：
 ```sh

@@ -1,6 +1,6 @@
 # 从 Require 构造单次执行的回归记录
 
-本页记录[额外的 QCP 回归集](../../benchmark/regression/qcp-401/README.md)。[CN–QCP 主实验](../../benchmark/cn-qcp/README.md)使用固定配对输入，单独计量。
+本页记录[额外的 QCP 回归集](../../regression/qcp-401/README.md)。[CN–QCP 主实验](../../benchmark/cn-qcp/README.md)使用固定配对输入，单独计量。
 
 ## 固定 401 条规约的复测
 

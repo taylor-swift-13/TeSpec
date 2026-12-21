@@ -1,0 +1,208 @@
+"""Replay the frozen QCP-only corpus, independently of the paired experiment."""
+
+import argparse
+import csv
+import hashlib
+import json
+import sys
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SUITE = ROOT / "regression/qcp-401"
+EXAMPLES = ROOT.parent / "sac_c_parser/examples"
+sys.path.insert(0, str(ROOT))
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def load_suite(folder=SUITE):
+    manifest = json.loads((folder / "manifest.json").read_bytes())
+    cases = folder / "cases.csv"
+    if (
+        manifest["schema"] != "tespec-qcp-regression/v1"
+        or sha(cases) != manifest["cases_sha256"]
+    ):
+        raise ValueError("Invalid QCP regression manifest or modified roster")
+    with cases.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if (
+        len({int(x["id"]) for x in rows}) != 401
+        or len(rows) != 401
+        or len({(x["source"], x["function"], x["spec"]) for x in rows}) != 401
+        or {x["source"] for x in rows} != manifest["include_dirs"].keys()
+        or any(
+            x["complete"] not in ("0", "1")
+            or len(x["trace_sha256"]) != 64 * int(x["complete"])
+            for x in rows
+        )
+    ):
+        raise ValueError("Expected 401 distinct QCP targets with baseline traces")
+    return manifest, rows
+
+
+def resolve(roots, key):
+    prefix, _, rel = key.partition("/")
+    root = roots[prefix].resolve()
+    path = (root / rel).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError(f"Outside example directory: {key}")
+    return path
+
+
+def prepare(manifest, rows, examples, binary, runtime):
+    roots = {"sac": examples, "qcp": ROOT / "runtime/qcip/QCP_examples"}
+    needed = {row["source"].split("/")[0] for row in rows}
+    for key, digest in manifest["files"].items():
+        if key.split("/")[0] in needed:
+            path = resolve(roots, key)
+            if not path.is_file() or sha(path) != digest:
+                raise ValueError(f"Missing or changed regression input: {path}")
+    tasks = []
+    for row in rows:
+        key = row["source"]
+        if key not in manifest["files"]:
+            raise ValueError(f"Missing source fingerprint: {key}")
+        includes = [resolve(roots, k) for k in manifest["include_dirs"][key]]
+        if not all(p.is_dir() for p in includes):
+            raise ValueError(f"Missing include directories for {key}")
+        job = {
+            "source": str(resolve(roots, key)),
+            "function": row["function"],
+            "spec": row["spec"] or None,
+            "auto_bind": True,
+            "qcp": dict(
+                manifest["qcp"],
+                binary=str(binary.resolve()),
+                qcip_root=str(runtime.resolve()),
+                include_dirs=list(map(str, includes)),
+            ),
+        }
+        tasks.append((row, job))
+    return tasks
+
+
+def trace_digest(result):
+    instance = dict(result.get("instance") or {})
+    for key in ("initial_memory", "final_memory"):
+        if instance.get(key):
+            instance[key] = sorted(instance[key], key=lambda x: x["address"])
+    trace = [
+        result.get(key) for key in ("arguments", "bindings", "type_bindings", "spec")
+    ]
+    data = json.dumps([*trace, instance], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def compare(row, result):
+    complete = (result.get("instance") or {}).get("complete") is True
+    status = result["status"]
+    trace = trace_digest(result) if complete else ""
+    changed = bool(row["trace_sha256"]) and trace != row["trace_sha256"]
+    baseline = row["status"]
+    regression = (
+        changed
+        or status not in {"PASS", "FAIL", "UNKNOWN"}
+        or (baseline != "UNKNOWN" and baseline != status)
+        or (status == "PASS" and not complete)
+    )
+    return {
+        "id": int(row["id"]),
+        "baseline": baseline,
+        "status": status,
+        "complete": complete,
+        "reason": result.get("reason"),
+        "trace_sha256": trace,
+        "changed_trace": changed,
+        "regression": regression,
+    }
+
+
+def write(path, data):
+    path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
+def run_one(task):
+    from spectest.core import run_job
+
+    row, job, output = task
+    folder = output / "runs" / row["id"]
+    folder.mkdir(parents=True)
+    path = folder / "job.json"
+    write(path, job)
+    try:
+        report = run_job(path, folder, backend="auto")
+        (result,) = report["results"]
+        return compare(row, result)
+    except Exception as error:  # noqa: BLE001 - report all independent jobs, including failures.
+        return compare(row, {"status": "ERROR", "reason": str(error)})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument(
+        "--check", action="store_true", help="Verify sources without running QCP"
+    )
+    action.add_argument("--output", type=Path, help="Run in a new, empty destination")
+    parser.add_argument(
+        "--examples",
+        type=Path,
+        default=EXAMPLES,
+        help="External sac examples directory",
+    )
+    parser.add_argument("--binary", type=Path, default=ROOT / "bin/tespec-symexec")
+    parser.add_argument("--runtime", type=Path, default=ROOT / "runtime/qcip")
+    parser.add_argument(
+        "--id",
+        type=int,
+        action="append",
+        help="Restrict to original job ID (repeatable)",
+    )
+    parser.add_argument("--jobs", type=int, default=1)
+    args = parser.parse_args()
+    manifest, rows = load_suite()
+    if args.id is not None:
+        selected = set(args.id)
+        rows = [r for r in rows if int(r["id"]) in selected]
+        if len(rows) != len(selected):
+            parser.error("Unknown QCP job ID")
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    try:
+        tasks = prepare(manifest, rows, args.examples, args.binary, args.runtime)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    if args.check:
+        print(f"Verified {len(tasks)} QCP regression jobs")
+        return 0
+    output = args.output.resolve()
+    if output.exists() or not args.binary.is_file() or not args.runtime.is_dir():
+        parser.error("Use a new output directory and an installed binary and runtime")
+    output.mkdir(parents=True)
+    with ProcessPoolExecutor(args.jobs) as pool:
+        results = list(pool.map(run_one, [(row, job, output) for row, job in tasks]))
+    summary = {
+        "suite": manifest["suite"],
+        "selected": len(results),
+        "binary_sha256": sha(args.binary),
+        "manifest_sha256": sha(SUITE / "manifest.json"),
+        "statuses": dict(Counter(r["status"] for r in results)),
+        "complete": sum(r["complete"] for r in results),
+        "changes": [r["id"] for r in results if r["status"] != r["baseline"]],
+        "changed_traces": [r["id"] for r in results if r["changed_trace"]],
+        "regressions": [r["id"] for r in results if r["regression"]],
+    }
+    write(output / "summary.json", summary)
+    write(output / "comparison.json", results)
+    print(json.dumps(summary))
+    return int(bool(summary["regressions"]))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

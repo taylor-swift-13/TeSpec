@@ -161,7 +161,7 @@ one concrete input may not expose that variant's bug.
 - `test_*.py` and `fixtures/`: component tests and frozen regression fixtures.
 - `results/20261015/`: unit-test receipt and provenance.
 - `results/development-pilots/`: development runs, excluded from benchmark counts.
-- `../../benchmark/results/spatial-vc-encoding/`: final historical VC offline replay only.
+- [offline VC archive](https://github.com/taylor-swift-13/TeSpec/tree/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/spatial-vc-encoding): final historical VC offline replay only.
 
 The current integration test receipt is in `results/20261015-integration/`; the
 earlier `results/20261015/` receipt records the original standalone source version.

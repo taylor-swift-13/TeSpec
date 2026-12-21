@@ -48,7 +48,7 @@ The packaged executor used here has SHA-256
 The certificate's sole audited assumption is the existing QCP address
 interpretation parameter `SimpleC.SL.CNotation.eval_addr_expr`.
 
-Sources and proofs are in `benchmark/comparison/proof-oriented/least-root/`.
+Sources and proofs are in `regression/comparison/proof-oriented/least-root/`.
 Fresh raw reports, compressed diagnostics, full kernel replay log and hashes
 are in [`evidence/least-root-20261013/`](evidence/least-root-20261013/).
 This is one concrete test and a reused archived proof checked against freshly
@@ -59,10 +59,10 @@ Reproduce from the teSpec repository:
 
 ```sh
 python3 scripts/run-cn-assertion-variants.py \
-  benchmark/comparison/proof-oriented/least-root/subject.cn.c \
-  benchmark/comparison/proof-oriented/least-root/subject.finite.cn.c \
+  regression/comparison/proof-oriented/least-root/subject.cn.c \
+  regression/comparison/proof-oriented/least-root/subject.finite.cn.c \
   --output /tmp/least-root-cn-fresh --timeout 60
 python3 scripts/replay-certificate-case.py \
-  --case benchmark/comparison/proof-oriented/least-root \
+  --case regression/comparison/proof-oriented/least-root \
   --output /tmp/least-root-proof-fresh --run-level --timeout 300
 ```

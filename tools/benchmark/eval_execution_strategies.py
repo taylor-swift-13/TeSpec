@@ -71,16 +71,16 @@ def main():
     if sys.argv[1:2] == ["--_worker"]:
         if len(sys.argv) < 5 or sys.argv[3] != "--":
             raise ValueError("invalid worker arguments")
-        shared_measurement.OUTPUT_ROOT = ROOT / "benchmark/results/execution-strategy"
+        shared_measurement.OUTPUT_ROOT = ROOT / ".spectest/regression/execution-strategy"
         return shared_measurement.worker(sys.argv[2], sys.argv[4:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--qcp-binary", type=Path, default=ROOT / "bin/tespec-symexec")
     args = parser.parse_args()
     out = args.output.resolve()
-    permitted = (ROOT / "benchmark/results/execution-strategy").resolve()
+    permitted = (ROOT / ".spectest/regression/execution-strategy").resolve()
     if out == permitted or not out.is_relative_to(permitted) or out.exists():
-        parser.error("output must be a fresh child of benchmark/results/execution-strategy")
+        parser.error("output must be a fresh child of .spectest/regression/execution-strategy")
     binary = args.qcp_binary.resolve()
     out.mkdir(parents=True)
     audit = Audit()

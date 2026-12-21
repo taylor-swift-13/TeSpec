@@ -86,9 +86,7 @@ def main():
     if metadata["qcp_status"] or metadata["smt_status"]:
         parser.error("baseline source checkouts must be clean")
     out.mkdir(parents=True, exist_ok=True)
-    cases = [ROOT / "benchmark/comparison/smoke"] + sorted(
-        (ROOT / "benchmark/comparison/paired").iterdir()
-    )
+    cases = sorted(p.parent for p in (ROOT / "regression/comparison/paired").glob("*/case.json"))
     if args.selected_cases:
         selected = set(args.selected_cases)
         unknown = selected - {case.name for case in cases}
@@ -97,19 +95,8 @@ def main():
         cases = [case for case in cases if case.name in selected]
     rows = []
     for case in cases:
-        if (case / "case.json").exists():
-            config = json.loads((case / "case.json").read_text())
-            source = case / "case.qcp.c"
-        else:
-            config = {
-                "function": "bump",
-                "category": "single_cell",
-                "qcp_mutation": [
-                    "Ensure data_at(p, int, v + 1)",
-                    "Ensure data_at(p, int, v + 2)",
-                ],
-            }
-            source = case / "cell.qcp.c"
+        config = json.loads((case / "case.json").read_text())
+        source = case / "case.qcp.c"
         text = source.read_text()
         if text.count(config["qcp_mutation"][0]) != 1:
             raise ValueError("mutation must match exactly once: " + str(case))

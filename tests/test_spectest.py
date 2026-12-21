@@ -1202,7 +1202,7 @@ class EndToEndTests(unittest.TestCase):
                             ))
 
     def test_mutual_recursion_preserves_explicit_named_contracts(self):
-        source = (ROOT / "benchmark/comparison/mutual-entry/subject.c").read_text()
+        source = (ROOT / "regression/comparison/mutual-entry/subject.c").read_text()
         source = source.replace(
             "first(p, n - 1);", "first(p, n - 1) /*@ where(original) */;"
         )
@@ -1260,7 +1260,7 @@ class EndToEndTests(unittest.TestCase):
                             {
                                 "source": str(
                                     ROOT
-                                    / "benchmark/comparison/paired"
+                                    / "regression/comparison/paired"
                                     / family
                                     / "case.qcp.c"
                                 ),

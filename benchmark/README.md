@@ -1,40 +1,59 @@
-# TeSpec 基准
+# CN–QCP 配对基准
 
-主实验以 CN 原规约为参照，将同一程序变体的 CN 与 QCP 版本配对。额外的 401 条 QCP 规约只用于检查工具改动是否引起回归。两套数据各自统计，入口见 [index.json](index.json)。
+共 45 组、289 个函数配对、1,561 行配对输入。点击题名查看两端源码、规约出处和每条输入的预期及实测结果。点击验证结论查看主程序回执。
 
-| 数据集 | 实验单位 | 用途 |
-| --- | --- | --- |
-| [CN–QCP 主实验](cn-qcp/README.md) | 45 个程序组，289 个函数配对，1,561 个配对输入 | 比较 CN 与 QCP 的主程序验证，以及 Fulminate 与 TeSpec 的逐输入测试 |
-| [QCP 401 回归](regression/qcp-401/README.md) | 固定 401 个源码、函数与规约组合 | 自动构造初态，检查判定和执行轨迹的变化 |
+[配对方法与重放](cn-qcp/README.md) · [程序组](cn-qcp/groups.csv) · [函数与出处](cn-qcp/pairs.csv) · [逐输入结果](cn-qcp/cases.csv) · [评测协议](protocol.json) · [证据说明](results/README.md)
 
-## 从哪个表开始
+题目来自 [rems-project/cn-tutorial](https://github.com/rems-project/cn-tutorial/tree/c67da060a4741b7c49619578910ba81bd0d16fcc/src/examples) 的 `cn-runtime-testing` 分支，固定在 [`c67da060a474`](../arxiv/benchmark-support/selection/fulminate-source-lock.json)。共 76 份 CN 示例，另有对应的 QCP 翻译和构造变体。
 
-- [程序组](cn-qcp/groups.csv)列出两端主变体、原始计划和各组结果入口。全称验证按主程序统计，每组每个验证器只计一次。
-- [函数配对](cn-qcp/pairs.csv)列出两端函数名、源文件、变体 ID 和规约审查范围。默认比较筛选 `scope=source_reviewed`，共 259 对。
-- [配对输入](cn-qcp/cases.csv)用 `pair_id` 关联函数，用 `case_id` 区分组内输入。表中 `expected_*` 是预期判定。1,505 行属于默认比较范围，其余 56 行保留限制说明。
-- [历史结果与成本](results/group-result-cost-index.md)按程序组归档。对比实际测量时核对源码、输入、工具版本和策略，单列未运行、未决与缺失的结果。
+CN、QCP 两列只描述主程序验证。后三列按配对输入统计已有测试记录，含负例及受限配对。同一 QCP 执行可能对应多行。FAIL 表示实测判定，符合负例预期时也会出现。
 
-在仓库根目录运行以下命令，可以校验清单或查阅一个程序组。
+| 题目 | CN 示例出处 | 配对 / 输入 | CN | QCP | Fulminate | TeSpec inline | TeSpec modular |
+| --- | --- | ---: | --- | --- | --- | --- | --- |
+| 1. [Dbl_Linked_List__singleton](programs/Dbl_Linked_List__singleton/README.md) | [Dbl_Linked_List/singleton.c](../arxiv/fulminate-cn/src/examples/Dbl_Linked_List/singleton.c) | 1 / 7 | [兼容头文件下通过](results/Dbl_Linked_List__singleton/cn/results.json) | [待证明](results/Dbl_Linked_List__singleton/result-cost.json) | PASS 7 | PASS 7 | PASS 7 |
+| 2. [abs](programs/abs/README.md) | [abs.c](../arxiv/fulminate-cn/src/examples/abs.c) | 8 / 57 | [通过](results/abs/cn/results.json) | [内核通过](results/abs/qcp/results.json) | FAIL 18 · PASS 39 | CRASH 1 · FAIL 18 · PASS 38 | CRASH 1 · FAIL 18 · PASS 38 |
+| 3. [abs_mem](programs/abs_mem/README.md) | [abs_mem.c](../arxiv/fulminate-cn/src/examples/abs_mem.c) | 1 / 7 | [通过](results/abs_mem/cn/results.json) | [内核通过](results/abs_mem/qcp/results.json) | PASS 7 | PASS 7 | PASS 7 |
+| 4. [abs_mem_struct](programs/abs_mem_struct/README.md) | [abs_mem_struct.c](../arxiv/fulminate-cn/src/examples/abs_mem_struct.c) | 1 / 7 | [通过](results/abs_mem_struct/cn/results.json) | [内核通过](results/abs_mem_struct/qcp/results.json) | PASS 7 | PASS 7 | PASS 7 |
+| 5. [add](programs/add/README.md) | [add_0.c](../arxiv/fulminate-cn/src/examples/add_0.c)<br>[add_1.c](../arxiv/fulminate-cn/src/examples/add_1.c)<br>[add_2.c](../arxiv/fulminate-cn/src/examples/add_2.c) | 10 / 122 | [通过](results/add/cn/results.json) | [内核通过](results/add/qcp/results.json) | FAIL 44 · PASS 78 | CRASH 2 · FAIL 44 · PASS 76 | CRASH 2 · FAIL 44 · PASS 76 |
+| 6. [add_read](programs/add_read/README.md) | [add_read.c](../arxiv/fulminate-cn/src/examples/add_read.c) | 1 / 8 | [通过](results/add_read/cn/results.json) | [内核通过](results/add_read/qcp/results.json) | PASS 8 | PASS 8 | PASS 8 |
+| 7. [add_two_array](programs/add_two_array/README.md) | [add_two_array.c](../arxiv/fulminate-cn/src/examples/add_two_array.c) | 1 / 8 | [通过](results/add_two_array/cn/results.json) | [内核通过（含库假设）](results/add_two_array/qcp/results.json) | PASS 8 | PASS 8 | PASS 8 |
+| 8. [array_load](programs/array_load/README.md) | [array_load.broken.c](../arxiv/fulminate-cn/src/examples/array_load.broken.c)<br>[array_load.c](../arxiv/fulminate-cn/src/examples/array_load.c)<br>[array_load2.c](../arxiv/fulminate-cn/src/examples/array_load2.c) | 17 / 67 | [通过](results/array_load/cn/results.json) | [内核通过（含库假设）](results/array_load/qcp/results.json) | PASS 67 | PASS 67 | PASS 60 · UNKNOWN 7 |
+| 9. [const_example](programs/const_example/README.md) | [const_example.c](../arxiv/fulminate-cn/src/examples/const_example.c) | 1 / 7 | [通过](results/const_example/cn/results.json) | [内核通过](results/const_example/qcp/results.json) | PASS 7 | PASS 7 | PASS 7 |
+| 10. [const_example_lessgood](programs/const_example_lessgood/README.md) | [const_example_lessgood.c](../arxiv/fulminate-cn/src/examples/const_example_lessgood.c) | 1 / 1 | [通过](results/const_example_lessgood/cn/results.json) | [内核通过](results/const_example_lessgood/qcp/results.json) | PASS 1 | PASS 1 | PASS 1 |
+| 11. [dll_add](programs/dll_add/README.md) | [Dbl_Linked_List/add.c](../arxiv/fulminate-cn/src/examples/Dbl_Linked_List/add.c)<br>[Dbl_Linked_List/add_orig.broken.c](../arxiv/fulminate-cn/src/examples/Dbl_Linked_List/add_orig.broken.c) | 2 / 24 | [兼容头文件下通过](results/dll_add/cn/results.json) | [规约已改，待重验](results/dll_add/result-cost.json) | PASS 24 | PASS 24 | PASS 24 |
+| 12. [dll_remove](programs/dll_remove/README.md) | [Dbl_Linked_List/remove.c](../arxiv/fulminate-cn/src/examples/Dbl_Linked_List/remove.c)<br>[Dbl_Linked_List/remove_orig.broken.c](../arxiv/fulminate-cn/src/examples/Dbl_Linked_List/remove_orig.broken.c) | 2 / 18 | [兼容头文件下通过](results/dll_remove/cn/gold.json) | [内核通过（含库假设）](results/dll_remove/qcp/gold/receipt.json) | PASS 18 | PASS 18 | PASS 18 |
+| 13. [example_let](programs/example_let/README.md) | [slf1_basic_example_let.c](../arxiv/fulminate-cn/src/examples/slf1_basic_example_let.c)<br>[slf1_basic_example_let.signed.c](../arxiv/fulminate-cn/src/examples/slf1_basic_example_let.signed.c) | 16 / 136 | [通过](results/example_let/cn/results.json) | [内核通过](results/example_let/qcp/results.json) | FAIL 90 · PASS 46 | CRASH 4 · FAIL 86 · PASS 46 | CRASH 4 · FAIL 86 · PASS 46 |
+| 14. [incr](programs/incr/README.md) | [slf0_basic_incr.c](../arxiv/fulminate-cn/src/examples/slf0_basic_incr.c)<br>[slf0_basic_incr.signed.broken.c](../arxiv/fulminate-cn/src/examples/slf0_basic_incr.signed.broken.c)<br>[slf0_basic_incr.signed.c](../arxiv/fulminate-cn/src/examples/slf0_basic_incr.signed.c)<br>[slf0_incr.broken.c](../arxiv/fulminate-cn/src/examples/slf0_incr.broken.c) | 18 / 103 | [通过](results/incr/cn/results.json) | [内核通过](results/incr/qcp/results.json) | FAIL 69 · PASS 34 | CRASH 13 · FAIL 62 · PASS 28 | CRASH 13 · FAIL 62 · PASS 28 |
+| 15. [incr_first](programs/incr_first/README.md) | [bcp_framerule.c](../arxiv/fulminate-cn/src/examples/bcp_framerule.c)<br>[slf7_basic_incr_first.c](../arxiv/fulminate-cn/src/examples/slf7_basic_incr_first.c) | 2 / 16 | [通过](results/incr_first/cn/results.json) | [内核通过](results/incr_first/qcp/results.json) | PASS 16 | PASS 16 | PASS 16 |
+| 16. [incr_two](programs/incr_two/README.md) | [slf4_basic_incr_two.c](../arxiv/fulminate-cn/src/examples/slf4_basic_incr_two.c)<br>[slf5_basic_aliased_call.broken.c](../arxiv/fulminate-cn/src/examples/slf5_basic_aliased_call.broken.c)<br>[slf6_basic_incr_two_aliased_call.c](../arxiv/fulminate-cn/src/examples/slf6_basic_incr_two_aliased_call.c)<br>[slf_incr2.c](../arxiv/fulminate-cn/src/examples/slf_incr2.c)<br>[slf_incr2_alias.c](../arxiv/fulminate-cn/src/examples/slf_incr2_alias.c)<br>[slf_incr2_noalias.c](../arxiv/fulminate-cn/src/examples/slf_incr2_noalias.c) | 6 / 40 | [通过](results/incr_two/cn/results.json) | [内核通过](results/incr_two/qcp/results.json) | FAIL 2 · PASS 38 | PASS 38 · UNKNOWN 2 | PASS 38 · UNKNOWN 2 |
+| 17. [init_array](programs/init_array/README.md) | [init_array.c](../arxiv/fulminate-cn/src/examples/init_array.c)<br>[init_array2.c](../arxiv/fulminate-cn/src/examples/init_array2.c)<br>[init_array_rev.c](../arxiv/fulminate-cn/src/examples/init_array_rev.c) | 3 / 18 | [通过](results/init_array/cn/results.json) | [内核通过（含库假设）](results/init_array/qcp/results.json) | PASS 18 | PASS 18 | PASS 18 |
+| 18. [init_point](programs/init_point/README.md) | [init_point.c](../arxiv/fulminate-cn/src/examples/init_point.c) | 1 / 6 | [通过](results/init_point/cn/results.json) | [内核通过](results/init_point/qcp/results.json) | PASS 6 | PASS 6 | PASS 6 |
+| 19. [list_all](programs/list_all/README.md) | [list_all.c](../arxiv/fulminate-cn/src/examples/list_all.c) | 25 / 94 | [原模块被拒](results/list_all/cn/results.json) | [独立运行被拒](results/list_all/qcp/results.json) | PASS 94 | PASS 21 · UNKNOWN 73 | PASS 20 · UNKNOWN 74 |
+| 20. [mergesort](programs/mergesort/README.md) | [mergesort.c](../arxiv/fulminate-cn/src/examples/mergesort.c) | 5 / 17 | [原模块被拒](results/mergesort/cn/results.json) | [独立运行被拒](results/mergesort/qcp/results.json) | PASS 17 | PASS 4 · UNKNOWN 13 | PASS 4 · UNKNOWN 13 |
+| 21. [quadruple](programs/quadruple/README.md) | [slf2_basic_quadruple.c](../arxiv/fulminate-cn/src/examples/slf2_basic_quadruple.c)<br>[slf2_basic_quadruple.signed.c](../arxiv/fulminate-cn/src/examples/slf2_basic_quadruple.signed.c) | 16 / 120 | [通过](results/quadruple/cn/results.json) | [内核通过](results/quadruple/qcp/results.json) | FAIL 74 · PASS 46 | FAIL 74 · PASS 46 | FAIL 74 · PASS 46 |
+| 22. [queue_all](programs/queue_all/README.md) | [queue_all.c](../arxiv/fulminate-cn/src/examples/queue_all.c) | 10 / 34 | [原模块被拒](results/queue_all/cn/results.json) | [待证明](results/queue_all/qcp/results.json) | PASS 34 | PASS 34 | PASS 34 |
+| 23. [read](programs/read/README.md) | [read.broken.c](../arxiv/fulminate-cn/src/examples/read.broken.c)<br>[read.c](../arxiv/fulminate-cn/src/examples/read.c)<br>[read2.c](../arxiv/fulminate-cn/src/examples/read2.c) | 10 / 61 | [通过](results/read/cn/results.json) | [内核通过](results/read/qcp/results.json) | PASS 23 · RUNTIME_FAILURE 38 | CRASH 8 · FAIL 31 · PASS 22 | CRASH 8 · FAIL 31 · PASS 22 |
+| 24. [ref](programs/ref/README.md) | [slf10_basic_ref.c](../arxiv/fulminate-cn/src/examples/slf10_basic_ref.c)<br>[slf13_basic_ref_with_frame.c](../arxiv/fulminate-cn/src/examples/slf13_basic_ref_with_frame.c) | 4 / 24 | [通过](results/ref/cn/results.json) | [内核通过](results/ref/qcp/results.json) | PASS 24 | PASS 24 | PASS 24 |
+| 25. [ref_greater](programs/ref_greater/README.md) | [slf11_basic_ref_greater.c](../arxiv/fulminate-cn/src/examples/slf11_basic_ref_greater.c)<br>[slf12_basic_ref_greater_abstract.c](../arxiv/fulminate-cn/src/examples/slf12_basic_ref_greater_abstract.c)<br>[slf_ref_greater.c](../arxiv/fulminate-cn/src/examples/slf_ref_greater.c) | 5 / 30 | [客户端资源被拒](results/ref_greater/cn/results.json) | [内核通过（含库假设）](results/ref_greater/qcp/results.json) | PASS 30 | PASS 30 | PASS 30 |
+| 26. [runtime-extras__bad_free](programs/runtime-extras__bad_free/README.md) | [runtime-extras/bad_free.broken.c](../arxiv/fulminate-cn/src/examples/runtime-extras/bad_free.broken.c) | 3 / 8 | [接受（信任目标）](results/runtime-extras__bad_free/cn/results.json) | [独立运行被拒](results/runtime-extras__bad_free/qcp/results.json) | FAIL 7 · PASS 1 | CRASH 6 · FAIL 1 · PASS 1 | CRASH 6 · FAIL 1 · PASS 1 |
+| 27. [runtime-extras__double_free](programs/runtime-extras__double_free/README.md) | [runtime-extras/double_free.broken.c](../arxiv/fulminate-cn/src/examples/runtime-extras/double_free.broken.c) | 4 / 14 | [接受（信任目标）](results/runtime-extras__double_free/cn/results.json) | [源码已改，待重验](results/runtime-extras__double_free/qcp/results.json) | FAIL 2 · PASS 12 | PASS 12 · UNKNOWN 2 | PASS 12 · UNKNOWN 2 |
+| 28. [runtime-extras__down_malloc_up_free](programs/runtime-extras__down_malloc_up_free/README.md) | [runtime-extras/down_malloc_up_free.c](../arxiv/fulminate-cn/src/examples/runtime-extras/down_malloc_up_free.c) | 8 / 28 | [接受（信任目标）](results/runtime-extras__down_malloc_up_free/cn/results.json) | [独立运行被拒](results/runtime-extras__down_malloc_up_free/qcp/results.json) | PASS 28 | PASS 28 | PASS 28 |
+| 29. [runtime-extras__leaky](programs/runtime-extras__leaky/README.md) | [runtime-extras/leaky.broken.c](../arxiv/fulminate-cn/src/examples/runtime-extras/leaky.broken.c) | 2 / 7 | [接受（信任目标）](results/runtime-extras__leaky/cn/results.json) | [内核确认反例](results/runtime-extras__leaky/qcp/results.json) | FAIL 7 | FAIL 7 | FAIL 6 · PASS 1 |
+| 30. [runtime-extras__leaky_main](programs/runtime-extras__leaky_main/README.md) | [runtime-extras/leaky_main.c](../arxiv/fulminate-cn/src/examples/runtime-extras/leaky_main.c) | 2 / 7 | [接受（信任目标）](results/runtime-extras__leaky_main/cn/results.json) | [源码已改，待重验](results/runtime-extras__leaky_main/qcp/results.json) | PASS 7 | FAIL 1 · PASS 6 | FAIL 1 · PASS 6 |
+| 31. [runtime-extras__return_owned_local](programs/runtime-extras__return_owned_local/README.md) | [runtime-extras/return_owned_local.broken.c](../arxiv/fulminate-cn/src/examples/runtime-extras/return_owned_local.broken.c) | 3 / 13 | [接受（信任负例目标）](results/runtime-extras__return_owned_local/cn/results.json) | [源码已改，待重验](results/runtime-extras__return_owned_local/qcp/results.json) | FAIL 7 · PASS 6 | FAIL 7 · PASS 6 | FAIL 7 · PASS 6 |
+| 32. [runtime-extras__same_func_malloc_free](programs/runtime-extras__same_func_malloc_free/README.md) | [runtime-extras/same_func_malloc_free.c](../arxiv/fulminate-cn/src/examples/runtime-extras/same_func_malloc_free.c) | 6 / 21 | [接受（信任目标）](results/runtime-extras__same_func_malloc_free/cn/results.json) | [内核通过（含库假设）](results/runtime-extras__same_func_malloc_free/qcp/results.json) | PASS 21 | PASS 21 | PASS 21 |
+| 33. [runtime-extras__up_malloc_down_free](programs/runtime-extras__up_malloc_down_free/README.md) | [runtime-extras/up_malloc_down_free.c](../arxiv/fulminate-cn/src/examples/runtime-extras/up_malloc_down_free.c) | 4 / 14 | [接受（信任目标）](results/runtime-extras__up_malloc_down_free/cn/results.json) | [源码已改，待重验](results/runtime-extras__up_malloc_down_free/qcp/results.json) | PASS 14 | PASS 14 | PASS 14 |
+| 34. [runway__funcs2](programs/runway__funcs2/README.md) | [runway/funcs2.c](../arxiv/fulminate-cn/src/examples/runway/funcs2.c) | 40 / 150 | [原模块被拒](results/runway__funcs2/cn/results.json) | [独立运行被拒](results/runway__funcs2/qcp/results.json) | PASS 150 | ERROR 30 · PASS 120 | ERROR 30 · PASS 120 |
+| 35. [slf17_get_and_free](programs/slf17_get_and_free/README.md) | [slf17_get_and_free.c](../arxiv/fulminate-cn/src/examples/slf17_get_and_free.c) | 2 / 12 | [原模块被拒](results/slf17_get_and_free/cn/results.json) | [内核通过（含库假设）](results/slf17_get_and_free/qcp/results.json) | PASS 12 | PASS 12 | PASS 12 |
+| 36. [slf18_two_dice](programs/slf18_two_dice/README.md) | [slf18_two_dice.c](../arxiv/fulminate-cn/src/examples/slf18_two_dice.c) | 4 / 14 | [原模块被拒](results/slf18_two_dice/cn/results.json) | [内核通过](results/slf18_two_dice/qcp/results.json) | PASS 14 | PASS 14 | PASS 14 |
+| 37. [slf3_basic_inplace_double](programs/slf3_basic_inplace_double/README.md) | [slf3_basic_inplace_double.c](../arxiv/fulminate-cn/src/examples/slf3_basic_inplace_double.c) | 8 / 52 | [通过](results/slf3_basic_inplace_double/cn/results.json) | [内核通过](results/slf3_basic_inplace_double/qcp/results.json) | FAIL 32 · PASS 20 | CRASH 2 · FAIL 30 · PASS 20 | CRASH 2 · FAIL 30 · PASS 20 |
+| 38. [slf_quadruple_mem](programs/slf_quadruple_mem/README.md) | [slf_quadruple_mem.c](../arxiv/fulminate-cn/src/examples/slf_quadruple_mem.c) | 1 / 7 | [通过](results/slf_quadruple_mem/cn/results.json) | [内核通过](results/slf_quadruple_mem/qcp/results.json) | PASS 7 | PASS 7 | PASS 7 |
+| 39. [slf_sized_stack](programs/slf_sized_stack/README.md) | [slf_sized_stack.c](../arxiv/fulminate-cn/src/examples/slf_sized_stack.c) | 14 / 47 | [原模块被拒](results/slf_sized_stack/cn/results.json) | [内核通过（含库假设）](results/slf_sized_stack/qcp/results.json) | PASS 47 | PASS 47 | PASS 47 |
+| 40. [succ_using_incr](programs/succ_using_incr/README.md) | [slf14_basic_succ_using_incr_attempt.broken.c](../arxiv/fulminate-cn/src/examples/slf14_basic_succ_using_incr_attempt.broken.c)<br>[slf15_basic_succ_using_incr_attempt_.c](../arxiv/fulminate-cn/src/examples/slf15_basic_succ_using_incr_attempt_.c)<br>[slf16_basic_succ_using_incr.c](../arxiv/fulminate-cn/src/examples/slf16_basic_succ_using_incr.c) | 4 / 19 | [原模块被拒](results/succ_using_incr/cn/results.json) | [内核通过（含库假设）](results/succ_using_incr/qcp/results.json) | FAIL 6 · PASS 13 | FAIL 6 · PASS 13 | FAIL 6 · PASS 13 |
+| 41. [swap](programs/swap/README.md) | [swap.c](../arxiv/fulminate-cn/src/examples/swap.c) | 1 / 10 | [通过](results/swap/cn/results.json) | [内核通过](results/swap/qcp/results.json) | PASS 10 | PASS 10 | PASS 10 |
+| 42. [swap_array](programs/swap_array/README.md) | [runtime-extras/swap_array.c](../arxiv/fulminate-cn/src/examples/runtime-extras/swap_array.c)<br>[swap_array.c](../arxiv/fulminate-cn/src/examples/swap_array.c) | 2 / 20 | [通过](results/swap_array/cn/results.json) | [内核通过（含库假设）](results/swap_array/qcp/results.json) | PASS 20 | PASS 20 | PASS 20 |
+| 43. [transfer](programs/transfer/README.md) | [slf8_basic_transfer.c](../arxiv/fulminate-cn/src/examples/slf8_basic_transfer.c)<br>[slf9_basic_transfer_aliased.c](../arxiv/fulminate-cn/src/examples/slf9_basic_transfer_aliased.c) | 2 / 16 | [通过](results/transfer/cn/results.json) | [内核通过](results/transfer/qcp/results.json) | PASS 16 | PASS 16 | PASS 16 |
+| 44. [transpose](programs/transpose/README.md) | [transpose.broken.c](../arxiv/fulminate-cn/src/examples/transpose.broken.c)<br>[transpose.c](../arxiv/fulminate-cn/src/examples/transpose.c)<br>[transpose2.c](../arxiv/fulminate-cn/src/examples/transpose2.c) | 3 / 24 | [通过](results/transpose/cn/results.json) | [内核通过](results/transpose/qcp/results.json) | PASS 24 | PASS 24 | PASS 24 |
+| 45. [zero](programs/zero/README.md) | [3.c](../arxiv/fulminate-cn/src/examples/3.c)<br>[zero.c](../arxiv/fulminate-cn/src/examples/zero.c) | 9 / 46 | [通过](results/zero/cn/results.json) | [内核通过](results/zero/qcp/results.json) | FAIL 25 · PASS 21 | CRASH 2 · FAIL 25 · PASS 19 | CRASH 2 · FAIL 25 · PASS 19 |
 
-```sh
-python3 tools/benchmark/catalog.py
-python3 tools/benchmark/catalog.py --group read
-```
-
-## 数据与证据
-
-[programs/](programs/index.json) 保存各组的 `manifest.json`、`evaluation-plan.json` 和变体源码。每份计划明确配对两个变体及其函数，列出相同输入对应的 CN 调用代码和 QCP 绑定。原始 76 个 CN 文件保存在 [arxiv/fulminate-cn](../arxiv/fulminate-cn/README.md)。修改计划后运行 `python3 tools/benchmark/catalog.py --write`，只更新总索引与三张配对表。普通校验不会写入文件。
-
-[评测协议](protocol.json)规定主程序验证、变体测试、故障预期和结果复用条件。[存储规范](../docs/benchmark-storage-policy.md)和[逐组评测说明](../docs/benchmark-and-evaluation-template.md)解释成本和证据如何归档。自动测试与后续交互证明分列，不能跨路线合并为一次自动成功。
-
-## 其他实验与历史归档
-
-| 目录 | 内容 |
-| --- | --- |
-| [paper-cn-qcp/](paper-cn-qcp/README.md) | 历史论文配对批次，包括扩展 80 项 |
-| [comparison/](comparison/) | 探索性比较与证明 |
-| [executor_e2e/](executor_e2e/README.md) | 执行器端到端回归 |
-| [experiments/](experiments/README.md) | 代码与规约双向生成实验 |
-| [arxiv/benchmark-support/](../arxiv/benchmark-support/README.md) | 旧迁移记录、输入和证明源文件 |
-
-这些目录沿用原路径，避免破坏历史证据引用。旧归档存在未通过校验的记录，详见[归档边界](results/README.md#历史归档校验)。当前主实验从 45 份活动计划构建。
+表格由 `python3 tools/benchmark/catalog.py --write` 生成。直接运行 `python3 tools/benchmark/catalog.py` 校验来源、配对、证据和所有表格。

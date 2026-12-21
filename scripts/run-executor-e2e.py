@@ -16,7 +16,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from benchmark.executor_e2e.cases import programs, scenarios  # noqa: E402
+from regression.executor_e2e.cases import programs, scenarios  # noqa: E402
 from spectest.core import bundled_qcp_binary, bundled_qcip_root  # noqa: E402
 
 
@@ -404,7 +404,7 @@ def main():
         "negative_standard": args.negative_standard,
         "binary_sha256": binary_sha256,
         "binary_unchanged": digest(args.binary) == binary_sha256,
-        "case_generator_sha256": digest(ROOT / "benchmark/executor_e2e/cases.py"),
+        "case_generator_sha256": digest(ROOT / "regression/executor_e2e/cases.py"),
         "runner_sha256": digest(Path(__file__)),
         "environment": {
             "python": platform.python_version(),

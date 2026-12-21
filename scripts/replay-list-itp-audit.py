@@ -23,7 +23,7 @@ def main():
     if out.exists():
         parser.error("output must be fresh")
     out.mkdir(parents=True)
-    inputs = ROOT / "benchmark/comparison/proof-audit/list-itp-original"
+    inputs = ROOT / "regression/comparison/proof-audit/list-itp-original"
     runtime = prepare_runtime_modules(
         ROOT / "runtime/qcip", ["SimpleC.EE.QCP_demos_human.sll_lib"],
         out / "runtime", timeout=args.timeout,

@@ -319,20 +319,20 @@ teSpec 按用户要求暂缓，本轮未运行；历史两模式各7 UNKNOWN是�
 
 已发布 frozen safety 载荷精确共享、VC 报告哈希索引、空临时 entailment 副本削减和 JSON 临时字符串释放；保留每一个原始证明义务。没有修改在线条件求值、循环退出或分支剪枝。现有 105 项 Python 测试、ASan/UBSan 存储测试、14 组旧新循环差分通过。21 个完整组的 900 对输入、空间 SMT OFF/ON 共 1800 次回归为 0 退化，进一步逐例确认全部原始 Goal/auto/check 字节及原生 VC/witness 记录一致；modular 42 个正例代表也通过。
 
-这不表示 1800 次均为程序 PASS：历史 UNKNOWN 和预期 ERROR 保留。没有新增完整组、没有重跑 CN/Fulminate/ITP，进度仍 21/45；历史成本不覆盖。测得重复快照存储减少，但长循环整体内存仍受活状态历史和其他 witness 影响，不宣称已解决全部内存增长。完整日志、时间/RSS、构建哈希和复现命令见 [存储优化审计](../benchmark/results/vc-storage-regressions/20261019-audit/summary.md)。
+这不表示 1800 次均为程序 PASS：历史 UNKNOWN 和预期 ERROR 保留。没有新增完整组、没有重跑 CN/Fulminate/ITP，进度仍 21/45；历史成本不覆盖。测得重复快照存储减少，但长循环整体内存仍受活状态历史和其他 witness 影响，不宣称已解决全部内存增长。完整日志、时间/RSS、构建哈希和复现命令见 [存储优化审计](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/vc-storage-regressions/20261019-audit/summary.md)。
 
 ### 2026-10-19：实例值优先的在线分支判定
 
 已复用 QCP 实例代入/常量化简，在分支纯可达性查询中优先直接求值；剩余符号公式回退原 SMT，空间策略检查保持。live state、原始见证和 VC 生成不变。21 组 1800 次 OFF/ON 完整回归结果一致，5262 份 Coq 文件逐字节一致；42 次 modular 对照、11 个既有循环对照和24个控制流边界对照通过。现有105项 Python 测试通过，query子集重跑含新增2项，共107项不同测试。
 
-完整组数保持21/45；无新增 CN/Fulminate/ITP 测量。审计：[实例值优先分支判定](../benchmark/results/vc-storage-regressions/20261019-direct-branch-audit/summary.md)。
+完整组数保持21/45；无新增 CN/Fulminate/ITP 测量。审计：[实例值优先分支判定](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/vc-storage-regressions/20261019-direct-branch-audit/summary.md)。
 
 
 ## 2026-10-19：证明型 VC 延后自动求解
 
 正常具体测试中，原生证明型 witness 请求保留原节点后排队，目标执行完成后统一复用 QCP 策略/SMT；在线必要 SMT、实例更新、分支剪枝仍保留，没有在线 ITP。两个执行策略和 VC 范围参数独立，原始义务不删；提前 ERROR 也处理已有义务。旧日志/全自动及全称验证路径保留原时序。
 
-已完整 21 组的 900 对输入 OFF/ON 共 1800 次零退化，5262 个原 Goal/auto/check 文件字节一致；modular 42 次代表执行、39 对专项也精确一致，113 项 Python 测试及队列/共享存储 ASan/UBSan 通过。最终所有队列 pending=0。OFF 仍 31 UNKNOWN，ON 0 UNKNOWN，两个模式各 23 预期 ERROR；没有把这些状态变造为 PASS。开发中边界抑制与源位置两项回归已修复，失败尝试和最终复测全部保存。未新增 ITP/全称证书，完整组仍 **21/45**，历史四工具成本不覆盖。见 [实现、证据与复现](../benchmark/results/vc-storage-regressions/20261019-deferred-vc-audit/summary.md)。
+已完整 21 组的 900 对输入 OFF/ON 共 1800 次零退化，5262 个原 Goal/auto/check 文件字节一致；modular 42 次代表执行、39 对专项也精确一致，113 项 Python 测试及队列/共享存储 ASan/UBSan 通过。最终所有队列 pending=0。OFF 仍 31 UNKNOWN，ON 0 UNKNOWN，两个模式各 23 预期 ERROR；没有把这些状态变造为 PASS。开发中边界抑制与源位置两项回归已修复，失败尝试和最终复测全部保存。未新增 ITP/全称证书，完整组仍 **21/45**，历史四工具成本不覆盖。见 [实现、证据与复现](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/vc-storage-regressions/20261019-deferred-vc-audit/summary.md)。
 
 
 ## 2026-10-20：21组全部输入补充modular原生评测

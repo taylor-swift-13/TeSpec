@@ -21,7 +21,7 @@ def main() -> int:
     parser.add_argument("--binary", type=Path, default=bundled_qcp_binary())
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
-        "--dataset", type=Path, default=ROOT / "benchmark/spec-test-qcp-cases.json"
+        "--dataset", type=Path, default=ROOT / "regression/spec-test-qcp-cases.json"
     )
     args = parser.parse_args()
     dataset = json.loads(args.dataset.read_text())

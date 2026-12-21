@@ -3,7 +3,7 @@
 
 Usage:
   python3 tools/finite_spatial_smt/regress_completed_groups.py --dry-run
-  python3 tools/finite_spatial_smt/regress_completed_groups.py --output benchmark/results/spatial-smt-regressions/20261018-integration
+  python3 tools/finite_spatial_smt/regress_completed_groups.py --output .spectest/regression/spatial-smt-regressions/20261018-integration
 
 Default: every complete group in group-result-cost-index.json, both modes and all
 active inputs (currently 21 groups / 900 pairs, including read 61 / array_load 67).
@@ -38,7 +38,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT_ROOT = ROOT / "benchmark/results/spatial-smt-regressions"
+OUTPUT_ROOT = ROOT / ".spectest/regression/spatial-smt-regressions"
 OLD_ROOT = "/home/yangfp/teSpec-benchmark-tespec"
 sys.path.insert(0, str(ROOT / "tools/benchmark"))
 from current_test_plan import load_current_plan, matches_crash

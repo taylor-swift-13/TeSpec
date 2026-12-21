@@ -966,7 +966,7 @@ end."""
     def test_imported_predicate_boundaries_preserve_inline_heap_values(self):
         fixture = (
             Path(__file__).resolve().parents[1]
-            / "benchmark/comparison/proof-oriented/square-boundaries/subject.c"
+            / "regression/comparison/proof-oriented/square-boundaries/subject.c"
         )
         for mode in ("entry-exit", "all-boundaries"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:

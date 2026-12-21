@@ -16,7 +16,7 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT_ROOT = ROOT / "benchmark/results/vc-storage-regressions"
+OUTPUT_ROOT = ROOT / ".spectest/regression/vc-storage-regressions"
 COQ_KINDS = ("goal", "proof_auto", "goal_check")
 sys.path.insert(0, str(ROOT))
 from tools.finite_spatial_smt.regress_completed_groups import measure, now, save

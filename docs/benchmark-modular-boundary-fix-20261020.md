@@ -58,16 +58,16 @@ translation12的4次执行：入口SAT与一个纯分解子目标的否定通过
 ## 产物与复现
 
 - [各组可读结果与成本索引](../benchmark/results/modular-boundary-result-cost-index.md)
-- [总索引、各组表及配置结果](../benchmark/results/spatial-smt-regressions/20261020-boundary-fix-audit/summary.json)
+- [总索引、各组表及配置结果](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/spatial-smt-regressions/20261020-boundary-fix-audit/summary.json)
 - [新增ITP逐执行证据与实测](../benchmark/results/array_load/20261020-boundary-itp/index.json)
 - [ITP后异常台账](../benchmark/results/tespec-unexpected/recheck-20261020-modular-boundary-fix.json)
-- [所有修复诊断成本](../benchmark/results/spatial-smt-regressions/20261020-boundary-fix-audit/development-native-diagnostics.json)
-- [inline精确差分](../benchmark/results/vc-storage-regressions/20261020-boundary-fix-inline-exact/summary.md)
+- [所有修复诊断成本](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/spatial-smt-regressions/20261020-boundary-fix-audit/development-native-diagnostics.json)
+- [inline精确差分](https://github.com/taylor-swift-13/TeSpec/blob/ffdc5fdb79aea1dc404bbc4bc8992173f7bdd932/benchmark/results/vc-storage-regressions/20261020-boundary-fix-inline-exact/summary.md)
 
 ```sh
 python3 -B tools/benchmark/regress_execution_strategies.py \
   --execution-strategy modular --modular-instantiation on --workers 2 \
-  --output benchmark/results/spatial-smt-regressions/<fresh-run>
+  --output .spectest/regression/spatial-smt-regressions/<fresh-run>
 # 另以 --modular-instantiation off 对照；空间OFF/ON均由驱动执行。
 python3 -B tools/benchmark/publish_modular_boundary_fix.py
 ```

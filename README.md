@@ -328,14 +328,14 @@ Assert、Inv、Require、Ensure 只在副本上生成检查义务，不替换 P�
 详见 [形式化](paper/instance-semantics.md) 和
 [执行保持语义的回归记录](docs/evaluation/inline-preserve-implementation.md)。
 
-分类端到端测试见 [测试说明](benchmark/executor_e2e/README.md)：18 类、1,322 次运行，
+分类端到端测试见 [测试说明](regression/executor_e2e/README.md)：18 类、1,322 次运行，
 含原生 C/Python oracle、错误后条件和程序变异；[结果](paper/executor-e2e-results.json)。
 
 ## 基准与回归
 
-[CN–QCP 主实验](benchmark/cn-qcp/README.md)按 45 个程序组组织，提供 [289 个函数配对](benchmark/cn-qcp/pairs.csv)和 [1,561 个配对输入](benchmark/cn-qcp/cases.csv)。用 `python3 tools/benchmark/catalog.py` 校验源码、合同和配对关系。全称验证比较 CN 与 QCP，逐输入测试比较 Fulminate 与 TeSpec。
+[CN–QCP 逐题结果](benchmark/README.md)按 45 个程序组列出出处、主程序验证和逐输入实测。可直接查阅 [289 个函数配对](benchmark/cn-qcp/pairs.csv)和 [1,561 个配对输入](benchmark/cn-qcp/cases.csv)。[配对说明](benchmark/cn-qcp/README.md)介绍如何核对来源、复现输入和比较两端结果。
 
-[QCP 401](benchmark/regression/qcp-401/README.md) 是额外回归集，用于检查 Auto 的初态构造、执行轨迹与判定变化。它的通过率与主实验分开报告。
+[回归测试](regression/README.md)单独保存。[QCP 401 逐题基线](regression/qcp-401/cases.csv)列出源码、函数、规约、判定和执行轨迹摘要。
 
 ## Experimental baseline environment
 
