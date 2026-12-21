@@ -1,10 +1,12 @@
 # Benchmark results
 
+[当前 CN–QCP 配对清单](../cn-qcp/README.md) · [分组结果与成本](group-result-cost-index.md) · [额外 QCP 回归集](../regression/qcp-401/README.md)
+
 All results and statistics for the 45 CN/Fulminate program groups are stored here. Program-group directories contain variant sources, specifications and test inputs; their manifests reference this result directory.
 
 - `index.json`: current/historical result entry points and honest coverage summary.
 - `evidence.json`: existing observations, raw statuses, metrics, artifact locations and hashes.
-- `relocation-map.json`: byte-preserving moves from earlier layouts. Archived report text is unchanged.
+- `relocation-map.json` records earlier path and digest associations. See the audit limits below before reuse.
 - `historical/selection/`: frozen verification, tests, model receipts, measurement logs and their result bundles.
 - `historical/grouped/`: per-variant historical result associations.
 - `read/index.json`: read variant/input result pointers.
@@ -14,7 +16,20 @@ Read testing uses six owned-cell values (INT_MIN, -1, 0, 1, 7, INT_MAX), plus nu
 
 Timing includes separate Fulminate instrumentation/compile/initial-execution pipeline and standalone runtime measurements. GNU time %M records the largest measured process RSS, not total concurrent process-tree memory. Tests make no model calls (zero tokens). Old model calls and resource usage remain in their frozen historical reports.
 
-Reproduce and audit (the test runner refuses to overwrite a measured run):
+## 历史归档校验
+
+`python3 tools/benchmark/audit_archive.py` 独立核对历史迁移与证据清单。检查失败时返回非零并列出问题路径。当前旧登记表含 43 组，缺少 `queue_all` 与 `init_array`。迁移表中有 29 条记录没有目标路径，7 项当前文件和迁移时摘要不同，其中包含重新生成的路径索引。证据表的 806 项里有 4 项哈希不符，均位于 `historical/selection/qcp-migration/simple/`。这 4 项也在前述 7 项中。
+
+- `evidence-batch5/report.json`
+- `evidence-reverse-strategies/report.json`
+- `proofs/report.json`
+- `verification-index.json`
+
+保留原始摘要与当前文件供核查。不可将这些差异计作通过审计的历史证据。校验当前 45 组的源码和输入使用 `python3 tools/benchmark/catalog.py`，不需要从旧归档重建数据。
+
+## 历史 read 批次命令
+
+这些命令依赖当时的工具链和完整归档。
 
 ```sh
 python3 tools/benchmark/test_read_variants.py

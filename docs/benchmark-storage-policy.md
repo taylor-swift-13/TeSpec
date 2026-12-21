@@ -2,6 +2,10 @@
 
 本文是 `benchmark/` 存储的唯一现行规范。其他文档中的带日期实验目录、完整运行树和原始日志描述仅记录历史实验，不构成后续评测的保存要求。发生冲突时以本文为准。
 
+## 两套基准
+
+[基准入口](../benchmark/README.md)用 [index.json](../benchmark/index.json) 区分 CN–QCP 主实验与 QCP 401 回归。主实验的来源是 `programs/<group>/evaluation-plan.json` 与对应变体，`cn-qcp/` 下的三张表由计划、故障预期和合同审查生成。主实验结果仍按组保存。回归清单与基线摘要保存在 `regression/qcp-401/`，运行产物写入独立输出目录，不写入主实验结果表。
+
 ## 当前双路线产物
 
 每组使用相同的三个入口。读取 `result-cost.json` 的 `current_evaluation` 得到本轮结果与分阶段成本。`result-cost.csv` 是同一组阶段记录的逐行导出，`result-cost.md` 展示工具结论、逐策略匹配数和阶段成本。旧 JSON 字段保留原批次口径。原始测试、证明义务和模型尝试以哈希引用。
@@ -17,6 +21,9 @@
 
 ```text
 benchmark/
+├── index.json
+├── cn-qcp/{groups,pairs,cases}.csv
+├── regression/qcp-401/{manifest.json,cases.csv}
 ├── protocol.json
 ├── programs/
 │   ├── index.json

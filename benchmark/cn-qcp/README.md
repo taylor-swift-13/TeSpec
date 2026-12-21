@@ -1,0 +1,60 @@
+# CN–QCP 配对主实验
+
+[基准首页](../README.md) · [程序组](groups.csv) · [函数配对](pairs.csv) · [输入与预期](cases.csv) · [已有结果](../results/group-result-cost-index.md)
+
+以 CN 原始声明为参照，按组内计划查找对应的 QCP 变体和目标函数。两个语言版本的函数名、变体 ID 以及声明位置都可能不同。下列三张表由 [45 个程序组](../programs/index.json)和[逐项规约审查](../results/cn-qcp-contract-review.json)生成，路径从仓库根目录算起。
+
+| 问题 | 查哪张表 | 关键列 |
+| --- | --- | --- |
+| 主程序验证比较哪两个版本 | [groups.csv](groups.csv)，45 行 | `primary_cn_variant`、`primary_qcp_variant`、`results` |
+| 两边的函数、规约和源码在哪里 | [pairs.csv](pairs.csv)，289 行 | `pair_id`、`cn_function`、`qcp_function`、`cn_declaration`、`cn_source`、`qcp_source` |
+| 同一个输入在两边如何运行 | [cases.csv](cases.csv)，1,561 行 | `pair_id`、`case_id`、`value_json`、`plan_pointer`、`qcp_fixture`、`expected_*` |
+
+## 选择比较范围
+
+常规同规约对照在两张明细表里筛选 `scope=source_reviewed`。源级审查覆盖声明对应关系，尚未形式证明两套逻辑与依赖库等价。下表按当前审查范围列出所有配对，不能用已执行或通过的数量代替入选数量。
+
+| scope | 函数配对 | 配对输入 | 适用范围 |
+| --- | ---: | ---: | --- |
+| `source_reviewed` | 259 | 1,505 | 已按基准 ABI 审查源级规约 |
+| `bounded_32bit_layout` | 2 | 2 | 仅在给定 32 位目标机的可实现堆上比较 |
+| `client_assertions_only` | 21 | 21 | 可对照客户端断言和执行，缺独立的 CN 函数边界合同 |
+| `no_explicit_cn_contract` | 6 | 30 | 缺显式 CN 合同，单列 |
+| `unmatched_block_output` | 1 | 3 | 未初始化资源的输出语义未对齐，排除出同规约比较 |
+
+### 统计单位
+
+- **全称验证**按组的主变体比较 CN 和 QCP。一个主变体可以包含多个函数。`primary_variants=1` 表示两个变体均为本组主版本，不代表已完成验证。
+- **有限测试**按 `(pair_id, case_id)` 对照 Fulminate 与 TeSpec。同一行的 `plan_pointer` 指向对应组 `evaluation-plan.json` 中的输入。CN 使用 `cn_body`，QCP 使用 `binds`。66 条输入还指定了 `qcp_input_fixture`，使用前检查其与原始源码的绑定。
+- **共享执行**按 `qcp_input_id` 去重。多个 CN 变体共用 QCP 输入时保留各自的配对关系。全表 1,561 行对应 1,528 个不同 QCP 输入，分别运行 inline 与 modular 时共有 3,056 个执行配置。两种策略的结果和成本分列。
+- **预期和实测**分开保存。逐输入预期已应用组内的故障预期修订，38 行要求 TeSpec 给出特定故障码，不能用任意报错替代。原始与后续证明结果、工具版本及成本从各组的 `result-cost.json` 和证据回执读取。使用实测结果前核对源码、输入、依赖、执行策略与版本。
+
+## 导出一组共同输入
+
+在仓库根目录查看 `read` 的配对，然后导出一个有符号整数边界值。
+
+```sh
+python3 tools/benchmark/catalog.py --group read
+python3 tools/benchmark/export_pair.py read-d1fba7810a3cf22d value_0 --output .spectest/read-pair
+```
+
+输出目录必须是新目录。`pair.json` 记录计划原文、输入、预期、CN 头文件目录和导出摘要。`fulminate.cn.c` 根据计划中的调用代码生成入口，`job.json` 使用同一行的固定绑定和选定的 QCP 源码。默认使用 inline，导出时加 `--strategy modular` 可以单独检查调用合同。导出的文件供本机使用，作业内含绝对路径。
+
+```sh
+python3 -m spectest check .spectest/read-pair/job.json --output-dir .spectest/read-pair/tespec
+cn instrument --run --output-dir=.spectest/read-pair/cn .spectest/read-pair/fulminate.cn.c
+```
+
+示例要求已安装对应平台的执行器、运行库与 [CN 工具链](../../docs/experiment-toolchain.md)。其他组可能还需 `pair.json` 记录的头文件目录、编译器包装脚本或专用适配。导出文件不复用旧测量，正式评测遵守[协议](../protocol.json)。单个输入的运行无法代替全称验证。
+
+## 更新与校验
+
+修改 `programs/<group>/` 下的变体清单、规约或输入计划后，复核对应的规约审查条目，再重建索引。请勿手改 CSV。
+
+```sh
+python3 tools/benchmark/catalog.py --write
+python3 tools/benchmark/catalog.py
+python3 -m unittest tests.test_benchmark_catalog
+```
+
+`pair_id` 由组名、两端变体 ID 和 QCP 目标函数生成，排序变化不会改变它。`input_sha256` 绑定输入值、CN 调用代码、QCP 绑定和选定源码。重建时检查变体文件、两端规约摘要、输入特化文件、故障预期覆盖和共享作业的一致性。该检查不产生新的语义审查结论。

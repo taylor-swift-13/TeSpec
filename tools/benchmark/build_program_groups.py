@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE = ROOT / 'arxiv/benchmark-support/selection'
 GROUPS = ROOT / 'benchmark/programs'
 RESULTS = ROOT / 'benchmark/results'
-MOVES = {r['old']: r['new'] for r in json.loads((RESULTS / 'relocation-map.json').read_text())['files']}
+MOVES = {r['old']: r['new'] for r in json.loads((RESULTS / 'relocation-map.json').read_text())['files'] if r.get('new')}
 REGISTRY = ROOT / MOVES['arxiv/benchmark-support/selection/paired-mutations/grouping/existing-variants-and-results.json']
 PREFIXES = {
     'third_party/fulminate-cn/': 'arxiv/fulminate-cn/',
@@ -194,4 +194,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
+    # Historical materialization overwrites the active program index. Check
+    # the complete archive before writing even the first group.
+    from audit_archive import check_archive
+    check_archive()
     validate() if args.check else build()

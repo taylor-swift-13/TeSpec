@@ -283,10 +283,15 @@ CN/QCP 的主程序验证与 Fulminate/teSpec 的变体测试采用不同评测�
 
 ## 9. 复用与生成入口
 
-从仓库根目录执行以下审计／发布命令，读取已有记录即可，不会重新调用模型或重跑全称验证：
+从仓库根目录校验[活动配对清单](../benchmark/cn-qcp/README.md)。该命令只读取文件。
 
 ```sh
-python3 tools/benchmark/build_program_groups.py --check
+python3 tools/benchmark/catalog.py
+```
+
+以下为 read 的历史审计与发布命令，依赖当时的归档版本。[旧归档校验](../benchmark/results/README.md#历史归档校验)存在缺口，不能据此重建当前清单。
+
+```sh
 python3 tools/benchmark/validate_read_results.py
 python3 tools/benchmark/validate_metered_read_itp.py
 python3 tools/benchmark/complete_read_pipeline.py
