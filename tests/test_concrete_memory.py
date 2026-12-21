@@ -115,6 +115,56 @@ class ReadBackTests(unittest.TestCase):
         self.assertEqual(h.bindings["seq"], [8, 7])
         self.assertEqual(plan(*args, set(), 32).bindings, {})
 
+    def test_derived_records_read_the_same_cells_and_respect_explicit_inputs(self):
+        args = (
+            "reshape(raw, rows) && VectorArray::full(p, 4, raw)",
+            {"p": SimpleNamespace(pointer_like=True, declaration="int *p")},
+            {"p": 128},
+            {"raw": "list Z", "rows": "list Record"},
+            SimpleNamespace(producers={"Record": [("make", ("Z", "Z"))]}),
+            None,
+            {},
+            {"raw": 4, "rows": 2},
+            lambda _, i: 10 - i,
+        )
+        h = plan(*args, {"raw", "rows"}, 32)
+        self.assertEqual(h.sources["rows"], h.sources["raw"])
+        self.assertEqual([r["args"] for r in h.bindings["rows"]], [[10, 9], [8, 7]])
+        self.assertNotIn("rows", plan(*args, {"raw"}, 32).bindings)
+        args[4].producers["Record"].append(("another", ("Z", "Z")))
+        self.assertNotIn("rows", plan(*args, {"raw", "rows"}, 32).bindings)
+
+    def test_two_endpoint_header_and_recursive_payload_are_distinct(self):
+        node = aggregate(2)
+        node["id"] = 1
+        for field in node["fields"][1:]:
+            field["type"]["target"] = {"kind": "struct", "id": 1}
+        header = dict(
+            node,
+            id=2,
+            name="ends",
+            size=8,
+            fields=[dict(f, offset=f["offset"] - 4) for f in node["fields"][1:]],
+        )
+        h = plan(
+            "rep(p, cons(v, rest))",
+            {"p": SimpleNamespace(pointer_like=True, declaration="struct ends *p")},
+            {"p": 128},
+            {"v": "Z", "rest": "list Z"},
+            SimpleNamespace(producers={}),
+            {"aggregates": [header, node]},
+            {},
+            {"rest": 2},
+            None,
+            {"v", "rest"},
+            32,
+        )
+        first, last = h.read(128), h.read(132)
+        middle = h.read(first + 4)
+        self.assertEqual((h.read(middle + 4), h.read(last + 8)), (last, middle))
+        self.assertEqual((h.read(first + 8), h.read(last + 4)), (0, 0))
+        self.assertEqual(h.bindings, {"v": 1, "rest": [2, 3]})
+
     def test_c_only_projection_is_local(self):
         source = 'int f() /*@ Require emp Ensure emp */ { char *s="/*@ } */"; /*@ Inv X */ return 1; } int g() { /*@ Inv Y */ return 0; }'
         self.assertEqual(_c_body(source, "f"), source.replace("/*@ Inv X", "/*  Inv X"))

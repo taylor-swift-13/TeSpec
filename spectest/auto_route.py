@@ -544,6 +544,8 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
     for i, case in enumerate(report["results"]):
         key = _safe_case_id(case["id"], i)
         info = {"status": "NOT_RUN", "native_status": case["status"], "attempted": 0, "results": []}
+        if case.get("entry_match", {}).get("status") == "MATCHED":
+            info["native_status"] = "UNKNOWN"
         case["auto_route"] = info
         if key in selected:
             tick = time.monotonic()

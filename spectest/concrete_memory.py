@@ -310,6 +310,96 @@ def _record_views(mem, base, desc, count, seq, kind, signatures):
     mem.bind(seq, addresses, payload)
 
 
+def _list_header(mem, base, desc, structs, seq, types, sizes, generated):
+    """Try a header with one or two endpoints into a homogeneous chain."""
+    links = desc["fields"]
+    if not base or len(links) not in (1, 2):
+        return False
+    targets = [f["type"].get("target", {}) for f in links]
+    if (
+        any(f["type"]["kind"] != "pointer" for f in links)
+        or targets[0].get("kind") != "struct"
+        or targets[0] != targets[-1]
+    ):
+        return False
+    node = next(
+        (d for d in structs.values() if d.get("id") == targets[0].get("id")), None
+    )
+    if not node or node is desc:
+        return False
+    fields = _fields(node)
+    data = [k for k, ty in fields if ty != "void*"]
+    edges = [k for k, ty in fields if ty == "void*"]
+    if len(data) != 1 or len(edges) not in (1, 2):
+        return False
+    if any(
+        f["type"].get("target") != targets[0]
+        for f in node["fields"]
+        if f["type"]["kind"] == "pointer"
+    ):
+        return False
+    cons = re.fullmatch(r"cons\(\s*(\w+)\s*,\s*(\w+)\s*\)", seq)
+    tail = cons[2] if cons else seq
+    if tail not in generated or tail not in sizes or types[tail] != "list Z":
+        return False
+    count = sizes[tail] + int(bool(cons))
+    head = base + 512 if count else 0
+    last = head + (count - 1) * node["size"] if count else 0
+    for endpoint, ptr in zip(links, (head, last)):
+        mem.put(base + endpoint["offset"], "void*", ptr)
+    _struct(mem, head, node, count, True, 1)
+    addresses = [head + i * node["size"] + data[0] for i in range(count)]
+    if cons:
+        first = addresses.pop(0)
+        if cons[1] in generated:
+            mem.bind(cons[1], [first], mem.read(first))
+    mem.bind(tail, addresses, [mem.read(a) for a in addresses])
+    return True
+
+
+def _flat_views(mem, require, types, signatures, sizes, generated):
+    """Propose record lists from an already read scalar array in the same call."""
+    for _, parts in calls(require):
+        arrays = [
+            name
+            for name in parts
+            if name in mem.sources
+            and isinstance(mem.bindings[name], list)
+            and len(mem.sources[name]) == len(mem.bindings[name])
+            and all(type(x) is int for x in mem.bindings[name])
+        ]
+        if len(arrays) != 1:
+            continue
+        addresses = mem.sources[arrays[0]]
+        for name in parts:
+            if name not in generated or name not in sizes or name in mem.bindings:
+                continue
+            kind = _list_element_type(types[name])
+            if not kind or kind in ("Z", "int", "nat", "A"):
+                continue
+            candidates = [
+                (ctor, len(params))
+                for ctor, params in signatures.producers.get(kind, ())
+                if params
+                and all(p in ("Z", "int", "nat") for p in params)
+                and len(params) * sizes[name] == len(addresses)
+            ]
+            if len(candidates) != 1:
+                continue
+            ctor, width = candidates[0]
+            mem.bind(
+                name,
+                addresses,
+                [
+                    {
+                        "ctor": ctor,
+                        "args": [mem.read(a) for a in addresses[i : i + width]],
+                    }
+                    for i in range(0, len(addresses), width)
+                ],
+            )
+
+
 def plan(
     require,
     params,
@@ -406,6 +496,10 @@ def plan(
             if tag and tag[1] in structs:
                 desc = structs[tag[1]]
                 fields = _fields(desc)
+                if not array and _list_header(
+                    mem, base, desc, structs, seq, types, sizes, generated
+                ):
+                    continue
                 linked = any(t == "void*" for _, t in fields)
                 n = sizes.get(seq, 1) if item and (linked or array) else 1
                 if array:
@@ -567,4 +661,5 @@ def plan(
                     )
         except (Unrepresentable, KeyError, StopIteration) as exc:
             mem.unbound.append(str(exc))
+    _flat_views(mem, require, types, signatures, sizes, generated)
     return mem

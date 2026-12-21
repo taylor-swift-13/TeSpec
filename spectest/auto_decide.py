@@ -365,7 +365,13 @@ def prove_original_decide(case, record, timeout_ms, *, diagnostics=None):
     """Return a positive certificate only if all original roots check in budget."""
     try:
         deadline = time.monotonic() + timeout_ms / 1000
-        evidence = check_original_decision(case, record, deadline, _proof_program)
+        program = _proof_program
+        if case.get("entry_match", {}).get("status") == "MATCHED":
+            from .auto_bound_entry import bound_post_program
+
+            final = case["instance"]["final_memory"]
+            program = lambda roots: bound_post_program(roots, final)
+        evidence = check_original_decision(case, record, deadline, program)
         return {
             **evidence,
             "status": "VALID",

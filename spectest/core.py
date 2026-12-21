@@ -1859,6 +1859,8 @@ def _stage_source_coq_dependencies(
                 physical = _example_coq_source(
                     Path(original_source.parent.name) / relative, qcip_root
                 )
+                if physical is None and original_source.parent.name == "examples":
+                    physical = _example_coq_source(relative, qcip_root)
         if physical is None:
             return
         visiting.add(module)
@@ -2061,10 +2063,27 @@ def _report_provenance(
     }
 
 
+def _write_resolved_binds(folder, results):
+    resolved = [
+        {"id": r["id"], "args": r["arguments"], "values": r["bindings"],
+         "types": r["type_bindings"], "spec": r["spec"]}
+        for r in results if "generated_inputs" in r
+    ]
+    replay = folder / "resolved-binds.json"
+    replay.write_text(json.dumps(resolved, indent=2) + "\n", encoding="utf-8")
+    return str(replay)
+
+
 def run_job(
     job_path: Path, output_override: Path | None = None, *,
     backend: str = "auto", smt_timeout_ms: int | None = None, rocq_timeout_ms: int | None = None,
 ) -> dict[str, Any]:
+    return _run_job(job_path, output_override, backend=backend,
+                    smt_timeout_ms=smt_timeout_ms, rocq_timeout_ms=rocq_timeout_ms)
+
+
+def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
+             rocq_timeout_ms=None, entry_attempts=None):
     job_path = job_path.expanduser().resolve()
     output_dir = output_override.expanduser().resolve() if output_override is not None else None
     # A retry must not expose a previous successful report when validation or
@@ -2108,7 +2127,7 @@ def run_job(
         )
 
     from .instance import NoInstance, check_observation
-    from .concrete_search import search
+    from .concrete_search import project_entry, search
 
     automatic, bind_cases = _job_bind_cases(job)
 
@@ -2135,8 +2154,20 @@ def run_job(
     results: list[dict[str, Any]] = []
     signatures = _extern_logic_signatures(signature_source) if automatic else {}
     started = time.monotonic()
-    for case in bind_cases:
-        case_dir = output_dir / "artifacts" / case.case_id
+
+    def check_inputs():
+        # Do not publish a verdict for old execution bytes under newly edited inputs.
+        for name, path in inputs.items():
+            try:
+                unchanged = _sha256(path) == provenance[name]
+            except OSError as error:
+                raise JobError(f"run input unavailable during execution: {path}") from error
+            if not unchanged:
+                raise JobError(f"run input changed during execution: {path}")
+
+    def execute_case(case, case_dir, *, candidate=None, matched=False):
+        if candidate is not None:
+            check_inputs()
         if case_dir.is_symlink() or (case_dir.exists() and not case_dir.is_dir()):
             raise JobError(f"case output path is not a directory: {case_dir}")
         if case_dir.exists():
@@ -2158,10 +2189,15 @@ def run_job(
         try:
             if automatic:
                 info = case_result["memory_search"] = {}
-                case, generated, memory = search(
-                    source, signature_source, signatures, source_path, function,
-                    case, config, case_dir, info,
-                )
+                if candidate is None:
+                    alternatives = [] if entry_attempts is not None else None
+                    case, generated, memory = search(
+                        source, signature_source, signatures, source_path, function,
+                        case, config, case_dir, info, alternatives=alternatives,
+                    )
+                else:
+                    case, generated, memory = candidate
+                    info["plan"] = memory.receipt()
                 case_result.update(
                     arguments=case.arguments,
                     bindings=case.values,
@@ -2169,15 +2205,22 @@ def run_job(
                     spec=case.spec,
                     generated_inputs=generated,
                 )
-            specialized, entry_spec = specialize_entry_source(
-                source,
-                function,
-                case.values,
-                case.spec,
-                type_bindings=case.types,
-                signature_source=signature_source,
-                argument_bindings=case.arguments,
-            )
+            if matched:
+                spec = _find_function_spec(source, function, case.spec)
+                specialized, entry_spec = project_entry(
+                    source, spec, function, case, signature_source, memory, [],
+                    entry="__tespec_bound",
+                )
+            else:
+                specialized, entry_spec = specialize_entry_source(
+                    source,
+                    function,
+                    case.values,
+                    case.spec,
+                    type_bindings=case.types,
+                    signature_source=signature_source,
+                    argument_bindings=case.arguments,
+                )
             specialized = _relocate_strategy_includes(specialized, source_path)
             annotation, guard_args = prepared_guard_activation(job, provenance["binary_sha256"])
             specialized += annotation
@@ -2359,16 +2402,23 @@ def run_job(
             from .native_boundary import finalize_native_boundary
 
             finalize_native_boundary(case_result, function)
-        results.append(case_result)
+        if (entry_attempts is not None and automatic and candidate is None
+                and case_result.get("reason") == "concrete_entry_unavailable"):
+            entry_attempts[case.case_id] = (
+                execute_case, case_dir, (case, generated, memory), alternatives,
+            )
+        if candidate is not None:
+            check_inputs()
+            if signature_source != source_with_local_includes(
+                source_path, config.include_dirs, primary_source=source
+            ):
+                raise JobError("entry source includes changed during execution")
+        return case_result
 
-    # Do not publish a verdict for old execution bytes under newly edited inputs.
-    for name, path in inputs.items():
-        try:
-            unchanged = _sha256(path) == provenance[name]
-        except OSError as error:
-            raise JobError(f"run input unavailable during execution: {path}") from error
-        if not unchanged:
-            raise JobError(f"run input changed during execution: {path}")
+    for case in bind_cases:
+        results.append(execute_case(case, output_dir / "artifacts" / case.case_id))
+
+    check_inputs()
 
     counts = {
         status: sum(result["status"] == status for result in results)
@@ -2439,15 +2489,7 @@ def run_job(
     }
     if automatic:
         report["vc_policy"]["auto_bind"] = True
-        resolved = [
-            {"id": r["id"], "args": r["arguments"], "values": r["bindings"],
-             "types": r["type_bindings"], "spec": r["spec"]}
-            for r in results if "generated_inputs" in r
-        ]
-        # Keep generated bindings separate from the user's input file.
-        replay = output_dir / "artifacts" / "resolved-binds.json"
-        replay.write_text(json.dumps(resolved, indent=2) + "\n", encoding="utf-8")
-        report["resolved_binds"] = str(replay)
+        report["resolved_binds"] = _write_resolved_binds(output_dir / "artifacts", results)
         report["summary"]["concrete_executions"] = sum(
             r.get("instance", {}).get("complete") is True for r in results
         )

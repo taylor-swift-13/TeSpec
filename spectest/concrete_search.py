@@ -101,8 +101,18 @@ def _c_body(source, fn):
     return source
 
 
-def _project(source, spec, fn, bound, signature_source, mem, unresolved):
-    """Add a diagnostic entry. Original declarations and calls remain untouched."""
+def project_entry(
+    source,
+    spec,
+    fn,
+    bound,
+    signature_source,
+    mem,
+    unresolved,
+    *,
+    entry="__tespec_physical",
+):
+    """Specialize typed cells. Only diagnostic probes may omit logical inputs."""
     if not list(core._function_definitions(source, fn)):
         raise NoInstance("no executable body")
     a, b = core._require_span(spec.body)
@@ -139,7 +149,6 @@ def _project(source, spec, fn, bound, signature_source, mem, unresolved):
         argument_bindings=bound.arguments,
     )
     model = core._find_function_spec(specialized, fn, bound.spec)
-    entry = "__tespec_physical"
     while entry in source:
         entry += "_"
     start = re.search(r"\b(?:With|Require)\b", model.body).start()
@@ -154,7 +163,17 @@ def _project(source, spec, fn, bound, signature_source, mem, unresolved):
 
 
 def search(
-    source, signature_source, signatures, path, function, initial, config, folder, info
+    source,
+    signature_source,
+    signatures,
+    path,
+    function,
+    initial,
+    config,
+    folder,
+    info,
+    *,
+    alternatives=None,
 ):
     spec = core._find_function_spec(source, function, initial.spec)
 
@@ -244,6 +263,8 @@ def search(
                 continue
             if original is None:
                 original = bound, generated, mem
+            elif alternatives is not None and mem is not None and not mem.skipped:
+                alternatives.append((bound, generated, mem))
             if not generated and (params or bound.values):
                 break
             if not generated and mem is None and not params and not bound.values:
@@ -281,7 +302,7 @@ def search(
                 if time.monotonic() >= deadline:
                     break
                 try:
-                    probe, name = _project(
+                    probe, name = project_entry(
                         source, spec, function, bound, signature_source, mem, unresolved
                     )
                     path_out = folder / "physical" / str(index)
@@ -323,6 +344,37 @@ def search(
                     continue
     if original is None:
         raise failure or NoInstance("no concrete C input")
+    if (
+        alternatives is not None
+        and admitted is None
+        and original[1]
+        and original[2] is not None
+    ):
+        # Hard small bounds can make a nonlinear array extent decidable when
+        # soft length preferences alone time out. Keep the native pick intact.
+        trace = {}
+        try:
+            small, inputs = propose(
+                source,
+                signatures,
+                function,
+                initial,
+                config.architecture_bits,
+                layout=layout,
+                trace=trace,
+                sample=1,
+                singleton=True,
+            )
+            heap = trace.get("memory")
+            if (
+                heap is not None
+                and not heap.skipped
+                and small != original[0]
+                and all(small != candidate[0] for candidate in alternatives)
+            ):
+                alternatives.append((small, inputs, heap))
+        except NoInstance:
+            pass
     bound, generated, mem = original
     if mem is not None:
         info["plan"] = mem.receipt()

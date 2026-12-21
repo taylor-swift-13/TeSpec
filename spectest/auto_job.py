@@ -6,7 +6,9 @@ import tempfile
 import time
 
 from . import auto_route
-from .core import JobError, run_job
+from .core import JobError, _run_job
+from .auto_bound_entry import admit_entries
+from .auto_original_arm import entry_dependency_cache
 from .layout_job import prepare_auto_layout
 
 
@@ -60,8 +62,12 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
         layout = {"status": "unavailable", "error": str(error)}
     active = Path(layout.get("job", job))
 
+    pending = {}
+
     def execute(path, folder, stage):
-        return run_job(path, folder, backend="native"), {}
+        pending.clear()
+        attempts = pending if layout["status"] != "unavailable" else None
+        return _run_job(path, folder, backend="native", entry_attempts=attempts), {}
 
     native, costs = execute_native(active, output, execute, guards=True)
     if "guard_fallback" in costs:
@@ -70,15 +76,20 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
     evidence = output / "auto"
     if evidence.exists():
         evidence = Path(tempfile.mkdtemp(dir=output, prefix="auto-"))
-    report = auto_route.run_auto(
-        native, evidence, timeout_ms=smt_timeout_ms, rocq_timeout_ms=rocq_timeout_ms,
-        only_case_ids=set() if layout["status"] == "unavailable" else None,
-    )
+    match_started = time.monotonic()
+    with entry_dependency_cache():
+        checked = admit_entries(native, pending, rocq_timeout_ms, output)
+        match_seconds = time.monotonic() - match_started
+        report = auto_route.run_auto(
+            checked, evidence, timeout_ms=smt_timeout_ms, rocq_timeout_ms=rocq_timeout_ms,
+            only_case_ids=set() if layout["status"] == "unavailable" else None,
+        )
     report["native_report"] = native["report"]
     report["layout"] = layout
     summary = report["summary"]
     summary["native_seconds"] = native["summary"]["duration_seconds"]
-    summary["auto_seconds"] = summary["duration_seconds"]
+    summary["entry_match_seconds"] = round(match_seconds, 6)
+    summary["auto_seconds"] = summary["duration_seconds"] + match_seconds
     summary["duration_seconds"] = round(time.monotonic() - started, 6)
     path = output / "report.json"
     report["report"] = str(path)

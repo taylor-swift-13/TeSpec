@@ -1,4 +1,4 @@
-"""Propose concrete inputs from Require. Only the native witness check admits them."""
+"""Propose concrete inputs from Require. Proposals still need an entry check."""
 
 from __future__ import annotations
 
@@ -154,6 +154,7 @@ def propose(
     trace=None,
     sample=None,
     partial=False,
+    singleton=False,
 ):
     from .core import (
         _c_parameters,
@@ -415,7 +416,34 @@ def propose(
         opt.add_soft(constraint)
     if len(pointers) > 1 and not compact:
         opt.add_soft(z3.Distinct(*pointers), weight=4)
+    if singleton:
+        if not lengths:
+            raise NoInstance("no sequence to shrink")
+        for name, size in lengths.items():
+            if name in generated:
+                opt.add(size == 1)
+        for name, expr in names.items():
+            if name in generated and name in params and not params[name].pointer_like:
+                opt.add(expr >= 0, expr <= 1)
     if not generated:
+        # Fully resolved binds must replay through the same heap check. A
+        # fixed input never goes through Optimize or gets substituted.
+        if trace is not None:
+            from .concrete_memory import plan
+
+            trace["memory"] = plan(
+                require,
+                params,
+                case.arguments,
+                info.values,
+                signatures,
+                layout,
+                {k: _integer(explicit[k]) for k in names},
+                {k: len(explicit[k]) for k in lengths},
+                lambda k, i: _integer(explicit[k][i]),
+                set(),
+                bits,
+            )
         return replace(case, spec=spec.name), generated
     result = opt.check()
     if result == z3.unknown:

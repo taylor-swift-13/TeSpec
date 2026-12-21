@@ -1,0 +1,139 @@
+"""Admission checks independent of any library or benchmark predicate name."""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from copy import deepcopy
+from pathlib import Path
+
+from spectest.auto_bound_entry import _layout_sizes, _validate_run
+from spectest.concrete_memory import Memory
+from spectest.core import run_job
+from spectest.heap_encoding import Unsupported
+
+
+class BoundEntryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        compiler = shutil.which(os.environ.get("COQC", "coqc"))
+        if not compiler or "version 8.20.1" not in subprocess.check_output(
+            [compiler, "-v"], text=True
+        ):
+            raise unittest.SkipTest("requires the QCP Coq 8.20.1 environment")
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.folder = Path(temp.name)
+        dep = cls.folder / "dependencies/coq/Views.v"
+        dep.parent.mkdir(parents=True)
+        dep.write_text(
+            """From SimpleC.Verification Require Import VCPrelude.
+Import naive_C_Rules.
+Local Open Scope sac.
+Local Open Scope Z_scope.
+Definition packed (p a b : Z) : Assertion :=
+    (p + 4) # Int |-> b ** p # Int |-> a.
+Definition prefix_only (p a b : Z) : Assertion := p # Int |-> a.
+Definition increasing (a b : Z) : Prop := a < b.
+"""
+        )
+        source = cls.folder / "sample.c"
+        source.write_text(
+            """/*@ Import Coq Require Import Views */
+/*@ Extern Coq (packed : Z -> Z -> Z -> Assertion)
+               (prefix_only : Z -> Z -> Z -> Assertion)
+               (increasing : Z -> Z -> Prop) */
+struct block { int left; int right; };
+int change(struct block *p)
+/*@ good With x y
+    Require increasing(x,y) && packed(p,x,y)
+    Ensure __return == x && packed(p,y,x) */
+/*@ wrong With x y
+    Require packed(p,x,y)
+    Ensure __return == y && packed(p,y,x) */
+/*@ guard With x y
+    Require increasing(y,x) && packed(p,x,y)
+    Ensure __return == x && packed(p,y,x) */
+/*@ extra With x y
+    Require prefix_only(p,x,y)
+    Ensure __return == x && packed(p,y,x) */
+{
+    int a = p->left;
+    p->left = p->right;
+    p->right = a;
+    return a;
+}
+"""
+        )
+        path = cls.folder / "job.json"
+        cls.job = {
+            "source": str(source),
+            "function": "change",
+            "auto_bind": True,
+            "binds": [
+                {"id": s, "spec": s} for s in ("good", "wrong", "guard", "extra")
+            ],
+        }
+        path.write_text(json.dumps(cls.job))
+        cls.report = run_job(path, cls.folder / "out")
+        cls.good, cls.wrong, cls.guard, cls.extra = cls.report["results"]
+
+    def test_exact_heap_with_reordered_fields_and_unchanged_native_report(self):
+        native = json.loads(Path(self.report["native_report"]).read_bytes())["results"][
+            0
+        ]
+        self.assertEqual(native["reason"], "concrete_entry_unavailable")
+        self.assertNotIn("entry_match", native)
+        self.assertEqual(self.good["entry_match"]["status"], "MATCHED")
+        attempt = self.good["entry_match"]["attempts"][0]
+        self.assertEqual(
+            attempt["proof"]["goal_sha256"], native["vc"]["immutable_sha256"]["goal"]
+        )
+        self.assertTrue(self.good["instance"]["complete"])
+        self.assertTrue(self.good["memory_search"]["exact_memory_match"])
+        self.assertEqual(self.good["instance"]["return_value"], 1)
+        self.assertEqual(self.good["status"], "PASS")
+
+    def test_bad_return_is_not_filtered_out(self):
+        self.assertEqual(self.wrong["entry_match"]["status"], "MATCHED")
+        self.assertEqual(self.wrong["status"], "FAIL")
+        self.assertEqual(len(self.wrong["entry_match"]["attempts"]), 1)
+
+    def test_false_guard_or_unowned_cell_cannot_admit_a_probe(self):
+        for case in (self.guard, self.extra):
+            with self.subTest(case=case["id"]):
+                self.assertEqual(case["entry_match"]["status"], "UNKNOWN")
+                self.assertEqual(case["status"], "UNKNOWN")
+                self.assertFalse(case["instance"]["complete"])
+
+    def test_resolved_bind_replays_without_guessing_new_inputs(self):
+        replay = json.loads(Path(self.report["resolved_binds"]).read_bytes())
+        path = self.folder / "replay.json"
+        path.write_text(json.dumps(dict(self.job, binds=replay[:1])))
+        (case,) = run_job(path, self.folder / "replay")["results"]
+        self.assertEqual(case["generated_inputs"], [])
+        self.assertEqual(case["instance"], self.good["instance"])
+        self.assertEqual(case["status"], "PASS")
+
+    def test_replay_rejects_stale_binding_layout_or_heap(self):
+        memory = Memory(32)
+        for cell in self.good["memory_search"]["plan"]["cells"]:
+            memory.put(cell["address"], cell["type"], cell["value"])
+        for key in ("bindings", "target_layout", "instance"):
+            case = deepcopy(self.good)
+            if key == "instance":
+                case[key]["initial_memory"][0]["value"] += 1
+            else:
+                case[key] = {}
+            with self.subTest(key=key), self.assertRaises(Unsupported):
+                _validate_run(self.good, case, memory)
+
+    def test_ambiguous_layout_does_not_supply_a_size(self):
+        layout = deepcopy(self.good["target_layout"])
+        self.assertEqual(_layout_sizes(layout)["block"], 8)
+        layout["aliases"].append(
+            {"name": "block", "type": {"kind": "basic", "name": "int"}}
+        )
+        self.assertNotIn("block", _layout_sizes(layout))

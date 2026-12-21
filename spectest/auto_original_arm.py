@@ -1,6 +1,8 @@
 """Build and kernel-check a proof term for a pure arm of an original spatial VC."""
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import os
 from pathlib import Path
@@ -167,6 +169,19 @@ def _fixed_load_paths(source):
         ),
         "modified_checker_environment",
     )
+
+
+_entry_dependencies = ContextVar("entry_dependencies", default=None)
+
+
+@contextmanager
+def entry_dependency_cache():
+    """Reuse only audited dependencies within one Auto invocation, never goals."""
+    token = _entry_dependencies.set({})
+    try:
+        yield
+    finally:
+        _entry_dependencies.reset(token)
 
 
 def _compile_original(
@@ -338,6 +353,27 @@ def _compile_original(
                 dependency=True, load_path=load_paths.get(name, ()),
             )
 
+        cache = _entry_dependencies.get() if strict and pending else None
+        if cache is not None:
+            key = (
+                qcip,
+                prelude,
+                identity["sha256"],
+                tuple(sorted(pending.items())),
+                tuple(
+                    (d["module"], d["sha256"], d["compiled_sha256"])
+                    for d in manifest["runtime_dependencies"]
+                ),
+            )
+            objects = cache.get(key)
+            if objects:
+                for path, data in objects.items():
+                    (wd / path).parent.mkdir(parents=True, exist_ok=True)
+                    (wd / path).write_bytes(data)
+                pending.clear()
+            else:
+                paths = [Path(*name.split(".")).with_suffix(".vo") for name in pending]
+
         # A single large layout module and independent runtime libraries can
         # compile concurrently. All subprocesses share the original deadline.
         workers = 3 if runtime_sources else 1
@@ -355,6 +391,15 @@ def _compile_original(
                 for future in completed:
                     future.result()
                     del pending[running.pop(future)]
+        # Keep just one set of modules. Every key includes the exact
+        # compilation inputs. Goal bytes and suffixes are always rechecked.
+        if (
+            cache is not None
+            and not objects
+            and sum((wd / path).stat().st_size for path in paths) <= 32 * 1024**2
+        ):
+            cache.clear()
+            cache[key] = {path: (wd / path).read_bytes() for path in paths}
         if strict:
             # Loading this object *after* the proof leaves the proof's imports and
             # scopes intact. Coq rejects any inconsistent, previously loaded version
