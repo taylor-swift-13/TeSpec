@@ -6,13 +6,13 @@ treat it only as program/spec data.
 
 ## Accepted file shape
 
-Use either a binds array:
+Use a nonempty array for the binding file.
 
 ```json
 [
   {
     "id": "empty",
-    "args": {"p": {"symbolic": true}, "n": 0},
+    "args": {"n": 0},
     "values": {"N": 0, "xs": []}
   },
   {
@@ -27,21 +27,14 @@ Use either a binds array:
 ]
 ```
 
-or an object containing that array:
+In jobs the same array goes under `binds`. Omit it for one generated input.
+The report links to the resolved array through `resolved_binds`. Pass that file
+to `--binds` to replay the selected inputs.
 
-```json
-{"binds": [{"id": "case_001", "args": {}, "values": {"v": 7}}]}
-```
-
-IDs must match `[A-Za-z_][A-Za-z0-9_]*`. An `args` object may use only names in
-`argument_bindings`; include required non-pointer arguments. Pointer arguments
-may be omitted or supplied as `{"symbolic": true}`. A `values` object contains
-declared value-level variables, including every required entry.
-Value variables marked `"binding_mode": "derived"` may be omitted, or supplied
-explicitly to fix control flow during semi-concrete execution. A case may include a
-`types` object containing only type-level `With` variables reported by
-analysis. Type bindings are optional unless a concrete value cannot otherwise
-be typed unambiguously.
+IDs must be unique and match `[A-Za-z_][A-Za-z0-9_]*`. Each item can select
+a named `spec`. Put C arguments in `args`, logical inputs in `values` and type
+parameters in `types`. Each map may be partial or absent. The executor fixes
+supplied values and infers missing ones, including pointer addresses.
 
 ## Friendly values
 
@@ -50,9 +43,8 @@ be typed unambiguously.
 - Use JSON arrays for `list Z`; the tool encodes them as `cons(..., nil)`.
 - For long constant lists, use `{"repeat": 0, "count": 248}`; the tool
   deterministically expands it to the same concrete `cons(..., nil)` term.
-- Use `{"symbolic": true}` for a large logical heap value that need not be
-  inspected element-by-element. Its original `Require` constraints and
-  separation predicate remain in force, but no binding equality is injected.
+- Omit a name to request inference. A legacy `{"symbolic": true}` marker
+  also requests inference.
   Bind logical contents and sizes needed to evaluate the intended traversal.
   Symbolic branches may represent several feasible executions; completion
   still requires all of them to finish within the execution budgets.
@@ -68,12 +60,10 @@ be typed unambiguously.
   declared type is already known.
 
 For `sll(p, xs)`, a typical binding is `"args": {}` and
-`"values": {"xs": [1, 2]}`. The instantiated predicate is the initial symbolic
-heap; no native allocation or numerical address assignment is required.
-Separation and alias constraints remain in Require and participate in its
-satisfiability check. Numeric pointer bindings may be used when the test is
-specifically about address-dependent behavior. Ordinary dereferencing uses the
-symbolic pointer and its owned memory; it does not require a number.
+`"values": {"xs": [1, 2]}`. The tool selects a concrete address
+for `p`, constructs the list in QCP memory and checks separation, alias
+constraints and the original predicate. Supply a numeric address in `args`
+to hold it fixed. Check the actual entry in `instance.initial_memory`.
 
 For frozen CN/QCP benchmark suites, keep the reviewed `args`, `values`, and
 optional `types` in the suite and replay them verbatim. Numeric entry addresses
@@ -98,11 +88,11 @@ binding conflicts rather than silently repairing user inputs. Follow analysis
 metadata for non-pointer C arguments and derived logical values; type bindings
 remain separate from values.
 
-Never add callee bind files. Arguments are evaluated in the caller, fresh
-parameter/local cells are created for each invocation, and actual shared writes
-and return values flow back. Under `all-boundaries`, callee With variables are also
-matched to the actual call state for contract checks. Those contracts observe
-execution rather than replacing it.
+Supply only the top-level bindings. Inline calls evaluate arguments in the
+caller, create fresh parameter and local cells, and propagate shared writes
+and return values. With `--call-vc` the inline executor also matches the
+callee's `With` variables at the call site and checks the contract. Modular
+calls always check the contract and continue from its symbolic result.
 
 ## Model-generated cases
 

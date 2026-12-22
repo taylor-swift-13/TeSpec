@@ -148,3 +148,41 @@ class FiniteCaseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreludeAndShapeTests(unittest.TestCase):
+    def test_short_names_require_verified_prelude_and_no_shadowing(self):
+        from spectest.auto_route import _verified_prelude
+        from spectest.core import bundled_qcip_root
+        from spectest.finite_qcp_terms import prelude_terms
+
+        deps = {"qcip_root": str(bundled_qcip_root())}
+        self.assertTrue(_verified_prelude(deps, set()))
+        self.assertFalse(_verified_prelude(deps, {"sum"}))
+        self.assertFalse(_verified_prelude(dict(deps, coq_dependencies=["Other"]), set()))
+        self.assertFalse(_verified_prelude({}, set()))
+        query = record()
+        query["vc"]["path"] = assertion("", "")
+        query["vc"]["goal"] = assertion(
+            "sum(sublist{Z}(1,3,cons{Z}(5,cons{Z}(7,zeros(2))))) == 7; "
+            "Zabs(-4) == 4; Zgcd(-9,6) == 3", ""
+        )
+        case = {"vc": deps}
+        self.assertEqual(_solve_auto_record(query, case, 1000, set())["status"], "VALID")
+        self.assertFalse(prelude_terms.get())
+        for context in ({}, dict(deps, generated_coq_dependencies=["shadow"])):
+            self.assertNotEqual(_solve_auto_record(query, {"vc": context}, 1000, set())["status"], "VALID")
+
+    def test_shape_requires_initialized_typed_cells(self):
+        from spectest.auto_vc import _solve_record
+        query = record()
+        query["vc"]["goal"] = assertion("", "IntArray.seg_shape(4096, 1, 3)")
+        stores = "store(4100, 7, signed int); store(4104, 9, signed int)"
+        query["vc"]["path"] = assertion("", stores)
+        self.assertEqual(_solve_record(query, 1000)["status"], "VALID")
+        for pre in ("IntArray.undef_full(4100, 2)", "IntArray.full_shape(4096, 2)"):
+            query["vc"]["path"] = assertion("", pre)
+            self.assertNotEqual(_solve_record(query, 1000)["status"], "VALID")
+        query["vc"]["path"] = assertion("", "IntArray.full_shape(4100, 2)")
+        query["vc"]["goal"] = assertion("", stores)
+        self.assertNotEqual(_solve_record(query, 1000)["status"], "VALID")

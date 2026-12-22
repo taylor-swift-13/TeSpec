@@ -73,9 +73,9 @@ def prepare(manifest, rows, examples, binary, runtime):
             "source": str(resolve(roots, key)),
             "function": row["function"],
             "spec": row["spec"] or None,
-            "auto_bind": True,
+            "binds": [{"id": "auto"}],
             "qcp": dict(
-                manifest["qcp"],
+                {k: v for k, v in manifest["qcp"].items() if k != "vc_scope"},
                 binary=str(binary.resolve()),
                 qcip_root=str(runtime.resolve()),
                 include_dirs=list(map(str, includes)),
@@ -158,6 +158,8 @@ def pair_runs(inline, modular, rows):
         records = json.loads((folder / "comparison.json").read_bytes())
         if (
             summary["execution"] != execution
+            or any(summary.get(k) is not (execution == "modular")
+                   for k in ("call_vc", "assertion_vc") if k in summary)
             or summary["manifest_sha256"] != sha(SUITE / "manifest.json")
             or binary is not None
             and binary != summary["binary_sha256"]
@@ -283,6 +285,8 @@ def main():
         "suite": manifest["suite"],
         "selected": len(results),
         "execution": args.execution,
+        "call_vc": args.execution == "modular",
+        "assertion_vc": args.execution == "modular",
         "entry": sum(bool(r["entry_sha256"]) for r in results),
         "modeled_complete": sum(r["complete"] and r["modeled"] for r in results),
         "binary_sha256": sha(args.binary),

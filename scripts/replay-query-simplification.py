@@ -11,7 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from spectest.core import run_job  # noqa: E402
+from tests.native_symbolic import symbolic_case  # noqa: E402
 
 MANIFEST = ROOT / "tests/fixtures/query_simplification/cases.json"
 MODES = ("entry-exit", "all-boundaries")
@@ -77,7 +77,8 @@ def replay(binary, output, cases, modes=MODES):
                 "qcp": {
                     "binary": str(binary),
                     "qcip_root": str(ROOT / "runtime/qcip"),
-                    "execution_mode": mode,
+                    "call_vc": mode == "all-boundaries",
+                    "assertion_vc": mode == "all-boundaries",
                     **execution_options,
                     "include_dirs": [
                         str(ROOT / d) for d in case.get("include_dirs", [])
@@ -86,7 +87,11 @@ def replay(binary, output, cases, modes=MODES):
             }
             job_path = dest / "job.json"
             job_path.write_text(json.dumps(job, indent=2) + "\n")
-            result = run_job(job_path, dest / "result", backend="native")["results"][0]
+            # The frozen branch checks need intentionally open heap values.
+            # A public TeSpec job would choose one of the feasible paths.
+            result = symbolic_case(
+                Path(job["source"]), dest / "result/artifacts" / binding["id"], job, query_only=True
+            )
             row = {
                 "case": case["id"],
                 "mode": mode,

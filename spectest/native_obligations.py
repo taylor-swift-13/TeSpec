@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from .errors import JobError
-from .modes import EXECUTION_SEMANTICS, normalize_execution_mode
+from .modes import EXECUTION_SEMANTICS, boundary_flags, vc_label
 
 
 def native_cases(report):
@@ -51,9 +51,9 @@ def _checked_contract_samples(case: dict, native: dict) -> bool:
     ):
         return False
     try:
-        if normalize_execution_mode(native.get("mode")) != case.get("mode"):
+        if vc_label(*boundary_flags(native)) != case.get("mode"):
             return False
-    except ValueError:
+    except (KeyError, ValueError):
         return False
     samples = native.get("sampling_events")
     events = native.get("abstraction_events")
@@ -128,9 +128,9 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
     if native.get("annotation_policy") != case.get("annotation_policy"):
         return False
     try:
-        if normalize_execution_mode(native.get("mode")) != case.get("mode"):
+        if vc_label(*boundary_flags(native)) != case.get("mode"):
             return False
-    except ValueError:
+    except (KeyError, ValueError):
         return False
     events = native.get("abstraction_events")
     if not isinstance(events, list) or events != case.get("abstraction_events"):
@@ -151,10 +151,10 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
             calls += count
         elif kind == "contract_state_symbolic" and fn == "contract":
             states += count
-        elif strategy == "inline" and kind in {"inline-call", "contract-check"}:
+        elif strategy == "inline" and "call_vc" in native and kind in {"inline-call", "contract-check"}:
             (inline_calls if kind == "inline-call" else inline_contracts)[fn] += count
-        elif strategy == "inline" and kind == "annotation-check" and fn == function:
-            if case.get("mode") != "all-boundaries" or case.get("annotation_policy") != "check-preserve":
+        elif kind == "annotation-check" and fn == function:
+            if not boundary_flags(native)[1] or case.get("annotation_policy") != "check-preserve":
                 return False
         elif kind in {"modular-assertion", "loop-invariant"} and fn == function:
             if kind == "modular-assertion":
@@ -167,7 +167,7 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
                         and case.get("instance", {}).get("entry_confirmed") is True
                         and native.get("instance", {}).get("entry_only") is True):
                     continue
-            if case.get("mode") != "all-boundaries" or case.get("annotation_policy") != "check-preserve":
+            if not boundary_flags(native)[1] or case.get("annotation_policy") != "check-preserve":
                 return False
         elif kind == "modular-loop-invariant" and fn == function:
             if strategy != "modular":
@@ -177,12 +177,23 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
             continue
         else:
             return False
-    return (calls == states and inline_calls == inline_contracts
+    return (calls == states and (inline_calls if boundary_flags(native)[0] else Counter()) == inline_contracts
             and (strategy != "inline" or calls > 0))
 
 
 def _checked_events(case: dict, native: dict, function: str) -> bool:
     """Admit concrete traces, validated samples or checked symbolic boundaries."""
+    try:
+        check_calls, check_assertions = boundary_flags(native)
+        if "call_vc" in native and (
+            boundary_flags(case) != (check_calls, check_assertions)
+            or case.get("mode") != vc_label(check_calls, check_assertions)
+            or case.get("annotation_policy") != native.get("annotation_policy")
+            or native.get("annotation_policy") != ("check-preserve" if check_assertions else "ignore")
+        ):
+            return False
+    except (KeyError, ValueError):
+        return False
     if (native.get("execution_semantics") == "modular-symbolic/v1"
             or native.get("result_scope") == "inline-with-symbolic-contracts"):
         return _checked_symbolic_boundaries(case, native, function)
@@ -193,43 +204,30 @@ def _checked_events(case: dict, native: dict, function: str) -> bool:
     ):
         return _checked_contract_samples(case, native)
     events = case.get("abstraction_events", [])
-    if native.get("result_scope") == "inline-with-concrete-models":
-        # The instance decoder rechecks the ordered effect log against the
-        # native counts. Keep this scope distinct from implementation calls.
-        return (case.get("result_scope") == native["result_scope"]
-                and case.get("instance", {}).get("complete") is True
-                and native.get("instance", {}).get("external_calls") == case["instance"].get("external_calls")
-                and bool(case["instance"].get("external_calls"))
-                and native.get("execution_strategy") == case.get("execution_strategy") == "inline"
-                and native.get("annotation_policy") == "ignore"
-                and case.get("mode") == "entry-exit"
-                and native.get("abstraction_events") == events
-                and all(e["kind"] in {"inline-call", "concrete-model"} for e in events))
+    modeled = native.get("result_scope") == "inline-with-concrete-models"
+    effects = (case.get("instance") or {}).get("external_calls")
+    if modeled and not (
+        effects and case.get("instance", {}).get("complete") is True
+        and native.get("instance", {}).get("external_calls") == effects
+        and native.get("declaration_call_policy") == "checked-effects/v1"
+    ):
+        return False
     if not events:
-        return not native.get("abstraction_events")
-    # Entry/exit runs execute callee bodies without intermediate contracts.
-    # Require the original concrete scope and accept only recorded inline calls.
-    inline_only = (
-        native.get("execution_strategy") == case.get("execution_strategy") == "inline"
-        and native.get("execution_semantics") == case.get("execution_semantics") == EXECUTION_SEMANTICS["inline"]
-        and native.get("result_scope") == case.get("result_scope") == "concrete-execution"
-        and native.get("mode") in {"expand", "entry-exit"}
-        and case.get("mode") == "entry-exit"
-        and native.get("annotation_policy") == case.get("annotation_policy") == "ignore"
-    )
+        return not modeled and not native.get("abstraction_events")
     if (
         not isinstance(events, list)
         or native.get("abstraction_events") != events
         or native.get("completed") is not True
         or native.get("scope") != "execution"
-        or (not inline_only and (
-            native.get("mode") not in {"no-expand", "all-boundaries"}
-            or native.get("annotation_policy") != "check-preserve"
-            or case.get("mode") != "all-boundaries"
-            or case.get("annotation_policy") != "check-preserve"
-        ))
+        or native.get("execution_strategy") != "inline"
+        or case.get("execution_strategy") != "inline"
+        or native.get("execution_semantics") != EXECUTION_SEMANTICS["inline"]
+        or case.get("execution_semantics") != EXECUTION_SEMANTICS["inline"]
+        or native.get("result_scope") != case.get("result_scope")
+        or (not modeled and native.get("result_scope") != "concrete-execution")
     ):
         return False
+    models = Counter()
     calls = Counter()
     contracts = Counter()
     seen = set()
@@ -238,21 +236,31 @@ def _checked_events(case: dict, native: dict, function: str) -> bool:
             return False
         kind, fn, count = event["kind"], event["function"], event["count"]
         if (
-            (inline_only and kind != "inline-call")
-            or kind not in {"annotation-check", "inline-call", "contract-check", "loop-invariant"}
+            kind not in {"annotation-check", "inline-call", "contract-check", "loop-invariant", "concrete-model"}
             or not isinstance(fn, str) or not fn
             or type(count) is not int or count <= 0
             or (kind, fn) in seen
         ):
             return False
         seen.add((kind, fn))
-        if kind in {"annotation-check", "loop-invariant"} and fn != function:
-            return False
+        if kind in {"annotation-check", "loop-invariant"}:
+            if (not check_assertions
+                    or native.get("annotation_policy") != "check-preserve"
+                    or case.get("annotation_policy") != "check-preserve"):
+                return False
+            if fn != function and not any(
+                isinstance(e, dict) and e.get("kind") == "inline-call" and e.get("function") == fn
+                for e in events
+            ):
+                return False
         if kind == "inline-call":
             calls[fn] += count
         elif kind == "contract-check":
             contracts[fn] += count
-    return inline_only or calls == contracts
+        elif kind == "concrete-model":
+            models[fn] += count
+    return (contracts == (calls if check_calls else Counter())
+            and models == (Counter(e["function"] for e in effects) if modeled else Counter()))
 
 
 def _obligation_artifacts(case: dict, executor: dict, *, allow_automatic=False) -> dict:

@@ -180,8 +180,7 @@ def search(
 ):
     # Use exactly the same proposal and probe strategy for both drivers.
     # Only the final execution is authoritative for the chosen strategy.
-    if config.execution_strategy == "modular":
-        config = replace(config, execution_strategy="inline")
+    config = replace(config, execution_strategy="inline", call_vc=False, assertion_vc=False)
     spec = core._find_function_spec(source, function, initial.spec)
 
     def relocate(s):

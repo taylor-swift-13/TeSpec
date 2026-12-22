@@ -207,7 +207,7 @@ def make_test_job(task, folder):
                 "qcip_root": str(RUNTIME),
                 "architecture_bits": bits,
                 "execution": key[2],
-                "vc_scope": "all-boundaries",
+                "call_vc": True, "assertion_vc": True,
                 "loop_unroll_limit": 64,
                 "call_depth_limit": 64,
                 "timeout_seconds": 30,

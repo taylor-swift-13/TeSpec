@@ -29,7 +29,7 @@ class SpatialLoopFallbackTests(unittest.TestCase):
             "source": str(source), "function": "sample",
             "binds": [{"id": "cell", "args": {"p": 4096}, "values": {}}],
             "qcp": {
-                "execution_strategy": strategy, "execution_mode": mode,
+                "execution_strategy": strategy, "call_vc": strategy=="modular" or mode=="all-boundaries", "assertion_vc": strategy=="modular" or mode=="all-boundaries",
                 "include_dirs": [str(ROOT / "runtime/qcip/QCP_examples/QCP_demos_human")],
             },
         }))

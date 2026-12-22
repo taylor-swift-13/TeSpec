@@ -145,7 +145,6 @@ class PredicateImports(unittest.TestCase):
                 {
                     "source": "examples/app.c",
                     "function": "f",
-                    "auto_bind": True,
                     "qcp": {"qcip_root": str(self.runtime), "binary": str(self.source)},
                 }
             )
@@ -185,7 +184,6 @@ class PredicateImports(unittest.TestCase):
                     "source": "examples/app.c",
                     "function": "f",
                     "spec": "active",
-                    "auto_bind": True,
                     "qcp": {"qcip_root": str(self.runtime), "binary": str(self.source)},
                 }
             )

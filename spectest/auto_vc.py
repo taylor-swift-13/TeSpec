@@ -25,7 +25,11 @@ def solve_heap(record, timeout_ms, *, prefer_witnesses=False):
         and any(re.fullmatch(r"[A-Za-z_]\w* == [A-Za-z_]\w*", str(fact))
                 for fact in ir["pre"][0]["pure"])
     )
-    if prefer_witnesses or alias_witnesses:
+    # Shape predicates introduce one initialized existential per cell.
+    # Eliminate witnesses with the original typed stores before byte search.
+    shape_witnesses = any(name.startswith("qcp_shape_cell_")
+                          for part in ir["pre"] for name in part["exists"])
+    if prefer_witnesses or alias_witnesses or shape_witnesses:
         try:
             result = check_cell_witnesses(ir, timeout_ms)
         except (Unsupported, RecursionError, z3.Z3Exception):
@@ -34,7 +38,7 @@ def solve_heap(record, timeout_ms, *, prefer_witnesses=False):
         from .auto_frame_evidence import check_auto_heap
         result = check_auto_heap(ir, timeout_ms=timeout_ms, include_smt=True, match_pre_witnesses=True)
         if (result.get("reason") == "solver_unknown:timeout" and result["status"] == "UNKNOWN"
-                and not (prefer_witnesses or alias_witnesses)
+                and not (prefer_witnesses or alias_witnesses or shape_witnesses)
                 and any(part["exists"] and part["spatial"] for part in ir["post"])):
             # A quantified heap query can time out even when the typed cells determine
             # every post witness. Check the entire body with those values substituted.

@@ -28,7 +28,7 @@ class WhichImpliesObservationTests(unittest.TestCase):
             "binds": [{"id": "entry", "args": args or {}, "values": {}}],
             "qcp": {
                 "binary": str(BINARY), "execution_strategy": strategy,
-                "execution_mode": mode, "include_dirs": [str(INCLUDES)],
+                "call_vc": mode == "all-boundaries", "assertion_vc": mode == "all-boundaries", "include_dirs": [str(INCLUDES)],
             },
         }))
         report = run_job(job, folder / "run")

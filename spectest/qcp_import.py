@@ -111,7 +111,7 @@ def finite_list(text,limit=512):
         raise Unsupported('unsupported_list_constructor:'+name)
 
 
-def spatial(text,lists=None):
+def spatial(text,lists=None,*,witnesses=None):
     name,args=call(text)
     if name=='store' and len(args)==3:
         return {'kind':'cell','address':scalar(args[0]),'value':scalar(args[1]),'type':scalar_type(args[2])}
@@ -121,6 +121,23 @@ def spatial(text,lists=None):
         module,method=name.split('.')
         if module not in ARRAYS:raise Unsupported('unsupported_array_module:'+module)
         typ=ARRAYS[module]
+        if method in ("full_shape", "seg_shape") and witnesses is not None:
+            # ArrayLibCore defines each slot by EX a, storeA x i a.
+            # These witnesses require initialized storage, unlike undef_seg.
+            if len(args) != (2 if method == "full_shape" else 3):
+                raise Unsupported("invalid_shape_array_arity")
+            lo = 0 if method == "full_shape" else concrete(args[1])
+            hi = concrete(args[-1])
+            if not 0 <= hi - lo <= 512:
+                raise Unsupported("invalid_shape_array_length")
+            values = [f"qcp_shape_cell_{len(witnesses)+i}" for i in range(hi - lo)]
+            witnesses.extend(values)
+            # Explicit cells let the existing witness solver match values
+            # directly against individual typed stores. PtrArray has stride 4.
+            base = scalar(args[0])
+            stride = type_info(typ, 32).size
+            return [{"kind": "cell", "address": f"({base}) + {(lo+j)*stride}",
+                     "type": typ, "value": value} for j, value in enumerate(values)]
         if method=='full' and len(args)==3:
             n=concrete(args[1]);values=list_values(args[2],lists)
             if n!=len(values):raise Unsupported('array_length_mismatch')
@@ -301,7 +318,7 @@ def assertions(text,*,local_symbols=None,free_lists=None):
             pure.append(f'{local_symbols[name]} == ({value})')
         atoms=[]
         for term in split_top(m['spatial'],';'):
-            imported=spatial(term,lists)
+            imported=spatial(term,lists,witnesses=names)
             atoms.extend(imported if isinstance(imported,list) else [imported])
         result.append({'exists':names,'pure':pure,'spatial':atoms})
     return result
@@ -375,7 +392,7 @@ def import_record(row,*,check_mode=None,local_semantics=None):
         raise Unsupported('check_mode_not_established:'+str(kind))
     mode='frame' if kind in ('partial_solve','safety') else 'exact'
     bits=layout.get('architecture_bits')
-    if bits!=32 and re.search(r'\bPtrArray\.(?:full|undef_full|seg|undef_seg|missing_i)\s*\(',
+    if bits!=32 and re.search(r'\bPtrArray\.(?:full|undef_full|seg|undef_seg|missing_i|full_shape|seg_shape)\s*\(',
                              row['vc']['path']+'\n'+row['vc']['goal']):
         raise Unsupported('pointer_array_stride_not_established')
     pre_text=normalize_pointer_offsets(row['vc']['path'],bits)
@@ -402,6 +419,8 @@ def import_record(row,*,check_mode=None,local_semantics=None):
         raise Unsupported('disjunctive_symbolic_list_shape')
     lists={name: values for name, values in lists.items()
            if name not in set(existential_names(pre_parts[0]))}
+    if "qcp_shape_cell_" in pre_text + post_text:
+        raise Unsupported("generated_shape_binder_collision")
     pre=assertions(pre_text,local_symbols=symbols,free_lists=lists)
     post=assertions(post_text,local_symbols=symbols,free_lists=lists)
     # The bundled PtrArray.storeA uses a literal 4-byte stride, whereas a

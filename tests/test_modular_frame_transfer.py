@@ -22,7 +22,7 @@ class ModularFrameTransferTests(unittest.TestCase):
             "source": str(unit), "function": function, "binds": bindings,
             "qcp": {"binary": os.environ.get("TESPEC_TEST_BINARY", str(repo / "bin/tespec-symexec")),
                     "qcip_root": str(repo / "runtime/qcip"), "architecture_bits": 32,
-                    "execution": "modular", "vc_scope": "all-boundaries",
+                    "execution": "modular", "call_vc": True, "assertion_vc": True,
                     "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),
                                      str(repo / "arxiv/benchmark-support/selection/qcp-migration/simple")]}}))
         native = run_job(job, root / "native", backend="native")

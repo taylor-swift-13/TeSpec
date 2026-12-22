@@ -57,7 +57,7 @@ def execute(folder, function, source, bits, bind, strategy, backend):
         "output_dir": str(output),
         "qcp": {
             "binary": str(ROOT / "bin/tespec-symexec"), "qcip_root": str(RUNTIME),
-            "architecture_bits": bits, "vc_scope": "all-boundaries",
+            "architecture_bits": bits, "call_vc": True, "assertion_vc": True,
             "execution": strategy,
             "loop_unroll_limit": 64, "call_depth_limit": 64, "timeout_seconds": 30,
             "include_dirs": [str(RUNTIME / "QCP_examples/QCP_demos_human"),

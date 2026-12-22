@@ -80,7 +80,8 @@ def main():
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--switch", default="tespec-cn-5.2")
     ap.add_argument("--case", type=Path, help="paired case directory with case.json")
-    ap.add_argument("--mode", choices=("entry-exit", "all-boundaries", "expand", "no-expand"), default="entry-exit")
+    ap.add_argument("--call-vc", action="store_true")
+    ap.add_argument("--assertion-vc", action="store_true")
     args = ap.parse_args()
     out = args.output.resolve()
     if out.exists() and any(out.iterdir()):
@@ -136,8 +137,8 @@ def main():
                 "spectest",
                 "run",
                 str(qs),
-                "--vc-scope",
-                args.mode,
+                *(["--call-vc"] if args.call_vc else []),
+                *(["--assertion-vc"] if args.assertion_vc else []),
                 "--function",
                 function,
                 "--binds",
@@ -190,7 +191,8 @@ def main():
         "scope": "installation-smoke-not-performance",
         "case": inputs.name,
         "category": config["category"],
-        "tespec_mode": args.mode,
+        "call_vc": args.call_vc,
+        "assertion_vc": args.assertion_vc,
         "bindings": json.loads((inputs / "binds.json").read_text()),
         "cn_version": version.stdout.strip(),
         "platform": platform.platform(),

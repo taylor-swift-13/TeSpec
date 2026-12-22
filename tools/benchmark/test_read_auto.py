@@ -29,7 +29,7 @@ def main():
         row={'variant':old['variant'],'case':old['case'],'initial':old['initial'],'source':source.relative_to(ROOT).as_posix(),'source_sha256':sha(source),'binds':old['binds'],'binds_sha256':sha(binds),'historical_native_status':old['tespec']['statuses'][0],'expected':expected[old['variant'],old['case']]['expected_result']}
         for mode,flag in [('off','native'),('on','auto')]:
             folder=OUT/mode/old['variant'].replace(':','_')/old['case'];artifacts=folder/'artifacts'
-            stage=measure([sys.executable,'-m','spectest','run',source,'--function','read','--binds',binds,'--execution-mode','all-boundaries','--output-dir',artifacts,'--timeout','30','--compact','--backend',flag],folder,timeout=90)
+            stage=measure([sys.executable,'-m','spectest','run',source,'--function','read','--binds',binds,'--call-vc', '--assertion-vc','--output-dir',artifacts,'--timeout','30','--compact','--backend',flag],folder,timeout=90)
             path=artifacts/'report.json';assert path.is_file(),(folder,stage)
             data=json.loads(path.read_text());assert len(data['results'])==1
             case=data['results'][0];stage.update(report=path.relative_to(ROOT).as_posix(),report_sha256=sha(path),status=case['status'],itp_vcs=data.get('itp_vcs'),auto_route=case.get('auto_route'))

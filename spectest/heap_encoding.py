@@ -105,6 +105,10 @@ class Expressions:
                     divisor = positive_divisor(b)
                     return a/divisor if isinstance(n.op,ast.FloorDiv) else a%divisor
             elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                  and n.func.id == '__fsm_abs' and len(n.args) == 1 and not n.keywords):
+                x = integer(visit(n.args[0]))
+                return z3.If(x >= 0, x, -x)
+            elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
                   and n.func.id == '__fsm_qcp_rem' and len(n.args) == 2 and not n.keywords):
                 a, b = (integer(visit(arg)) for arg in n.args)
                 # IntLib uses Z.rem. Its sign follows a; Z.rem a 0 = a.

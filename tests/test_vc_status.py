@@ -127,7 +127,7 @@ class VCStatusTests(unittest.TestCase):
                     sys.executable, "-m", "spectest", "run", str(source),
                     "--function", json.loads((cases / name / "case.json").read_text())["function"],
                     "--binds", str(binds), "--output-dir", str(report_dir),
-                    "--execution-mode", "entry-exit", "--compact", "--timeout", "30",
+                    "--compact", "--timeout", "30",
                     "-I", str(root / "runtime/qcip/QCP_examples/QCP_demos_human"),
                 ]
                 run = subprocess.run(command, cwd=root, text=True, capture_output=True,
@@ -148,7 +148,7 @@ class VCStatusTests(unittest.TestCase):
                 [sys.executable, "-m", "spectest", "run", str(case / "subject.qcp.c"),
                  "--function", "sample", "--binds", str(case / "binds.json"),
                  "--output-dir", str(Path(directory) / "report"),
-                 "--execution-mode", "entry-exit", "--compact", "--timeout", "30",
+                 "--compact", "--timeout", "30",
                  "-I", str(root / "runtime/qcip/QCP_examples/QCP_demos_human"),
                  "-I", str(root / "runtime/qcip/QCP_examples")],
                 cwd=root, text=True, capture_output=True, timeout=120,
@@ -157,6 +157,19 @@ class VCStatusTests(unittest.TestCase):
             self.assertEqual(run.returncode, 1, run.stderr[-2000:])
             report = json.loads((Path(directory) / "report/report.json").read_text())
             self.assertEqual(len(report["results"]), 4)
-            self.assertTrue(all(r["execution_completed"] for r in report["results"]))
-            self.assertTrue(all(r["test_result"] == "UNKNOWN" for r in report["results"]))
-            self.assertTrue(all(r["executor_error"] is None for r in report["results"]))
+            # This fixture supplies tree strategies but no TreeMeasure.v.
+            # A symbolic read succeeds while the concrete entry remains unproved.
+            from tests.native_symbolic import symbolic_case
+
+            for result, bind in zip(report["results"], json.loads((case / "binds.json").read_text()), strict=True):
+                self.assertEqual(result["reason"], "concrete_entry_unavailable")
+                self.assertFalse(result["instance"]["complete"])
+                raw = symbolic_case(case / "subject.qcp.c", Path(directory) / bind["id"], {
+                    "function": "sample", "binds": [bind],
+                    "qcp": {"binary": BINARY, "include_dirs": [
+                        "QCP_examples/QCP_demos_human", "QCP_examples",
+                    ]},
+                })
+                self.assertTrue(raw["execution_completed"])
+                self.assertEqual(raw["test_result"], "UNKNOWN")
+                self.assertIsNone(raw["executor_error"])

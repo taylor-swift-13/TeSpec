@@ -347,6 +347,14 @@ def benchmark_backend(args, mode):
     if "--spatial-smt-timeout-ms" in args:
         i = args.index("--spatial-smt-timeout-ms")
         del args[i:i+2]
+    for flag in ("--execution-mode", "--vc-scope"):
+        if flag in args:
+            index = args.index(flag)
+            scope = args[index + 1]
+            require(scope in ("entry-exit", "all-boundaries", "expand", "no-expand"),
+                    "Unrecognized archived scope")
+            args[index:index + 2] = (["--call-vc", "--assertion-vc"]
+                                      if scope in ("all-boundaries", "no-expand") else [])
     args.extend(["--backend", {"on": "auto", "off": "native"}[mode]])
     return args
 

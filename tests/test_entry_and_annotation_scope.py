@@ -31,7 +31,7 @@ class EntryAndAnnotationScopeTests(unittest.TestCase):
             "binds": [binding],
             "qcp": {
                 "binary": str(BINARY), "execution_strategy": strategy,
-                "execution_mode": "all-boundaries", "include_dirs": [str(INCLUDES)],
+                "call_vc": True, "assertion_vc": True, "include_dirs": [str(INCLUDES)],
             },
         }))
         report = run_job(job, folder / "run")

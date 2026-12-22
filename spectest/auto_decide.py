@@ -344,13 +344,21 @@ def check_original_decision(
     sizes = {}
     if program_builder is not None:
         program = program_builder(roots)
-    elif _use_post_views(case, raw):
+    elif _use_post_views(case, raw) or (
+        case.get("execution_strategy") == "modular"
+        and case.get("instance", {}).get("entry_confirmed") is True
+        and (case.get("entry_match", {}).get("status") == "MATCHED"
+             or re.search(rb"\bEX\b", raw))
+    ):
         from .auto_bound_entry import bound_post_program
         from .auto_post_views import checked_sizes
 
         sizes = checked_sizes(case)
         program = bound_post_program(
-            roots, case["instance"]["final_memory"], case.get("bindings", {}), sizes
+            # Initial cells are candidate terms only. No statement about a
+            # symbolic exit is imported from the concrete entry or inline.
+            roots, (case["instance"]["initial_memory"] if case.get("execution_strategy") == "modular"
+                    else case["instance"]["final_memory"]), case.get("bindings", {}), sizes
         )
     else:
         program = _proof_program(roots)

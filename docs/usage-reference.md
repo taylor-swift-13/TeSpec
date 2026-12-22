@@ -13,16 +13,25 @@
 
 ## 自动构造具体初态
 
-安装 `python3 -m pip install -e .`。使用 `run` 时省略 `--binds`，或在 `check` 的作业中设置顶层 `"auto_bind": true`。`inline` 和 `modular` 都支持自动构造。默认 `entry-exit` 检查入口、执行安全性和出口。可以另选 `all-boundaries` 检查中间注解。
+安装 `python3 -m pip install -e .`。最小作业是 `{"source":"input.c","function":"f"}`。省略 `binds` 时生成一组输入。显式提供时使用[非空数组](binds.schema.json)，每项独立运行一次。命令行 `--binds` 读取同一数组，`analyze --write-binds` 输出可直接填写的模板。
+
+| 字段 | 含义 | 省略时 |
+| --- | --- | --- |
+| `id` | 作业中唯一的 C 标识符 | 按位置命名，如 `case_001` |
+| `spec` | 本次输入选用的具名规约 | 继承作业的选择 |
+| `args` | 顶层函数的 C 实参 | 从 Require 和目标布局选取 |
+| `values` | `With` 声明的逻辑值 | 由约束和候选内存求出 |
+| `types` | `With` 的类型参数 | 普通类型优先尝试 `Z` |
+
+`qcp.execution` 默认是 `inline`。此时 `qcp.call_vc` 和 `qcp.assertion_vc` 均默认为 `false`，对应命令行 `--call-vc` 和 `--assertion-vc`，分别控制调用边界和断言（含循环不变式）。`modular` 固定开启两项，显式关闭会被拒绝。实际检查策略记录在 `report.json` 的 `vc_policy` 中。
 
 ```json
 {
   "source": "input.c",
   "function": "bump",
   "spec": "inc",
-  "auto_bind": true,
   "binds": [{"id": "at_seven", "values": {"v": 7}}],
-  "qcp": {"execution": "inline", "vc_scope": "entry-exit"}
+  "qcp": {"execution": "inline", "call_vc": true}
 }
 ```
 
@@ -31,7 +40,7 @@
 1. 生成器从 Require 提取整数比较、加减乘、合取与析取、列表长度、部分下标约束和数组长度关系。Z3 首次求解限时 750 毫秒。仅当结果为 unknown 时，保留全部约束和偏好再试一次，限时 1500 毫秒。自动列表长度上限为 64。默认偏好短列表和互异、对齐的地址。未指定的普通类型参数可尝试 `Z`，浮点输入可用数值或 `fp32(...)`、`fp64(...)` 字面量。未约束的 With 也会选值，包括仅在 Ensure 中出现的预期值。生成器不会用 Ensure 反推这些值。
 2. 新入口把绑定与完整 Require 合取，保留原始规约供递归调用。每个析取分支最多搜索 256 个节点，深度达到 64 就停止该路径。整数存在量和隐式全局变量可以从等式、区间端点和小整数中选值。指针可尝试空指针或不同的对齐地址。执行器检验整个分支的纯条件、值域、存储范围和分离性，无法确认具体堆时跳过函数体。
 3. inline 执行器在代入 Ensure 之前记录实际返回值和终态堆。原 QCP 返回检查器把该值代入 `__return`，在实际终态上检查原 Ensure 和资源归属。内存是 QCP 目标机的逻辑内存，按地址比较，未初始化单元的值为 `null`。浮点值保留 IEEE 位串，例如 `fp32:0x3f800000`。这里没有编译并运行宿主机的 C 程序。
-4. 查看 `results[].generated_inputs` 和 `results[].instance`。后者包含入口分支序号、初末内存、返回次数和返回值。`predicate_unfolds` 统计成功入口路径上用于构造堆的谓词展开次数，包括形状数组和多维数组，不计失败分支。`summary.concrete_executions` 统计完整执行，包含 Ensure 未决的执行。用 `--auto-bind --binds 输出目录/native/artifacts/resolved-binds.json` 重放候选输入。分支选择、局部存在量和隐式全局变量由同一版本的执行器重算。无候选的用例不会写入重放列表。
+4. 查看 `results[].generated_inputs` 和 `results[].instance`。后者包含入口分支序号、初末内存、返回次数和返回值。`predicate_unfolds` 统计成功入口路径上用于构造堆的谓词展开次数，包括形状数组和多维数组，不计失败分支。`summary.concrete_executions` 统计完整执行，包含 Ensure 未决的执行。用 `--binds 输出目录/native/artifacts/resolved-binds.json` 重放候选输入。分支选择、局部存在量和隐式全局变量由同一版本的执行器重算。无候选的用例不会写入重放列表。
 
 选择 `"execution": "modular"` 时，`instance` 只报告确认的入口和初始堆。即使判定为 PASS，`return_count` 仍为 0，`return_value` 和 `final_memory` 均为空。两个策略使用相同的候选生成过程。详见[入口和外部调用语义](auto.md#两种策略共用具体入口)。
 
@@ -47,7 +56,7 @@
 
 ### 从 C 内存恢复绑定
 
-在 `auto_bind` 下，生成器先根据 C 参数、目标机布局和 Require 的数值约束选择对象大小及地址。它分配有类型的单元，从数组、记录字段和指针连接中读取标量、列表或树，并保留已显式给定的输入。初次尝试失败时可以重试空结构、小结构及非空地址上的零长度结构。原生搜索最多尝试五组偏好，进入新尝试前检查四秒或作业时限中较小的预算。Auto 还可为序列生成一组长度为 1 的小规模候选。每组候选都必须通过对应绑定下的原始 Require 检查。
+生成器先根据 C 参数、目标机布局和 Require 的数值约束选择对象大小及地址。它分配有类型的单元，从数组、记录字段和指针连接中读取标量、列表或树，并保留已显式给定的输入。初次尝试失败时可以重试空结构、小结构及非空地址上的零长度结构。原生搜索最多尝试五组偏好，进入新尝试前检查四秒或作业时限中较小的预算。Auto 还可为序列生成一组长度为 1 的小规模候选。每组候选都必须通过对应绑定下的原始 Require 检查。
 
 `results[].memory_search` 中的 `plan` 记录候选单元及逻辑变量的读地址。`exact_memory_match` 比较完整内存，`observed_read_addresses` 在内部节点重分配后核对根地址、字段偏移、类型、值和指针连接。值为 `null` 表示无法从观测确认整个计划。正式判断以 QCP 实际接纳的初态、实际返回值及终态为准。
 
@@ -59,7 +68,7 @@
 
 遇到字符指针和整数列表时，可以尝试以零结尾的字符数组，逻辑列表只包含终止符之前的字符。遇到由四字节枚举标签和联合体组成的结构时，可按目标布局选择一个只含标量的成员，按偏移回读构造器参数。成员序号只用来提出标签值。若规约定义的标签或字段对应关系不同，候选仍会在 Require 检查中被拒绝。
 
-`entry_match.status` 为 `MATCHED` 时，`attempts` 记录入口检查用的原始 VC 清单、源码摘要、目标布局大小前提、检查脚本和已审计的依赖。用 `resolved_binds` 和原作业的 `auto_bind: true` 可以重放选中的绑定。原生报告路径保存在 `native_report`。即使入口匹配，外部函数只留下符号结果、展开超限或出口义务尚未解决时，结论仍可为 `UNKNOWN`。
+`entry_match.status` 为 `MATCHED` 时，`attempts` 记录入口检查用的原始 VC 清单、源码摘要、目标布局大小前提、检查脚本和已审计的依赖。用 `--binds` 加上 `resolved_binds` 指向的文件可以重放选中的绑定。原生报告路径保存在 `native_report`。即使入口匹配，外部函数只留下符号结果、展开超限或出口义务尚未解决时，结论仍可为 `UNKNOWN`。
 
 当原始入口无法完成执行时，`physical_replay` 可提供独立的诊断轨迹。该入口把 Require 替换为选中的具体单元。若高阶逻辑变量无法绑定，使用占位的 `Ensure emp` 并记录 `NOT_CHECKED`。必要时仅对诊断副本移除函数体内的证明注释，标为 `body_annotations: OMITTED`。即使保留并提交了原 Ensure，原 Require 仍为 `NOT_ESTABLISHED`，回放不参与整例判定。
 
@@ -85,15 +94,14 @@ python3 scripts/audit-qcp-corpus.py --output out/predicate-audit.json group/*/jo
 
 ## 原生执行后的求解路线
 
-`python3 -m spectest routes job.json --output-dir out/test` 默认走 Auto。双路线评测显式指定 `--route both`，只做证明重放使用 `--route itp --itp-replay-only`。作业中的 `qcp.execution` 选择 inline 或 modular，`qcp.vc_scope` 选择 entry-exit 或 all-boundaries。[路线参数和配置示例](auto.md#auto-与-itp-的独立对照)
+`python3 -m spectest routes job.json --output-dir out/test` 默认走 Auto。双路线评测显式指定 `--route both`，只做证明重放使用 `--route itp --itp-replay-only`。作业中的 `qcp.execution` 选择 inline 或 modular。[路线参数和配置示例](auto.md#auto-与-itp-的独立对照)
 
 ## 执行语义
 
-这不是普通的全称验证模式。工具先把目标函数的全部 C 形参和顶层 spec 的逻辑输入
-同时绑定到具体值，再用修改过的 QCP 符号执行器逐语句执行目标函数：
+一次运行只测试选定的输入。下面的细节适用于 inline。
 
 - `while`、`for`、`do-while` 不要求循环不变式；条件每轮求值并剪枝；
-- 有函数体的 callee 不使用 callee spec，而是直接执行函数体；
+- 有函数体的 callee 直接执行函数体，启用调用检查时额外验证契约；
 - 调用发生时自动计算实参，建立 fresh callee 参数栈单元，把当前 heap 带入；
 - callee 返回后自动删除其参数栈单元，把返回值和修改后的 heap 合回 caller；
 - 支持嵌套调用和有限递归，每次调用使用独立 PSTree 运行帧；
@@ -114,10 +122,7 @@ python3 scripts/audit-qcp-corpus.py --output out/predicate-audit.json group/*/jo
 案例名或 binds id；QCP 归约只处理 assertion AST 上的通用闭合运算和有界量词，
 随后统一交给 SMT。
 
-因此每条顶层用例必须填写 `args`（目标函数 C 实参）和 `values`（required
-value-level `With`）。不填写 callee binds；callee 的 C 参数绑定完全来自调用点。
-即使 callee 自己带 spec，只要函数体可见，具体模式也优先执行函数体；只有无函数体
-的外部声明才回退到 spec 摘要。
+只需指定顶层函数的输入。被调函数的 C 实参由调用点计算。
 
 循环和调用都有防护上限：
 
@@ -131,7 +136,7 @@ value-level `With`）。不填写 callee binds；callee 的 C 参数绑定完全
 项目已经自带修改版执行器和 QCP/QCIP 运行时资源，不需要
 `/home/yangfp/sac_c_parser` 或 `/home/yangfp/QCIP` 才能运行：
 
-- `bin/qcp-symexec`：修改版具体符号执行器；
+- `bin/tespec-symexec`：修改版具体符号执行器；
 - `runtime/qcip/QCP_examples`：通用 headers 和 strategies；
 - `runtime/qcip/SeparationLogic`：通用 Coq VC 基础库。
 
@@ -169,20 +174,7 @@ python3 -m spectest analyze SOURCE.c --function FUNCTION [--spec SPEC]
 如果逻辑签名位于非相对路径可找到的 header，给 analyze 同样的 `-I DIR`。工具会
 递归读取本地 quoted includes，仅用于发现 `Extern Coq` 参数类型。
 
-分析结果分别列出：
-
-- `argument_bindings`：目标函数全部 C 形参，每个都为 required；
-- `value_bindings`：value-level `With`；
-
-- `"required": true`：用户或模型必须填写；
-- `"binding_mode": "derived"`：由 `Require` 中的常量或其他逻辑 bind 推出，
-  不应重复填写；
-- type-level `With {A}`：默认可保持多态；需要具体实例时在该 case 的
-  `"types"` 中填写，例如 `"types": {"A": "option Z"}`。
-
-注意 `Require n == N` 中，顶层 C 参数 `n` 必须在 `args` 中填写，逻辑变量
-`N` 仍按分析结果在 `values` 中填写。只有 callee 的 C 参数会在实际调用点自动
-得到。
+分析结果在 `argument_bindings`、`value_bindings` 和 `type_bindings` 中列出允许填写的名称。示例值只用于说明，模板不会把示例当作固定输入。对于 `Require n == N`，可以固定 `args.n` 或 `values.N` 中任意一个，也可以同时指定并让执行器检查两者是否一致。
 
 创建 binds：
 
@@ -218,10 +210,9 @@ python3 -m spectest check cases/callee_heap/job.json
 
 `args` 绑定目标函数 C 实参：
 
-- 整数/布尔形参用 JSON 整数或布尔；
+- 整数形参用 JSON 整数，浮点形参使用 JSON 数值。
 - 指针形参用具体数值地址，例如 `4096`；不同且不可别名的对象使用不同地址；
-- 复杂表达式可用原始 QCP expression；
-- 必须包含目标函数全部形参，不能包含未知名字；无参函数写 `"args": {}`。
+- 省略要推断的实参。不能包含未知名字。
 
 `values` 绑定 spec 的 value-level `With`：
 
@@ -295,17 +286,16 @@ constructor 的多态实参；`type_args` 用于明确记录/校验输入意图�
 同一函数存在多个 named spec 时的名称选择，不是文件路径。
 
 `qcip_root` 和 `binary` 通常不需要填写；默认分别解析为当前项目的
-`runtime/qcip` 和 `bin/qcp-symexec`。只有显式测试另一套运行时时才覆盖它们。
+`runtime/qcip` 和 `bin/tespec-symexec`。只有显式测试另一套运行时时才覆盖它们。
 因此复制整个 `specTest` 目录后，路径会随项目位置自动变化。
 
-每个 bind 可单独覆盖 job 的 `"spec"`。每组 `args` 必须包含目标函数全部 C
-形参；每组 `values` 必须包含分析结果中所有 required value-level 变量，不能
-包含未知变量；`types` 只能包含该 spec 的 type-level `With` 变量。
+每个 bind 可单独覆盖作业的 `spec`。请只填写声明过的变量。空数组、重复的 ID、未知字段都会被拒绝。
 
 ## 结果和 residual VC
 
 - `PASS`：QCP/SMT 已关闭全部 VC；
-- `FAIL`：QCP 得到确定的不一致 obligation；
+- `INVALID` 表示已完整指定的绑定违反原始 Require。
+- `FAIL` 表示进入函数后确认违反规约或已启用的边界条件。
 - `UNKNOWN`：路径上限、求解/证明超时或尚未关闭的 VC，不等于 spec 错误；
 - `CRASH` 表示在已判定 SAT 的入口下，执行某个被测操作时确认了运行安全违规。已经反证的安全性 VC（例如除零）给出 `invalid_safety_vc`。对于权限违规，报告的 `reason` 区分缺读权限（`missing_read_permission`）、缺写权限（`missing_write_permission`）、读未初始化单元（`uninitialized_read`）或缺被调规约所要求的资源（`missing_call_permission`）。权限尚无法判定时，整例为 `UNKNOWN`。
 - `ERROR` 表示输入、parser、执行器、依赖或报告协议故障。执行器进程收到异常信号也属于此类。
@@ -359,5 +349,5 @@ skills/qcp-spec-test/scripts/run-agent.sh OUTPUT/report.json --output PROOF_OUTP
 ## Assertion 语法
 
 Python 只解析 function-spec 外壳和 `With`，`Require / Ensure` assertion
-主体完整交给项目自带 `bin/qcp-symexec` 中的 QCP assertion parser。详细语法见
+主体完整交给项目自带 `bin/tespec-symexec` 中的 QCP assertion parser。详细语法见
 [QCP assertion coverage](qcp-assertion-coverage.md)。

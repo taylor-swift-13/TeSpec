@@ -58,8 +58,7 @@ def main():
         str((inputs / case["bindings"]).resolve()),
         "--output-dir",
         str(output / "automatic"),
-        "--vc-scope",
-        mode,
+        *(["--call-vc", "--assertion-vc"] if mode in ("all-boundaries", "no-expand") else []),
         "--architecture-bits",
         str(arch),
     ]

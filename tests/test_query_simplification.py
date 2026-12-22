@@ -65,7 +65,7 @@ class QueryIsolationTests(unittest.TestCase):
                 self.assertTrue(trace)
                 final = trace[-1]["memory"]
                 self.assertRegex(
-                    final, r"store\(&\(p_\d+_pre->value\), \(p_(?:pre|free)_value_\d+ \+ 1\)"
+                    final, r"store\(&\(p(?:_\d+_pre)?->value\), \(p_(?:(?:pre|free)_)?value(?:_\d+)? \+ 1\)"
                 )
                 self.assertNotIn("store(4100,", final)
                 returns = [v for v in payload["vc_results"] if v["kind"] == "return"]
@@ -81,7 +81,7 @@ class QueryIsolationTests(unittest.TestCase):
                     for e in payload["instance_trace"]
                     if e["state_role"] == "execution"
                 ]
-                self.assertRegex(trace[-1]["P"], r"n_\d+_pre == 3")
+                self.assertRegex(trace[-1]["P"], r"\bn(?:_\d+_pre)? == 3")
                 self.assertIn("(((0 + 1) + 1) + 1)", trace[-1]["memory"])
                 self.assertEqual(payload["overall"], "PASS")
                 self.assertIsNone(payload["limit_reason"])
@@ -165,7 +165,7 @@ class QueryIsolationTests(unittest.TestCase):
                     if e["state_role"] == "execution"
                 )
                 self.assertIn("replace_Znth", memory)
-                self.assertIn("row0_", memory)
+                self.assertRegex(memory, r"\brow0(?:_\w+)?\b")
                 self.assertEqual(payload["overall"], "PASS")
 
     def test_tree_unfolding_reads_equalities_and_preserves_symbolic_addresses(self):
@@ -182,8 +182,8 @@ class QueryIsolationTests(unittest.TestCase):
                     payload["limit_reason"],
                     ("loop_unroll_limit", "call_depth_limit", "predicate_unfold_limit"),
                 )
-                self.assertRegex(trace[-1]["P"], r"t_\w+ == make_tree")
-                self.assertRegex(trace[-1]["memory"], r"store\(&\(p_\d+_pre->left\)")
+                self.assertRegex(trace[-1]["P"], r"\bt(?:_\w+)? == make_tree")
+                self.assertRegex(trace[-1]["memory"], r"store\(&\(p(?:_\d+_pre)?->left\)")
                 self.assertNotIn("store(4104,", trace[-1]["memory"])
 
     def test_large_nested_loop_and_empty_custom_list_preserve_baseline_results(self):

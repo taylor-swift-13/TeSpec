@@ -215,7 +215,7 @@ class ParentModelIntegrationTests(unittest.TestCase):
                     "binds": [{"id": "entry", "args": {}, "values": {}}],
                     "qcp": {"binary": str(repo / "bin/tespec-symexec"),
                             "qcip_root": str(repo / "runtime/qcip"), "architecture_bits": 32,
-                            "execution": "modular", "vc_scope": "all-boundaries",
+                            "execution": "modular", "call_vc": True, "assertion_vc": True,
                             "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human")]}}))
                 native = run_job(job, work / "native", backend="native")
                 before = deepcopy(native)

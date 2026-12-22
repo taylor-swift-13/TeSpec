@@ -461,17 +461,17 @@ int f(int n)
         self.assertTrue((config.qcip_root / "SeparationLogic/_CoqProject").is_file())
 
     def test_all_boundaries_mode_uses_ordinary_qcp_vcs(self) -> None:
-        config = _parse_qcp_config({"qcp": {"execution_mode": "all-boundaries"}}, ROOT, ROOT)
+        config = _parse_qcp_config({"qcp": {"call_vc": True, "assertion_vc": True}}, ROOT, ROOT)
         command = _qcp_command(
             config, ROOT / "generated.c", "sample", None, ROOT / "vc"
         )
-        self.assertIn("--spec-test-no-expand", command)
-        self.assertNotIn("--concrete-bindings", command)
+        self.assertIn("--call-vc", command)
+        self.assertIn("--assertion-vc", command)
         self.assertNotIn("--loop-unroll-limit", command)
 
     def test_all_boundaries_mode_passes_execution_budget(self) -> None:
         config = _parse_qcp_config(
-            {"qcp": {"execution_mode": "all-boundaries", "loop_unroll_limit": 8}}, ROOT, ROOT
+            {"qcp": {"call_vc": True, "assertion_vc": True, "loop_unroll_limit": 8}}, ROOT, ROOT
         )
         command = _qcp_command(
             config, ROOT / "generated.c", "sample", None, ROOT / "vc"
@@ -581,8 +581,11 @@ int f(int n)
             )
             self.assertEqual(analyze.returncode, 0, analyze.stderr)
             template = json.loads(binds_path.read_text(encoding="utf-8"))
-            self.assertEqual(set(template[0]["args"]), {"x"})
-            self.assertEqual(set(template[0]["values"]), {"v"})
+            analysis = json.loads(analyze.stdout)
+            self.assertEqual([item["name"] for item in analysis["argument_bindings"]], ["x"])
+            self.assertEqual([item["name"] for item in analysis["value_bindings"]], ["v"])
+            self.assertEqual(template[0]["args"], {})
+            self.assertEqual(template[0]["values"], {})
 
             # This is the sole model-authored artifact in the tool workflow.
             binds_path.write_text(
@@ -899,11 +902,11 @@ void scan(char *text)
             [("x", "Z"), ("xs", "list Z")],
         )
         self.assertEqual(
-            analysis["binds_template"][0]["values"],
+            {v["name"]: v["example"] for v in analysis["value_bindings"]},
             {"x": 0, "xs": [1, 2, 3]},
         )
         self.assertEqual(
-            analysis["binds_template"][0]["args"], {"p": {"symbolic": True}}
+            analysis["binds_template"][0]["args"], {}
         )
 
     def test_declared_signature_wins_over_nested_list_heuristic(self) -> None:
@@ -938,7 +941,7 @@ void sort_like(int n)
             self.assertNotIn("(p == (", specialized)
         analysis = analyze_source(self.source, "sll_first_value")
         self.assertFalse(analysis["argument_bindings"][0]["required"])
-        self.assertEqual(analysis["binds_template"][0]["args"]["p"], {"symbolic": True})
+        self.assertEqual(analysis["argument_bindings"][0]["example"], 4096)
         with self.assertRaisesRegex(
             JobError, "bindings not declared as C parameters: extra"
         ):
@@ -1011,12 +1014,12 @@ int sample(int n)
 """
         analysis = analyze_source(source, "sample")
         variables = {item["name"]: item for item in analysis["value_bindings"]}
-        self.assertTrue(variables["N"]["required"])
+        self.assertFalse(variables["N"]["required"])
         self.assertFalse(variables["alias"]["required"])
         self.assertEqual(variables["alias"]["derived_from"], "N")
         self.assertFalse(variables["fixed"]["required"])
         self.assertEqual(variables["fixed"]["derived_from"], "3")
-        self.assertEqual(analysis["binds_template"][0]["values"], {"N": 0})
+        self.assertEqual(analysis["binds_template"][0]["values"], {})
 
     def test_raw_qcp_binding_preserves_supported_assertion_syntax(self) -> None:
         specialized = specialize_source(
@@ -1181,7 +1184,7 @@ class EndToEndTests(unittest.TestCase):
                 job.write_text(json.dumps({
                     "source": str(subject), "function": "f", "spec": "chosen",
                     "binds": [{"id": "two", "args": {"size": 2}, "values": {}}],
-                    "qcp": {"execution_strategy": strategy, "execution_mode": "all-boundaries"},
+                    "qcp": {"execution_strategy": strategy, "call_vc": True, "assertion_vc": True},
                 }))
                 for call, increment, expected in (
                     ("named", 1, "PASS"), ("default", 1, "PASS"), ("named", 2, "FAIL"),
@@ -1223,7 +1226,7 @@ class EndToEndTests(unittest.TestCase):
                                 {"id": f"n{n}", "args": {"n": n}, "values": {"v": 5}}
                                 for n in (0, 1, 4)
                             ],
-                            "qcp": {"execution_mode": "all-boundaries"},
+                            "qcp": {"call_vc": True, "assertion_vc": True},
                         }
                     )
                 )
@@ -1273,7 +1276,7 @@ class EndToEndTests(unittest.TestCase):
                                     }
                                     for n in (0, 1, 3)
                                 ],
-                                "qcp": {"execution_mode": mode},
+                                "qcp": {"call_vc": mode == "all-boundaries", "assertion_vc": mode == "all-boundaries"},
                             }
                         )
                     )
@@ -1301,27 +1304,22 @@ class EndToEndTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="qcp-spectest-test-") as temp:
             return run_job(job_path, Path(temp), backend="native")
 
-    def test_opaque_list_requires_existence_proof(self) -> None:
+    def test_bound_list_executes_from_confirmed_heap(self) -> None:
         report = self._run("cases/sll_first_value/job.json")
-        self.assertEqual(report["summary"]["UNKNOWN"], 2)
-        self.assertEqual(report["summary"]["total"], 2)
+        self.assertEqual(report["summary"]["PASS"], 2)
+        self.assertEqual([c["instance"]["return_value"] for c in report["results"]], [1, -7])
         for result in report["results"]:
-            self.assertEqual(result["phases"]["precondition"], "UNKNOWN")
-            # The imported one-way unfolding strategy drops internal-node
-            # non-null facts; ownership alone cannot prove them in QCP's model.
-            # Keep the original return obligation instead of inventing facts.
-            self.assertEqual(result["phases"]["safety"], "PASS")
-            self.assertEqual(result["phases"]["execution"], "PASS")
-            self.assertEqual(result["phases"]["postcondition"], "UNKNOWN")
-            self.assertIn(
-                "proof_of_sll_first_value_return_wit_1", result["residual_vcs"]
-            )
+            self.assertEqual(result["phases"]["precondition"], "SAT")
+            self.assertTrue(result["instance"]["complete"])
+            self.assertEqual(result["phases"]["postcondition"], "PASS")
 
-    def test_wrong_postcondition_retains_unproved_vc(self) -> None:
+    def test_wrong_postcondition_refuted_on_observed_return(self) -> None:
         report = self._run("cases/sll_first_value_wrong/job.json")
-        self.assertEqual(report["results"][0]["status"], "UNKNOWN")
-        self.assertIsNone(report["results"][0]["satisfied"])
-        self.assertTrue(report["results"][0]["vc"]["residual_goals"])
+        case = report["results"][0]
+        self.assertEqual(case["status"], "FAIL")
+        self.assertIs(case["satisfied"], False)
+        self.assertEqual(case["instance"]["return_value"], 1)
+        self.assertTrue(case["vc"]["residual_goals"])
 
     def test_scalar_and_heap_examples_pass(self) -> None:
         for relative_job in (
@@ -1365,9 +1363,10 @@ class ConcreteLoopEndToEndTests(unittest.TestCase):
 
     def test_opaque_list_loop_preserves_execution_proofs(self) -> None:
         report = self._run("cases/sll_length_loop/job.json")
-        self.assertEqual(report["summary"]["UNKNOWN"], 3)
+        self.assertEqual(report["summary"]["PASS"], 3)
+        self.assertEqual([r["instance"]["return_value"] for r in report["results"]], [0, 3, 12])
         for result in report["results"]:
-            self.assertEqual(result["phases"]["precondition"], "UNKNOWN")
+            self.assertEqual(result["phases"]["precondition"], "SAT")
             self.assertEqual(result["phases"]["execution"], "PASS")
 
     def test_uchar_checksum_loop_ignores_source_invariant(self) -> None:
@@ -1383,18 +1382,20 @@ class ConcreteLoopEndToEndTests(unittest.TestCase):
                     )
                 )
 
-    def test_closed_fp64_branches_preserve_facts_and_prove_post(self) -> None:
+    def test_unconfirmed_fp64_entry_never_invents_a_return(self) -> None:
         report = self._run("cases/double_clamp/job.json")
         self.assertEqual(report["summary"]["UNKNOWN"], 5)
         self.assertEqual(report["summary"]["total"], 5)
         for result in report["results"]:
             with self.subTest(case=result["id"]):
-                self._assert_manual_residual(result)
+                self.assertEqual(result["reason"], "concrete_entry_unavailable")
+                self.assertFalse(result["instance"]["complete"])
+                self.assertEqual(result["phases"]["execution"], "NOT_RUN")
 
     def test_float_arithmetic_signed_zero_and_struct_store(self) -> None:
         division = self._run("cases/float_operations/job_float_div.json")
         self.assertEqual(division["summary"]["PASS"], 3)
-        self.assertEqual(division["summary"]["FAIL"], 1)
+        self.assertEqual(division["summary"]["INVALID"], 1)
         invalid = next(
             item for item in division["results"] if item["id"] == "zero_divisor_invalid"
         )
@@ -1481,9 +1482,9 @@ class ConcreteLoopEndToEndTests(unittest.TestCase):
         report = self._run("cases/xizi_single_link_empty/job.json")
         self.assertEqual(report["summary"]["FAIL"], 0)
         self.assertEqual(report["summary"]["ERROR"], 0)
-        self.assertEqual(report["results"][0]["status"], "UNKNOWN")
+        self.assertEqual(report["results"][0]["status"], "PASS")
         self.assertEqual(report["results"][0]["phases"]["postcondition"], "PASS")
-        self.assertEqual(report["results"][0]["phases"]["precondition"], "UNKNOWN")
+        self.assertEqual(report["results"][0]["phases"]["precondition"], "SAT")
         self.assertEqual(report["results"][1]["status"], "UNKNOWN")
 
     def test_xizi_custom_double_link_layout_executes(self) -> None:
@@ -1538,7 +1539,7 @@ class ConcreteLoopEndToEndTests(unittest.TestCase):
         self.assertEqual(report["summary"]["UNKNOWN"], 3)
         for result in report["results"]:
             with self.subTest(case=result["id"]):
-                self.assertEqual(result["reason"], "residual_vc_requires_proof")
+                self.assertEqual(result["reason"], "symbolic_external_call")
                 self.assertTrue(result["execution_completed"], result)
                 self.assertEqual(result["sampling_events"], [], result)
                 self.assertEqual(result["declaration_call_policy"], "contract-symbolic/v1")
@@ -1548,7 +1549,7 @@ class ConcreteLoopEndToEndTests(unittest.TestCase):
 
     def test_binding_that_contradicts_require_is_rejected(self) -> None:
         report = self._run("cases/invalid_binding/job.json")
-        self.assertEqual(report["results"][0]["status"], "FAIL")
+        self.assertEqual(report["results"][0]["status"], "INVALID")
         self.assertEqual(report["results"][0]["reason"], "bindings_violate_require")
 
     def test_closed_znth_safety_vc_is_classified_as_auto(self) -> None:

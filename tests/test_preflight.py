@@ -114,11 +114,11 @@ class PreflightIntegrationTests(unittest.TestCase):
                         {
                             "source": "source.c",
                             "function": "sample",
-                            "binds": [{"id": "contradiction", "values": {"n": 2}}],
+                            "binds": [{"id": "contradiction", "args": {"p": 0}, "values": {"n": 2}}],
                             "qcp": {
                                 "binary": os.environ["SAC_SYMEXEC"],
                                 "qcip_root": str(bundled_qcip_root()),
-                                "execution_mode": mode,
+                                "call_vc": mode == "all-boundaries", "assertion_vc": mode == "all-boundaries",
                                 "timeout_seconds": 5,
                             },
                         }

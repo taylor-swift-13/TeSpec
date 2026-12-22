@@ -93,7 +93,7 @@ def export_program_preflight(
             read_source_text(spec_file_path),
             function,
         )
-    automatic, cases = _job_bind_cases(job)
+    cases = _job_bind_cases(job)
     selected = [case for case in cases if case_id is None or case.case_id == case_id]
     if len(selected) != 1:
         raise JobError("preflight requires exactly one case; select it with --case")
@@ -102,16 +102,15 @@ def export_program_preflight(
     signature_source = source_with_local_includes(
         source_path, config.include_dirs, primary_source=source
     )
-    if automatic:
-        from .instance import NoInstance, propose
+    from .instance import NoInstance, propose
 
-        try:
-            case, _ = propose(
-                source, _extern_logic_signatures(signature_source), function,
-                case, config.architecture_bits,
-            )
-        except NoInstance as exc:
-            raise JobError(f"no concrete candidate for preflight: {exc}") from exc
+    try:
+        case, _ = propose(
+            source, _extern_logic_signatures(signature_source), function,
+            case, config.architecture_bits,
+        )
+    except NoInstance as exc:
+        raise JobError(f"no concrete candidate for preflight: {exc}") from exc
     provenance = _report_provenance(
         source_path,
         job_path,
@@ -149,8 +148,7 @@ def export_program_preflight(
     command.extend(guard_args)
     # Use the same binding and body-annotation context as the actual run.
     # Preflight still must report NOT_RUN and NOT_CHECKED.
-    if automatic:
-        command.append("--concrete-entry" if config.execution_strategy == "modular" else "--concrete-instance")
+    command.append("--concrete-entry" if config.execution_strategy == "modular" else "--concrete-instance")
     command.append("--spec-test-preflight")
     binary_digest, input_digest = _sha256(config.binary), _sha256(generated)
     started = time.monotonic()

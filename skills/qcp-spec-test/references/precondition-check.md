@@ -1,10 +1,9 @@
 # Require satisfiability
 
-The automatic stage instantiates selected logical inputs and checks Require
-before using it as an initial symbolic state. Pointer addresses can remain
-symbolic. SAT requires a nonempty represented state class; UNSAT makes the
-test FAIL. UNKNOWN permits further proof work but is not evidence of
-existence or inconsistency.
+The automatic stage fills missing arguments and logical inputs, constructs
+a concrete heap and checks the original Require. An inconsistent fully
+specified input is INVALID. A rejected generated candidate remains UNKNOWN.
+The independent certificate workflow below records its own verdicts.
 
 For an unresolved positive satisfiability VC, use the complete run-certificate
 workflow in [residual-vc.md](residual-vc.md). A proof may construct a mathematical
@@ -55,6 +54,6 @@ The controller checks each execution's positive or negative candidate independen
 both polarities appear accepted for the same frozen proposition, keep the case
 unresolved and investigate dependency consistency and proof scope.
 
-Both execution modes actually execute loops and available function bodies.
-They differ in intermediate checking boundaries. A declaration-only target
-can perform a Require-only check; success retains `specification-only` scope.
+The inline strategy executes loops and available function bodies. The
+modular strategy uses contracts and invariants at boundaries. A target
+without a body cannot produce a complete concrete trace.

@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from spectest.core import run_job
+from tests.native_symbolic import symbolic_case
 from spectest.auto_route import run_auto
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,12 +32,20 @@ class NativeReturnArtifactBindingTests(unittest.TestCase):
             "qcp": {"binary": str(BINARY), "include_dirs": [
                 str(ROOT / "runtime/qcip/QCP_examples/QCP_demos_human")]},
         }))
-        self.case = run_job(job, self.folder / "run", backend="native")["results"][0]
+        # A concrete return can already close this VC natively. Keep the
+        # symbolic witness so these tests really exercise Auto's artifact checks.
+        self.case = self.symbolic_return()
         self.assertEqual(self.case["status"], "UNKNOWN")
         self.assertEqual([v["kind"] for v in self.case["vc_results"]
                           if v["status"] == "UNKNOWN"], ["return"])
         self.raw = self.folder / "run/artifacts/cell/executor.json"
         self.raw_bytes = self.raw.read_bytes()
+
+    def symbolic_return(self):
+        job = json.loads((self.folder / "job.json").read_text())
+        return symbolic_case(
+            Path(job["source"]), self.folder / "run/artifacts/cell", job
+        )
 
     def refine(self, suffix):
         report = {"schema": "qcp-spectest-report/v1", "function": "sample", "results": [self.case]}
@@ -89,7 +97,7 @@ class NativeReturnArtifactBindingTests(unittest.TestCase):
         source = self.folder / "sample.c"
         source.write_text(source.read_text().replace("data_at(p+1,int,9)",
                                                      "data_at(p+1,int,8)"))
-        self.case = run_job(self.folder / "job.json", self.folder / "run", backend="native")["results"][0]
+        self.case = self.symbolic_return()
         self.raw_bytes = self.raw.read_bytes()
         self.assertEqual(self.case["status"], "UNKNOWN")
         control = self.refine("negative-control")

@@ -104,7 +104,7 @@ class AutoRunTests(unittest.TestCase):
                 "qcp": {"binary": str(repo / "bin/tespec-symexec"),
                         "qcip_root": str(repo / "runtime/qcip"),
                         "architecture_bits": 32, "execution": "modular",
-                        "vc_scope": "all-boundaries",
+                        "call_vc": True, "assertion_vc": True,
                         "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),
                                          str(repo / "arxiv/benchmark-support/selection/qcp-migration/simple")]}}))
             native = run_job(job, folder / "native", backend="native")
@@ -206,11 +206,13 @@ class AutoRunTests(unittest.TestCase):
             source = folder / "single.c"
             source.write_text('#include "verification_stdlib.h"\n#include "int_array_def.h"\n'
                               'int sample(int *p) /*@ With xs Require IntArray::full(p,2,xs) '
-                              'Ensure data_at(p,int,7) * data_at(p+1,int,9) */ { return 0; }\n')
+                              'Ensure IntArray::full_shape(p,2) */ { int i=0; '
+                              '/*@ Inv 0 <= i && i <= 2 && p == p@pre && IntArray::full(p,2,xs) */ '
+                              'while(i<2) {i++;} return 0; }\n')
             job = folder / "job.json"
             job.write_text(json.dumps({"source": str(source), "function":"sample",
                            "binds":[{"id":"cell", "args":{"p":4096}, "values":{"xs":[7,9]}}],
-                           "qcp":{"binary":str(repo / "bin/tespec-symexec"),"qcip_root":str(repo / "runtime/qcip"),
+                           "qcp":{"execution":"modular","binary":str(repo / "bin/tespec-symexec"),"qcip_root":str(repo / "runtime/qcip"),
                                   "include_dirs":[str(repo / "runtime/qcip/QCP_examples/QCP_demos_human")]}}))
             native = run_job(job, folder / "raw", backend="native")
             original = deepcopy(native)

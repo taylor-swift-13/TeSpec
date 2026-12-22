@@ -19,7 +19,7 @@ from typing import Any
 from .itp_schedule import admitted_instance, decision_itp_task
 from .errors import FieldLayoutMismatch, JobError
 from .modes import (
-    execution_semantics, normalize_execution_mode, normalize_execution_strategy,
+    execution_semantics, normalize_execution_strategy, vc_label,
 )
 from .verdict import CASE_STATUSES, _executor_result, _executor_target_layout
 
@@ -200,8 +200,8 @@ class QcpConfig:
     binary: Path
     include_dirs: tuple[Path, ...]
     timeout_seconds: float
-    execution_mode: str
-    annotation_policy: str | None
+    call_vc: bool
+    assertion_vc: bool
     instance_trace: bool
     loop_unroll_limit: int
     call_depth_limit: int
@@ -1032,22 +1032,15 @@ def _analyze_candidate(
     analysis = _with_analysis(spec_body, signatures)
     parameters = _c_parameters(candidate)
     variables: list[dict[str, Any]] = []
-    example_arguments: dict[str, Any] = {}
-    example_values: dict[str, Any] = {}
     argument_bindings: list[dict[str, Any]] = []
     for parameter in parameters:
-        example = {"symbolic": True} if parameter.pointer_like else 0
-        example_arguments[parameter.name] = example
         argument_bindings.append(
             {
                 "name": parameter.name,
                 "declaration": parameter.declaration,
-                "required": not parameter.pointer_like,
-                "input": (
-                    "symbolic by default; optional numeric address or raw QCP expression"
-                    if parameter.pointer_like
-                    else "JSON integer/boolean or raw QCP expression"
-                ),
+                "required": False,
+                "example": 4096 if parameter.pointer_like else 0,
+                "input": "numeric address" if parameter.pointer_like else "JSON number",
                 "pointer_like": parameter.pointer_like,
             }
         )
@@ -1058,8 +1051,9 @@ def _analyze_candidate(
             {
                 "name": name,
                 "type": logic_type,
-                "required": name not in analysis.derived,
-                "binding_mode": ("derived" if name in analysis.derived else "user"),
+                "required": False,
+                "example": example,
+                "binding_mode": "derived" if name in analysis.derived else "inferred",
                 "derived_from": analysis.derived.get(name),
                 "input": hint,
                 "type_source": (
@@ -1071,8 +1065,6 @@ def _analyze_candidate(
                 ),
             }
         )
-        if name not in analysis.derived:
-            example_values[name] = example
     return {
         "schema": "qcp-spectest-analysis/v1",
         "function": function,
@@ -1096,13 +1088,10 @@ def _analyze_candidate(
         "binds_template": [
             {
                 "id": "case_001",
-                **(
-                    {"types": {name: "<Coq type>" for name, _kind in analysis.types}}
-                    if analysis.types
-                    else {}
-                ),
-                "args": example_arguments,
-                "values": example_values,
+                **({"spec": candidate.name} if candidate.name is not None else {}),
+                "args": {},
+                "values": {},
+                **({"types": {}} if analysis.types else {}),
             }
         ],
     }
@@ -1431,7 +1420,12 @@ def _parse_qcp_config(job: dict[str, Any], base: Path, source_dir: Path) -> QcpC
             raise JobError(f"qcp.{name}: {error}") from error
         raise JobError(f"conflicting qcp.{name} and qcp.{legacy}")
 
-    execution_mode = setting("vc_scope", "execution_mode", normalize_execution_mode, "entry-exit")
+    for misplaced in ("call_vc", "assertion_vc", "execution"):
+        if misplaced in job:
+            raise JobError(f"Use qcp.{misplaced} inside the job")
+    for old in ("vc_scope", "execution_mode", "annotation_policy", "auto_bind"):
+        if old in raw or old in job:
+            raise JobError(f"qcp.{old} was removed. Use qcp.call_vc and qcp.assertion_vc for inline")
     execution_strategy = setting("execution", "execution_strategy", normalize_execution_strategy, "inline")
     if "modular_instantiation" in raw:
         raise JobError("qcp.modular_instantiation was removed; select qcp.execution=modular")
@@ -1444,14 +1438,12 @@ def _parse_qcp_config(job: dict[str, Any], base: Path, source_dir: Path) -> QcpC
     instance_trace = raw.get("instance_trace", False)
     if not isinstance(instance_trace, bool):
         raise JobError("qcp.instance_trace must be a boolean")
-    annotation_policy = raw.get("annotation_policy")
-    permitted = (
-        (None, "qcp", "check-preserve")
-        if execution_mode == "all-boundaries"
-        else (None, "ignore", "check-preserve")
-    )
-    if annotation_policy not in permitted:
-        raise JobError("annotation policy conflicts with execution mode")
+    modular = execution_strategy == "modular"
+    for key in ("call_vc", "assertion_vc"):
+        if key in raw and type(raw[key]) is not bool:
+            raise JobError(f"qcp.{key} must be a boolean")
+        if modular and raw.get(key) is False:
+            raise JobError(f"modular always checks qcp.{key}")
     loop_unroll_limit = raw.get("loop_unroll_limit", 0)
     if (
         isinstance(loop_unroll_limit, bool)
@@ -1473,9 +1465,9 @@ def _parse_qcp_config(job: dict[str, Any], base: Path, source_dir: Path) -> QcpC
         binary=binary,
         include_dirs=tuple(dict.fromkeys(includes)),
         timeout_seconds=float(timeout),
-        execution_mode=execution_mode,
+        call_vc=raw.get("call_vc", modular),
         execution_strategy=execution_strategy,
-        annotation_policy=raw.get("annotation_policy"),
+        assertion_vc=raw.get("assertion_vc", modular),
         instance_trace=instance_trace,
         loop_unroll_limit=loop_unroll_limit,
         call_depth_limit=call_depth_limit,
@@ -1507,18 +1499,13 @@ def _qcp_command(
         "--function",
         function,
     ]
-    if config.execution_mode == "entry-exit":
-        command.append("--concrete-bindings")
-    else:
-        command.append("--spec-test-no-expand")
-    # Older binaries already default to inline. Only the opt-in strategy
-    # requires the new native flag; its response is checked before accepting it.
-    if config.execution_strategy != "inline":
-        command.extend(("--execution-strategy", config.execution_strategy))
+    command.extend(("--concrete-bindings", "--execution-strategy", config.execution_strategy))
+    if config.call_vc:
+        command.append("--call-vc")
+    if config.assertion_vc:
+        command.append("--assertion-vc")
     if config.instance_trace:
         command.append("--instance-trace")
-    if config.annotation_policy is not None:
-        command.extend(("--annotation-policy", config.annotation_policy))
     if spec_name is not None:
         command.extend(("--spec", spec_name))
     command.extend(f"-I{path}" for path in config.include_dirs)
@@ -1993,6 +1980,9 @@ def _parse_bind_cases(raw_binds: list[Any], default_spec: Any) -> tuple[BindCase
     seen_ids: set[str] = set()
     for index, raw_case in enumerate(raw_binds):
         case = _require_object(raw_case, f"binds[{index}]")
+        unknown = case.keys() - {"id", "args", "values", "types", "spec"}
+        if unknown:
+            raise JobError(f"binds[{index}] has unknown fields: {', '.join(sorted(unknown))}")
         case_id = _safe_case_id(case.get("id"), index)
         if case_id in seen_ids:
             raise JobError(f"duplicate bind case id: {case_id}")
@@ -2005,7 +1995,7 @@ def _parse_bind_cases(raw_binds: list[Any], default_spec: Any) -> tuple[BindCase
             BindCase(
                 case_id=case_id,
                 arguments=_require_object(case.get("args", {}), f"binds[{index}].args"),
-                values=_require_object(case.get("values"), f"binds[{index}].values"),
+                values=_require_object(case.get("values", {}), f"binds[{index}].values"),
                 types=_require_object(case.get("types", {}), f"binds[{index}].types"),
                 spec=selected_spec,
             )
@@ -2013,16 +2003,18 @@ def _parse_bind_cases(raw_binds: list[Any], default_spec: Any) -> tuple[BindCase
     return tuple(cases)
 
 
-def _job_bind_cases(job: dict[str, Any]) -> tuple[bool, tuple[BindCase, ...]]:
-    automatic = job.get("auto_bind", False)
-    if not isinstance(automatic, bool):
-        raise JobError("auto_bind must be a boolean")
-    raw_binds = job.get("binds", [{"id": "auto"}] if automatic else None)
-    if not isinstance(raw_binds, list) or not raw_binds:
+def _job_bind_cases(job: dict[str, Any]) -> tuple[BindCase, ...]:
+    if "auto_bind" in job:
+        raise JobError("auto_bind was removed. Supplied bindings are fixed and missing inputs are inferred")
+    misplaced = job.keys() & {"args", "values", "types"}
+    if misplaced:
+        raise JobError("Place args, values and types inside a binds item")
+    if "bind" in job:
+        raise JobError("Use binds, a non-empty array of binding objects")
+    raw = job.get("binds", [{"id": "auto"}])
+    if not isinstance(raw, list) or not raw:
         raise JobError("binds must be a non-empty array")
-    if automatic:
-        raw_binds = [{"values": {}, **_require_object(b, "binding")} for b in raw_binds]
-    return automatic, _parse_bind_cases(raw_binds, job.get("spec"))
+    return _parse_bind_cases(raw, job.get("spec"))
 
 
 def _subprocess_text(value: str | bytes | None) -> str:
@@ -2063,12 +2055,16 @@ def _report_provenance(
     }
 
 
+def resolved_binding(result):
+    """Export exactly the values chosen for one concrete test, including its spec."""
+    return {
+        "id": result["id"], "args": result["arguments"], "values": result["bindings"],
+        "types": result["type_bindings"], "spec": result["spec"],
+    }
+
+
 def _write_resolved_binds(folder, results):
-    resolved = [
-        {"id": r["id"], "args": r["arguments"], "values": r["bindings"],
-         "types": r["type_bindings"], "spec": r["spec"]}
-        for r in results if "generated_inputs" in r
-    ]
+    resolved = [resolved_binding(r) for r in results if "generated_inputs" in r]
     replay = folder / "resolved-binds.json"
     replay.write_text(json.dumps(resolved, indent=2) + "\n", encoding="utf-8")
     return str(replay)
@@ -2129,7 +2125,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
     from .instance import NoInstance, check_observation
     from .concrete_search import project_entry, search
 
-    automatic, bind_cases = _job_bind_cases(job)
+    bind_cases = _job_bind_cases(job)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     config = _parse_qcp_config(job, base, source_path.parent)
@@ -2150,7 +2146,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
         inputs["spec_sha256"] = spec_file_path
 
     results: list[dict[str, Any]] = []
-    signatures = _extern_logic_signatures(signature_source) if automatic else {}
+    signatures = _extern_logic_signatures(signature_source)
     started = time.monotonic()
 
     def check_inputs():
@@ -2185,24 +2181,23 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             "generated_source": str(generated_source),
         }
         try:
-            if automatic:
-                info = case_result["memory_search"] = {}
-                if candidate is None:
-                    alternatives = [] if entry_attempts is not None else None
-                    case, generated, memory = search(
-                        source, signature_source, signatures, source_path, function,
-                        case, config, case_dir, info, alternatives=alternatives,
-                    )
-                else:
-                    case, generated, memory = candidate
-                    info["plan"] = memory.receipt()
-                case_result.update(
-                    arguments=case.arguments,
-                    bindings=case.values,
-                    type_bindings=case.types,
-                    spec=case.spec,
-                    generated_inputs=generated,
+            info = case_result["memory_search"] = {}
+            if candidate is None:
+                alternatives = [] if entry_attempts is not None else None
+                case, generated, memory = search(
+                    source, signature_source, signatures, source_path, function,
+                    case, config, case_dir, info, alternatives=alternatives,
                 )
+            else:
+                case, generated, memory = candidate
+                info["plan"] = memory.receipt()
+            case_result.update(
+                arguments=case.arguments,
+                bindings=case.values,
+                type_bindings=case.types,
+                spec=case.spec,
+                generated_inputs=generated,
+            )
             if matched:
                 spec = _find_function_spec(source, function, case.spec)
                 specialized, entry_spec = project_entry(
@@ -2231,8 +2226,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 vc_dir,
             )
             command.extend(guard_args)
-            if automatic:
-                command.append("--concrete-entry" if config.execution_strategy == "modular" else "--concrete-instance")
+            command.append("--concrete-entry" if config.execution_strategy == "modular" else "--concrete-instance")
             run_started = time.monotonic()
             completed, peak_rss_kb, cpu_seconds = _run_measured(
                 command,
@@ -2257,23 +2251,23 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                                 if isinstance(job.get("field_layout_context"), dict) else None),
             )
             verdict = _executor_result(completed.stdout, completed.returncode, vc,
-                                       expected_strategy=config.execution_strategy)
-            if automatic:
-                try:
-                    check_observation(verdict, completed.stdout, generated)
-                    if memory is not None:
-                        actual = verdict.get("instance", {}).get("initial_memory")
-                        info["exact_memory_match"] = memory.matches(actual)
-                        if memory.sources:
-                            info["observed_read_addresses"] = memory.readback(
-                                actual, (value for value in case.arguments.values() if type(value) is int)
-                            )
-                except JobError as error:
-                    verdict.update(
-                        status="ERROR", overall="ERROR", satisfied=None,
-                        reason="invalid_instance_observation", error=str(error),
-                        test_result=None,
-                    )
+                                       expected_strategy=config.execution_strategy,
+                                       expected_vcs=(config.call_vc, config.assertion_vc))
+            try:
+                check_observation(verdict, completed.stdout, generated)
+                if memory is not None:
+                    actual = verdict.get("instance", {}).get("initial_memory")
+                    info["exact_memory_match"] = memory.matches(actual)
+                    if memory.sources:
+                        info["observed_read_addresses"] = memory.readback(
+                            actual, (value for value in case.arguments.values() if type(value) is int)
+                        )
+            except JobError as error:
+                verdict.update(
+                    status="ERROR", overall="ERROR", satisfied=None,
+                    reason="invalid_instance_observation", error=str(error),
+                    test_result=None,
+                )
             if "field_layout_context" in job:
                 from .layout_job import validate_layout_context
 
@@ -2382,7 +2376,9 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             if case_result["status"] in {"PASS", "FAIL", "UNKNOWN"}
             else None,
         )
-        case_result.setdefault("mode", config.execution_mode)
+        case_result.setdefault("mode", vc_label(config.call_vc, config.assertion_vc))
+        case_result.setdefault("call_vc", config.call_vc)
+        case_result.setdefault("assertion_vc", config.assertion_vc)
         case_result.setdefault("requested_execution_strategy", config.execution_strategy)
         case_result.setdefault(
             "evidence", {"decision_backend": "qcp-smt", "certificate": "NOT_CHECKED"}
@@ -2400,7 +2396,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             from .native_boundary import finalize_native_boundary
 
             finalize_native_boundary(case_result, function)
-        if (entry_attempts is not None and automatic and candidate is None
+        if (entry_attempts is not None and candidate is None
                 and case_result.get("reason") == "concrete_entry_unavailable"):
             entry_attempts[case.case_id] = (
                 execute_case, case_dir, (case, generated, memory), alternatives,
@@ -2424,7 +2420,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
     }
     itp_vcs = [
         task for result in results
-        if not automatic or admitted_instance(result)
+        if admitted_instance(result)
         if (task := decision_itp_task(result, function)) is not None
     ]
     report = {
@@ -2436,15 +2432,15 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
         "qcp_binary": str(config.binary),
         "provenance": provenance,
         "vc_policy": {
-            "mode": config.execution_mode,
+            "mode": vc_label(config.call_vc, config.assertion_vc),
+            "call_vc": config.call_vc,
+            "assertion_vc": config.assertion_vc,
+            "binding": "concrete-entry",
             "execution_strategy": config.execution_strategy,
             "execution_semantics": execution_semantics(config.execution_strategy),
             "loops": "execute_iterations" if config.execution_strategy == "inline" else "retain_symbolic_invariant_boundaries",
             "defined_function_calls": "execute_bodies" if config.execution_strategy == "inline" else "retain_symbolic_contract_postconditions",
-            "intermediate_boundaries": (
-                config.annotation_policy not in (None, "ignore")
-                or config.execution_mode == "all-boundaries"
-            ),
+            "intermediate_boundaries": config.call_vc or config.assertion_vc,
             "declaration_calls": (
                 "checked_concrete_models_or_symbolic"
                 if any(result.get("declaration_call_policy") == "checked-effects/v1" for result in results)
@@ -2487,12 +2483,10 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             ),
         },
     }
-    if automatic:
-        report["vc_policy"]["auto_bind"] = True
-        report["resolved_binds"] = _write_resolved_binds(output_dir / "artifacts", results)
-        report["summary"]["concrete_executions"] = sum(
-            r.get("instance", {}).get("complete") is True for r in results
-        )
+    report["resolved_binds"] = _write_resolved_binds(output_dir / "artifacts", results)
+    report["summary"]["concrete_executions"] = sum(
+        r.get("instance", {}).get("complete") is True for r in results
+    )
     report_path = output_dir / "report.json"
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",

@@ -664,7 +664,7 @@ class NativeAnnotationIntegrationTests(unittest.TestCase):
         job = folder / "job.json"
         job.write_text(json.dumps({"source":str(source),"function":"inspect_array",
             "binds":[{"id":"finite","args":{},"values":{}}],
-            "qcp":{"execution_mode":"all-boundaries","include_dirs":[str(root / "runtime/qcip/QCP_examples/QCP_demos_human")]}}))
+            "qcp":{"call_vc": True, "assertion_vc": True,"include_dirs":[str(root / "runtime/qcip/QCP_examples/QCP_demos_human")]}}))
         off = run_job(job, folder / "off", backend="native")
         on = run_job(job, folder / "on")
         for key in ("goal","proof_auto","proof_manual","goal_check"):

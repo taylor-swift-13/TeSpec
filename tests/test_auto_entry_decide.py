@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from spectest.auto_route import run_auto
+from spectest.auto_entry_decide import decide_entry
 from spectest.core import run_job
 
 
@@ -70,18 +70,22 @@ class AutoEntryDecideTests(unittest.TestCase):
             self.assertEqual(
                 [c["precondition_result"] for c in native["results"]], ["UNKNOWN"] * 3
             )
-            report = run_auto(native, root / "auto", timeout_ms=10000)
+            report = run_job(job, root / "auto", smt_timeout_ms=10000)
             cases = {c["id"]: c for c in report["results"]}
+            original = {c["id"]: c for c in native["results"]}
+            self.assertTrue(cases["n2"]["instance"]["complete"])
+            self.assertEqual(cases["n2"]["instance"]["return_value"], 2)
+            self.assertEqual(cases["n4"]["entry_match"]["status"], "REJECTED")
             for case_id, entry_status, verdict in (
                 ("n2", "SAT", "PASS"),
-                ("n4", "UNSAT", "FAIL"),
+                ("n4", "UNSAT", "INVALID"),
             ):
                 with self.subTest(case_id=case_id):
-                    case = cases[case_id]
-                    self.assertEqual(case["status"], verdict, case["auto_route"])
-                    self.assertEqual(case["precondition_result"], entry_status)
+                    self.assertEqual(cases[case_id]["status"], verdict)
+                    self.assertEqual(cases[case_id]["precondition_result"], entry_status)
+                    case = original[case_id]
                     (entry,) = case["preconditions"]
-                    evidence = case["auto_route"]["entry"]
+                    evidence = decide_entry(case, {"proof_of_" + entry["goal"]}, 20000)
                     self.assertEqual(evidence["certificate"], "KERNEL_CHECKED")
                     self.assertEqual(
                         evidence["reason"], "original_entry_decide_kernel_checked"
@@ -101,9 +105,8 @@ class AutoEntryDecideTests(unittest.TestCase):
             undecided = cases["n0"]
             self.assertEqual(undecided["status"], "UNKNOWN", undecided["auto_route"])
             self.assertEqual(undecided["precondition_result"], "UNKNOWN")
-            self.assertNotEqual(
-                undecided["auto_route"]["entry"].get("certificate"), "KERNEL_CHECKED"
-            )
+            self.assertFalse(undecided["instance"]["complete"])
+            self.assertIsNone(decide_entry(original["n0"], {"proof_of_echo_precondition_wit_1"}, 20000))
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ def publish_group_costs(results, out):
     for group in GROUPS:
         table = []
         for strategy in ("inline", "modular"):
-            for mode in ("entry-exit", "all-boundaries"):
+            for mode in (("entry-exit", "all-boundaries") if strategy == "inline" else ("all-boundaries",)):
                 for spatial in ("off", "on"):
                     xs = [x for x in results if (x["group"], x["execution_strategy"], x["vc_mode"], x["spatial_smt_mode"]) == (group, strategy, mode, spatial)]
                     es = [x["stage_measurements"]["executor"] for x in xs if x["stage_measurements"]["executor"]]
@@ -103,7 +103,7 @@ def main():
             audit.ref(source, old["qcp_source_sha256"])
             audit.ref(old["binds"], old["binds_sha256"])
             for strategy in ("inline", "modular"):
-                for mode in ("entry-exit", "all-boundaries"):
+                for mode in (("entry-exit", "all-boundaries") if strategy == "inline" else ("all-boundaries",)):
                     for spatial in ("off", "on"):
                         folder = out / group / ("%02d-" % ordinal + old["case"]) / strategy / mode / spatial
                         cli = ["--vc-scope" if arg == "--execution-mode" else arg for arg in original[3:]]
@@ -184,7 +184,7 @@ def main():
              "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for group in GROUPS:
         for strategy in ("inline", "modular"):
-            for mode in ("entry-exit", "all-boundaries"):
+            for mode in (("entry-exit", "all-boundaries") if strategy == "inline" else ("all-boundaries",)):
                 for spatial in ("off", "on"):
                     selected = [x for x in results if (x["group"], x["execution_strategy"], x["vc_mode"], x["spatial_smt_mode"]) == (group, strategy, mode, spatial)]
                     counts = Counter(x["status"] for x in selected)

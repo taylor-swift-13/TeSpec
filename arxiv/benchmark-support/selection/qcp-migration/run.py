@@ -190,8 +190,9 @@ def main():
                                 binary=str(ROOT / "bin/tespec-symexec"),
                                 qcip_root=str(ROOT / "runtime/qcip"),
                                 include_dirs=["QCP_examples/QCP_demos_human"],
-                                execution_mode=mode,
-                                timeout=args.timeout,
+                                call_vc=mode == "all-boundaries",
+                                assertion_vc=mode == "all-boundaries",
+                                timeout_seconds=args.timeout,
                             ),
                         ),
                     )

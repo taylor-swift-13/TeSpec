@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TeSpec binds",
+  "description": "One test per item. Specified inputs are fixed. Omit fields for automatic inference. IDs must be unique after defaulting.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": { "type": ["string", "null"], "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+      "spec": { "type": ["string", "null"] },
+      "args": { "type": "object", "description": "C parameters by name. Pointers use numeric addresses." },
+      "values": { "type": "object", "description": "Logical With variables by name, checked against the selected specification." },
+      "types": { "type": "object", "additionalProperties": { "type": "string" } }
+    }
+  },
+  "examples": [
+    [{}],
+    [{"id": "given_arg", "args": {"x": 7}}, {"id": "given_with", "values": {"v": -5}}]
+  ]
+}

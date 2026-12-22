@@ -54,7 +54,7 @@ class AutoListLayoutTest(unittest.TestCase):
             job.write_text(json.dumps({
                 "source": str(source), "function": "IntList_cons",
                 "binds": [{"args": {"h": -2147483648, "t": 8192}, "values": {"h0": -2147483648, "l": [1]}}],
-                "qcp": {"architecture_bits": 32, "execution": "inline", "vc_scope": "all-boundaries",
+                "qcp": {"architecture_bits": 32, "execution": "inline", "call_vc": True, "assertion_vc": True,
                         "include_dirs": [str(root), str(HEADERS)]},
             }))
             header = (HEADERS / "sll_def.h").read_text()
@@ -63,8 +63,8 @@ class AutoListLayoutTest(unittest.TestCase):
             self.assertEqual(header.count(original_fields), 1)
             goal_hashes = set()
             for label, fields, expected in [
-                ("original", original_fields, {"i32": 0, "ptr": 4}),
-                ("reversed", reversed_fields, {"i32": 4, "ptr": 0}),
+                ("original", original_fields, {"signed int": 0, "PTR": 4}),
+                ("reversed", reversed_fields, {"signed int": 4, "PTR": 0}),
             ]:
                 with self.subTest(layout=label):
                     (root / "sll_def.h").write_text(header.replace(original_fields, fields))
@@ -74,13 +74,12 @@ class AutoListLayoutTest(unittest.TestCase):
                                    env={**os.environ, "COQC": compiler})
                     route = json.loads((prepared / "routes.json").read_text())
                     self.assertEqual(route["auto_layout"]["modules"], [PREDICATES])
-                    case, = json.loads((prepared / "auto/report.json").read_text())["results"]
-                    entry = case["auto_route"]["entry"]
-                    self.assertEqual((case["status"], entry["status"]), ("PASS", "SAT"))
-                    pre, = entry["normalized_vc"]["pre"]
-                    self.assertCountEqual([c["type"] for c in pre["spatial"]], expected.keys())
-                    for cell in pre["spatial"]:
-                        self.assertRegex(cell["address"], rf"\+ {expected[cell['type']]}\)$")
-                    self.assertEqual(sorted(entry["owned_addresses"]), list(range(8192, 8200)))
+                    case, = json.loads((prepared / "native/report.json").read_text())["results"]
+                    self.assertEqual((case["status"], case["precondition_result"]), ("PASS", "SAT"))
+                    self.assertTrue(case["instance"]["complete"])
+                    cells = case["instance"]["initial_memory"]
+                    self.assertEqual({c["type"]: c["address"] - 8192 for c in cells}, expected)
+                    self.assertEqual({c["type"]: c["value"] for c in cells}, {"signed int": 1, "PTR": 0})
+                    self.assertEqual(len(cells), 2)
                     goal_hashes.add(case["vc"]["immutable_sha256"]["goal"])
             self.assertEqual(len(goal_hashes), 2)

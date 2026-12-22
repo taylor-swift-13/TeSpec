@@ -71,7 +71,6 @@ int change(struct block *p)
         cls.job = {
             "source": str(source),
             "function": "change",
-            "auto_bind": True,
             "binds": [
                 {"id": s, "spec": s} for s in ("good", "wrong", "guard", "extra")
             ],

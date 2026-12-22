@@ -5,14 +5,15 @@ import tempfile
 from pathlib import Path
 
 from . import auto_route
-from .core import JobError, _function_definitions, _run_job, _sha256
+from .modes import boundary_flags
+from .core import JobError, _function_definitions, _run_job, _sha256, resolved_binding
 
 
 def _defined_calls(case):
     if (
         case.get("execution_strategy") != "modular"
         or case.get("status") != "PASS"
-        or case.get("mode") != "all-boundaries"
+        or boundary_flags(case) != (True, True)
         or not case.get("execution_completed")
     ):
         return set()
@@ -30,7 +31,7 @@ def _defined_calls(case):
 def _refuted_boundary(case, replay, functions):
     if not (
         replay.get("execution_strategy") == "inline"
-        and replay.get("mode") == "all-boundaries"
+        and boundary_flags(replay)[0]
         and replay.get("status") == "FAIL"
         and replay.get("execution_completed")
         and replay.get("precondition_result") == "SAT"
@@ -107,6 +108,9 @@ def audit_boundaries(report, job, output, timeout_ms, rocq_timeout_ms):
         return
     folder = Path(tempfile.mkdtemp(dir=output, prefix="boundary-"))
     plain = json.loads(job.read_bytes())
+    # Replay just the selected entries. Running another search could choose
+    # a different input and silently miss a refutation of this call.
+    plain["binds"] = [resolved_binding(c) for c in report["results"] if c["id"] in candidates]
     for key in ("source", "spec_file"):
         if plain.get(key):
             plain[key] = str((job.parent / plain[key]).resolve())
@@ -114,7 +118,9 @@ def audit_boundaries(report, job, output, timeout_ms, rocq_timeout_ms):
     if "qcip_root" in config:
         config["qcip_root"] = str((job.parent / config["qcip_root"]).resolve())
     config.pop("execution_strategy", None)
-    config["execution"] = "inline"
+    # Modular has already checked the caller's assertions. This extra run
+    # tests defined callees against the contracts used at the calls.
+    config.update(execution="inline", call_vc=True, assertion_vc=False)
     path = folder / "job.json"
     path.write_text(json.dumps(plain) + "\n")
     native = _run_job(path, folder / "native", backend="native")

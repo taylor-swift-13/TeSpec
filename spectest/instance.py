@@ -172,7 +172,7 @@ def propose(
     try:
         import z3
     except ImportError as exc:
-        raise JobError("auto_bind requires z3-solver (install qcp-spectest)") from exc
+        raise JobError("binding inference requires z3-solver (install qcp-spectest)") from exc
 
     spec = _find_function_spec(source, function, case.spec)
     info = _with_analysis(spec.body, signatures)
@@ -629,7 +629,11 @@ def check_observation(verdict, output, generated):
         and verdict["scope"] == "execution"
         and (verdict["result_scope"] == "concrete-execution" or model)
         and verdict["execution_strategy"] == "inline"
-        and not native.get("limit_reason")
+        and (not native.get("limit_reason") or (
+            native["limit_reason"] == "nonunique_concrete_return"
+            and verdict["status"] == "CRASH" and verdict["reason"] == "invalid_safety_vc"
+            and record["return_count"] == 0
+        ))
     )
     complete = (
         admitted
@@ -656,7 +660,19 @@ def check_observation(verdict, output, generated):
         # or final heap is implied by admitting the selected entry.
         verdict["instance"]["entry_confirmed"] = True
         return
-    if complete or (admitted and verdict["status"] == "CRASH"):
+    # A checked call can stop at a false precondition before returning.
+    # Keep the failure without claiming to have observed the caller's exit.
+    failed_call = (
+        not modular and record["entry_branch"] > 0 and before is not None
+        and verdict["precondition_result"] == "SAT" and verdict["scope"] == "execution"
+        and not native.get("limit_reason") and verdict.get("call_vc")
+        and verdict["status"] == "FAIL" and verdict.get("reason") == "invalid_path_vc"
+        and not any(e["kind"] == "contract_state_symbolic"
+                    for e in native.get("abstraction_events", []))
+        and any(vc.get("kind") == "callee-require" and vc.get("status") == "INVALID"
+                for vc in verdict["vc_results"])
+    )
+    if complete or failed_call or (admitted and verdict["status"] == "CRASH"):
         return
     status = "UNKNOWN"
     reason = native.get("limit_reason") or "incomplete_concrete_execution"

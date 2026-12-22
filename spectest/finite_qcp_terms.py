@@ -4,16 +4,23 @@ Unknown functions and unbounded/ambiguous quantified syntax are rejected. This i
 not a general Coq interpreter or a user-defined predicate unfolding mechanism.
 """
 import ast
+from contextvars import ContextVar
+from math import gcd
 import re
 from .heap_encoding import Unsupported, Expressions, integer, boolean
 import z3
+
+
+# Domain libraries can shadow short prelude names. Enable these operations
+# only for verified, unextended QCP contexts in the automatic route.
+prelude_terms = ContextVar("prelude_terms", default=False)
 
 
 def normalize_builtin_type_arguments(text):
     """Accept the native printer's explicit integer type argument syntax only."""
     text=re.sub(r'(?<![\w.])nil\s*\{\s*Z(?:_1)?\s*\}', 'nil(Z_1)', text)
     return re.sub(
-        r'(?<![\w.])(cons|repeat_Z|app|Zlength|Znth)\s*\{\s*Z(?:_1)?\s*\}\s*\(',
+        r'(?<![\w.])(cons|repeat_Z|app|Zlength|Znth|sublist)\s*\{\s*Z(?:_1)?\s*\}\s*\(',
         lambda m: m[1]+'(Z_1, ', text)
 
 
@@ -49,6 +56,7 @@ def numeral(text):
 
 def reduce_term(text,lists=None):
     lists=lists or {}
+    if "__fsm_abs" in text:raise Unsupported("reserved_identifier")
     text=normalize_builtin_type_arguments(text)
     text=text.replace('&&',' and ').replace('||',' or ')
     text=normalize_diagnostic_arithmetic(re.sub(r'!(?!=)',' not ',text).strip())
@@ -77,6 +85,26 @@ def reduce_term(text,lists=None):
             def seq(x):
                 if not isinstance(x,ast.List):raise Unsupported('nonfinite_list')
                 return x.elts
+            if prelude_terms.get():
+                if name == "Zgcd" and len(args) == 2:
+                    return ast.Constant(gcd(*(numeral(ast.unparse(a)) for a in args)))
+                if name == "Zabs" and len(args) == 1:
+                    return ast.Call(ast.Name("__fsm_abs", ast.Load()), args, [])
+                if name == "sublist" and len(args) == 4:
+                    tag()
+                    # Positional.v uses skipn lo (firstn hi xs).
+                    lo, hi = (max(0, numeral(ast.unparse(a))) for a in args[1:3])
+                    return ast.List(elts=seq(args[3])[:hi][lo:], ctx=ast.Load())
+                if name == "zeros" and len(args) == 1:
+                    n = max(0, numeral(ast.unparse(args[0])))
+                    if n > 512:
+                        raise Unsupported("list_budget")
+                    return ast.List(elts=[ast.Constant(0)] * n, ctx=ast.Load())
+                if name == "sum" and len(args) == 1:
+                    total = ast.Constant(0)
+                    for value in reversed(seq(args[0])):
+                        total = ast.BinOp(value, ast.Add(), total)
+                    return total
             if name=='nil' and len(args)==1:tag();return ast.List(elts=[],ctx=ast.Load())
             if name=='cons' and len(args)==3:
                 tag();tail=seq(args[2])

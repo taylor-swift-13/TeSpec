@@ -124,7 +124,6 @@ def main() -> int:
                     "qcp": {
                         "binary": str(args.binary.resolve()),
                         "qcip_root": str(args.runtime.resolve()),
-                        "execution_mode": "entry-exit",
                         "timeout_seconds": args.timeout,
                         "loop_unroll_limit": 16,
                         "include_dirs": [str(path) for path in include_roots],
@@ -161,7 +160,7 @@ def main() -> int:
                 for mode in ("entry-exit", "all-boundaries"):
                     directory = base / mode
                     directory.mkdir(exist_ok=True)
-                    job["qcp"]["execution_mode"] = mode
+                    job["qcp"].update(call_vc=mode == "all-boundaries", assertion_vc=mode == "all-boundaries")
                     job_path = directory / "job.json"
                     job_path.write_text(json.dumps(job, indent=2) + "\n")
                     report = None

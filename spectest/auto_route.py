@@ -193,7 +193,41 @@ def _same_counterexample(goal, root, nonempty, timeout_ms):
         return False
 
 
+def _verified_prelude(deps, compiled_names):
+    """Only assign prelude semantics to short names in their pinned namespace."""
+    from .auto_original_arm import _check_runtime_prelude
+    from .auto_definitions import QCP_INTEGER_PRELUDE, frozen_bytes
+    from .heap_encoding import Unsupported
+
+    if (compiled_names or deps.get("coq_dependencies") or deps.get("generated_coq_dependencies")
+            or deps.get("opaque_imports") or not deps.get("qcip_root")):
+        return False
+    try:
+        qcip = Path(deps["qcip_root"])
+        _check_runtime_prelude(qcip)
+        root = qcip / "SeparationLogic"
+        frozen_bytes(root / "SeparationLogic/IntLib.v", QCP_INTEGER_PRELUDE["IntLib.v"])
+        frozen_bytes(root / "auxlibs/ListLib.v",
+                     "964f34652a167d1a39665fc52b0c9501949b0daab8ca2c916e835b670e4b872f")
+        frozen_bytes(root / "listlib/Base/Positional.v",
+                     "e684cde823bad5406627506b51e441345ca5c296e89f5362406c9962cef80bf2")
+    except (OSError, TypeError, ValueError, Unsupported):
+        return False
+    return True
+
+
 def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=True):
+    from .finite_qcp_terms import prelude_terms
+
+    deps = case.get("vc", {})
+    token = prelude_terms.set(_verified_prelude(deps, compiled_names))
+    try:
+        return _solve_scoped_record(record, case, budget, compiled_names, ground_cache, finite_cases)
+    finally:
+        prelude_terms.reset(token)
+
+
+def _solve_scoped_record(record, case, budget, compiled_names, ground_cache, finite_cases):
     from .auto_segment_lists import materialize_segment_lists
 
     copied, shapes = materialize_segment_lists(record, case, excluded=compiled_names)
@@ -217,8 +251,10 @@ def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=N
     mentions_import = compiled_names and any(
         name in compiled_names for name in re.findall(r"[A-Za-z_][A-Za-z0-9_']*", vc["path"] + "\n" + vc["goal"])
     )
+    simple_error = None
     if not mentions_import:
         decision = _solve_record(record, budget)
+        simple_error = decision.get("reason")
         if decision["status"] != "UNKNOWN" or decision.get("supported") is not False:
             return decision
     from .auto_definitions import solve_path
@@ -251,7 +287,7 @@ def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=N
         if matched is not None:
             return matched
     if (finite_cases and decision["status"] == "UNKNOWN"
-            and decision.get("reason") in {"nonconcrete_finite_bound", "nonconcrete_array_length", "nonconstant_array_bound"}):
+            and (simple_error == "nonconcrete_finite_bound" or decision.get("reason") in {"nonconcrete_finite_bound", "nonconcrete_array_length", "nonconstant_array_bound"})):
         from .auto_finite_cases import prove_finite_cases
 
         partitioned = prove_finite_cases(
@@ -547,7 +583,7 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
     for i, case in enumerate(report["results"]):
         key = _safe_case_id(case["id"], i)
         info = {"status": "NOT_RUN", "native_status": case["status"], "attempted": 0, "results": []}
-        if case.get("entry_match", {}).get("status") == "MATCHED":
+        if case.get("entry_match", {}).get("status") in ("MATCHED", "REJECTED"):
             info["native_status"] = "UNKNOWN"
         case["auto_route"] = info
         if key in selected:
@@ -564,7 +600,7 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
                 info.pop("decision_goals", None)
                 info.update(status=case["status"], error=str(error))
             info["wall_seconds"] = time.monotonic() - tick
-        admitted = not report["vc_policy"].get("auto_bind") or admitted_instance(case)
+        admitted = report["vc_policy"].get("binding") != "concrete-entry" or admitted_instance(case)
         task = decision_itp_task(case, report["function"]) if admitted else None
         info["itp_required"] = task is not None
         if task:

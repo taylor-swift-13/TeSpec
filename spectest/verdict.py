@@ -7,7 +7,7 @@ from typing import Any
 
 from .errors import JobError
 from .modes import (
-    EXECUTION_MODES, EXECUTION_SEMANTICS, MODE_ALIASES, normalize_execution_mode,
+    EXECUTION_MODES, EXECUTION_SEMANTICS, MODE_ALIASES, boundary_flags, vc_label,
 )
 
 
@@ -65,6 +65,7 @@ def _executor_target_layout(output: str | None) -> dict[str, Any] | None:
 def _executor_result(
     output: str, returncode: int, vc: dict[str, Any], *,
     expected_strategy: str | None = None,
+    expected_vcs: tuple[bool, bool] | None = None,
 ) -> dict[str, Any]:
     """Consume executor JSON. Missing fields are explicitly unknown, not success."""
     # GNU time encodes a signal as 128 + signum. Neither form is a target crash.
@@ -120,7 +121,17 @@ def _executor_result(
             "satisfied": None,
             "reason": "incomplete_executor_schema",
         }
-    result = dict(result, mode=normalize_execution_mode(result["mode"]))
+    try:
+        flags = boundary_flags(result)
+        if expected_vcs is not None and (
+            "call_vc" not in result or flags != expected_vcs
+            or result.get("annotation_policy") != ("check-preserve" if flags[1] else "ignore")
+        ):
+            raise ValueError("executor boundary flags differ from the request")
+    except (KeyError, ValueError):
+        return {"status": "ERROR", "overall": "ERROR", "satisfied": None,
+                "reason": "executor_vc_policy_mismatch"}
+    result = dict(result, mode=vc_label(*flags))
     # A legacy inline executor is usable by default; it must never silently
     # satisfy a modular request. New executors must bind strategy and semantics.
     strategy = result.get("execution_strategy", "inline")
@@ -195,7 +206,14 @@ def _executor_result(
         confirmed_fail and conjunction and reported_status == "FAIL"
         and returncode == 0 and result.get("completed") is True
         and result["precondition_result"] == result["phases"]["precondition"] == "SAT"
-        and not diagnostic and not result.get("limit_reason")
+        and not diagnostic
+        and (not result.get("limit_reason") or (
+            result["limit_reason"] == "nonunique_concrete_return"
+            and result.get("execution_strategy") == "inline"
+            and result.get("result_scope") == "concrete-execution"
+            and isinstance(result.get("instance"), dict)
+            and result["instance"].get("return_count") == 0
+        ))
         and any(v.get("kind") == "safety" for v in invalid_vcs)
     )
     entry_unsat = (
@@ -308,6 +326,8 @@ def _executor_result(
         "phases": phases,
         "scope": result["scope"],
         "mode": result["mode"],
+        "call_vc": flags[0],
+        "assertion_vc": flags[1],
         "execution_semantics": result.get("execution_semantics"),
         "execution_strategy": strategy,
         "requested_execution_strategy": expected_strategy,

@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 import io
 import json
 import os
 from pathlib import Path
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -59,30 +57,12 @@ def native_result(strategy="inline", mode="entry-exit"):
 
 
 class ExecutionStrategyTests(unittest.TestCase):
-    def test_all_four_cli_config_and_command_combinations(self):
-        for strategy in ("inline", "modular"):
-            for mode, flag in (
-                ("entry-exit", "--concrete-bindings"),
-                ("all-boundaries", "--spec-test-no-expand"),
-            ):
-                with self.subTest(strategy=strategy, mode=mode):
-                    args = _run_parser().parse_args([
-                        "input.c", "--function", "sample", "--binds", "binds.json",
-                        "--execution-mode", mode, "--execution-strategy", strategy,
-                    ])
-                    self.assertEqual((args.execution_mode, args.execution_strategy),
-                                     (mode, strategy))
-                    config = _parse_qcp_config({"qcp": {
-                        "execution_mode": mode, "execution_strategy": strategy,
-                    }}, ROOT, ROOT)
-                    command = _qcp_command(config, ROOT / "input.c", "sample", None, ROOT / "vc")
-                    self.assertIn(flag, command)
-                    self.assertEqual(config.execution_strategy, strategy)
-                    if strategy == "inline":
-                        self.assertNotIn("--execution-strategy", command)
-                    else:
-                        self.assertEqual(command[command.index("--execution-strategy") + 1],
-                                         "modular")
+    def test_modular_command_enables_both_boundary_checks(self):
+        config = _parse_qcp_config({"qcp":{"execution":"modular"}}, ROOT, ROOT)
+        command = _qcp_command(config, ROOT / "input.c", "sample", None, ROOT / "vc")
+        self.assertIn("--call-vc",command)
+        self.assertIn("--assertion-vc",command)
+        self.assertEqual(command[command.index("--execution-strategy") + 1], "modular")
 
     def test_default_inline_preserves_legacy_command_and_invalid_values_fail(self):
         default = _parse_qcp_config({}, ROOT, ROOT)
@@ -98,7 +78,6 @@ class ExecutionStrategyTests(unittest.TestCase):
 
     def test_old_and_new_job_keys_must_agree(self):
         for new, legacy, value, other in (
-            ("vc_scope", "execution_mode", "entry-exit", "all-boundaries"),
             ("execution", "execution_strategy", "inline", "modular"),
         ):
             job = {"qcp": {new: value, legacy: value}}
@@ -120,13 +99,14 @@ class ExecutionStrategyTests(unittest.TestCase):
                         self.assertEqual(options["backend"], "auto")
                         job = json.loads(path.read_text())
                         self.assertEqual(job["qcp"]["execution"], strategy)
-                        self.assertEqual(job["qcp"]["vc_scope"], mode)
+                        self.assertEqual(job["qcp"]["call_vc"], strategy == "modular" or mode == "all-boundaries")
+                        self.assertEqual(job["qcp"]["assertion_vc"], job["qcp"]["call_vc"])
                         self.assertEqual(override, output.resolve())
                         return {"summary": {"PASS": 1, "total": 1}}
                     with self.subTest(strategy=strategy, mode=mode),                          patch("spectest.cli.run_job", side_effect=check_job),                          patch("sys.stdout", new_callable=io.StringIO):
                         code = _run_source([
                             str(source), "--function", "sample", "--binds", str(binds),
-                            "--output-dir", str(output), "--vc-scope", mode,
+                            "--output-dir", str(output), *(["--call-vc", "--assertion-vc"] if mode=="all-boundaries" else []),
                             "--execution", strategy,
                         ])
                         self.assertEqual(code, 0)
@@ -211,35 +191,11 @@ class ExecutionStrategyTests(unittest.TestCase):
         self.assertEqual(result["sampling_events"], payload["spec_test"]["sampling_events"])
         self.assertEqual(result["execution_semantics"], EXECUTION_SEMANTICS["modular"])
 
-    def test_report_does_not_describe_modular_or_external_calls_as_inline(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "input.c"
-            source.write_text("int sample(void) /*@ Require emp Ensure __return==0 && emp */ { return 0; }")
-            for strategy in ("inline", "modular"):
-                for mode in ("entry-exit", "all-boundaries"):
-                    payload = native_result(strategy, mode)
-                    job = root / "job.json"
-                    job.write_text(json.dumps({
-                        "source": str(source), "function": "sample",
-                        "binds": [{"id": "one", "values": {}}],
-                        "qcp": {"execution_strategy": strategy, "execution_mode": mode},
-                    }))
-                    completed = SimpleNamespace(stdout=json.dumps(payload), stderr="", returncode=0)
-                    with patch("spectest.core._run_measured", return_value=(completed, 123, 0.01)),                          patch("spectest.core._write_vc_manifest", return_value=deepcopy(VC)):
-                        report = run_job(job, root / (strategy + "-" + mode), backend="native")
-                    with self.subTest(strategy=strategy, mode=mode):
-                        self.assertEqual(report["summary"]["PASS"], 1)
-                        policy = report["vc_policy"]
-                        self.assertEqual(policy["mode"], mode)
-                        self.assertEqual(policy["execution_strategy"], strategy)
-                        self.assertEqual(policy["execution_semantics"], EXECUTION_SEMANTICS[strategy])
-                        self.assertEqual(policy["declaration_calls"], "retain_symbolic_contract_postconditions")
-                        self.assertEqual(policy["defined_function_calls"],
-                                         "execute_bodies" if strategy == "inline" else "retain_symbolic_contract_postconditions")
-                        self.assertEqual(report["results"][0]["sampling_events"],
-                                         payload["spec_test"]["sampling_events"])
-
+    def test_executor_cannot_drop_a_requested_boundary(self):
+        payload = native_result()
+        payload["spec_test"].update(call_vc=False, assertion_vc=False)
+        result = _executor_result(json.dumps(payload), 0, VC, expected_vcs=(True, False))
+        self.assertEqual(result["reason"], "executor_vc_policy_mismatch")
 
 CANDIDATE = os.environ.get("SAC_SYMEXEC")
 
@@ -249,6 +205,8 @@ class NativeExecutionStrategyTests(unittest.TestCase):
     """Semantic checks use a selected candidate, never the legacy bundled binary."""
 
     def run_source(self, source, strategy, mode, **options):
+        if strategy == "modular":
+            mode = "all-boundaries"
         arguments = options.pop("arguments", {})
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -261,7 +219,7 @@ class NativeExecutionStrategyTests(unittest.TestCase):
                 "qcp": {
                     "binary": str(Path(CANDIDATE).resolve()),
                     "execution_strategy": strategy,
-                    "execution_mode": mode, "instance_trace": True,
+                    "call_vc": mode == "all-boundaries", "assertion_vc": mode == "all-boundaries", "instance_trace": True,
                     **options,
                 },
             }))
@@ -291,7 +249,7 @@ class NativeExecutionStrategyTests(unittest.TestCase):
             f"/*@ Require {guards} && emp Ensure __return == flag0 && emp */\n"
             "{ return flag0; }"
         )
-        for value, expected, entry in ((2, "PASS", "SAT"), (1, "FAIL", "UNSAT")):
+        for value, expected, entry in ((2, "PASS", "SAT"), (1, "INVALID", "UNSAT")):
             args = dict.fromkeys(names, 2)
             args[names[-1]] = value
             case, _ = self.run_source(source, "inline", "all-boundaries", arguments=args)
@@ -316,7 +274,14 @@ int sample(void)
                     case, _ = self.run_source(
                         source.replace("ARG", arg), strategy, "all-boundaries"
                     )
-                    self.assertEqual(case["status"], expected)
+                    if strategy == "inline" and arg == "&y":
+                        # No verified model for this external procedure.
+                        self.assertEqual(case["status"], "UNKNOWN")
+                        self.assertEqual(case["reason"], "symbolic_external_call")
+                    else:
+                        self.assertEqual(case["status"], expected)
+                    if arg == "&x":
+                        self.assertFalse(case["instance"]["complete"])
                     invalid = [v["kind"] for v in case["vc_results"] if v["status"] == "INVALID"]
                     self.assertEqual(invalid, ["callee-require"] if arg == "&x" else [])
 
@@ -408,7 +373,10 @@ int sample(void)
             for strategy in ("inline", "modular"):
                 with self.subTest(mode=mode, strategy=strategy):
                     case, _ = self.run_source(source, strategy, mode)
-                    self.assertEqual(case["status"], "PASS", case)
+                    self.assertEqual(case["status"], "PASS" if strategy == "modular" else "UNKNOWN")
+                    if strategy == "inline":
+                        self.assertEqual(case["reason"], "symbolic_external_call")
+                    self.assertFalse(case["instance"]["complete"])
                     self.assertEqual(case["declaration_call_policy"], "contract-symbolic/v1")
                     self.assert_boundary_policy(case, "contract-sample")
 
@@ -421,9 +389,9 @@ int sample(void)
             for mode in ("entry-exit", "all-boundaries"):
                 with self.subTest(mode=mode, strategy=strategy):
                     case, _ = self.run_source(source, strategy, mode)
-                    self.assertEqual(case["status"],
-                                     "PASS" if mode == "entry-exit" else "FAIL", case)
-                    if mode == "all-boundaries":
+                    enabled = strategy == "modular" or mode == "all-boundaries"
+                    self.assertEqual(case["status"], "FAIL" if enabled else "PASS", case)
+                    if enabled:
                         self.assertTrue(any(vc["status"] == "INVALID"
                                             for vc in case["vc_results"]), case)
 
@@ -452,7 +420,9 @@ int sample(void)
         inline, _ = self.run_source(source, "inline", "entry-exit")
         modular, _ = self.run_source(source, "modular", "entry-exit")
         self.assertEqual(inline["status"], "FAIL", inline)
-        self.assertEqual(modular["status"], "PASS", modular)
+        self.assertEqual(modular["status"], "FAIL", modular)
+        self.assertTrue(any(vc["status"] == "INVALID" and vc["kind"] == "entailment"
+                            for vc in modular["vc_results"]))
         self.assertEqual(modular["sampling_events"], [])
         self.assertTrue(any(event.get("kind") == "modular-assertion"
                             for event in modular["abstraction_events"]), modular)

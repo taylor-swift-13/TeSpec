@@ -39,7 +39,7 @@ class BoundaryIntegrationTests(unittest.TestCase):
                                     Path(os.environ["SAC_SYMEXEC"]).resolve()
                                 ),
                                 "execution": "modular",
-                                "vc_scope": "all-boundaries",
+                                "call_vc": True, "assertion_vc": True,
                             },
                         }
                     )
@@ -52,6 +52,10 @@ class BoundaryIntegrationTests(unittest.TestCase):
                 self.assertEqual(audit["modular_status"], "PASS")
                 self.assertEqual(bool(audit["refuted"]), value != 0)
                 self.assertEqual(audit["inline_status"], expected)
+                replay = json.loads(Path(audit["report"]).read_text())
+                self.assertTrue(replay["vc_policy"]["call_vc"])
+                self.assertFalse(replay["vc_policy"]["assertion_vc"])
+                self.assertEqual(replay["results"][0]["generated_inputs"], [])
 
 
 class BoundaryAuditTests(unittest.TestCase):

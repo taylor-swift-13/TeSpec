@@ -243,7 +243,7 @@ def run_pairs(args, out):
             cli = [sys.executable, "-B", "-m", "spectest", "run", str(source),
                    "--function", "sample", "--binds", str(binds),
                    "--qcp-binary", str(binary), "--execution", fixture["strategy"],
-                   "--vc-scope", fixture["mode"],
+                   *(["--call-vc", "--assertion-vc"] if fixture["mode"] == "all-boundaries" else []),
                    "--loop-unroll-limit", str(max(16, fixture["n"] + 4)),
                    "--output-dir", str(run / "artifacts"),
                    "--timeout", str(args.timeout), "--backend", "native"]

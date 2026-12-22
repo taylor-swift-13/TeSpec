@@ -35,8 +35,16 @@ def prove_finite_cases(record, solve, timeout_ms, *, excluded=(), max_cases=64):
         constraints = []
         for term in qcp.split_top(pre[0]["pure"], ";"):
             term = {"prop_false": "False", "prop_true": "True"}.get(term, term)
-            constraints.extend(boolean(expr.parse(p)) for p in qcp.pure_terms(term, {}))
-        spatial = " ".join(p["spatial"] for p in pre + post)
+            try:
+                facts = qcp.pure_terms(term, {})
+                constraints.extend(boolean(expr.parse(p)) for p in facts)
+            except Unsupported:
+                # Coverage uses a weaker antecedent. Each branch below
+                # must still prove the entire original substituted formula.
+                continue
+        uses = " ".join(p["spatial"] + " " + p["pure"] for p in pre + post)
+        if re.search(r"\b(?:forall|exists|EX)\b", " ".join(p["pure"] for p in pre + post)):
+            return None
         # A Temp key names a C slot, not an occurrence of the quantified
         # integer. Protect the slot's value and leave the entire LOCAL intact.
         protected = []
@@ -48,7 +56,8 @@ def prove_finite_cases(record, solve, timeout_ms, *, excluded=(), max_cases=64):
         quoted = re.findall(r'"[^"]*"', vc["path"] + vc["goal"])
         candidates = [name for name, var in expr.variables.items()
                       if name not in bound and name not in excluded and z3.is_int(var)
-                      and _symbol(name).search(spatial)
+                      and _symbol(name).search(uses)
+                      and not re.search(r"\b" + re.escape(name) + r"\s*[({.]", uses)
                       and not _symbol(name).search(protected)
                       and not any(_symbol(name).search(s) for s in quoted)]
         for name in candidates:

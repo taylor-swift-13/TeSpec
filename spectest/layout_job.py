@@ -420,7 +420,7 @@ def prepare_auto_layout(job_path, output, *, project_guards=True):
 def prepare_layout_job(job_path, modules, output, *, coqc_command=None, project_guards=True):
     job_path, output = Path(job_path).resolve(), Path(output).resolve()
     job = _require_object(json.loads(job_path.read_text()), "job")
-    _, cases = _job_bind_cases(job)
+    cases = _job_bind_cases(job)
     first = cases[0]
     if (
         not modules

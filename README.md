@@ -23,7 +23,7 @@ strategies**，可以从 **Require** 自动构造一组输入，也可以提供 
 
 ---
 
-TeSpec 先检查实例化的 Require 是否可满足，再检查安全性和 Ensure。手工模式允许部分实例化。自动构造模式要求入口、实际返回值和终态内存都可确定。
+TeSpec 先检查实例化的 Require 是否可满足，再检查安全性和 Ensure。输入可以留空、只填一部分或全部指定。只有 inline 的完整轨迹包含实测返回值和终态。
 
 ## 直接测试一条规约
 
@@ -38,35 +38,44 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 
 这个例子会把 `[1, 2, 3]` 原地反转为 `[3, 2, 1]`。在 `report.json` 的 `results[].instance` 中按地址查看 `initial_memory` 和 `final_memory`。返回值记录在 `return_value`，此例为 `void`。只有 `complete=true` 才有一次完整的具体执行，Ensure 仍可能失败或待证明。
 
-用 `--auto-bind --binds partial.json` 固定部分输入，剩余输入自动生成。用 `--auto-bind --binds .spectest/reverse/native/artifacts/resolved-binds.json` 重放已生成的输入。只传 `--binds` 保留原有手工模式。参见[自动构造的语义与限制](docs/usage-reference.md#自动构造具体初态)和[500 条 QCP 规约的测试记录](docs/evaluation/concrete-instance.md)。
+### 固定输入与选择检查范围
 
-执行策略与 VC 生成范围使用两个独立参数，四种组合均可使用：
+同一份绑定可以用于两种执行策略。用 `--binds partial.json` 指定输入，未填写的变量自动补全。重放时把报告中 `resolved_binds` 指向的文件直接传给 `--binds`。绑定文件保存实参、逻辑变量和类型参数，执行器会重新建立并核验初始堆。
 
-| 参数 | 选项 | 行为 |
+例如 [add_one](cases/add_one/add_one.c) 要求 `x == v`。下面的作业测两次。第一条固定 C 参数 `x = 7`，推得 `v = 7`，返回 8。第二条固定逻辑变量 `v = -5`，推得 `x = -5`，返回 −4。
+
+```json
+{
+  "source": "cases/add_one/add_one.c",
+  "function": "add_one",
+  "binds": [
+    {"id": "given_arg", "args": {"x": 7}},
+    {"id": "given_with", "values": {"v": -5}}
+  ]
+}
+```
+
+把作业存为仓库根目录的 `job.json`，执行 `python3 -m spectest check job.json`。只想测试一组自动生成的输入时，省略整个 `binds`。命令行的 `--binds` 文件只需写上面的数组。详见[绑定规则](docs/usage-reference.md#自动构造具体初态)和 [JSON Schema](docs/binds.schema.json)。
+
+两种策略都检查原始 Require、运行安全和 Ensure。
+
+| 选项 | 作业中的字段 | 行为 |
 | --- | --- | --- |
-| `--execution` | `inline`（默认） | 执行可用函数体、逐次执行循环；检查注解时保留当前状态 |
-| `--execution` | `modular` | 使用函数契约、循环不变式和 assertion 作为边界，保留符号状态继续，不进行边界采样 |
-| `--vc-scope` | `entry-exit`（默认） | 检查入口、运行安全性和最终出口，默认不生成中间边界 VC |
-| `--vc-scope` | `all-boundaries` | 另外生成调用、assertion 和不变式的检查 VC |
+| `--execution inline`（默认） | `qcp.execution` | 执行函数体和循环，默认关闭两项中间检查 |
+| `--call-vc` | `qcp.call_vc` | 额外检查 inline 调用边界的契约 |
+| `--assertion-vc` | `qcp.assertion_vc` | 额外检查 inline 访问的断言和循环不变式 |
+| `--execution modular` | `qcp.execution` | 固定检查两类边界，按契约、断言和循环不变式继续符号推演 |
 
-例如：`python3 -m spectest run input.c --function f --binds binds.json --execution modular --vc-scope all-boundaries --output-dir out`。
-
-两种策略都可以配合 `entry-exit` 和 `auto_bind`。例如测试一个 `bump(int *p)`，自动绑定可以选定 `p=4096`、`*p=7`，并从这个单元读出逻辑变量 `v=7`。两种策略都要先确认这组输入满足原始 Require。检查范围仍接受旧别名 `expand`（`entry-exit`）和 `no-expand`（`all-boundaries`）。
-
-- inline 逐步运行函数体，记录实际返回值和终态。对于只有声明的调用，自动绑定的入口出口测试可以根据契约构造受检查的外部效果。用 `instance.external_calls` 核对这些调用，相关判定依赖所选模型。
-- modular 从已确认的入口开始，用契约、断言和循环不变式继续符号推演。`entry-exit` 只控制检查范围，中间边界依然会改变推演状态。`instance.entry_only=true` 的报告没有实测返回值和终态。
-
-Auto 在 modular 的 `all-boundaries` 检查通过后，会对有函数体的合约调用补做同绑定 inline 检查。若证据能定位到被调函数的合约反例，最终给出 FAIL。两份报告可分别核对，见[边界检查](docs/auto.md#调用边界复核)。
+inline 可独立打开任一项或同时打开两项，检查保留当前执行状态。只有声明的调用可能使用经契约检查的具体模型，见 `instance.external_calls`。modular 不允许将任一项设为 `false`，报告的 `instance.entry_only=true` 表示只观察了初态。Auto 对通过的 modular 用例中有定义的被调函数补做同绑定 inline 检查，详见[边界复核](docs/auto.md#调用边界复核)。
 
 `result_scope` 区分 `concrete-execution`、`inline-with-concrete-models`、`inline-with-symbolic-contracts` 和 `contract-and-invariant-symbolic`。只有前两类可计入完整具体执行。作为测试目标的函数缺少实现时，无法从声明得到实际终态。判定细节见[调用和入口策略](docs/auto.md#两种策略共用具体入口)和 [401 条规约对照](regression/qcp-401/README.md)。
 
 默认执行器为 `bin/tespec-symexec`。输出目录中的 `report.json` 给出最终判定，`native/report.json` 保留同一次执行的原始结果。逐例的 VC、耗时和内存记录可从报告中的路径访问。
 
-[本次实现与验收记录](docs/evaluation/spec-test-implementation.md)包含两种模式的使用方式、实际测试结果和剩余障碍。
+[早期实现与验收记录](docs/evaluation/spec-test-implementation.md)保留历史测试结果。
 
 `run`、`check` 和 Python 的 `run_job` 默认使用[完整 Auto 后端](docs/auto.md)。Auto 对未决目标统一尝试定义展开、有限堆求解和原始目标的内核检查。仅需原生基线时加 `--backend native`。
 
-作业 JSON 用 `qcp.execution` 和 `qcp.vc_scope` 设置上面两个参数。已有作业中的 `execution_strategy` 和 `execution_mode` 仍可读取。
 
 `python3 -m spectest routes job.json --output-dir out/test` 默认只对原生未决输入运行 Auto。双路线评测显式加 `--route both`，Auto 和 ITP 依次处理同一份原生执行的剩余义务。只重放已有证明可用 `--route itp --itp-replay-only`。各路线的结果和成本保存在输出目录的 `routes.json`。[独立路线与统计口径](docs/auto.md#auto-与-itp-的独立对照)
 
@@ -97,7 +106,7 @@ implementation 与 QCP spec 的 C 文件；如果 spec 导入了 Coq 模块或 s
 
 若公开题面把两者保存为独立的 `impl.c` 和 `spec.qcp`，保持两份输入不变并在
 下面的命令中添加 `--spec-file spec.qcp`。TeSpec 会确定性组装供 QCP 使用的临时
-source；模型只需要填写 binds。
+source。可以按需固定输入。
 
 推荐把一道新题组织成：
 
@@ -173,7 +182,7 @@ python3 -m spectest analyze impl.c \
 ]
 ```
 
-顶层函数的全部 C 参数必须出现在 `args`。执行所需的 heap 由具体指针参数、
+`args` 只需填写想固定的顶层 C 参数。执行所需的 heap 由具体指针参数、
 `values` 和 `Require` 一起物化；callee 的参数在调用点自动计算。
 
 ### 3. 直接运行
@@ -214,7 +223,7 @@ python3 -m spectest run /path/to/SOURCE.c \
 | 接口 | 用途 |
 |---|---|
 | `analyze SOURCE --function F [--spec-file S]` | 分析内嵌或独立 spec，并可用 `--write-binds` 生成模板 |
-| `run SOURCE --function F --binds binds.json [--spec-file S]` | 用 concrete binds 执行 implementation 并检查原始 spec |
+| `run SOURCE --function F [--binds binds.json] [--spec-file S]` | 用 concrete binds 执行 implementation 并检查原始 spec |
 | `check job.json` | 运行已保存、可复用的 job |
 | `check-proof vc/manifest.json` | 检查已填写的 manual residual Coq 证明 |
 
@@ -231,7 +240,7 @@ python3 -m spectest check-proof --help
 
 | 区域 | 绑定对象 | 支持的友好输入 |
 |---|---|---|
-| `args` | 顶层 C 形参 | 整数、布尔、具体指针地址、原始 QCP expression |
+| `args` | 顶层 C 形参 | 整数、浮点数、具体指针地址 |
 | `values` | value-level `With` | `Z`、`bool`、嵌套 list、constructor tree、raw QCP term |
 | `types` | type-level `With {A}` | `option Z`、`list Z` 或任意合法 Coq 类型 |
 
@@ -243,26 +252,24 @@ python3 -m spectest check-proof --help
   "list": [1, 2, 3],
   "nested_list": [[1, 2], [], [3]],
   "constructor": {"ctor": "Some", "args": [9], "type_args": ["Z"]},
-  "typed_raw": {"type": "addr_avl_tree", "qcp": "avl_node_model(...)"},
-  "large_unread_heap": {"symbolic": true}
+  "typed_raw": {"type": "addr_avl_tree", "qcp": "avl_node_model(...)"}
 }
 ```
 
 构造子可以递归嵌套，因此 `option`、pair、tree 和用户自定义 inductive 不需要
 Python 预先认识。无法唯一推断的任意 Coq 类型可以使用显式 `type + qcp` 形式。
 
-指针地址可以保持符号化；用逻辑值实例化内存内容和结构，别名关系由 Require 中的
-等式与空间断言表达。只有测试地址本身的数值性质时才需要绑定具体地址。更多格式见
+指针地址可以省略。工具结合逻辑值和 Require 选择地址，再检查别名关系和空间断言。更多格式见
 [binds reference](skills/qcp-spec-test/references/binds.md)。
 
 ## 结果解释
 
 | 状态 | 含义 |
 |---|---|
-| `PASS` | Require 已判定 SAT，执行已完成，所选 VC 已关闭；仅声明的目标另标注 specification-only |
-| `INVALID` | 旧协议的入口拒绝标签；当前三值协议将不可满足的 Require 报为 `FAIL / bindings_violate_require` |
-| `FAIL` | 入口条件不可满足，或执行中反证了规约义务，例如返回值违反 Ensure |
-| `UNKNOWN` | 存在 residual VC，或达到循环/调用深度上限；绝不视为成功 |
+| `PASS` | 入口已确认，所选义务全部成立。inline 已完成具体执行，modular 已完成符号推演 |
+| `INVALID` | 已完整指定的绑定违反 Require，原因记为 `bindings_violate_require` |
+| `FAIL` | 发现规约义务不成立，例如返回值违反 Ensure 或循环不变式无法保持 |
+| `UNKNOWN` | 没有可确认的候选入口、超过执行上限或仍有未决义务 |
 | `CRASH` | 合法入口下，被测操作在当前执行策略的路径上违反内存访问、调用资源或 C 运行安全要求（例如除零）；具体原因见 `reason`。 |
 | `ERROR` | 输入、解析、依赖、执行器或报告协议发生故障。例如，执行器进程自身崩溃。 |
 
@@ -320,8 +327,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 ### 执行状态与诊断
 
-两种模式都从实例化 Require 出发，实际执行循环和有函数体的调用，并持续化简当前公式 P。
-Assert、Inv、Require、Ensure 只在副本上生成检查义务，不替换 P。每次调用创建新鲜参数和局部存储，指针所指的堆保持共享，返回全部实际可行结果。
+两种策略从同一套具体绑定出发。inline 逐轮执行循环，有函数体的调用共享指针指向的堆，每次调用单独建立参数和局部存储。额外检查在副本上生成义务，保留当前执行状态。modular 在边界按契约、断言及不变式构造后继状态。
 
 可添加 `--instance-trace`，或设置 `qcp.instance_trace: true`。
 该兼容选项记录逐程序点的 P、内存和纯约束；它不维护另一份可变实例状态。
@@ -337,7 +343,7 @@ Assert、Inv、Require、Ensure 只在副本上生成检查义务，不替换 P�
 
 [Auto 全量重放对比](benchmark/results/auto.md)按不同 QCP 输入和策略计数。[CN–QCP 逐题结果](benchmark/README.md)按 45 个程序组列出出处、主程序验证和逐输入实测。可直接查阅 [289 个函数配对](benchmark/cn-qcp/pairs.csv)和 [1,561 个配对输入](benchmark/cn-qcp/cases.csv)。[配对说明](benchmark/cn-qcp/README.md)介绍如何核对来源、复现输入和比较两端结果。
 
-[回归测试](regression/README.md)单独保存。[QCP 401 逐题基线](regression/qcp-401/cases.csv)列出源码、函数、规约、判定和执行轨迹摘要。
+[回归测试](regression/README.md)单独保存。[QCP 401 双策略对照](regression/qcp-401/current.csv)列出源码、函数、规约、判定和入口摘要。[逐题变化](regression/qcp-401/modular-review.csv)和[复测说明](regression/qcp-401/README.md)保留与上版的对比。
 
 ## Experimental baseline environment
 

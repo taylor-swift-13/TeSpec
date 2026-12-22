@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -49,8 +50,21 @@ class VCPreludeOriginalGoalTests(unittest.TestCase):
             work = Path(directory)
             source = work / "defaults.c"
             source.write_text(source_text)
-            self.run_checked([str(BINARY), f"--input-file={source}", "--no-exec-info",
-                              f"--coq-output-dir={work}/"], work)
+            # The uninstantiated type leaves the entry open. Check both the
+            # native result and the actual generated polymorphic module.
+            native = subprocess.run(
+                [str(BINARY), f"--input-file={source}", "--no-exec-info",
+                 "--concrete-bindings", "--function=check_defaults",
+                 "--Json-output", "--full-auto", "--emit-residual-vc",
+                 "--no-strategy-gen", f"--coq-output-dir={work}/"],
+                cwd=work, capture_output=True, text=True, timeout=90,
+                env={**os.environ, "ASAN_OPTIONS": "detect_leaks=0"},
+            )
+            report = json.loads(native.stdout)
+            self.assertFalse(report.get("errormessage"))
+            entry = report["spec_test"]["precondition_result"]
+            self.assertEqual(native.returncode, {"SAT": 0, "UNKNOWN": 3}[entry])
+            self.assertTrue(report["spec_test"]["completed"])
             goal = work / "defaults_goal.v"
             self.assertIn("Inhabited", goal.read_text())
             self.run_checked(["opam", "exec", "--switch=qcp-8.20", "--", "coqc",
@@ -78,7 +92,8 @@ class VCPreludeOriginalGoalTests(unittest.TestCase):
                     source.write_text(text)
                     vc = work / "vc"
                     self.run_checked([str(BINARY), f"--input-file={source}",
-                        "--spec-test-no-expand", "--function=sample", "--Json-output",
+                        "--concrete-bindings", "--call-vc", "--assertion-vc",
+                        "--function=sample", "--Json-output",
                         "--full-auto", "--emit-residual-vc", "--no-strategy-gen",
                         "--no-exec-info", f"--coq-output-dir={vc}"], work)
                     goal = vc / "input_goal.v"
@@ -100,7 +115,7 @@ Import naive_C_Rules.
 Local Open Scope sac.
 Module Checked : VC_Correct.
 Lemma proof_of_sample_safety_wit_1 : sample_safety_wit_1.
-Proof. unfold sample_safety_wit_1, derivable1; auto. Qed.
+Proof. unfold sample_safety_wit_1, derivable1, andp, truep; tauto. Qed.
 Lemma proof_of_sample_return_wit_1 : sample_return_wit_1.
 Proof. unfold sample_return_wit_1, derivable1, andp, truep, coq_prop; tauto. Qed.
 Lemma proof_of_sample_precondition_wit_1 : sample_precondition_wit_1.

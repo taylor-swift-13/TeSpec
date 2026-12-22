@@ -167,7 +167,7 @@ def route_case_ids(report):
 
     return {
         case["id"] for case in report["results"]
-        if (not report.get("vc_policy", {}).get("auto_bind")
+        if (report.get("vc_policy", {}).get("binding") != "concrete-entry"
             or admitted_instance(case))
         and _eligible(case, decision_only=True)
         and decision_itp_task(case, report["function"]) is not None

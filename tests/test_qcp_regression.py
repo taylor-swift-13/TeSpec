@@ -12,10 +12,15 @@ from tools import qcp_regression
 
 class ExtraRegressionTests(unittest.TestCase):
     def test_published_pairs_match_frozen_sources_and_replay_evidence(self):
+        for name in ("paired", "current"):
+            with self.subTest(snapshot=name):
+                self.check_pairs(name)
+
+    def check_pairs(self, name):
         manifest, roster = qcp_regression.load_suite()
         folder = qcp_regression.SUITE
-        summary = json.loads((folder / "paired.json").read_bytes())
-        path = folder / "paired.csv"
+        summary = json.loads((folder / f"{name}.json").read_bytes())
+        path = folder / f"{name}.csv"
         self.assertEqual(summary["paired_csv_sha256"], qcp_regression.sha(path))
         self.assertEqual(
             summary["runtime_source_sha256"],
@@ -39,15 +44,41 @@ class ExtraRegressionTests(unittest.TestCase):
             summary["inline"]["complete"], sum(int(r["inline_complete"]) for r in rows)
         )
         replays = {str(r["id"]): r for r in summary["baseline_replays"]}
+        retries = {
+            mode: {
+                str(r["id"]): r
+                for r in summary.get(mode + "_single_worker_replays", [])
+            }
+            for mode in ("inline", "modular")
+        }
+        outcomes = {"inline": Counter(), "modular": Counter()}
         for old, pair in zip(roster, rows, strict=True):
             for key in ("id", "source", "function", "spec"):
                 self.assertEqual(old[key], pair[key])
             self.assertEqual(old["status"], pair["baseline"])
             self.assertEqual(old["complete"], pair["baseline_complete"])
-            self.assertEqual(pair["inline_entry_sha256"], pair["modular_entry_sha256"])
+            left, right = pair["inline_entry_sha256"], pair["modular_entry_sha256"]
             self.assertEqual(
-                pair["entry"], "same" if pair["inline_entry_sha256"] else "neither"
+                pair["entry"],
+                {
+                    (True, True): "same",
+                    (False, False): "neither",
+                    (True, False): "inline_only",
+                    (False, True): "modular_only",
+                }[bool(left), bool(right)],
             )
+            entries = []
+            for mode in ("inline", "modular"):
+                retry = retries[mode].pop(old["id"], None)
+                if retry:
+                    self.assertEqual(pair[mode], "UNKNOWN")
+                    self.assertEqual(pair[mode + "_entry_sha256"], "")
+                    self.assertTrue(retry["entry_sha256"])
+                entries.append(
+                    retry["entry_sha256"] if retry else pair[mode + "_entry_sha256"]
+                )
+                outcomes[mode][retry["status"] if retry else pair[mode]] += 1
+            self.assertEqual(*entries)
             if (
                 old["trace_sha256"]
                 and old["trace_sha256"] != pair["inline_trace_sha256"]
@@ -56,6 +87,78 @@ class ExtraRegressionTests(unittest.TestCase):
                 self.assertEqual(replay["trace_sha256"], old["trace_sha256"])
                 self.assertEqual(replay["status"], old["status"])
         self.assertFalse(replays)
+        for mode, unmatched in retries.items():
+            self.assertFalse(unmatched)
+            if name == "current":
+                self.assertEqual(
+                    outcomes[mode], summary[mode + "_after_single_worker_retry"]
+                )
+
+    def test_modular_review_matches_both_snapshots_and_old_strict_runs(self):
+        folder = qcp_regression.SUITE
+        data = json.loads((folder / "current.json").read_bytes())
+        for key, file in (
+            ("review_sha256", "modular-review.csv"),
+            ("previous_snapshot_sha256", "paired.json"),
+        ):
+            self.assertEqual(data[key], qcp_regression.sha(folder / file))
+        for mode in ("inline", "modular"):
+            for flag in ("call_vc", "assertion_vc"):
+                self.assertIs(data[mode][flag], mode == "modular")
+
+        def table(name):
+            with (folder / name).open(encoding="utf-8", newline="") as stream:
+                return list(csv.DictReader(stream))
+
+        review = table("modular-review.csv")
+        replays = {str(r["id"]): r for r in data["old_both_vcs_replays"]}
+        same = Counter()
+        for old, new, row in zip(
+            table("paired.csv"), table("current.csv"), review, strict=True
+        ):
+            for key in ("id", "source", "function", "spec", "inline", "modular"):
+                self.assertEqual(row[key], new[key])
+            for mode in ("inline", "modular"):
+                self.assertEqual(row["previous_" + mode], old[mode])
+            self.assertEqual(row["previous_reason"], old["modular_reason"])
+            self.assertEqual(row["reason"], new["modular_reason"])
+            if (
+                row["old_both_entry_sha256"]
+                and row["old_both_entry_sha256"] == new["modular_entry_sha256"]
+            ):
+                same[row["old_both_vcs"] + "->" + row["modular"]] += 1
+            if row["old_both_vcs"] == "PASS" and row["modular"] != "PASS":
+                replay = replays.pop(row["id"])
+                self.assertNotEqual(
+                    row["old_both_entry_sha256"], new["modular_entry_sha256"]
+                )
+                self.assertEqual(replay["entry_sha256"], row["old_both_entry_sha256"])
+                self.assertEqual(replay["status"], "PASS")
+        self.assertFalse(replays)
+        self.assertEqual(data["same_entry_both_vcs"], same)
+        self.assertEqual(
+            data["extra_inline_both"],
+            Counter(r["extra_inline_both"] for r in review if r["extra_inline_both"]),
+        )
+        self.assertEqual(
+            data["previous_modular_both_vcs"]["statuses"],
+            Counter(r["old_both_vcs"] for r in review),
+        )
+        self.assertEqual(
+            data["boundary_check"],
+            Counter(r["callee_audit"] for r in review if r["callee_audit"]),
+        )
+        unknown = [r for r in review if r["previous_modular"] == "UNKNOWN"]
+        self.assertEqual(len(unknown), 209)
+        self.assertEqual(
+            data["old_modular_unknown"], Counter(r["modular"] for r in unknown)
+        )
+        passed = [r for r in unknown if r["previous_inline"] == "PASS"]
+        self.assertEqual(len(passed), 149)
+        self.assertEqual(
+            data["old_inline_pass_modular_unknown"],
+            Counter(r["modular"] for r in passed),
+        )
 
     def test_frozen_baseline_distinct_from_comparison(self):
         manifest, rows = qcp_regression.load_suite()
@@ -69,7 +172,12 @@ class ExtraRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             tasks = qcp_regression.prepare(manifest, included, folder, folder, folder)
-            self.assertTrue(all(j["auto_bind"] and "binds" not in j for _, j in tasks))
+            self.assertTrue(
+                all(
+                    j["binds"] == [{"id": "auto"}] and "auto_bind" not in j
+                    for _, j in tasks
+                )
+            )
             with self.assertRaisesRegex(ValueError, "Missing or changed"):
                 qcp_regression.prepare(manifest, rows, folder, folder, folder)
             (folder / "manifest.json").write_text(json.dumps(manifest))

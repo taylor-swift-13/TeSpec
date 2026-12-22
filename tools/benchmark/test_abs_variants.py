@@ -51,7 +51,7 @@ def main():
                 else: row['fulminate_test']={'status':'NOT_BUILT','wall_seconds':None,'resources':None,'tokens':0,'model_calls':0}
             for mode in ['off','on']:
                 dest=folder/('tespec-'+mode)
-                m=measure([sys.executable,'-m','spectest','run',qcp,'--function','abs','--binds',binds,'--execution-mode','all-boundaries','--output-dir',dest/'artifacts','--timeout','30','--compact','--backend','auto' if mode=='on' else 'native'],dest,timeout=90)
+                m=measure([sys.executable,'-m','spectest','run',qcp,'--function','abs','--binds',binds,'--call-vc', '--assertion-vc','--output-dir',dest/'artifacts','--timeout','30','--compact','--backend','auto' if mode=='on' else 'native'],dest,timeout=90)
                 p=dest/'artifacts/report.json'; m['report']=str(p.relative_to(ROOT)) if p.exists() else None
                 data=json.loads(p.read_text()) if p.exists() else {};m['statuses']=[r.get('status') for r in data.get('results',[])];m['status']=m['statuses'][0] if len(m['statuses'])==1 else 'ERROR';row['tespec_'+mode]=m
             save(cached,row);report['runs'].append(row);save(OUT/'results.json',report)

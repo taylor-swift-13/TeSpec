@@ -16,6 +16,22 @@ from spectest.layout_job import (
     validate_layout_context,
 )
 from spectest.core import run_job
+from tests.native_symbolic import symbolic_case
+
+
+def symbolic_layout_result(job, root, native):
+    """Check logical guard projections even when no concrete heap is available."""
+    from spectest.auto_route import run_auto
+
+    if native["results"][0]["status"] == "ERROR":
+        return native["results"][0]
+    item = symbolic_case(Path(job["source"]), root / "symbolic", job)
+    context = job["field_layout_context"]
+    guard = validate_layout_context(context, item["vc"], native["provenance"]["runtime_source_sha256"])
+    if guard:
+        item["auto_guard_recheck"] = guard
+    report = {"schema": "qcp-spectest-report/v1", "results": [item], "function": job["function"]}
+    return run_auto(report, root / "auto")["results"][0]
 
 
 class LayoutJobTest(unittest.TestCase):
@@ -56,7 +72,6 @@ class LayoutJobTest(unittest.TestCase):
                 "Coq 8.20 is required to compile complete predicate libraries"
             )
         try:
-            from spectest.auto_route import run_auto
             import z3  # noqa: F401
         except ImportError:
             self.skipTest("optional Z3 backend")
@@ -90,7 +105,7 @@ class LayoutJobTest(unittest.TestCase):
                         "source": str(src),
                         "function": "inspect",
                         "binds": [{"args": {"p": 4096}, "values": {}}],
-                        "qcp": {"vc_scope": "all-boundaries"},
+                        "qcp": {"call_vc": True, "assertion_vc": True},
                     }
                 )
             )
@@ -109,7 +124,7 @@ class LayoutJobTest(unittest.TestCase):
                 prepare_layout_job(job, ["ParcelCells"], dest, coqc_command=[compiler])
                 derived = dest / "job.json"
                 native = run_job(derived, dest / "native", backend="native")
-                result = run_auto(native, dest / "auto")["results"][0]
+                result = symbolic_layout_result(json.loads(derived.read_text()), dest, native)
                 self.assertEqual(
                     (result["status"], result["auto_route"]["entry"]["status"]),
                     (status, entry),
@@ -144,7 +159,6 @@ class LayoutJobTest(unittest.TestCase):
                 "Coq 8.20 is required to check the projection and its bindings"
             )
         try:
-            from spectest.auto_route import run_auto
             import z3  # noqa: F401
         except ImportError:
             self.skipTest("optional Z3 backend")
@@ -195,7 +209,7 @@ class LayoutJobTest(unittest.TestCase):
                 file = root / (label + ".json")
                 file.write_text(json.dumps(dict(config, function=function)))
                 native = run_job(file, root / (label + "-native"), backend="native")
-                return run_auto(native, root / (label + "-auto"))["results"][0]
+                return symbolic_layout_result(json.loads(file.read_text()), root / label, native)
 
             positive = run("check_tag", "checked", job)
             self.assertEqual(

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from .modes import (
-    EXECUTION_MODES, EXECUTION_STRATEGIES, normalize_execution_mode,
+    EXECUTION_STRATEGIES,
     normalize_execution_strategy,
 )
 
@@ -44,7 +44,7 @@ def _check_parser(prog: str = "qcp-spectest") -> argparse.ArgumentParser:
         description="Check a QCP-annotated implementation under concrete logic bindings.",
     )
     parser.add_argument(
-        "job", type=Path, help="JSON job containing spec+impl and binds"
+        "job", type=Path, help="JSON job containing source, function and optional binds"
     )
     parser.add_argument(
         "--output-dir",
@@ -183,37 +183,25 @@ def _run_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--binds",
         type=Path,
-        help="JSON bindings. Omit to generate one concrete test from Require.",
-    )
-    parser.add_argument(
-        "--auto-bind", action="store_true",
-        help="Complete partial binds from Require and check the concrete entry for either strategy",
+        help="JSON bindings array. Fix supplied inputs and infer missing values from Require.",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         help="artifact directory (default: .spectest/<source>-<function>)",
     )
-    parser.add_argument(
-        "--vc-scope", "--execution-mode", dest="execution_mode",
-        type=normalize_execution_mode,
-        choices=EXECUTION_MODES,
-        default="entry-exit",
-        help="entry-exit: entry contract, safety and final postcondition; "
-        "all-boundaries: also check intermediate annotations and call contracts. "
-        "Independent of execution strategy. Legacy aliases: expand, no-expand",
-    )
+    parser.add_argument("--call-vc", action="store_true",
+                        help="Check inline function-call boundaries (always on in modular)")
+    parser.add_argument("--assertion-vc", action="store_true",
+                        help="Check inline assertions and loop invariants (always on in modular)")
     parser.add_argument(
         "--execution", "--execution-strategy", dest="execution_strategy",
         type=normalize_execution_strategy,
         choices=EXECUTION_STRATEGIES,
         default="inline",
         help="inline: execute bodies and loop iterations; modular: retain symbolic "
-        "states at contract, invariant and assertion boundaries. Calls without "
-        "bodies use their contracts and retain symbolic results in both strategies",
-    )
-    parser.add_argument(
-        "--annotation-policy", choices=("ignore", "check-preserve", "qcp")
+        "states at contract, invariant and assertion boundaries. Inline may model "
+        "declaration-only calls using checked concrete effects.",
     )
     parser.add_argument(
         "--instance-trace",
@@ -264,13 +252,6 @@ def _run_source(argv: list[str]) -> int:
     args = _run_parser().parse_args(argv)
     try:
         source = args.source.expanduser().resolve()
-        payload = ([{"id": "auto", "args": {}, "values": {}}] if args.binds is None
-                   else json.loads(args.binds.expanduser().read_text(encoding="utf-8")))
-        binds = payload.get("binds") if isinstance(payload, dict) else payload
-        if not isinstance(binds, list):
-            raise JobError(
-                "binds file must be a JSON array or an object with a binds array"
-            )
         output_dir = (
             args.output_dir.expanduser().resolve()
             if args.output_dir is not None
@@ -280,27 +261,26 @@ def _run_source(argv: list[str]) -> int:
         job = {
             "source": str(source),
             "function": args.function,
-            "binds": binds,
             "output_dir": str(output_dir),
             "qcp": {
                 "qcip_root": str(args.qcip_root.expanduser().resolve()),
                 "binary": str(args.qcp_binary.expanduser().resolve()),
                 "architecture_bits": args.architecture_bits,
-                "loop_unroll_limit": args.loop_unroll_limit,
-                "vc_scope": args.execution_mode,
+                "loop_unroll_limit": args.loop_unroll_limit if args.loop_unroll_limit is not None else 64,
+                "call_vc": args.call_vc or args.execution_strategy == "modular",
                 "execution": args.execution_strategy,
-                "annotation_policy": args.annotation_policy,
+                "assertion_vc": args.assertion_vc or args.execution_strategy == "modular",
                 "instance_trace": args.instance_trace,
                 "call_depth_limit": args.call_depth_limit,
                 "include_dirs": args.include_dir,
                 "timeout_seconds": args.timeout,
             },
         }
-        if args.auto_bind or args.binds is None:
-            job["auto_bind"] = True
-        job["qcp"]["loop_unroll_limit"] = (
-            args.loop_unroll_limit if args.loop_unroll_limit is not None else 64
-        )
+        if args.binds is not None:
+            payload = json.loads(args.binds.expanduser().read_text(encoding="utf-8"))
+            if not isinstance(payload, list):
+                raise JobError("binds file must contain a JSON array of bindings")
+            job["binds"] = payload
         if args.spec_file is not None:
             job["spec_file"] = str(args.spec_file.expanduser().resolve())
         if args.spec is not None:
@@ -521,7 +501,7 @@ def main(argv: list[str] | None = None) -> int:
             epilog=(
                 "Commands:\n"
                 "  analyze                   Analyze specs and create a binds template\n"
-                "  run                       Test a source file with binds\n"
+                "  run                       Test a source file with optional binds\n"
                 "  check                     Replay a saved job\n"
                 "  routes                    Run Auto on native residuals (compare ITP with --route both)\n"
                 "  prepare-layout-job        Bind selected Coq libraries to a job layout\n"

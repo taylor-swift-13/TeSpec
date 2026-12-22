@@ -654,12 +654,12 @@ def main():
                 config = load(job)["qcp"]
                 if (
                     sha(executed) != declared["sha256"]
-                    or config["vc_scope"] != "all-boundaries"
+                    or not (config["call_vc"] and config["assertion_vc"])
                     or config["execution"] != mode
                 ):
                     raise ValueError("unexpected source or VC scope")
                 policy[mode] = {
-                    "vc_scope": config["vc_scope"],
+                    "vc_scope": "all-boundaries",
                     "strategy": config["execution"],
                     "native_report_sha256": r["strategies"][mode]["native_report_sha256"],
                     "auto": r["strategies"][mode]["auto"],

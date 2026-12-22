@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ import time
 import unittest
 
 from spectest.core import _run_measured, bundled_qcip_root, run_job
+from tests.native_symbolic import symbolic_case
 from spectest.rocq_predicates import (
     emit_rules,
     emit_pure_projection_rules,
@@ -35,7 +37,7 @@ class ResourceMeasurementTests(unittest.TestCase):
                 metrics_path=root / "rss",
             )
             self.assertEqual(completed.returncode, 3)
-            if Path("/usr/bin/time").is_file():
+            if shutil.which("gtime" if sys.platform == "darwin" else "/usr/bin/time"):
                 self.assertIsInstance(rss, int)
                 self.assertGreater(rss, 0)
                 self.assertIsInstance(cpu, float)
@@ -265,7 +267,7 @@ EX q: Z, “ (0 <= n /\ n <= 8) /\ q = n ” && p # Int |-> q."""
                         record=bool(declaration), explicit=explicit, mode=mode
                     ):
                         result = self.run_source(
-                            source, mode, annotation_policy="check-preserve"
+                            source, mode, assertion_vc=True
                         )
                         self.assertEqual(
                             result["status"], "PASS" if explicit else "FAIL", result
@@ -698,10 +700,10 @@ end."""
                 goal = (root / "vc/input_goal.v").read_text()
                 witnesses = set(re.findall(r"\(([A-Za-z_]\w*):\s*\(@list Z\)\)", goal))
                 self.assertEqual(len(witnesses), 2, goal)
-                pointers = re.findall(r"\(tag ([pq]_pre) ([A-Za-z_]\w*)\s*\)", goal)
+                pointers = re.findall(r"\(tag ([pq]) ([A-Za-z_]\w*)\s*\)", goal)
                 by_pointer = {pointer: witness for pointer, witness in pointers}
-                self.assertEqual(set(by_pointer), {"p_pre", "q_pre"}, goal)
-                self.assertNotEqual(by_pointer["p_pre"], by_pointer["q_pre"], goal)
+                self.assertEqual(set(by_pointer), {"p", "q"}, goal)
+                self.assertNotEqual(by_pointer["p"], by_pointer["q"], goal)
 
     def test_shared_base_offsets_simplify_without_binding_the_base(self):
         requirements = (
@@ -981,7 +983,7 @@ end."""
                             "qcp": {
                                 "binary": CANDIDATE,
                                 "qcip_root": str(bundled_qcip_root()),
-                                "execution_mode": mode,
+                                "call_vc": mode == "all-boundaries", "assertion_vc": mode == "all-boundaries",
                                 "instance_trace": True,
                             },
                         }
@@ -1034,6 +1036,7 @@ end."""
                 (return_vc,) = [
                     v for v in execution["spec_test"]["vc_results"] if v["kind"] == "return"
                 ]
+                address = result["arguments"]["p"]
                 cell = rf"\bstore\(\s*{address}\s*,\s*9\s*,\s*signed\s+int\s*\)"
                 for side in ("path", "goal"):
                     self.assertRegex(return_vc[side], cell)
@@ -1209,27 +1212,22 @@ end."""
             self.assertEqual(result["reason"], "missing_function_contract")
 
     def run_source(self, source, mode, spec=None, values=None, **options):
+        # These sac tests exercise symbolic parameters, shape cells and
+        # declaration-only satisfiability, before TeSpec generates inputs.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "input.c"
             path.write_text(source)
-            job = root / "job.json"
-            job.write_text(
-                json.dumps(
-                    {
-                        "source": str(path),
-                        "function": "sample",
-                        "binds": [{"id": "one", "values": values or {}, "spec": spec}],
-                        "qcp": {
-                            "binary": CANDIDATE,
-                            "qcip_root": str(bundled_qcip_root()),
-                            "execution_mode": mode,
-                            **options,
-                        },
-                    }
-                )
-            )
-            return run_job(job, root / "output", backend="native")["results"][0]
+            return symbolic_case(path, root / "raw", {
+                "function": "sample",
+                "binds": [{"values": values or {}, "spec": spec}],
+                "qcp": {
+                    "binary": CANDIDATE, "qcip_root": str(bundled_qcip_root()),
+                    "call_vc": mode == "all-boundaries",
+                    "assertion_vc": mode == "all-boundaries",
+                    **options,
+                },
+            })
 
     def test_contract_cannot_forget_executed_memory_write(self):
         for forgotten in (False, True):
@@ -1293,8 +1291,8 @@ end."""
             "int sample(void) /*@ Require emp Ensure __return == 4 && emp */ "
             "{ int x = 3; /*@ Assert x == 99 */ x = x + 1; return x; }"
         )
-        ignored = self.run_source(source, "entry-exit", annotation_policy="ignore")
-        checked = self.run_source(source, "entry-exit", annotation_policy="check-preserve")
+        ignored = self.run_source(source, "entry-exit", assertion_vc=False)
+        checked = self.run_source(source, "entry-exit", assertion_vc=True)
         self.assertEqual(ignored["status"], "PASS", ignored)
         self.assertEqual(checked["status"], "FAIL", checked)
         self.assertEqual(checked["phases"]["postcondition"], "PASS", checked)
@@ -1320,7 +1318,7 @@ end."""
             for mode in ("entry-exit", "all-boundaries"):
                 with self.subTest(assertion=assertion, mode=mode):
                     result = self.run_source(
-                        source, mode, annotation_policy="check-preserve"
+                        source, mode, assertion_vc=True
                     )
                     self.assertEqual(result["status"], expected, result)
                     self.assertEqual(result["phases"]["execution"], "PASS", result)
@@ -1368,7 +1366,7 @@ end."""
             for mode in ("entry-exit", "all-boundaries"):
                 with self.subTest(assertion=assertion, statement=statement, mode=mode):
                     result = self.run_source(
-                        source, mode, annotation_policy="check-preserve"
+                        source, mode, assertion_vc=True
                     )
                     self.assertEqual(result["status"], expected, result)
                     self.assertEqual(result["phases"]["execution"], "PASS", result)
@@ -1385,7 +1383,7 @@ end."""
             for mode in ("entry-exit", "all-boundaries"):
                 with self.subTest(second_value=second_value, mode=mode):
                     result = self.run_source(
-                        source, mode, annotation_policy="check-preserve"
+                        source, mode, assertion_vc=True
                     )
                     self.assertEqual(result["status"], expected, result)
                     self.assertEqual(result["phases"]["execution"], "PASS", result)
@@ -1404,7 +1402,7 @@ end."""
         for mode in ("entry-exit", "all-boundaries"):
             with self.subTest(mode=mode):
                 result = self.run_source(
-                    source, mode, annotation_policy="check-preserve"
+                    source, mode, assertion_vc=True
                 )
                 self.assertEqual(result["status"], "PASS", result)
 
@@ -1523,16 +1521,25 @@ end."""
             result = self.run_source(source, mode, values={"n": 2})
             self.assertEqual(result["status"], "PASS", result)
 
-    def test_shape_cells_are_fresh_symbolic_values(self):
-        result = self.run_source(
-            "int sample(int *p) /*@ Require IntArray::full_shape(p, 2) "
-            "Ensure __return == 0 && IntArray::full_shape(p, 2) */ "
-            "{ return p[0] + p[1]; }",
-            "entry-exit",
-        )
-        self.assertEqual(result["phases"]["precondition"], "SAT", result)
-        self.assertEqual(result["status"], "FAIL", result)
-        self.assertEqual(result["phases"]["postcondition"], "UNKNOWN", result)
+    def test_shape_cells_have_distinct_addresses_and_checked_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "input.c").write_text(
+                "int sample(int *p) /*@ Require IntArray::full_shape(p, 2) "
+                "Ensure __return == 0 && IntArray::full_shape(p, 2) */ "
+                "{ return p[0] + p[1]; }"
+            )
+            job = root / "job.json"
+            job.write_text(json.dumps({"source": "input.c", "function": "sample",
+                                       "qcp": {"binary": CANDIDATE}}))
+            result, = run_job(job, root / "out", backend="native")["results"]
+            state = result["instance"]
+            cells = state["initial_memory"]
+            self.assertEqual(len({c["address"] for c in cells}), 2)
+            self.assertEqual(sum(c["value"] for c in cells), state["return_value"])
+            self.assertTrue(state["complete"])
+            self.assertEqual(result["status"], "FAIL")
+            self.assertEqual(result["phases"]["postcondition"], "FAIL")
 
     def test_repeated_contract_calls_use_updated_contents(self):
         source = (

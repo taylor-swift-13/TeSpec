@@ -48,7 +48,8 @@ def main() -> int:
                 "qcp": {
                     "binary": str(args.binary.resolve()),
                     "qcip_root": str(args.examples.resolve().parent),
-                    "execution_mode": mode,
+                    "call_vc": mode == "all-boundaries",
+                    "assertion_vc": mode == "all-boundaries",
                     "timeout_seconds": 10,
                 },
             }

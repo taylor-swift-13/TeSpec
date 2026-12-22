@@ -353,7 +353,7 @@ def audit_job(path, *, visibility=None, case_ids=None):
     )
     specs = {
         case.spec
-        for case in core._job_bind_cases(job)[1]
+        for case in core._job_bind_cases(job)
         if case_ids is None or case.case_id in case_ids
     }
     selected = "\n".join(

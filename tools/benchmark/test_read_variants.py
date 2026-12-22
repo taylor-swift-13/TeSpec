@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Run finite tests for read variants; never invoke universal verification."""
 from pathlib import Path
-import collections, datetime, hashlib, json, os, re, signal, subprocess, sys, tempfile, threading, time
+import collections, datetime, hashlib, json, os, re, signal, subprocess, sys, tempfile, time
 
 ROOT = Path(__file__).resolve().parents[2]
 GROUP = ROOT / 'benchmark/programs/read'
 OUT = ROOT / 'benchmark/results/read/20261015-variants'
-from cn_toolchain import SWITCH, CN, ENV, installed_identity
+from cn_toolchain import CN, ENV, installed_identity
 PAIRS = {
     'cn_original:read': 'qcp_existing:da492a72f5083bc517fc',
     'cn_original:read.broken': 'qcp_existing:5f0745ae2e1e60380a4b',
@@ -111,7 +111,7 @@ def main():
                 else:
                     row['fulminate_test'] = {'status': 'NOT_BUILT', 'exit_code': None, 'wall_seconds': None, 'resources': None, 'tokens': 0, 'model_calls': 0}
             native_out = folder / 'tespec/artifacts'
-            row['tespec'] = measure([sys.executable, '-m', 'spectest', 'run', qcp_source, '--function', 'read', '--binds', binds_path, '--execution-mode', 'all-boundaries', '--output-dir', native_out, '--timeout', '30', '--compact'], folder / 'tespec', timeout=90)
+            row['tespec'] = measure([sys.executable, '-m', 'spectest', 'run', qcp_source, '--function', 'read', '--binds', binds_path, '--call-vc', '--assertion-vc', '--output-dir', native_out, '--timeout', '30', '--compact'], folder / 'tespec', timeout=90)
             result = native_out / 'report.json'
             row['tespec']['statuses'] = [x.get('status') for x in json.loads(result.read_text()).get('results', [])] if result.exists() else []
             row['tespec']['report'] = result.relative_to(ROOT).as_posix() if result.exists() else None

@@ -231,7 +231,7 @@ Ltac bound_post :=
     )
     lemmas = [
         f"Lemma checked_{i} : {root}.\nProof. unfold {root}. "
-        f"{facts}first [solve [timeout 4 bound_post] | original]. Qed.\n"
+        f"{facts}first [solve [timeout 8 bound_post] | original]. Qed.\n"
         for i, root in enumerate(roots)
     ]
     return _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
@@ -395,6 +395,27 @@ def _admit(original, pending, timeout_ms):
                 or "several files in path" in attempt.get("compiler_message", "")
             ):
                 break
+    # A missing heap witness does not refute Require. For a fully fixed
+    # input, only a proof of the negated original entry can reject it.
+    remaining = int((deadline - time.monotonic()) * 1000)
+    if remaining > 0 and original.get("generated_inputs") == []:
+        from .auto_entry_decide import decide_entry
+
+        entry, = original["preconditions"]
+        target = "proof_of_" + entry["goal"]
+        decision = decide_entry(original, {target}, remaining)
+        if (decision and decision.get("status") == "UNSAT"
+                and decision.get("certificate") == "KERNEL_CHECKED"
+                and decision.get("targets") == [target]):
+            return {
+                **original,
+                "entry_match": {"status": "REJECTED", "proof": decision, "attempts": attempts},
+                "status": "INVALID", "overall": "INVALID",
+                "reason": "bindings_violate_require", "test_result": None,
+                "precondition_result": "UNSAT",
+                "phases": {**original["phases"], "precondition": "UNSAT"},
+                "preconditions": [{**entry, "status": "UNSAT", "proof": "auto-decide"}],
+            }
     return {**original, "entry_match": {"status": "UNKNOWN", "attempts": attempts}}
 
 

@@ -116,49 +116,19 @@ class RunCertificateTests(unittest.TestCase):
             "binds": [{"id": "head_one_successor", "args": {"element": 7, "n": 4096},
                        "values": {"h": 10, "p": 0, "q": 12288, "ll": [], "lr": [20]}}],
             "qcp": {"binary": str(repo / "bin/tespec-symexec"), "execution_strategy": "modular",
-                    "execution_mode": "all-boundaries",
+                    "call_vc": True, "assertion_vc": True,
                     "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),
                                      str(repo / "arxiv/benchmark-support/selection/qcp-migration/supplemental/dll_add_orig")]},
         }))
         auto = run_job(job, self.root / "run", backend="native")
         case = auto["results"][0]
-        self.assertEqual(case["reason"], "precondition_requires_proof", case)
-        roots = ["proof_of_add_precondition_wit_1"]
-        self.assertEqual(auto["itp_vcs"][0]["goals"], roots)
-        request = prepare_run_certificates(self.root / "run/report.json", self.root / "proof",
-                                           decision_only=True)
-        text = Path(request["editable"][0]).read_text()
-        self.assertIn("Lemma proof_of_add_precondition_wit_1", text)
-        self.assertEqual(text.count("Lemma "), 1)
-        checked, calls = self.check(request)
-        self.assertEqual(calls, 1)
-        updated = checked["results"][0]
-        self.assertEqual(updated["status"], "PASS")
-        self.assertEqual(updated["evidence"]["certificate"], "CHECKED_DECISION_VCS")
-        self.assertEqual(updated["evidence"]["kernel_checked_goals"], roots)
-        self.assertEqual(updated["vc_results"], case["vc_results"])
-        self.assertEqual(updated["vc"], case["vc"])
-        self.assertEqual(checked["itp_vcs"], [])
-
-        # Old binaries also report seven VALID path VCs and one entry root,
-        # but they supply no printer identity for any of the seven diagnostics.
-        automatic = json.loads((self.root / "run/report.json").read_text())
-        old = automatic["results"][0]
-        stdout = Path(old["stdout"])
-        native = json.loads(stdout.read_text())
-        for records in (old["vc_results"], native["spec_test"]["vc_results"]):
-            for row in records:
-                row.pop("proof_roots")
-        stdout.write_text(json.dumps(native))
-        old_report = self.root / "old.json"
-        old_report.write_text(json.dumps(automatic))
-        fallback = prepare_run_certificates(old_report, self.root / "old-proof", decision_only=True)
-        work = json.loads(Path(fallback["manifest"]).read_text())["certificates"][0]
-        self.assertIsNone(work["selected_decision_roots"])
-        self.assertGreater(Path(fallback["editable"][0]).read_text().count("Lemma "), 1)
-        completed, _ = self.check(fallback)
-        self.assertEqual(completed["results"][0]["status"], "PASS")
-        self.assertEqual(completed["results"][0]["vc_results"], old["vc_results"])
+        # A proof of satisfiability cannot substitute for observing the
+        # initial heap and running the previously blocked continuation.
+        self.assertEqual(case["reason"], "concrete_entry_unavailable", case)
+        self.assertFalse(case["instance"].get("entry_confirmed"))
+        self.assertEqual(auto["itp_vcs"], [])
+        self.assertIn("proof_of_add_precondition_wit_1", case["vc"]["residual_goals"])
+        self.assertTrue(Path(case["vc"]["manifest"]).is_file())
 
     def test_partial_decision_requires_matching_auto_receipt(self):
         from spectest.core import run_job
@@ -169,13 +139,15 @@ class RunCertificateTests(unittest.TestCase):
         source.write_text(
             '#include "verification_stdlib.h"\n#include "int_array_def.h"\n'
             'int f(int *p) /*@ With xs Require IntArray::full(p,2,xs) '
-            'Ensure data_at(p,int,7) * data_at(p+1,int,9) */ { return 0; }\n'
+            'Ensure IntArray::full_shape(p,2) */ { int i=0; '
+            '/*@ Inv 0 <= i && i <= 2 && p == p@pre && IntArray::full(p,2,xs) */ '
+            'while(i<2) {i++;} return 0; }\n'
         )
         job = self.root / "cells.json"
         job.write_text(json.dumps({
             "source": str(source), "function": "f",
             "binds": [{"id": "cells", "args": {"p": 4096}, "values": {"xs": [7, 9]}}],
-            "qcp": {"binary": str(repo / "bin/tespec-symexec"),
+            "qcp": {"binary": str(repo / "bin/tespec-symexec"), "execution": "modular",
                     "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human")]},
         }))
         case = run_job(job, self.root / "run")["results"][0]

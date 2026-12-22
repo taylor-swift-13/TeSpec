@@ -1,6 +1,6 @@
 ---
 name: qcp-spec-test
-description: Test QCP-annotated C programs with partial logical instances, execute loops and calls symbolically, and optionally complete unresolved verification conditions through per-execution proof tasks and an independent certificate controller.
+description: Test QCP-annotated C programs with partial logical instances, run concrete inputs inline or reason across contract boundaries, and optionally complete unresolved verification conditions through per-execution proof tasks and an independent certificate controller.
 ---
 
 # QCP Spec Test
@@ -21,24 +21,20 @@ runtime; the packaged default is 32-bit.
 2. Run `python3 -m spectest analyze SOURCE --function FUNCTION --write-binds BINDS`.
    Add `--spec-file SPEC` when appropriate. Read
    [binding rules](references/binds.md) when constructing or interpreting binds.
-   Bind logical contents to describe the input heap. Pointer C arguments may
-   be omitted or explicitly symbolic; numeric addresses are optional test
-   constraints, not prerequisites for heap ownership. Follow analysis metadata
-   for required non-pointer arguments and logical variables.
-3. Choose the execution strategy and VC coverage independently.
-   The default `inline` strategy follows available bodies and loop iterations.
-   `modular` uses contracts and loop invariants to carry the symbolic state.
-   In either strategy a call with only a declaration uses its contract.
-   `entry-exit` checks safety and the final postcondition.
-   `all-boundaries` also checks visited annotations and call boundaries.
+   Supply only the C arguments, logical values or type parameters to fix.
+   Both strategies infer missing inputs and check the original Require.
+3. The default `inline` strategy follows available bodies and loop iterations.
+   Enable `--call-vc` for call contracts and `--assertion-vc` for assertions
+   and loop invariants. Both are off by default. The `modular` strategy
+   always checks both and continues from symbolic boundary states.
 4. Execute all binds:
 
    ```bash
    python3 -m spectest run SOURCE --function FUNCTION --binds BINDS \
-     --vc-scope all-boundaries --output-dir OUTPUT
+     --call-vc --assertion-vc --output-dir OUTPUT
    ```
 
-   A declaration-only test target supports a Require-only test. Loop/call limits
+   A declaration-only target lacks an observable exit. Loop/call limits
    and unresolved symbolic operations retain the status reported by the executor. Increase
    budgets only when justified by the intended input.
 
@@ -85,16 +81,15 @@ Report per-case bindings, scope, status and artifact path. Distinguish:
 
 - automatic QCP/SMT acceptance, relative to the executor/solver trusted base;
 - independently checked certificates, with their exact goals or full interface;
-- FAIL with an UNSAT entry condition;
+- INVALID for a fully specified input that violates Require,
+- UNKNOWN when a generated candidate is rejected,
 - FAIL with an execution counterexample;
 - CRASH with the confirmed program fault and its reason;
 - UNKNOWN for unresolved permissions and ERROR for tool failures.
 
-A successful partial instance establishes the checked properties for its
-represented initial states, under the recorded execution semantics and proof
-scope. It is not unrestricted verification of every input. Require-only
-success does not claim that the function executed. Ignored annotations remain
-NOT_RUN.
+A successful case covers the resolved input under the recorded execution
+strategy. Only a complete inline observation provides the actual return and
+final heap. Modular results describe reasoning from a confirmed entry.
 
 Retain automatic wall/CPU time and peak process RSS. For proof assistance,
 record elapsed time, process resources, attempt outcomes, and token usage from
