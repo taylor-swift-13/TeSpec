@@ -112,22 +112,21 @@ Ltac singleton_facts :=
    value and the comparison must hold for every alternative. *)
 Ltac measured_witness :=
   hnf; eexists; split; [ | reflexivity ]; split.
-Ltac finite_witness :=
-  let xs := constr:((ELEMENTS)%list : list Z) in
+Ltac finite_using xs :=
   first [solve [reflexivity | discriminate | left; reflexivity]
         | solve [hnf; repeat split; first [reflexivity | discriminate
                                           | solve [repeat constructor; discriminate]]]
         | hnf; lazymatch goal with
-          | |- exists _ : list (list Z), _ => exists (xs :: nil)%list; finite_witness
-          | |- exists _ : list Z, _ => exists xs; finite_witness
-          | |- _ /\ _ => split; finite_witness
+          | |- exists _ : list (list Z), _ => exists (xs :: nil)%list; finite_using xs
+          | |- exists _ : list Z, _ => exists xs; finite_using xs
+          | |- _ /\ _ => split; finite_using xs
           | |- forall _, _ => intros; singleton_facts; first [reflexivity | lia]
           end].
 Ltac bound_pure :=
   first [solve [reflexivity]
         | solve [hnf; exists tt; split; [exact I | hnf; intros; assumption]]
         | solve [hnf; eexists; split; [reflexivity | hnf; intros; assumption]]
-        | solve [measured_witness; finite_witness]
+        | solve [measured_witness; let xs := constr:((ELEMENTS)%list : list Z) in finite_using xs]
         | solve [hnf; exists (@nil _); certify]
         | solve [hnf; exists 0%Z, 1%Z; certify]
         | solve [lazymatch goal with
@@ -270,18 +269,23 @@ Proof. INTRO intros state mem; match_entry state mem. Qed.
 """
 
 
-def _matcher(values=()):
-    stores = " ".join(
+def _store_symbols():
+    return " ".join(
         f"naive_C_Rules.{prefix}store_{ty}"
         for ty in _STORES.values()
         for prefix in ("", "undef_")
     )
-    return _MATCH.replace("STORES", stores).replace(
+
+
+def _matcher(values=()):
+    return _MATCH.replace("STORES", _store_symbols()).replace(
         "ELEMENTS", " :: ".join([*values, "nil"])
     )
 
 
-def bound_post_program(roots, final, bindings, sizes, *, imported=""):
+def bound_post_program(
+    roots, final, bindings, sizes, *, imported="", returned=None, check_return=True
+):
     """Use the actual final heap to propose witnesses for the unmodified VC."""
     from .auto_post_views import size_checks, witness_tactic
 
@@ -302,11 +306,17 @@ Ltac bound_post :=
   end.
 """
     )
+    observed = ""
+    if check_return:
+        from .auto_observed import observed_tactics
+
+        tactics += observed_tactics(final, bindings, returned, _store_symbols())
+        observed = "solve [timeout 8 observed_return] | "
     tactics += imported
     expansion = "solve [timeout 3 expand_target] | " if imported else ""
     lemmas = [
         f"Lemma checked_{i} : {root}.\nProof. unfold {root}. "
-        f"{facts}first [{expansion}solve [structural_entailment] | solve [timeout 8 bound_post] | original]. Qed.\n"
+        f"{facts}first [{observed}{expansion}solve [structural_entailment] | solve [timeout 8 bound_post] | original]. Qed.\n"
         for i, root in enumerate(roots)
     ]
     return _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)

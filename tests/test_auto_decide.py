@@ -1,22 +1,21 @@
 """Exercise the decision procedure on original QCP roots with a real Coq checker."""
 
-from copy import deepcopy
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
 
 from spectest.auto_decide import prove_original_decide
 from spectest.auto_decide_negative import refute_original_decide
 from spectest.auto_route import run_auto
 from spectest.core import run_job
-
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -76,6 +75,60 @@ class AutoDecideTests(unittest.TestCase):
         call = re.search(r"\(" + re.escape(name) + argument * arity + r"\s*\)", source)
         self.assertIsNotNone(call, f"missing {name} application in frozen goal")
         return call
+
+    def test_bound_return_and_store_check_the_original_higher_order_post(self):
+        library = self.root / "dependencies/coq/Resume.v"
+        library.write_text(
+            r"""From Coq Require Import ZArith.
+Definition applies (n : Z) (k : Z -> unit -> Prop) :=
+  exists s : unit, True /\ forall r t, r = n /\ s = t -> k r t.
+Definition accepted (n : Z) := applies n (fun r _ => r = 7%Z).
+"""
+        )
+        source = self.root / "update.c"
+        source.write_text(
+            """#include "verification_stdlib.h"
+/*@ Import Coq Require Import Resume */
+/*@ Extern Coq (accepted : Z -> Prop) */
+int update(int *p, int delta, int value)
+/*@ Require data_at(p, int, 3)
+    Ensure accepted(__return) && data_at(p, int, 7) */
+{
+    *p = value;
+    return value + delta;
+}
+"""
+        )
+        job = json.loads((self.root / "job.json").read_text())
+        job.update(
+            source=str(source),
+            function="update",
+            binds=[
+                {"id": name, "args": {"p": 4096, "delta": delta, "value": value}}
+                for name, delta, value in [
+                    ("correct", 0, 7),
+                    ("wrong_return", -1, 7),
+                    ("wrong_cell", 1, 6),
+                ]
+            ],
+        )
+        path = self.root / "update.json"
+        path.write_text(json.dumps(job))
+        report = run_job(path, self.root / "update", backend="auto")
+        correct, wrong_return, wrong_cell = report["results"]
+        for result, ret, value in zip(
+            report["results"], (7, 6, 7), (7, 7, 6), strict=True
+        ):
+            instance = result["instance"]
+            self.assertTrue(instance["complete"], result["reason"])
+            self.assertEqual(instance["return_value"], ret)
+            self.assertEqual(instance["final_memory"][0]["value"], value)
+        self.assertEqual(correct["status"], "PASS", correct["reason"])
+        (post,) = [v for v in correct["vc_results"] if v["kind"] == "return"]
+        self.assertEqual(post["auto_decision"]["certificate"], "KERNEL_CHECKED")
+        for wrong in (wrong_return, wrong_cell):
+            self.assertIn(wrong["status"], ("UNKNOWN", "FAIL"))
+            self.assertNotEqual(wrong["phases"]["postcondition"], "PASS")
 
     def test_original_concrete_proposition_drives_public_auto_verdict(self):
         original = deepcopy(self.native)

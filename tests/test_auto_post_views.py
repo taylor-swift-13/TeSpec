@@ -89,6 +89,28 @@ class MemoryViewTests(unittest.TestCase):
         hints["records"][0]["ctor"] = "pair_of). Abort. ("
         self.assertNotIn("Abort", str(list_terms(final, hints)))
 
+    def test_return_length_counts_elements_and_stays_within_a_run(self):
+        chars = [cell(i, x, "char") for i, x in enumerate([65, 66, 0], 4)]
+        chars.extend([cell(7, -1, "signed char"), cell(8, 7)])
+        self.assertEqual(list(scalar_runs(chars)), [[65, 66, 0], [-1], [7]])
+        terms = list_terms(chars, {}, returned=2)
+        self.assertIn("((65) :: (66) :: nil)%list", terms)
+        self.assertIn("((66) :: (65) :: nil)%list", terms)
+        for wrong in (True, 0, 4, -1, None):
+            self.assertEqual(list_terms(chars, {}, wrong), list_terms(chars, {}))
+        cells = [cell(4 * n, n) for n in range(1, 7)]
+        hints = {"prior": [{"ctor": "pair_of", "args": [0, 0]}]}
+        terms = list_terms(cells, hints, returned=2)
+        self.assertIn("((pair_of (3) (4)) :: (pair_of (1) (2)) :: nil)%list", terms)
+
+    def test_record_names_are_opaque_to_program_generation(self):
+        from spectest.auto_observed import observed_tactics
+
+        hint = {"input": [{"ctor": "STORES", "args": [7]}]}
+        tactics = observed_tactics([cell(4, 9)], hint, 1, "store_int")
+        self.assertIn("finite_using (((STORES (9)) :: nil)%list", tactics)
+        self.assertNotIn("(store_int (9))", tactics)
+
     def test_resolving_imports_cannot_change_an_execution(self):
         original = {
             "status": "UNKNOWN",
@@ -285,3 +307,52 @@ Definition obligation :=
         ]:
             invalid = self.compile_goal(wrong + program)
             self.assertNotEqual(invalid.returncode, 0)
+
+    def test_return_continuation_and_prefix_must_hold_on_the_same_heap(self):
+        program = bound_post_program(
+            ["obligation"],
+            [cell(128, 9), cell(132, 3), cell(136, 5)],
+            {},
+            {},
+            returned=2,
+        )
+        goal = r"""Definition resumes (n : Z) (k : Z -> unit -> Prop) :=
+  exists s : unit, True /\ forall r t, r = n /\ s = t -> k r t.
+Definition obligation :=
+  128 # Int |-> 9 ** 132 # Int |-> 3 ** 136 # Int |-> 5
+  |-- EX (xs : list Z),
+      “ resumes 2 (fun r _ => r = Zlength xs /\ xs = (3 :: 9 :: nil)%list) ” &&
+      (128 # Int |-> 9 ** 132 # Int |-> 3 ** 136 # Int |-> 5).
+"""
+        valid = self.compile_goal(goal + program)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        _verified_assumptions(valid.stdout, 1)
+        # Keep the very same (correct) hints while corrupting the original VC.
+        for wrong in (
+            goal.replace("resumes 2", "resumes 1"),
+            goal.replace("3 :: 9", "3 :: 8"),
+            goal.replace("|-> 5", "|-> 6", 1),
+        ):
+            invalid = self.compile_goal(wrong + program)
+            self.assertNotEqual(invalid.returncode, 0)
+
+    def test_feasible_witness_alone_does_not_prove_an_optimum(self):
+        program = bound_post_program(["obligation"], [], {}, {}, returned=2)
+        goal = r"""Definition optimal (n : Z) :=
+  exists score : Z,
+    ((exists xs : list Z,
+      (List.Forall (fun i => 0 <= i < 2) xs /\
+       (forall i j, 0 <= i /\ i < j /\ j < Zlength xs ->
+        Znth i xs 0 < Znth j xs 0)) /\ Zlength xs = score) /\
+     (forall xs : list Z,
+       List.Forall (fun i => 0 <= i < 2) xs ->
+       (forall i j, 0 <= i /\ i < j /\ j < Zlength xs ->
+        Znth i xs 0 < Znth j xs 0) -> Zlength xs <= score)) /\ score = n.
+Definition obligation := emp |-- “ optimal 2 ” && emp.
+"""
+        valid = self.compile_goal(goal + program)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        _verified_assumptions(valid.stdout, 1)
+        # The singleton is feasible, but the list [0,1] scores higher.
+        invalid = self.compile_goal(goal.replace("optimal 2", "optimal 1") + program)
+        self.assertNotEqual(invalid.returncode, 0)

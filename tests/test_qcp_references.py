@@ -105,6 +105,53 @@ class ActiveSuiteTests(unittest.TestCase):
             summary["inline"]["complete"], sum(int(r["inline_complete"]) for r in rows)
         )
 
+    def test_return_replay_keeps_the_input_and_distinguishes_proof_from_model(self):
+        folder = suite.ACTIVE
+        summary = json.loads((folder / "results.json").read_bytes())
+        self.assertEqual(
+            summary["references_sha256"], summary["previous"]["references_sha256"]
+        )
+        with (folder / "results.csv").open(newline="") as f:
+            focus = {
+                row["id"]: row
+                for row in csv.DictReader(f)
+                if row["previous_inline"] == "UNKNOWN"
+                and row["previous_inline_complete"] == "1"
+            }
+        comparison = summary["comparison"]
+        self.assertEqual(len(focus), 35)
+        self.assertEqual(set(focus), set(comparison["return_evidence"]))
+        for mode in ("inline", "modular"):
+            self.assertEqual(
+                Counter(r[mode] for r in focus.values()),
+                summary[mode]["previous_open_returns"],
+            )
+        for key, row in focus.items():
+            proof = comparison["return_evidence"][key]
+            self.assertEqual(row["inline_complete"], "1")
+            self.assertEqual(row["inline_postcondition"], row["inline"])
+            self.assertEqual(
+                row["inline_original_goal_sha256"], proof["original_goal_sha256"]
+            )
+            self.assertTrue(proof["roots"])
+            if row["inline"] == "PASS":
+                self.assertEqual(proof["certificate"], "KERNEL_CHECKED")
+                self.assertEqual(len(proof["proof_program_sha256"]), 64)
+                self.assertEqual(
+                    row["inline_return_evidence"], "original_decide_kernel_checked"
+                )
+            else:
+                self.assertEqual(row["inline"], "FAIL")
+                self.assertEqual(proof["certificate"], "NOT_CHECKED")
+                model = proof["counterexample"]
+                self.assertEqual(model["goal_sha256"], proof["original_goal_sha256"])
+                self.assertEqual(
+                    model["observed_bytes"], max(a["pre_bytes"] for a in model["arms"])
+                )
+                for arm in model["arms"]:
+                    self.assertEqual(len(arm["heap"]), arm["pre_bytes"])
+                    self.assertNotIn(arm["pre_bytes"], arm["required_post_bytes"])
+
     def test_external_implementation_is_part_of_the_input_identity(self):
         result = {
             "precondition_result": "SAT",

@@ -66,23 +66,26 @@ Qed.
 def scalar_runs(final):
     """Split at holes, uninitialized storage, pointer cells and type changes."""
     run = []
-    last = None
+    last = kind = None
     for cell in sorted(final, key=lambda x: x["address"]):
         address = cell["address"]
         scalar = (
-            cell["type"] in ("signed int", "int") and type(cell.get("value")) is int
+            cell["type"]
+            in ("signed int", "int", "char", "signed char", "unsigned char")
+            and type(cell.get("value")) is int
         )
-        if run and (not scalar or address != last + 4):
+        width = 1 if "char" in cell["type"] else 4
+        if run and (not scalar or kind != cell["type"] or address != last + width):
             yield run
             run = []
         if scalar:
             run.append(cell["value"])
-        last = address
+        last, kind = address, cell["type"]
     if run:
         yield run
 
 
-def list_terms(final, bindings):
+def list_terms(final, bindings, returned=None):
     """Rebuild flat and record lists without using source-specific names."""
     ctors = set()
     for seq in bindings.values():
@@ -109,6 +112,17 @@ def list_terms(final, bindings):
         ):
             ctors.add((name, len(args)))
     terms = {}
+
+    def suggest(elements):
+        def literal(xs):
+            return "(" + " :: ".join([*xs, "nil"]) + ")%list"
+
+        terms[literal(elements)] = None
+        if type(returned) is int and 0 < returned <= len(elements):
+            prefix = elements[:returned]
+            terms[literal(prefix)] = None
+            terms[literal(reversed(prefix))] = None
+
     for run in scalar_runs(final):
         if len(run) > 64:
             continue
@@ -119,11 +133,11 @@ def list_terms(final, bindings):
                     f"({name} {' '.join(values[k : k + n])})"
                     for k in range(0, len(values), n)
                 ]
-                terms["(" + " :: ".join([*records, "nil"]) + ")%list"] = None
-        terms["(" + " :: ".join([*values, "nil"]) + ")%list"] = None
-        if len(terms) >= 8:
+                suggest(records)
+        suggest(values)
+        if len(terms) >= 16:
             break
-    return list(terms)[:8]
+    return list(terms)[:16]
 
 
 def witness_tactic(final, bindings):

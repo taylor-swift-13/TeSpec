@@ -316,18 +316,19 @@ def _verified_assumptions(log, count, *, sizes=None):
     return sorted(identities.values())
 
 
-def _use_post_views(case, raw):
+def _use_post_views(case, raw, *, is_return):
     instance = case.get("instance") or {}
-    return (
+    observed = (
         instance.get("complete")
         and isinstance(instance.get("final_memory"), list)
-        and (
-            case.get("entry_match", {}).get("status") == "MATCHED"
-            or (
-                case.get("target_layout", {}).get("memory_rules") == "naive_C_Rules"
-                and re.search(rb"\bEX\b", raw)
-            )
-        )
+    ) or instance.get("entry_confirmed") is True
+    if not observed:
+        return False
+    if case.get("entry_match", {}).get("status") == "MATCHED":
+        return True
+    return case.get("target_layout", {}).get("memory_rules") == "naive_C_Rules" and (
+        bool(re.search(rb"\bEX\b", raw))
+        or (is_return and bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw)))
     )
 
 
@@ -373,23 +374,26 @@ def check_original_decision(
 
     imported = imported_tactics(manifest, raw, record["vc"]) if program_builder is None else ""
     sizes = {}
+    instance = case.get("instance") or {}
+    is_return = record["vc"].get("kind") == "return"
     if program_builder is not None:
         program = program_builder(roots)
-    elif _use_post_views(case, raw) or (
-        case.get("execution_strategy") == "modular"
-        and case.get("instance", {}).get("entry_confirmed") is True
-        and (case.get("entry_match", {}).get("status") == "MATCHED"
-             or re.search(rb"\bEX\b", raw))
-    ):
+    elif _use_post_views(case, raw, is_return=is_return):
         from .auto_bound_entry import bound_post_program
         from .auto_post_views import checked_sizes
 
         sizes = checked_sizes(case)
+        # Only complete executions have observed exits. For other VCs the
+        # initial cells can suggest terms but supply no facts about the exit.
+        complete = instance.get("complete")
         program = bound_post_program(
-            # Initial cells are candidate terms only. No statement about a
-            # symbolic exit is imported from the concrete entry or inline.
-            roots, (case["instance"]["initial_memory"] if case.get("execution_strategy") == "modular"
-                    else case["instance"]["final_memory"]), case.get("bindings", {}), sizes, imported=imported
+            roots,
+            instance.get("final_memory" if complete else "initial_memory") or [],
+            case.get("bindings", {}),
+            sizes,
+            imported=imported,
+            returned=instance.get("return_value") if complete else None,
+            check_return=is_return,
         )
     else:
         program = _proof_program(

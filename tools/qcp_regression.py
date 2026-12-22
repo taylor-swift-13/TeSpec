@@ -225,7 +225,9 @@ def pair_runs(inline, modular, rows):
             or len(rows) != summary["selected"]
             or [int(r["id"]) for r in rows] != [r["id"] for r in records]
         ):
-            raise ValueError("Mismatched executor, strategy, inputs, budget or QCP targets")
+            raise ValueError(
+                "Mismatched executor, strategy, inputs, budget or QCP targets"
+            )
         identity = current
         tables.append(records)
     for target, a, b in zip(rows, *tables, strict=True):
@@ -411,8 +413,16 @@ def main():
     if output.exists() or not args.binary.is_file() or not args.runtime.is_dir():
         parser.error("Use a new output directory and an installed binary and runtime")
     output.mkdir(parents=True)
+    # Start long-budget jobs early while preserving manifest order in the report.
+    scheduled = sorted(
+        tasks, key=lambda pair: pair[1]["qcp"].get("timeout_seconds", 0), reverse=True
+    )
     with ProcessPoolExecutor(args.jobs) as pool:
-        results = list(pool.map(run_one, [(row, job, output) for row, job in tasks]))
+        by_id = {
+            r["id"]: r
+            for r in pool.map(run_one, [(row, job, output) for row, job in scheduled])
+        }
+    results = [by_id[int(row["id"])] for row, _ in tasks]
     if args.fixed and sha(index) != reference_digest:
         parser.error("Fixed inputs changed during replay")
     summary = {

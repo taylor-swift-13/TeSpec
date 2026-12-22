@@ -5,17 +5,32 @@ from pathlib import Path
 
 import z3
 
+from . import qcp_import
 from .auto_definitions import (
-    Branch, ID, RESERVED, Reduction, TYPES, QCP_INTEGER_PRELUDE, _QCP_ADDRESS_PRELUDE,
-    definitions_for, frozen_bytes, require, split_operator,
-    unparen, write_branch,
+    _QCP_ADDRESS_PRELUDE,
+    ID,
+    QCP_INTEGER_PRELUDE,
+    RESERVED,
+    TYPES,
+    Branch,
+    Reduction,
+    definitions_for,
+    frozen_bytes,
+    require,
+    split_operator,
+    unparen,
+    write_branch,
 )
 from .certificates import strip_comments
-from .core import JobError, _C_COMMENT_PATTERN, _c_parameters, _consume_balanced, _function_specs
-from .rocq_predicates import _application_parts
-from . import qcp_import
+from .core import (
+    _C_COMMENT_PATTERN,
+    JobError,
+    _c_parameters,
+    _consume_balanced,
+    _function_specs,
+)
 from .heap_encoding import Unsupported, encode, type_info
-
+from .rocq_predicates import _application_parts
 
 # The concrete naive STS model uses exact singleton byte heaps. Undefined
 # storage admits either a Noninit byte or an initialized byte. Pin its notation
@@ -69,11 +84,10 @@ class _ExactAssertions(Reduction):
 
 
 def _straight_line_source(source):
-    # A refuted abstract entailment on a branch is not itself an execution
-    # witness. Restrict this rule to the unbranched scalar C fragment until
-    # path reachability and private aggregate frames can be reconstructed.
+    # Outside this fragment, require the model to match an observed return
+    # before using a refuted entailment as an execution counterexample.
     code = re.sub(r'(?m)^[ \t]*#\s*include\s*"verification_stdlib\.h"[ \t]*$', "", source)
-    code = re.sub(_C_COMMENT_PATTERN, " ", code, flags=re.S)
+    code = re.sub(_C_COMMENT_PATTERN, " ", code, flags=re.DOTALL)
     if re.search(
         r"\b(?:if|else|while|do|for|switch|goto|struct|union|typedef|setjmp|longjmp)\b"
         r'|[?#\\]|&&|\|\||["\x27]|\)\s*\(', code,
@@ -111,7 +125,7 @@ def _escaped_parameter(source, function):
     # alternative postcondition would not suffice.
     for candidate in specs:
         _, ensure, post = candidate.body.partition("Ensure")
-        if not ensure or re.search(r"\|\||=>|\?|\b(?:exists|forall|or)\b", post, re.I):
+        if not ensure or re.search(r"\|\||=>|\?|\b(?:exists|forall|or)\b", post, re.IGNORECASE):
             return None
         conj = unparen(post)
         while True:
@@ -138,7 +152,7 @@ def _parent_arms(goal, root, layout, escaped_parameter):
         decl = re.match(r"Definition (\w+)\s*:=", prior)
         require(decl and decl[1] not in RESERVED | {"unsigned_last_nbits"}, "unbound_original_command")
     definitions = re.findall(r"^Definition\s+" + re.escape(name) + r"\s*:=\s*(.*?)\.(?=\s|$)",
-                             clean, re.M | re.S)
+                             clean, re.MULTILINE | re.DOTALL)
     require(len(definitions) == 1, "unbound_parent")
     arms = re.split(r"(?m)^\)\s*\\/\s*\(\s*$", definitions[0].strip())
     require(2 <= len(arms) <= 16 and arms[0].startswith("(") and arms[-1].endswith(")"),
@@ -186,6 +200,52 @@ def _footprint(heap, bits):
     return sum(type_info(c["type"], bits).size for c in heap["spatial"])
 
 
+def _observed_footprint(case, bits, bindings, arms):
+    """Tie a cardinality refutation to one exact return and its subheaps.
+
+    One original antecedent must own the entire observed heap. Every other
+    original alternative must be refuted on a restriction of that same heap.
+    Matching the number of cells alone would also accept unrelated frames.
+    """
+    instance = case.get("instance") or {}
+    require(
+        instance.get("complete") is True and instance.get("return_count") == 1
+        and case.get("execution_completed") is True
+        and case.get("precondition_result") == "SAT"
+        and case.get("phases", {}).get("execution") == "PASS"
+        and case.get("sampling_events") == []
+        and case.get("scope") == "execution"
+        and not case.get("type_bindings"),
+        "unconfirmed_exit",
+    )
+    fixed = {**case["arguments"], **case["bindings"]}
+    require(
+        len(fixed) == len(case["arguments"]) + len(case["bindings"])
+        and all(type(v) is int for v in fixed.values()) and fixed == bindings,
+        "unmatched_exit_binders",
+    )
+    actual = {}
+    for cell in instance["final_memory"]:
+        base, value = cell["address"], cell["value"]
+        ty = type_info(qcp_import.TYPES[cell["type"]], bits)
+        require(
+            type(value) is int and ty.lower <= value <= ty.upper
+            and type(base) is int and 0 < base <= 2**bits - ty.size
+            and base % ty.alignment == 0, "unresolved_exit_cell",
+        )
+        for i, byte in enumerate(value.to_bytes(ty.size, "big", signed=ty.lower < 0)):
+            require(base + i not in actual, "overlapping_exit_cells")
+            actual[base + i] = byte
+    require(actual and any(a["pre_bytes"] == len(actual) for a in arms), "missing_full_arm")
+    for arm in arms:
+        require(
+            len({addr for addr, _, _ in arm["heap"]}) == arm["pre_bytes"]
+            and all(init and actual.get(addr) == byte for addr, byte, init in arm["heap"]),
+            "different_return_heap",
+        )
+    return len(actual)
+
+
 def refute_parent_by_footprint(case, function, goal, root, kind, timeout_ms):
     """Witness every false disjunct on its own exact heap at common scalar bindings.
 
@@ -209,7 +269,8 @@ def refute_parent_by_footprint(case, function, goal, root, kind, timeout_ms):
         require(hashlib.sha256(source).hexdigest() == case["generated_source_sha256"],
                 "source_changed")
         source_text = source.decode()
-        require(_straight_line_source(source_text), "unwitnessed_control_flow_or_frame")
+        need_exit = not _straight_line_source(source_text)
+        require(not need_exit or kind == "return", "unwitnessed_control_flow_or_frame")
         escaped = _escaped_parameter(source_text, function) if kind == "return" else None
         terms = list(_parent_arms(goal, root, layout, escaped))
         ir_layout = {k: layout[k] for k in ("architecture_bits", "memory_rules", "byte_order")}
@@ -252,7 +313,12 @@ def refute_parent_by_footprint(case, function, goal, root, kind, timeout_ms):
             if local_values:
                 arm["local_witnesses"] = {name: integer(v) for name, v in local_values.items()}
             arms.append(arm)
-        return {"root": root, "method": "exact_heap_cardinality", "goal_sha256": vc["immutable_sha256"]["goal"],
-                "bindings": {name: integer(value) for name, value in symbols.items()}, "arms": arms}
+        bindings = {name: integer(value) for name, value in symbols.items()}
+        witness = {"root": root, "method": "exact_heap_cardinality",
+                   "goal_sha256": vc["immutable_sha256"]["goal"],
+                   "bindings": bindings, "arms": arms}
+        if need_exit:
+            witness["observed_bytes"] = _observed_footprint(case, bits, bindings, arms)
+        return witness
     except (Unsupported, JobError, KeyError, TypeError, ValueError, OSError, RecursionError, z3.Z3Exception):
         return None

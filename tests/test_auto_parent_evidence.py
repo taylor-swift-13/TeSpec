@@ -143,3 +143,31 @@ class ParentFootprintTests(unittest.TestCase):
                     SOURCE.replace("return 0", "return example(p)"),
                     "#define TEST(x) if (x)\n" + SOURCE):
             self.assertIsNone(self.check(a, a, source=src))
+
+    def test_branched_return_requires_one_observed_heap_covering_every_arm(self):
+        source = SOURCE.replace("return 0", "if (p) return 1; return 0")
+        guards = ("p = 4096", "v = -2")
+        a = arm("p # Int |-> v", "emp", guards)
+        b = arm("TT && emp", "p # Int |->_", guards)
+        cell = {"address": 4096, "type": "signed int", "value": -2}
+        instance = {"complete": True, "return_count": 1, "final_memory": [cell]}
+        case, goal = self.prepare([a, b], source=source)
+        case.update(instance=instance, arguments={"p": 4096}, bindings={"v": -2},
+                    scope="execution", sampling_events=[], execution_completed=True,
+                    phases={"execution": "PASS"}, precondition_result="SAT")
+
+        def check(**patch):
+            return self.refute({**case, **patch}, "example", goal, ROOT, "return", 2000)
+
+        self.assertEqual(check()["observed_bytes"], 4)
+        for changes in ({"return_count": 2}, {"complete": False}):
+            self.assertIsNone(check(instance={**instance, **changes}))
+        for memory in ([], [dict(cell, value=-1)], [dict(cell, address=4100)],
+                       [cell, cell], [cell, dict(cell, address=4100)]):
+            self.assertIsNone(check(instance=dict(instance, final_memory=memory)))
+        self.assertIsNone(check(bindings={"v": 0}))
+        self.assertIsNone(check(sampling_events=["sample"]))
+        self.assertIsNone(check(precondition_result="UNKNOWN"))
+        unrelated = arm("p # Int |-> 3", "emp", guards)
+        alt, goal = self.prepare([a, unrelated], source=source)
+        self.assertIsNone(check(**alt))
