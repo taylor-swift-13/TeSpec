@@ -151,6 +151,16 @@ def completed_boundary_residual(case):
                for name in residual)
 
 
+def admitted_instance(case):
+    instance = case.get("instance") or {}
+    return instance.get("complete") is True or (
+        case.get("execution_strategy") == "modular"
+        and instance.get("entry_confirmed") is True
+        and instance.get("entry_only") is True
+        and case.get("precondition_result") == "SAT"
+    )
+
+
 def route_case_ids(report):
     """Select the same native executions for both decision backends."""
     from .run_certificates import _eligible
@@ -158,7 +168,7 @@ def route_case_ids(report):
     return {
         case["id"] for case in report["results"]
         if (not report.get("vc_policy", {}).get("auto_bind")
-            or case.get("instance", {}).get("complete") is True)
+            or admitted_instance(case))
         and _eligible(case, decision_only=True)
         and decision_itp_task(case, report["function"]) is not None
     }

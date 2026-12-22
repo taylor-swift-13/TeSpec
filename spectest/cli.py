@@ -187,7 +187,7 @@ def _run_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--auto-bind", action="store_true",
-        help="Complete partial binds from Require and require a concrete inline execution",
+        help="Complete partial binds from Require and check the concrete entry for either strategy",
     )
     parser.add_argument(
         "--output-dir",

@@ -146,7 +146,16 @@ def load_snapshot(names):
         and set(names) == index["groups"].keys(),
         INDEX,
     )
-    check(index["packaged"] == verified_build(ROOT / "bin/tespec-symexec"), INDEX)
+    # An experiment may predate the installed release. Retain its original
+    # build receipt and verify today's binary independently in that case.
+    installed = verified_build(ROOT / "bin/tespec-symexec")
+    packaged = index["packaged"]
+    if "packaged_receipt" in index:
+        archived = receipt(index["packaged_receipt"])
+        check(not archived["source_dirty"] and not archived["smt_source_dirty"]
+              and {k: archived[k] for k in installed} == packaged, INDEX)
+    if "packaged_receipt" not in index or installed["sac_revision"] == packaged["sac_revision"]:
+        check(packaged == installed, INDEX)
     check(
         all(
             index["packaged"][k] == index["executor"][k]

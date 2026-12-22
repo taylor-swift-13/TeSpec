@@ -370,7 +370,53 @@ def audit_job(path, *, visibility=None, case_ids=None):
     }
 
 
-def qualify_job(job_path, output, audit):
+def missing_leaves(job_path, audit):
+    """Recover an omitted base constructor only from the selected inductive.
+
+    Require a unique top-level declaration, a matching recursive constructor
+    already visible in QCP, and a single nullary alternative. This is a
+    proposal only. The ordinary entry check must establish its meaning.
+    """
+    job_path = Path(job_path).resolve()
+    job = json.loads(job_path.read_bytes())
+    source = core._resolve(job_path.parent, job["source"], "source")
+    config = core._parse_qcp_config(job, job_path.parent, source.parent)
+    text = core.source_with_local_includes(source, config.include_dirs)
+    signatures = core._extern_logic_signatures(text)
+    results = {}
+    for ty, producers in signatures.producers.items():
+        recursive = {name for name, args in producers if ty in args}
+        if (
+            not recursive
+            or any(not args for _, args in producers)
+            or not re.fullmatch(_ID, ty)
+        ):
+            continue
+        matches = []
+        for record in audit["modules"].values():
+            raw = Path(record["source"]).read_bytes()
+            if hashlib.sha256(raw).hexdigest() != record["sha256"]:
+                raise JobError("changed constructor provider")
+            for cmd in _commands(raw):
+                if cmd.startswith(("Module ", "Section ")):
+                    break
+                decl = re.fullmatch(
+                    rf"Inductive\s+{ty}\s*:\s*(?:Type|Set)\s*:=\s*(.+)", cmd, re.DOTALL
+                )
+                if decl:
+                    matches.append(decl[1])
+        if len(matches) != 1:
+            continue
+        arms = [p.strip() for p in matches[0].split("|") if p.strip()]
+        leaves = [m[1] for a in arms if (m := re.fullmatch(rf"({_ID})\s*:\s*{ty}", a))]
+        if len(leaves) != 1 or re.search(rf"\b{re.escape(leaves[0])}\b", text):
+            continue
+        if any(re.match(rf"{name}\s*:", a) for name in recursive for a in arms):
+            results[ty] = leaves[0]
+    return results
+
+
+def qualify_job(job_path, output, audit, *, leaves=None):
     """Stage only the selected module tokens, retaining the unmodified user job."""
     from .layout_job import stage_frontend
 
@@ -378,7 +424,7 @@ def qualify_job(job_path, output, audit):
     job = json.loads(job_path.read_bytes())
     source = core._resolve(job_path.parent, job["source"], "source")
     config = core._parse_qcp_config(job, job_path.parent, source.parent)
-    if not audit["eligible"] or not audit["aliases"]:
+    if not audit["eligible"] or not (audit["aliases"] or leaves):
         raise JobError("no verified module binding")
     if (
         core._sha256(job_path) != audit["job_sha256"]
@@ -401,6 +447,21 @@ def qualify_job(job_path, output, audit):
                     path, config.include_dirs, output / "frontend", audit["aliases"]
                 )
             )
+    if leaves:
+        if leaves != missing_leaves(job_path, audit):
+            raise JobError("unverified constructor declaration")
+        staged = Path(job["source"])
+        text = staged.read_text()
+        includes = list(core._QUOTED_INCLUDE_RE.finditer(text))
+        if not includes:
+            raise JobError("no header declaring the recursive type")
+        start = text.find("\n", includes[-1].end())
+        if start < 0:
+            raise JobError("incomplete header context")
+        declarations = "".join(
+            f"\n/*@ Extern ({name} : {ty}) */" for ty, name in leaves.items()
+        )
+        staged.write_text(text[:start] + declarations + text[start:])
     for record in audit["modules"].values():
         found = _provider(record["module"], Path(job["source"]), config)
         if not found or core._sha256(found[1]) != record["sha256"]:

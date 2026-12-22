@@ -19,6 +19,21 @@ def symbolic_sample(value=7):
 class ModularSpatialBoundaryTests(unittest.TestCase):
     apply = spatial_tests.AutoBackendTests.apply
 
+    def test_entry_only_assertion_transfers_state_without_an_annotation_vc(self):
+        from spectest.native_obligations import _checked_events
+
+        case, raw = symbolic_sample()
+        native = raw["spec_test"]
+        for state in (case, native):
+            state.update(mode="entry-exit", annotation_policy="ignore",
+                         instance={"entry_only": True})
+        case["phases"]["annotations"] = "NOT_RUN"
+        self.assertFalse(_checked_events(case, native, "inspect"))
+        case["instance"]["entry_confirmed"] = True
+        self.assertTrue(_checked_events(case, native, "inspect"))
+        case["phases"]["annotations"] = "PASS"
+        self.assertFalse(_checked_events(case, native, "inspect"))
+
     def test_positive_array_split_keeps_pass(self):
         result, _ = self.apply(*symbolic_sample())
         self.assertEqual(result["status"], "PASS")

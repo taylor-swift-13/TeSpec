@@ -97,28 +97,99 @@ def trace_digest(result):
     return hashlib.sha256(data.encode()).hexdigest()
 
 
-def compare(row, result):
+def entry_digest(result):
+    instance = result.get("instance") or {}
+    if (
+        result.get("precondition_result") != "SAT"
+        or not instance.get("entry_branch")
+        or instance.get("initial_memory") is None
+    ):
+        return ""
+    data = [
+        result.get(key)
+        for key in ("arguments", "bindings", "type_bindings", "spec", "target_layout")
+    ]
+    data.extend(
+        [
+            instance["entry_branch"],
+            sorted(instance["initial_memory"], key=lambda x: x["address"]),
+        ]
+    )
+    return hashlib.sha256(
+        json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def compare(row, result, execution="inline"):
+    inline = execution == "inline"
+    entry = entry_digest(result)
     complete = (result.get("instance") or {}).get("complete") is True
     status = result["status"]
     trace = trace_digest(result) if complete else ""
-    changed = bool(row["trace_sha256"]) and trace != row["trace_sha256"]
-    baseline = row["status"]
+    changed = inline and bool(row["trace_sha256"]) and trace != row["trace_sha256"]
+    baseline = row["status"] if inline else None
     regression = (
         changed
         or status not in {"PASS", "FAIL", "UNKNOWN"}
-        or (baseline != "UNKNOWN" and baseline != status)
-        or (status == "PASS" and not complete)
+        or (inline and baseline != "UNKNOWN" and baseline != status)
+        or (inline and status == "PASS" and not complete)
+        or (not inline and (complete or (status == "PASS" and not entry)))
     )
     return {
         "id": int(row["id"]),
         "baseline": baseline,
         "status": status,
         "complete": complete,
+        "entry_sha256": entry,
+        "modeled": bool((result.get("instance") or {}).get("external_calls")),
         "reason": result.get("reason"),
         "trace_sha256": trace,
         "changed_trace": changed,
         "regression": regression,
     }
+
+
+def pair_runs(inline, modular, rows):
+    """Join two fresh runs using the frozen IDs and observed entry fingerprints."""
+    tables = []
+    binary = None
+    for folder, execution in ((inline, "inline"), (modular, "modular")):
+        summary = json.loads((folder / "summary.json").read_bytes())
+        records = json.loads((folder / "comparison.json").read_bytes())
+        if (
+            summary["execution"] != execution
+            or summary["manifest_sha256"] != sha(SUITE / "manifest.json")
+            or binary is not None
+            and binary != summary["binary_sha256"]
+            or len(rows) != len(records)
+            or len(rows) != summary["selected"]
+            or [int(r["id"]) for r in rows] != [r["id"] for r in records]
+        ):
+            raise ValueError("Mismatched executor, strategy or QCP targets")
+        binary = summary["binary_sha256"]
+        tables.append(records)
+    for target, a, b in zip(rows, *tables, strict=True):
+        left, right = a["entry_sha256"], b["entry_sha256"]
+        if left and right:
+            pairing = "same" if left == right else "different"
+        else:
+            pairing = "inline_only" if left else "modular_only" if right else "neither"
+        yield {
+            **{k: target[k] for k in ("id", "source", "function", "spec")},
+            "baseline": target["status"],
+            "baseline_complete": target["complete"],
+            "inline": a["status"],
+            "inline_complete": int(a["complete"]),
+            "inline_modeled": int(a["modeled"]),
+            "inline_reason": a["reason"],
+            "changed_trace": int(a["changed_trace"]),
+            "modular": b["status"],
+            "modular_reason": b["reason"],
+            "entry": pairing,
+            "inline_entry_sha256": left,
+            "modular_entry_sha256": right,
+            "inline_trace_sha256": a["trace_sha256"],
+        }
 
 
 def write(path, data):
@@ -138,9 +209,11 @@ def run_one(task):
     try:
         report = run_job(path, folder, backend="auto")
         (result,) = report["results"]
-        return compare(row, result)
+        return compare(row, result, job["qcp"]["execution"])
     except Exception as error:  # noqa: BLE001 - report all independent jobs, including failures.
-        return compare(row, {"status": "ERROR", "reason": str(error)})
+        return compare(
+            row, {"status": "ERROR", "reason": str(error)}, job["qcp"]["execution"]
+        )
 
 
 def main():
@@ -150,6 +223,13 @@ def main():
         "--check", action="store_true", help="Verify sources without running QCP"
     )
     action.add_argument("--output", type=Path, help="Run in a new, empty destination")
+    action.add_argument(
+        "--pair",
+        type=Path,
+        nargs=2,
+        metavar=("INLINE", "MODULAR"),
+        help="Compare two result directories as CSV on stdout",
+    )
     parser.add_argument(
         "--examples",
         type=Path,
@@ -164,6 +244,7 @@ def main():
         action="append",
         help="Restrict to original job ID (repeatable)",
     )
+    parser.add_argument("--execution", choices=("inline", "modular"), default="inline")
     parser.add_argument("--jobs", type=int, default=1)
     args = parser.parse_args()
     manifest, rows = load_suite()
@@ -172,12 +253,23 @@ def main():
         rows = [r for r in rows if int(r["id"]) in selected]
         if len(rows) != len(selected):
             parser.error("Unknown QCP job ID")
+    if args.pair:
+        try:
+            records = list(pair_runs(*args.pair, rows))
+        except (KeyError, OSError, ValueError) as error:
+            parser.error(str(error))
+        writer = csv.DictWriter(sys.stdout, fieldnames=records[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(records)
+        return int(any(r["entry"] == "different" for r in records))
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     try:
         tasks = prepare(manifest, rows, args.examples, args.binary, args.runtime)
     except (OSError, ValueError) as error:
         parser.error(str(error))
+    for _, job in tasks:
+        job["qcp"]["execution"] = args.execution
     if args.check:
         print(f"Verified {len(tasks)} QCP regression jobs")
         return 0
@@ -190,11 +282,16 @@ def main():
     summary = {
         "suite": manifest["suite"],
         "selected": len(results),
+        "execution": args.execution,
+        "entry": sum(bool(r["entry_sha256"]) for r in results),
+        "modeled_complete": sum(r["complete"] and r["modeled"] for r in results),
         "binary_sha256": sha(args.binary),
         "manifest_sha256": sha(SUITE / "manifest.json"),
         "statuses": dict(Counter(r["status"] for r in results)),
         "complete": sum(r["complete"] for r in results),
-        "changes": [r["id"] for r in results if r["status"] != r["baseline"]],
+        "changes": [r["id"] for r in results if r["status"] != r["baseline"]]
+        if args.execution == "inline"
+        else None,
         "changed_traces": [r["id"] for r in results if r["changed_trace"]],
         "regressions": [r["id"] for r in results if r["regression"]],
     }

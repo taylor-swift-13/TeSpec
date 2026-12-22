@@ -11,8 +11,9 @@ from .auto_bound_entry import admit_entries
 from .auto_boundaries import audit_boundaries
 from .coq_objects import entry_dependency_cache
 from .core import JobError, _coq_required_modules, _run_job
+from .itp_schedule import admitted_instance
 from .layout_job import prepare_auto_layout
-from .predicate_imports import audit_job, qualify_job
+from .predicate_imports import audit_job, missing_leaves, qualify_job
 
 
 def _unguarded_job(job, output):
@@ -68,7 +69,7 @@ def _unqualified_post(case):
     if (
         case["status"] != "UNKNOWN"
         or case["reason"] != "residual_vc_requires_proof"
-        or not (case.get("instance") or {}).get("complete")
+        or not admitted_instance(case)
     ):
         return False
     name = case.get("vc", {}).get("files", {}).get("goal")
@@ -106,7 +107,13 @@ def _resolve_predicates(job, output, native, pending, layout):
         return native, pending
     try:
         completed = {c["id"]: c for c in native["results"] if _unqualified_post(c)}
-        selected = pending.keys() | completed.keys()
+        unresolved = {
+            c["id"]
+            for c in native["results"]
+            if c["reason"] == "no_concrete_candidate"
+            and str(c.get("error")).startswith("unresolved logical inputs")
+        }
+        selected = pending.keys() | completed.keys() | unresolved
         if not selected:
             return native, pending
         audit = audit_job(job, case_ids=selected)
@@ -124,10 +131,11 @@ def _resolve_predicates(job, output, native, pending, layout):
             ):
                 return native, {}
             return native, pending
-        if not audit["aliases"]:
+        leaves = missing_leaves(job, audit) if unresolved else {}
+        if not leaves and (not audit["aliases"] or not (pending or completed)):
             return native, pending
         folder = Path(tempfile.mkdtemp(prefix="imports-", dir=output))
-        qualified = qualify_job(job, folder, audit)
+        qualified = qualify_job(job, folder, audit, leaves=leaves)
         # We already have candidates. No new native guard projection is needed.
         prepared = prepare_auto_layout(
             qualified, folder / "layout", project_guards=False
@@ -158,9 +166,23 @@ def _resolve_predicates(job, output, native, pending, layout):
             original_job_sha256=audit["job_sha256"],
             resolved_report=staged["report"],
         )
-        choices = {key: retry[key] for key in pending.keys() & retry.keys()}
+        recovered = {
+            key
+            for key in unresolved
+            if leaves
+            and key in by_id
+            and by_id[key]["status"] != "ERROR"
+            and by_id[key].get("instance")
+        }
+        if leaves:
+            layout["imported_constructors"] = leaves
+        choices = {
+            key: retry[key] for key in (pending.keys() | recovered) & retry.keys()
+        }
         results = [
-            by_id[c["id"]] if c["id"] in choices or c["id"] in completed else c
+            by_id[c["id"]]
+            if c["id"] in choices or c["id"] in completed or c["id"] in recovered
+            else c
             for c in native["results"]
         ]
         return dict(native, results=results), choices
@@ -211,7 +233,9 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
         rocq_timeout_ms=rocq_timeout_ms,
         only_case_ids=set() if layout["status"] == "unavailable" else None,
     )
-    audit_boundaries(report, Path(native["job"]), output, smt_timeout_ms, rocq_timeout_ms)
+    audit_boundaries(
+        report, Path(native["job"]), output, smt_timeout_ms, rocq_timeout_ms
+    )
     report["native_report"] = native["report"]
     report["layout"] = layout
     summary = report["summary"]

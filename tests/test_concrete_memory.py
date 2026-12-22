@@ -25,6 +25,24 @@ def aggregate(pointers):
 
 
 class ReadBackTests(unittest.TestCase):
+    def test_tree_backlink_is_checked_and_not_visited_as_a_child(self):
+        desc = aggregate(3)
+        sig = SimpleNamespace(
+            producers={"Shape": [("nilnode", ()), ("branch", ("Shape", "Z", "Shape"))]}
+        )
+        mem = Memory(32)
+        for root, parent, left in [(128, 64, 256), (256, 128, 0)]:
+            mem.put(root, "int", 5)
+            mem.put(root + 4, "void*", parent)
+            mem.put(root + 8, "void*", left)
+            mem.put(root + 12, "void*", 0)
+        tree = _fold_tree(mem, 128, desc, "Shape", sig, 64)
+        self.assertEqual(tree["args"][0]["ctor"], "branch")
+        self.assertEqual(tree["args"][2]["ctor"], "nilnode")
+        mem.cells[260] = ("void*", 512)
+        with self.assertRaisesRegex(Unrepresentable, "back link"):
+            _fold_tree(mem, 128, desc, "Shape", sig, 64)
+
     def test_scalar_storage_bounds_and_overlap(self):
         h = Memory(32)
         h.put(128, "int", -2)

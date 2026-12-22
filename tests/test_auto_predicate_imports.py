@@ -12,7 +12,12 @@ from unittest.mock import patch
 
 from spectest import coq_objects
 from spectest.errors import JobError
-from spectest.predicate_imports import audit_job, inspect_predicates, qualify_job
+from spectest.predicate_imports import (
+    audit_job,
+    inspect_predicates,
+    missing_leaves,
+    qualify_job,
+)
 
 
 class PredicateImports(unittest.TestCase):
@@ -118,6 +123,48 @@ class PredicateImports(unittest.TestCase):
             ):
                 result = inspect_predicates(self.source, self.decl, self.spec, self.env)
                 self.assertEqual(result["issues"][0]["reason"], "visibility_unverified")
+
+    def test_omitted_constructor_is_unique_and_from_the_selected_provider(self):
+        path = self.module(
+            "Lib",
+            "Inductive Shape : Type := "
+            "| vacant : Shape | fork : Shape -> Z -> Shape -> Shape.",
+        )
+        header = self.source.with_name("view.h")
+        header.write_text(
+            "/*@ Import Coq Require Import Views */\n"
+            "/*@ Extern (Shape :: *) */\n"
+            "/*@ Extern (fork : Shape -> Z -> Shape -> Shape) */\n"
+        )
+        self.source.write_text(
+            '#include "view.h"\nint f(void) /*@ Require emp Ensure emp */ {return 0;}'
+        )
+        job = self.base / "job.json"
+        job.write_text(
+            json.dumps(
+                {
+                    "source": "examples/app.c",
+                    "function": "f",
+                    "auto_bind": True,
+                    "qcp": {"qcip_root": str(self.runtime), "binary": str(self.source)},
+                }
+            )
+        )
+        audit = audit_job(job)
+        leaves = missing_leaves(job, audit)
+        self.assertEqual(leaves, {"Shape": "vacant"})
+        staged = qualify_job(job, self.base / "stage", audit, leaves=leaves)
+        self.assertIn(
+            "vacant : Shape", Path(json.loads(staged.read_text())["source"]).read_text()
+        )
+        self.assertNotIn("vacant", header.read_text())
+        self.assertNotIn("vacant", self.source.read_text())
+        path.write_text(
+            path.read_text().replace("| vacant", "| other : Shape | vacant")
+        )
+        with self.assertRaisesRegex(JobError, "changed constructor provider"):
+            missing_leaves(job, audit)
+        self.assertEqual(missing_leaves(job, audit_job(job)), {})
 
     def test_selected_spec_and_staged_include_preserve_the_original(self):
         self.module("A", self.definition)

@@ -12,6 +12,7 @@ from .auto_decide import (
 )
 from .auto_definitions import require
 from .core import JobError, _sha256, _write_resolved_binds
+from .itp_schedule import admitted_instance
 from .layout import IDENTIFIER, generate_layout_source, target_layout_digest
 
 _STORES = {
@@ -309,7 +310,10 @@ def _check(case, memory, deadline):
 
 
 def _validate_run(original, result, memory):
-    require(result.get("status") != "ERROR", result.get("reason", "replay_error"))
+    require(
+        result.get("status") != "ERROR" and "generated_source_sha256" in result,
+        result.get("reason", "replay_error"),
+    )
     for case in (original, result):
         require(
             _sha256(Path(case["generated_source"])) == case["generated_source_sha256"],
@@ -336,7 +340,7 @@ def _validate_run(original, result, memory):
     require(
         result["precondition_result"] == "SAT"
         and result["instance"]["entry_branch"]
-        and (result["instance"]["complete"] or result["status"] in {"UNKNOWN", "CRASH"})
+        and (admitted_instance(result) or result["status"] in {"UNKNOWN", "CRASH"})
         and memory.matches(result["instance"]["initial_memory"]),
         "unconfirmed_execution",
     )

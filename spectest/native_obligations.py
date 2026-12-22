@@ -157,8 +157,16 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
             if case.get("mode") != "all-boundaries" or case.get("annotation_policy") != "check-preserve":
                 return False
         elif kind in {"modular-assertion", "loop-invariant"} and fn == function:
-            if kind == "modular-assertion" and strategy != "modular":
-                return False
+            if kind == "modular-assertion":
+                if strategy != "modular":
+                    return False
+                # Entry-exit still transfers the assertion's symbolic state.
+                # It cannot supply evidence for checking that boundary.
+                if (case.get("mode") == "entry-exit" and case.get("annotation_policy") == "ignore"
+                        and case.get("phases", {}).get("annotations") == "NOT_RUN"
+                        and case.get("instance", {}).get("entry_confirmed") is True
+                        and native.get("instance", {}).get("entry_only") is True):
+                    continue
             if case.get("mode") != "all-boundaries" or case.get("annotation_policy") != "check-preserve":
                 return False
         elif kind == "modular-loop-invariant" and fn == function:
@@ -185,6 +193,18 @@ def _checked_events(case: dict, native: dict, function: str) -> bool:
     ):
         return _checked_contract_samples(case, native)
     events = case.get("abstraction_events", [])
+    if native.get("result_scope") == "inline-with-concrete-models":
+        # The instance decoder rechecks the ordered effect log against the
+        # native counts. Keep this scope distinct from implementation calls.
+        return (case.get("result_scope") == native["result_scope"]
+                and case.get("instance", {}).get("complete") is True
+                and native.get("instance", {}).get("external_calls") == case["instance"].get("external_calls")
+                and bool(case["instance"].get("external_calls"))
+                and native.get("execution_strategy") == case.get("execution_strategy") == "inline"
+                and native.get("annotation_policy") == "ignore"
+                and case.get("mode") == "entry-exit"
+                and native.get("abstraction_events") == events
+                and all(e["kind"] in {"inline-call", "concrete-model"} for e in events))
     if not events:
         return not native.get("abstraction_events")
     # Entry/exit runs execute callee bodies without intermediate contracts.

@@ -575,12 +575,59 @@ def check_observation(verdict, output, generated):
     before = memory(record.get("initial_memory"))
     after = memory(record.get("final_memory"))
     value = record.get("return_value")
+    modular = verdict["execution_strategy"] == "modular"
+    model = verdict["result_scope"] == "inline-with-concrete-models"
+    if modular:
+        if (
+            record.get("entry_only") is not True
+            or record["return_count"]
+            or value is not None
+            or after is not None
+            or "external_calls" in record
+            or verdict["result_scope"] != "contract-and-invariant-symbolic"
+        ):
+            raise JobError("expected an entry-only modular observation")
+    elif "entry_only" in record:
+        raise JobError("inline observation lacks a concrete exit")
+    if model or "external_calls" in record:
+        from collections import Counter
+
+        calls = record.get("external_calls")
+        events = native.get("abstraction_events", [])
+        if (
+            not isinstance(calls, list)
+            or not calls
+            or native.get("declaration_call_policy") != "checked-effects/v1"
+            or any(
+                not isinstance(c, dict)
+                or not isinstance(c.get("function"), str)
+                or not c["function"]
+                or not isinstance(c.get("post"), str)
+                or not c["post"]
+                or "result" not in c
+                for c in calls
+            )
+            or Counter(c["function"] for c in calls)
+            != {
+                e["function"]: e["count"]
+                for e in events
+                if e["kind"] == "concrete-model"
+            }
+            or model
+            and any(
+                e["kind"] in {"contract-use", "contract_state_symbolic"} for e in events
+            )
+        ):
+            raise JobError("unbound external call observations")
+        for c in calls:
+            if c["result"] is not None:
+                scalar(c["result"])
     admitted = (
         verdict["precondition_result"] == "SAT"
         and record["entry_branch"] > 0
         and before is not None
         and verdict["scope"] == "execution"
-        and verdict["result_scope"] == "concrete-execution"
+        and (verdict["result_scope"] == "concrete-execution" or model)
         and verdict["execution_strategy"] == "inline"
         and not native.get("limit_reason")
     )
@@ -599,6 +646,16 @@ def check_observation(verdict, output, generated):
         "complete": complete,
         "return_value": None if value is None else scalar(value),
     }
+    if (
+        modular
+        and verdict["precondition_result"] == "SAT"
+        and record["entry_branch"] > 0
+        and before is not None
+    ):
+        # The caller can have a symbolic continuation. No observed return
+        # or final heap is implied by admitting the selected entry.
+        verdict["instance"]["entry_confirmed"] = True
+        return
     if complete or (admitted and verdict["status"] == "CRASH"):
         return
     status = "UNKNOWN"

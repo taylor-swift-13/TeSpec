@@ -1,6 +1,6 @@
 # 回归测试
 
-[QCP 401 逐题结果](qcp-401/cases.csv)按原编号列出出处、函数、规约、基线判定和执行轨迹摘要。[重放说明](qcp-401/README.md)给出源文件版本与命令。401 条中 227 条来自外部 sac 示例，174 条来自仓库自带的 [QCIP 示例](../runtime/qcip/QCP_examples/)。这批输入用于独立回归，不计入 [CN–QCP 主实验](../benchmark/README.md)。
+[QCP 401 双策略对照](qcp-401/paired.csv)按原编号列出出处、函数、规约、inline 与 modular 的判定、原因和入口摘要。[冻结基线](qcp-401/cases.csv)保留原判定与执行轨迹摘要。[复测说明](qcp-401/README.md)给出源文件版本与命令。401 条中 227 条来自外部 sac 示例，174 条来自仓库自带的 [QCIP 示例](../runtime/qcip/QCP_examples/)。这批输入用于独立回归，不计入 [CN–QCP 主实验](../benchmark/README.md)。
 
 | 测试 | 来源与用途 |
 | --- | --- |

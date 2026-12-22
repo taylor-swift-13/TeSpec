@@ -58,7 +58,7 @@ class ConcreteInstanceTests(unittest.TestCase):
         return run_job(self.job, self.out)["results"]
 
     def test_diagnostic_execution_is_not_an_admission(self):
-        result, = self.execute(
+        (result,) = self.execute(
             """struct branch { int n; struct branch *a; struct branch *b; };
         /*@ Extern (Shape :: *) */
         /*@ Extern (zero : Shape) (fork : Shape -> Z -> Shape -> Shape)
@@ -100,14 +100,14 @@ class ConcreteInstanceTests(unittest.TestCase):
             return z3.unknown if len(attempts) == 1 else check(opt)
 
         with patch.object(z3.Optimize, "check", interrupted):
-            case, = self.execute(PICK, "pick")
+            (case,) = self.execute(PICK, "pick")
         self.assertEqual(case["status"], "PASS")
         self.assertEqual(len(attempts), 2)
         self.assertIs(attempts[0], attempts[1])
 
         for status, count in ((z3.unknown, 2), (z3.unsat, 1)):
             with patch.object(z3.Optimize, "check", return_value=status) as solve:
-                case, = self.execute(PICK, "pick")
+                (case,) = self.execute(PICK, "pick")
             self.assertEqual(solve.call_count, count)
             self.assertEqual(case["status"], "UNKNOWN")
             self.assertFalse(case["execution_completed"])
@@ -198,7 +198,7 @@ class ConcreteInstanceTests(unittest.TestCase):
         self.assertEqual(row["status"], "PASS")
         self.assertEqual(row["instance"]["return_value"], "fp32:0x3f800000")
 
-    def test_external_contract_and_modular_execution_cannot_count_as_tests(self):
+    def test_opaque_contract_does_not_count_as_a_concrete_exit(self):
         [row] = self.execute(
             """int get(void) /*@ Require emp Ensure __return == 1 */;
             int f(void) /*@ Require emp Ensure __return == 1 */ { return get(); }""",
@@ -206,8 +206,103 @@ class ConcreteInstanceTests(unittest.TestCase):
         )
         self.assertEqual(row["status"], "UNKNOWN")
         self.assertFalse(row["instance"]["complete"])
-        with self.assertRaisesRegex(JobError, "inline"):
-            self.execute(PICK, "pick", config={"execution": "modular"})
+
+    def test_modular_uses_same_concrete_entry_without_inventing_an_exit(self):
+        [inline] = self.execute(BUMP, "bump", spec="inc")
+        [modular] = self.execute(
+            BUMP, "bump", spec="inc", config={"execution": "modular"}
+        )
+        self.assertTrue(inline["instance"]["complete"])
+        self.assertEqual(modular["status"], "PASS")
+        for key in ("arguments", "bindings", "spec", "type_bindings"):
+            self.assertEqual(inline[key], modular[key])
+        obs = modular["instance"]
+        self.assertTrue(obs["entry_only"] and obs["entry_confirmed"])
+        self.assertEqual(inline["instance"]["initial_memory"], obs["initial_memory"])
+        self.assertFalse(obs["complete"])
+        self.assertEqual(obs["return_count"], 0)
+        self.assertIsNone(obs["return_value"])
+        self.assertIsNone(obs["final_memory"])
+        self.assertEqual(modular["result_scope"], "contract-and-invariant-symbolic")
+
+    def test_external_allocate_write_release_preserves_frame(self):
+        program = """
+        int *reserve(void) /*@ Require emp
+            Ensure exists v, 3 <= v && v < 6 && data_at(__return, int, v) */;
+        void set(int *p) /*@ Require exists v, data_at(p, int, v)
+            Ensure data_at(p, int, 7) */;
+        void discard(int *p) /*@ Require exists v, data_at(p, int, v) Ensure emp */;
+        int use(int *q) /*@ Require data_at(q, int, 9)
+            Ensure __return == 7 && data_at(q, int, 9) */
+        { int *p = reserve(); set(p); int n = *p; discard(p); return n; }
+        """
+        [case] = self.execute(program, "use")
+        self.assertEqual(case["status"], "PASS", case["reason"])
+        self.assertEqual(case["result_scope"], "inline-with-concrete-models")
+        obs = case["instance"]
+        self.assertTrue(obs["complete"])
+        self.assertEqual(obs["return_value"], 7)
+        self.assertEqual(obs["initial_memory"], obs["final_memory"])
+        self.assertEqual(
+            [e["function"] for e in obs["external_calls"]],
+            ["reserve", "set", "discard"],
+        )
+        from spectest.instance import check_observation
+
+        raw = json.loads(Path(case["stdout"]).read_bytes())
+        raw["spec_test"]["instance"]["external_calls"].pop()
+        with self.assertRaisesRegex(JobError, "external call"):
+            check_observation(case, json.dumps(raw), case["generated_inputs"])
+
+    def test_external_scalar_and_partial_stack_array(self):
+        [case] = self.execute(
+            """int adjust(int n) /*@ Require n >= 0 && emp
+                Ensure __return == n + 2 && emp */;
+            int example(void) /*@ Require emp Ensure __return == 5 && emp */
+            { int scratch[80]; scratch[0] = 3; scratch[1] = adjust(scratch[0]);
+              return scratch[1]; }""",
+            "example",
+        )
+        self.assertEqual(case["status"], "PASS", case["reason"])
+        self.assertEqual(case["instance"]["return_value"], 5)
+        self.assertEqual(case["instance"]["final_memory"], [])
+        self.assertEqual(case["instance"]["external_calls"][0]["result"], "5")
+
+    def test_external_cannot_consume_an_unmatched_cell(self):
+        [case] = self.execute(
+            """void consume(int *arg)
+                 /*@ Require data_at(arg, int, 17) Ensure emp */;
+               void use(int *p)
+                 /*@ Require data_at(p, int, 9) Ensure emp */
+               { consume(p); }""",
+            "use",
+        )
+        self.assertNotEqual(case["status"], "PASS")
+        self.assertFalse(case.get("instance", {}).get("external_calls"))
+
+    def test_external_cannot_choose_caller_or_unsupported_return(self):
+        for contract in (
+            "Require x == 5 && emp Ensure __return == x + 2 && emp",
+            "Require emp Ensure __return >= x && emp",
+            "Require emp Ensure __return == x + 2147483647 && emp",
+        ):
+            with self.subTest(contract=contract):
+                [case] = self.execute(
+                    f"int read_value(int x) /*@ {contract} */;"
+                    "int use(void) /*@ Require emp Ensure __return == 3 && emp */"
+                    "{ return read_value(1); }",
+                    "use",
+                )
+                self.assertNotEqual(case["status"], "PASS")
+                self.assertFalse(case.get("instance", {}).get("complete"))
+
+    def test_modular_unreachable_entry_does_not_admit_execution(self):
+        [case] = self.execute(
+            PICK, "pick", config={"execution": "modular"}, binds=[{"args": {"x": 2}}]
+        )
+        self.assertEqual(case["status"], "INVALID")
+        self.assertFalse(case["instance"].get("entry_confirmed"))
+        self.assertFalse(case["instance"]["complete"])
 
     def test_array_initialization_and_in_place_update(self):
         program = ROOT / "cases/cav_more/source/array_reverse_in_place.c"

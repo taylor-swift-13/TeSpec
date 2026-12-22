@@ -2,15 +2,16 @@
 
 import hashlib
 import json
-from pathlib import Path
 import re
 import subprocess
-from tempfile import TemporaryDirectory
 import time
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from . import core
 from .concrete_memory import Memory
-from .instance import propose, NoInstance, check_observation
+from .instance import NoInstance, check_observation, propose
 
 
 def _trial(source, name, config, function, folder, deadline, *, layout=False):
@@ -177,6 +178,10 @@ def search(
     *,
     alternatives=None,
 ):
+    # Use exactly the same proposal and probe strategy for both drivers.
+    # Only the final execution is authoritative for the chosen strategy.
+    if config.execution_strategy == "modular":
+        config = replace(config, execution_strategy="inline")
     spec = core._find_function_spec(source, function, initial.spec)
 
     def relocate(s):

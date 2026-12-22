@@ -51,13 +51,14 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 
 例如：`python3 -m spectest run input.c --function f --binds binds.json --execution modular --vc-scope all-boundaries --output-dir out`。
 
-无函数体的被调用函数在两种策略中都使用契约，保留 QCP 符号后状态和调用者已有资源；调用前后均不采样。入口测试输入仍固定，有函数体的 inline 调用仍展开执行。没有契约时不能继续调用。作为检查目标的只有声明的函数仍只检查 Require，安全性和 Ensure 为 NOT_RUN。旧模式名称 `expand` / `no-expand` 仍分别是 `entry-exit` / `all-boundaries` 的输入别名。
+两种策略都可以配合 `entry-exit` 和 `auto_bind`。例如测试一个 `bump(int *p)`，自动绑定可以选定 `p=4096`、`*p=7`，并从这个单元读出逻辑变量 `v=7`。两种策略都要先确认这组输入满足原始 Require。检查范围仍接受旧别名 `expand`（`entry-exit`）和 `no-expand`（`all-boundaries`）。
 
-模块化执行保留入口测试绑定、旧值关系、未修改资源及地址分离，在边界使用规约或不变式的符号状态。循环体与出口分别保留不变式加守卫/退出条件，不再选择具体值；所有原始证明义务保留。`--modular-instantiation` 及对应配置字段已删除；直接使用 `--execution modular`。
+- inline 逐步运行函数体，记录实际返回值和终态。对于只有声明的调用，自动绑定的入口出口测试可以根据契约构造受检查的外部效果。用 `instance.external_calls` 核对这些调用，相关判定依赖所选模型。
+- modular 从已确认的入口开始，用契约、断言和循环不变式继续符号推演。`entry-exit` 只控制检查范围，中间边界依然会改变推演状态。`instance.entry_only=true` 的报告没有实测返回值和终态。
 
 Auto 在 modular 的 `all-boundaries` 检查通过后，会对有函数体的合约调用补做同绑定 inline 检查。若证据能定位到被调函数的合约反例，最终给出 FAIL。两份报告可分别核对，见[边界检查](docs/auto.md#调用边界复核)。
 
-modular 报告使用 `modular-symbolic/v1`、`contract-symbolic/v1` 和 `result_scope=contract-and-invariant-symbolic`，`sampling_events=[]`。这是固定入口下的模块化检查，不能据此声称真实函数体的完整运行已被验证。inline 的声明调用同样使用 `contract-symbolic/v1`，发生这类调用时报告 `result_scope=inline-with-symbolic-contracts`；没有规约调用时仍为 `concrete-execution`。两种策略的 `sampling_events` 均为空，不能把符号规约结果称为重新选取的一次具体执行。入口不可满足为 INVALID；剩余 VC 为 UNKNOWN；自动流程不启动证明 Agent。
+`result_scope` 区分 `concrete-execution`、`inline-with-concrete-models`、`inline-with-symbolic-contracts` 和 `contract-and-invariant-symbolic`。只有前两类可计入完整具体执行。作为测试目标的函数缺少实现时，无法从声明得到实际终态。判定细节见[调用和入口策略](docs/auto.md#两种策略共用具体入口)和 [401 条规约对照](regression/qcp-401/README.md)。
 
 默认执行器为 `bin/tespec-symexec`。输出目录中的 `report.json` 给出最终判定，`native/report.json` 保留同一次执行的原始结果。逐例的 VC、耗时和内存记录可从报告中的路径访问。
 
@@ -71,8 +72,7 @@ modular 报告使用 `modular-symbolic/v1`、`contract-symbolic/v1` 和 `result_
 
 ## 使用流程
 
-每次测试都对应一个具体 bind。程序执行结束后，TeSpec 仍使用实际终态检查
-目标函数的原始后置条件；“程序能够运行结束”本身不等于 `PASS`。
+每次测试对应一个 bind。inline 完整执行后，TeSpec 使用实际终态检查目标函数的原始后置条件。程序能够运行结束时，检查仍可能失败或留下未决目标。
 
 ## 快速开始
 

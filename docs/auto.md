@@ -9,11 +9,30 @@ python3 -m spectest check job.json --smt-timeout-ms 2000 --rocq-timeout-ms 20000
 python3 -m spectest check job.json --backend native --output-dir out/baseline
 ```
 
-省略 `--binds` 时，`run` 尝试按 Require 构造初态。JSON 作业用顶层 `auto_bind` 控制这一步。Auto 只在证据齐全时处理剩余验证条件（VC）。对自动构造的输入，还会核对执行器给出的初态、实际返回值和最终内存。即使有原始 VC，缺少完整执行也不能据此补判为通过。
+省略 `--binds` 时，`run` 尝试按 Require 构造初态。JSON 作业用顶层 `auto_bind` 控制这一步。Auto 只在证据齐全时处理剩余验证条件（VC）。对自动构造的输入，两种策略都要核对执行器给出的初态。inline 还要核对返回值和最终内存。
 
 Python 使用 `run_job(path, backend="auto", smt_timeout_ms=2000, rocq_timeout_ms=20000)`。只取基线用 `backend="native"`。已有的原生报告可交给 `run_auto` 重新求解。命令行与 Python 共用相同的预算范围，每次查询或内核检查为 1 到 60000 毫秒。旧空间求解开关、Python 参数和可选安装包均已移除。
 
 [原生结果与独立路线](#auto-与-itp-的独立对照) · [求解规则](#调用与判定) · [报告和证据](#产物与证据) · [401 条规约复测及历次对照](evaluation/concrete-instance.md)
+
+## 两种策略共用具体入口
+
+`auto_bind` 补全未指定的 C 实参、逻辑变量和类型参数。两种策略按同一顺序生成候选，使用相同的 inline 探测过程。探测只用于选择输入，正式运行会按指定策略从头检查。报告中的 `arguments`、`bindings`、`type_bindings`、`target_layout` 和 `instance.initial_memory` 可用于比对实际入口。只有原始 Require 成立，入口分支有效且初始堆可读取时才确认入口。
+
+| 执行策略 | 进入函数之后 | 如何看待 PASS |
+| --- | --- | --- |
+| inline | 展开可用函数体和循环，记录一次返回及终态堆 | 在该次执行和报告列出的外部效果下，安全性和出口检查通过 |
+| modular | 在调用、断言、循环处使用契约或不变式推演，保留未修改的堆 | 在该入口及边界假设下，所选范围的义务成立 |
+
+两种策略下，`entry-exit` 都检查入口、运行安全和出口。若还要检查边界本身，使用 `all-boundaries`。modular 设置 `entry_only=true`，接纳入口后设置 `entry_confirmed=true`。它的 `execution_completed` 反映符号推演是否结束，`instance.complete` 始终为假。缺少可用的不变式分支、边界变量超出作用域或无法确认剩余堆时，保留未决原因。
+
+### 只有声明的外部调用
+
+在 32 位 inline、`entry-exit`、`auto_bind` 同时启用时，执行器先匹配被调函数的 Require，再从调用者已有的同类型单元读取前置存在量。它可以对闭合整数运算求值，或在有界搜索内构造分配、原地写入、释放的见证。按字段路径匹配失败时，只对能由目标布局解析的字段重试数值地址匹配。重试保留调用者的纯条件和绑定等式。
+
+新的分配要与已有单元分离，写入要有同地址、同类型的权限，返回值要符合 C 类型。所选结果必须满足被调方的后置约束。执行器保留调用者未交出的资源，并在 `instance.external_calls` 中顺序记录函数、返回值和后置断言。Auto 对照原生事件计数检查记录。报告中的 `checked-effects/v1` 标明使用了这项能力。模型只展示一个可行环境，外部实现是否遵守契约仍需独立验证。
+
+若外部结果只能保持符号形式，inline 不能把该轨迹计作完整具体执行。modular 一直使用符号契约。普通手工绑定和 `all-boundaries` 的声明调用仍遵循原有策略。
 
 ## 调用边界复核
 

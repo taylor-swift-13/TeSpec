@@ -11,14 +11,14 @@ import re
 
 from .certificates import check_certificate, digest, prepare_certificate
 from .core import JobError
-from .itp_schedule import bind_proof_roots, completed_boundary_residual, decision_itp_task
+from .itp_schedule import admitted_instance, bind_proof_roots, completed_boundary_residual, decision_itp_task
 from .modes import EXECUTION_SEMANTICS
 from .kernel_replay import KernelReplayCache
 from .verdict import CASE_STATUSES
 
 
 def _eligible(case: dict, *, decision_only=False) -> bool:
-    if "instance" in case and case["instance"].get("complete") is not True:
+    if "instance" in case and not admitted_instance(case):
         return False
     # A known functional failure may still have a higher-priority safety VC.
     pending_safety = (

@@ -16,7 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from .itp_schedule import decision_itp_task
+from .itp_schedule import admitted_instance, decision_itp_task
 from .errors import FieldLayoutMismatch, JobError
 from .modes import (
     execution_semantics, normalize_execution_mode, normalize_execution_strategy,
@@ -2133,8 +2133,6 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
 
     output_dir.mkdir(parents=True, exist_ok=True)
     config = _parse_qcp_config(job, base, source_path.parent)
-    if automatic and config.execution_strategy != "inline":
-        raise JobError("auto_bind requires inline execution")
     signature_source = source_with_local_includes(
         source_path,
         config.include_dirs,
@@ -2234,7 +2232,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             )
             command.extend(guard_args)
             if automatic:
-                command.append("--concrete-instance")
+                command.append("--concrete-entry" if config.execution_strategy == "modular" else "--concrete-instance")
             run_started = time.monotonic()
             completed, peak_rss_kb, cpu_seconds = _run_measured(
                 command,
@@ -2426,7 +2424,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
     }
     itp_vcs = [
         task for result in results
-        if not automatic or result.get("instance", {}).get("complete")
+        if not automatic or admitted_instance(result)
         if (task := decision_itp_task(result, function)) is not None
     ]
     report = {
@@ -2448,7 +2446,9 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 or config.execution_mode == "all-boundaries"
             ),
             "declaration_calls": (
-                "sample_contract_postconditions"
+                "checked_concrete_models_or_symbolic"
+                if any(result.get("declaration_call_policy") == "checked-effects/v1" for result in results)
+                else "sample_contract_postconditions"
                 if any(result.get("declaration_call_policy") == "contract-sample/v1"
                        for result in results)
                 else ("retain_symbolic_contract_postconditions"

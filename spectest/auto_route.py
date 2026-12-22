@@ -10,7 +10,7 @@ import threading
 
 from .core import JobError, _consume_balanced, _safe_case_id
 from .itp_schedule import (
-    bind_proof_roots, completed_boundary_residual, decision_goals,
+    admitted_instance, bind_proof_roots, completed_boundary_residual, decision_goals,
     decision_itp_task, native_negative_for_test, route_case_ids,
 )
 from .rocq_predicates import _strip_outer_parens
@@ -276,7 +276,7 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
     if "instance" in case:
         from .instance import check_observation
         check_observation(baseline, raw.decode(), case.get("generated_inputs"))
-        if baseline.get("instance") != case["instance"] or not case["instance"].get("complete"):
+        if baseline.get("instance") != case["instance"] or not admitted_instance(case):
             raise ValueError("incomplete_or_unbound_instance")
     for key in ("status", "reason", "vc_results", "preconditions", "execution_completed",
                 "precondition_result", "phases", "target_layout", "scope", "residual_vcs",
@@ -564,8 +564,8 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
                 info.pop("decision_goals", None)
                 info.update(status=case["status"], error=str(error))
             info["wall_seconds"] = time.monotonic() - tick
-        concrete = not report["vc_policy"].get("auto_bind") or case.get("instance", {}).get("complete") is True
-        task = decision_itp_task(case, report["function"]) if concrete else None
+        admitted = not report["vc_policy"].get("auto_bind") or admitted_instance(case)
+        task = decision_itp_task(case, report["function"]) if admitted else None
         info["itp_required"] = task is not None
         if task:
             report["itp_vcs"].append(task)

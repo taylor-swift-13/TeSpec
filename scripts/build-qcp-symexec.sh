@@ -25,7 +25,8 @@ required = (b"--spec-test", b"--execution-strategy", b"copy-only/v1",
             b"missing_read_permission", b"missing_write_permission",
             b"uninitialized_read", b"missing_call_permission",
             b"unresolved_call_permission", b"--concrete-instance",
-            b"sac-concrete-instance/v1")
+            b"sac-concrete-instance/v1", b"--concrete-entry",
+            b"checked-effects/v1", b"inline-with-concrete-models")
 missing = [item.decode() for item in required if item not in payload]
 if missing:
     raise SystemExit("Executor lacks required teSpec capabilities: " + ", ".join(missing))
@@ -96,11 +97,13 @@ metadata.update({
     "declaration_call_policy_by_strategy": {
         "inline": "contract-symbolic/v1", "modular": "contract-symbolic/v1"
     },
+    "concrete_entry_strategies": ["inline", "modular"],
+    "inline_concrete_declaration_policy": "checked-effects/v1",
     "sampling_policy": "none",
     "boundary_instance_normalization": (
-        "Entry inputs remain instantiated; all contract calls preserve QCP "
-        "symbolic states, frame correlations and C return-type constraints "
-        "without pre/post sampling. Body inlining is unchanged."
+        "Modular calls retain symbolic contract states. Inline entry-exit "
+        "concrete tests record checked external effects separately. "
+        "Unresolved effects cannot establish a concrete exit."
     ),
 })
 binary.with_name(binary.name + ".build.json").write_text(json.dumps(metadata, indent=2) + "\n")

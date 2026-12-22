@@ -105,8 +105,6 @@ def export_program_preflight(
     if automatic:
         from .instance import NoInstance, propose
 
-        if config.execution_strategy != "inline":
-            raise JobError("auto_bind requires inline execution")
         try:
             case, _ = propose(
                 source, _extern_logic_signatures(signature_source), function,
@@ -152,7 +150,7 @@ def export_program_preflight(
     # Use the same binding and body-annotation context as the actual run.
     # Preflight still must report NOT_RUN and NOT_CHECKED.
     if automatic:
-        command.append("--concrete-instance")
+        command.append("--concrete-entry" if config.execution_strategy == "modular" else "--concrete-instance")
     command.append("--spec-test-preflight")
     binary_digest, input_digest = _sha256(config.binary), _sha256(generated)
     started = time.monotonic()

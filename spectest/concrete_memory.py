@@ -231,34 +231,62 @@ def _constructor(signatures, ty, arity, recursive=0):
     raise Unrepresentable("no matching algebraic constructor")
 
 
-def _fold_tree(mem, root, desc, ty, signatures):
+def _fold_tree(mem, root, desc, ty, signatures, parent=None):
     fields = _fields(desc)
     data = [off for off, t in fields if t != "void*"]
     links = [off for off, t in fields if t == "void*"]
     leaf, _ = _constructor(signatures, ty, 0)
-    node, params = _constructor(signatures, ty, len(data), len(links))
+    back = None
+    try:
+        node, params = _constructor(signatures, ty, len(data), len(links))
+    except Unrepresentable:
+        if parent is None or len(links) < 2:
+            raise
+        node, params = _constructor(signatures, ty, len(data), len(links) - 1)
+        # A single extra link can point to the enclosing node. Verify it
+        # on every visit, without following it as a recursive child.
+        possible = [off for off in links if not root or mem.read(root + off) == parent]
+        if not possible:
+            raise Unrepresentable("missing back link")
+        if root and len(possible) > 1 and any(mem.read(root + off) for off in links):
+            raise Unrepresentable("ambiguous back link")
+        back = possible[0]
+        links.remove(back)
     seen = set()
 
-    def fold(address):
+    def fold(address, previous):
         if not address:
             return {"ctor": leaf, "args": []}
         if address in seen or len(seen) >= 32:
             raise Unrepresentable("cyclic or shared tree")
         seen.add(address)
+        if back is not None and mem.read(address + back) != previous:
+            raise Unrepresentable("inconsistent back link")
         payload = iter(mem.read(address + k) for k in data)
         children = iter(address + k for k in links)
         return {
             "ctor": node,
             "args": [
-                fold(mem.read(next(children))) if t == ty else next(payload)
+                fold(mem.read(next(children)), address) if t == ty else next(payload)
                 for t in params
             ],
         }
 
-    return fold(root)
+    return fold(root, parent)
 
 
-def _struct(mem, base, desc, count, linked, seed, *, uninitialized=False):
+def _struct(
+    mem,
+    base,
+    desc,
+    count,
+    linked,
+    seed,
+    *,
+    uninitialized=False,
+    initial=None,
+    selected=None,
+):
     fields = _fields(desc)
     if count < 0 or count > 64:
         raise Unrepresentable("aggregate length")
@@ -276,7 +304,13 @@ def _struct(mem, base, desc, count, linked, seed, *, uninitialized=False):
             else:
                 value = i + j + seed
                 j += 1
-            mem.put(addr + offset, ty, None if uninitialized else value)
+            if selected is not None and offset not in selected:
+                continue
+            mem.put(
+                addr + offset,
+                ty,
+                None if uninitialized else (initial or {}).get(offset, value),
+            )
             mem.blocks[addr + offset] = addr if linked else base
 
 
@@ -512,8 +546,25 @@ def plan(
                 for key in aliases:
                     views.append(("scalar", key, base))
                 base = target
-            _struct(mem, base, desc, 1, False, 1)
             offsets = {item["name"]: item["offset"] for item in desc["fields"]}
+            explicit = {
+                offsets[name]: int(value)
+                for name, value in re.findall(
+                    field + r"\s*==\s*(-?\d+)\b(?=\s*(?:&&|$|\)))", require
+                )
+            }
+            # A direct field permission need not own the entire struct.
+            selected = {offsets[name] for name in re.findall(field, require)}
+            _struct(
+                mem,
+                base,
+                desc,
+                1,
+                False,
+                1,
+                initial=explicit,
+                selected=selected or None,
+            )
             for name, variable in re.findall(field + r"\s*==\s*(\w+)", require):
                 views.append(("scalar", variable, base + offsets[name]))
             for _, terms in calls(require):
@@ -523,7 +574,7 @@ def plan(
                 kind = types.get(terms[-1])
                 if target and kind and kind not in ("Z", "int", "nat"):
                     addr = base + offsets[target[1]]
-                    views.append(("tree", mem.read(addr), desc, terms[-1], kind))
+                    views.append(("tree", mem.read(addr), desc, terms[-1], kind, None))
         except (Unrepresentable, KeyError, TypeError) as exc:
             mem.skipped.append(str(exc))
     for op, parts in calls(require):
@@ -603,6 +654,23 @@ def plan(
                     if array and n:
                         raise Unrepresentable("nonempty null array")
                     n = 0
+                initial = {}
+                parent = None
+                if linked and not array and not item and kind and len(parts) == 3:
+                    parent = values.get(parts[1], 0 if parts[1] == "0" else None)
+                    links = [off for off, t in fields if t == "void*"]
+                    recursive = len(links) - 1
+                    if (
+                        parent
+                        and recursive > 0
+                        and any(
+                            params.count(kind) == recursive
+                            and len(params) == len(fields) - 1
+                            for _, params in signatures.producers.get(kind, ())
+                        )
+                    ):
+                        # The full assertion checks the proposed link position.
+                        initial[links[0]] = parent
                 _struct(
                     mem,
                     base,
@@ -611,13 +679,14 @@ def plan(
                     linked and bool(item),
                     1,
                     uninitialized=uninitialized,
+                    initial=initial,
                 )
                 if uninitialized:
                     continue
                 if item:
                     views.append(("records", base, desc, n, seq, item))
                 elif linked and kind and kind not in ("Z", "int", "nat"):
-                    views.append(("tree", base, desc, seq, kind))
+                    views.append(("tree", base, desc, seq, kind, parent))
                 elif (
                     not linked
                     and kind
@@ -743,12 +812,12 @@ def plan(
                 if parts[3] in generated:
                     _record_views(mem, *parts, signatures)
             elif view == "tree":
-                base, desc, name, kind = parts
+                base, desc, name, kind, parent = parts
                 if name in generated:
                     mem.bind(
                         name,
                         sorted(mem.cells),
-                        _fold_tree(mem, base, desc, kind, signatures),
+                        _fold_tree(mem, base, desc, kind, signatures, parent),
                     )
         except (Unrepresentable, KeyError, StopIteration) as exc:
             mem.unbound.append(str(exc))
