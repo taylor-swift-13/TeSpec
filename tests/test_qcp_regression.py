@@ -371,11 +371,17 @@ class ExtraRegressionTests(unittest.TestCase):
                 qcp_regression.write(folder / "comparison.json", [case])
             (result,) = qcp_regression.pair_runs(*paths, targets)
             self.assertEqual(result["entry"], "different")
-            qcp_regression.write(
-                paths[1] / "summary.json", dict(summary, binary_sha256="b" * 64)
-            )
-            with self.assertRaisesRegex(ValueError, "Mismatched"):
-                list(qcp_regression.pair_runs(*paths, targets))
+            for field, value in (
+                ("binary_sha256", "b" * 64),
+                ("references_sha256", "c" * 64),
+                ("min_timeout_seconds", 30),
+            ):
+                with self.subTest(field=field):
+                    qcp_regression.write(
+                        paths[1] / "summary.json", {**summary, field: value}
+                    )
+                    with self.assertRaisesRegex(ValueError, "Mismatched"):
+                        list(qcp_regression.pair_runs(*paths, targets))
 
     def test_trace_order_is_irrelevant_but_memory_and_failures_are_preserved(self):
         cells = [{"address": 4, "value": 0}, {"address": 8, "value": 1}]

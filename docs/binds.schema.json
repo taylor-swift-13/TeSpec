@@ -10,8 +10,29 @@
     "properties": {
       "id": { "type": ["string", "null"], "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
       "spec": { "type": ["string", "null"] },
-      "args": { "type": "object", "description": "C parameters by name. Pointers use numeric addresses." },
-      "values": { "type": "object", "description": "Logical With variables by name, checked against the selected specification." },
+      "args": { "type": "object", "description": "C parameters by name. Pointers and by-value structs use numeric addresses for storage." },
+      "values": {
+        "type": "object",
+        "description": "With variables including closed, typed Rocq values.",
+        "additionalProperties": {
+          "if": { "type": "object", "required": ["rocq"] },
+          "then": {
+            "type": "object",
+            "required": ["type", "rocq"],
+            "additionalProperties": false,
+            "properties": {
+              "type": { "type": "string", "minLength": 1, "maxLength": 4096 },
+              "rocq": { "type": "string", "minLength": 1, "maxLength": 16384 }
+            }
+          }
+        }
+      },
+      "externals": {
+        "type": "object",
+        "description": "C statements for uniquely specified, declaration-only dependencies of the target.",
+        "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+        "additionalProperties": { "type": "string", "minLength": 1 }
+      },
       "types": { "type": "object", "additionalProperties": { "type": "string" } },
       "memory": {
         "description": "Exact initial heap. Supply all C arguments, With values and type parameters. A null cell value denotes uninitialized storage.",
@@ -23,6 +44,7 @@
           "required": ["address", "type", "value"],
           "properties": {
             "address": { "type": "integer", "minimum": 1 },
+            "lvalue": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*[.][A-Za-z_][A-Za-z0-9_]*$" },
             "type": { "enum": ["char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long long", "unsigned long long", "void*"] },
             "value": { "type": ["integer", "null"] }
           }

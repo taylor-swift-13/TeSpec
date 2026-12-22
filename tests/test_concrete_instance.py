@@ -56,6 +56,96 @@ class ConcreteInstanceTests(unittest.TestCase):
         self.job.write_text(json.dumps({**job, **extra}))
         return run_job(self.job, self.out)["results"]
 
+    def test_nonclosed_rocq_values_cannot_admit_a_test(self):
+        source = """int select_key(int key)
+        /*@ With (h : Z -> Z) Require emp Ensure __return == key && emp */
+        { return key; }"""
+        binds = [
+            {
+                "id": name,
+                "args": {"key": 8},
+                "values": {"h": {"type": "Z -> Z", "rocq": expr}},
+            }
+            for name, expr in (
+                ("captured", "(fun n : Z => key)"),
+                ("wrong_type", "True"),
+            )
+        ]
+        cases = self.execute(source, "select_key", binds=binds)
+        for case in cases:
+            self.assertEqual(case["status"], "UNKNOWN", case.get("reason"))
+            self.assertEqual(case["reason"], "unchecked_logic_input")
+            self.assertFalse(case["instance"]["complete"])
+
+    def test_struct_address_and_observed_fields(self):
+        source = """struct Pair { int a; int b; };
+        int take(struct Pair item)
+        /*@ With u v
+            Require store(&item.a,u) * store(&item.b,v)
+            Ensure __return == v && emp */
+        { return item.b; }"""
+        cells = [
+            {"address": 64, "type": "int", "value": 3},
+            {"address": 68, "type": "int", "value": -8},
+        ]
+        bind = {"args": {"item": 64}, "values": {"u": 3, "v": -8}, "memory": cells}
+        (case,) = self.execute(source, "take", binds=[bind])
+        self.assertEqual(case["status"], "PASS", case.get("reason"))
+        self.assertEqual(case["instance"]["return_value"], -8)
+        self.assertEqual(case["instance"]["final_memory"], [])
+        self.assertTrue(case["memory_search"]["exact_memory_match"])
+
+    def test_external_bodies_cannot_change_the_target_ensure(self):
+        source = """int f(int x) /*@ Require emp Ensure emp */;
+        int g(int y) /*@ Require emp Ensure __return == y && emp */
+        { return f(y); }"""
+        binds = [
+            {"id": "identity", "args": {"y": 4}, "externals": {"f": "return x;"}},
+            {"id": "increment", "args": {"y": 4}, "externals": {"f": "return x + 1;"}},
+        ]
+        cases = self.execute(source, "g", binds=binds)
+        self.assertEqual([r["status"] for r in cases], ["PASS", "FAIL"])
+        self.assertEqual([r["instance"]["return_value"] for r in cases], [4, 5])
+        for case, bind in zip(cases, binds, strict=True):
+            self.assertEqual(case["externals"], bind["externals"])
+            self.assertEqual(case["generated_inputs"], [])
+            self.assertIn(
+                "Ensure __return == y", Path(case["generated_source"]).read_text()
+            )
+
+    def test_fixed_pointer_does_not_establish_an_abstract_contract(self):
+        source = """/*@ Extern (callback : Z -> FpSpec) */
+        void invoke(void (*task)())
+        /*@ Require callback(task) Ensure emp */ { }"""
+        for mode in ("inline", "modular"):
+            (case,) = self.execute(
+                source,
+                "invoke",
+                config={"execution": mode},
+                binds=[{"args": {"task": 8192}}],
+            )
+            self.assertEqual(case["reason"], "unresolved_function_pointer_spec")
+            self.assertEqual(case["precondition_result"], "UNKNOWN")
+            self.assertEqual(case["instance"]["entry_branch"], 0)
+            self.assertFalse(case["instance"]["complete"])
+
+    def test_wide_cells_follow_target_sizes_and_preserve_rounding(self):
+        source = """void put(__int128 *a, long double *b)
+        /*@ With y
+            Require undef_data_at(a, _BitInt(128)) * undef_data_at(b, long double)
+            Ensure data_at(a, _BitInt(128), 9) * data_at(b, long double, y) */
+        { *a = (__int128)9; *b = 1.25L; }"""
+        (case,) = self.execute(
+            source,
+            "put",
+            binds=[{"args": {"a": 128, "b": 144}, "values": {"y": {"qcp": "1.25L"}}}],
+        )
+        self.assertEqual(case["status"], "PASS")
+        self.assertEqual(
+            {c["address"]: c["value"] for c in case["instance"]["final_memory"]},
+            {128: 9, 144: "fp128:round(1.25)"},
+        )
+
     def test_diagnostic_execution_is_not_an_admission(self):
         (result,) = self.execute(
             """struct branch { int n; struct branch *a; struct branch *b; };

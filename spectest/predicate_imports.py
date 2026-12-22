@@ -180,18 +180,24 @@ def _exports(path, root, seen):
     raw = path.read_bytes()
     commands = _commands(raw)
     local = set()
-    nested = []
+    # Ordinary modules qualify declarations. Sections do not. Leave
+    # signatures, functors and aliases to Rocq's visibility check.
+    scopes = []
     for command in commands:
         if re.match(r"(Module|Section)\s", command) and ":=" not in command:
-            nested.append(command.startswith("Module"))
-        elif command.startswith("End ") and nested:
-            nested.pop()
+            if command.startswith("Section "):
+                scopes.append("")
+            else:
+                name = re.fullmatch(rf"Module\s+({_ID})", command)
+                scopes.append(name[1] if name else None)
+        elif command.startswith("End ") and scopes:
+            scopes.pop()
         elif (
-            not any(nested)
+            None not in scopes
             and not command.startswith("Local ")
             and (m := _DECL.match(command))
         ):
-            local.add(m[1])
+            local.add("::".join([*(s for s in scopes if s), m[1]]))
     for name in local:
         yield name, str(path)
     for command in commands:

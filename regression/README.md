@@ -12,7 +12,8 @@
 从仓库根目录运行以下命令校验 398 条在测规约。重跑输出保存在新建的本地目录中。
 
 ```sh
-python3 tools/qcp_regression.py --check
-python3 tools/qcp_regression.py --output .spectest/qcp-398 --jobs 4
-python3 tools/qcp_reference.py --output .spectest/qcp-reference --jobs 2
+python3 tools/qcp_regression.py --fixed --check
+python3 tools/qcp_regression.py --fixed --execution inline --output .spectest/inline --jobs 4
+python3 tools/qcp_regression.py --fixed --execution modular --output .spectest/modular --jobs 4
+python3 tools/qcp_regression.py --pair .spectest/inline .spectest/modular > .spectest/pair.csv
 ```

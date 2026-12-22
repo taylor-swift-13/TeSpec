@@ -217,7 +217,7 @@ def propose(
             generated.append(name)
         if name in params:
             p = params[name]
-            if re.search(
+            if not (fixed and p.pointer_like) and re.search(
                 r"\(\s*\*|\blong\s+double\b|\b__int128\b|\b_BitInt\b", p.declaration
             ):
                 raise NoInstance(f"unsupported automatic C type: {p.declaration}")
@@ -241,7 +241,14 @@ def propose(
                     opt.add(hint >= -1024, hint <= 1024)
                     defaults.append(hint == i + 1)
                 continue
-            lo, hi = _range(p.declaration, p.pointer_like, bits)
+            if (
+                fixed
+                and not p.pointer_like
+                and re.search(r"\bstruct\s+", p.declaration)
+            ):
+                lo, hi = 0, 2**bits - 1
+            else:
+                lo, hi = _range(p.declaration, p.pointer_like, bits)
             default = (i + 1) * 4096 if p.pointer_like else 1
             if (compact and p.declaration.count("*") < 2) or (
                 sample == -1 and not p.pointer_like
@@ -249,6 +256,12 @@ def propose(
                 default = 0
         else:
             ty = info.values[name]
+            if (
+                fixed
+                and isinstance(explicit[name], dict)
+                and ("qcp" in explicit[name] or "rocq" in explicit[name])
+            ):
+                continue
             if ty == "option Z" and not fixed:
                 some = re.search(
                     rf"\b{re.escape(name)}\s*==\s*Some\(\s*(-?\d+)\s*\)", require
@@ -551,7 +564,9 @@ def check_observation(verdict, output, generated):
 
     def scalar(v):
         if isinstance(v, str) and re.fullmatch(
-            r"fp32:0x[0-9a-f]{8}|fp64:0x[0-9a-f]{16}", v
+            r"fp32:0x[0-9a-f]{8}|fp64:0x[0-9a-f]{16}|"
+            r"fp128:round\([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\)",
+            v,
         ):
             return v
         return integer(v)

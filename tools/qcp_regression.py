@@ -55,6 +55,42 @@ def active_suite():
     return dict(manifest, suite=ACTIVE.name), selected, refs
 
 
+def fixed_job(job, reference):
+    """Pin the complete bind and the same resource bounds in both modes."""
+    if (
+        not isinstance(reference, dict)
+        or "bind" not in reference
+        or reference.keys() - {"bind", "loop_unroll_limit", "timeout_seconds"}
+    ):
+        raise ValueError("Expected exactly one QCP binding")
+    bind = reference["bind"]
+    if (
+        not isinstance(bind, dict)
+        or bind.get("id") != "reference"
+        or set(bind) - {"id", "args", "values", "types", "memory", "externals"}
+    ):
+        raise ValueError("A fixed reference cannot change the target")
+    for key in ("loop_unroll_limit", "timeout_seconds"):
+        if key in reference:
+            value = reference[key]
+            if type(value) is not int or value <= 0:
+                raise ValueError(f"Expected a positive {key}")
+            job["qcp"][key] = value
+    job["binds"] = [bind]
+    from spectest import core
+    from spectest.concrete_memory import Memory
+
+    (case,) = core._job_bind_cases(job)
+    if any(
+        core._is_symbolic_binding(x)
+        for group in (case.arguments, case.values)
+        for x in group.values()
+    ):
+        raise ValueError("A fixed input cannot be symbolic")
+    if case.memory is not None:
+        Memory.from_binding(32, case.memory)
+
+
 def resolve(roots, key):
     prefix, _, rel = key.partition("/")
     root = roots[prefix].resolve()
@@ -104,6 +140,8 @@ def trace_digest(result):
     trace = [
         result.get(key) for key in ("arguments", "bindings", "type_bindings", "spec")
     ]
+    if result.get("externals"):
+        trace.append(result["externals"])
     data = json.dumps([*trace, instance], sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(data.encode()).hexdigest()
 
@@ -120,6 +158,8 @@ def entry_digest(result):
         result.get(key)
         for key in ("arguments", "bindings", "type_bindings", "spec", "target_layout")
     ]
+    if result.get("externals"):
+        data.append(result["externals"])
     data.extend(
         [
             instance["entry_branch"],
@@ -163,23 +203,30 @@ def compare(row, result, execution="inline"):
 def pair_runs(inline, modular, rows):
     """Join two fresh runs using the frozen IDs and observed entry fingerprints."""
     tables = []
-    binary = None
+    identity = None
     for folder, execution in ((inline, "inline"), (modular, "modular")):
         summary = json.loads((folder / "summary.json").read_bytes())
         records = json.loads((folder / "comparison.json").read_bytes())
+        current = (
+            summary["binary_sha256"],
+            summary.get("references_sha256"),
+            summary.get("min_timeout_seconds"),
+        )
         if (
             summary["execution"] != execution
-            or any(summary.get(k) is not (execution == "modular")
-                   for k in ("call_vc", "assertion_vc") if k in summary)
+            or (identity is not None and identity != current)
+            or any(
+                summary.get(k) is not (execution == "modular")
+                for k in ("call_vc", "assertion_vc")
+                if k in summary
+            )
             or summary["manifest_sha256"] != sha(SUITE / "manifest.json")
-            or binary is not None
-            and binary != summary["binary_sha256"]
             or len(rows) != len(records)
             or len(rows) != summary["selected"]
             or [int(r["id"]) for r in rows] != [r["id"] for r in records]
         ):
-            raise ValueError("Mismatched executor, strategy or QCP targets")
-        binary = summary["binary_sha256"]
+            raise ValueError("Mismatched executor, strategy, inputs, budget or QCP targets")
+        identity = current
         tables.append(records)
     for target, a, b in zip(rows, *tables, strict=True):
         left, right = a["entry_sha256"], b["entry_sha256"]
@@ -222,11 +269,47 @@ def run_one(task):
     try:
         report = run_job(path, folder, backend="auto")
         (result,) = report["results"]
+        if job.get("binds") and job["binds"][0].get("id") != "auto":
+            (bind,) = job["binds"]
+            if result.get("spec") != job.get("spec"):
+                raise ValueError("fixed replay selected a different specification")
+            if (
+                result.get("generated_inputs") != []
+                or any(
+                    result.get(k) != bind.get(v, {})
+                    for k, v in (
+                        ("arguments", "args"),
+                        ("bindings", "values"),
+                        ("type_bindings", "types"),
+                    )
+                )
+                or result.get("externals") != bind.get("externals")
+            ):
+                raise ValueError("fixed binding changed or was automatically completed")
         return compare(row, result, job["qcp"]["execution"])
     except Exception as error:  # noqa: BLE001 - report all independent jobs, including failures.
         return compare(
             row, {"status": "ERROR", "reason": str(error)}, job["qcp"]["execution"]
         )
+
+
+def differences(records, mode):
+    """Verify both successes and reproducible counterexamples or unknowns."""
+    with (ACTIVE / "results.csv").open(encoding="utf-8", newline="") as stream:
+        published = {int(row["id"]): row for row in csv.DictReader(stream)}
+    changed = []
+    for record in records:
+        row = published[record["id"]]
+        if (
+            record["status"] != row[mode]
+            or record["entry_sha256"] != row[mode + "_entry_sha256"]
+            or (
+                mode == "inline"
+                and record["trace_sha256"] != row["inline_trace_sha256"]
+            )
+        ):
+            changed.append(record["id"])
+    return changed
 
 
 def main():
@@ -259,8 +342,31 @@ def main():
     )
     parser.add_argument("--execution", choices=("inline", "modular"), default="inline")
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument(
+        "--min-timeout-seconds",
+        type=int,
+        help="Raise the native time limit for a replay without modifying its inputs",
+    )
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="Compare fixed verdicts and observations with the published runs",
+    )
+    parser.add_argument(
+        "--fixed",
+        action="store_true",
+        help="Use the single frozen QCP binding for each target",
+    )
     args = parser.parse_args()
-    manifest, rows, _ = active_suite()
+    if args.verify and not (args.fixed and args.output):
+        parser.error("--verify requires --fixed and --output")
+    if args.min_timeout_seconds is not None and (
+        args.min_timeout_seconds < 1 or not args.output
+    ):
+        parser.error("--min-timeout-seconds requires a positive value and --output")
+    index = ACTIVE / "references.json"
+    reference_digest = sha(index) if args.fixed else None
+    manifest, rows, refs = active_suite()
     if args.id is not None:
         selected = set(args.id)
         rows = [r for r in rows if int(r["id"]) in selected]
@@ -281,8 +387,23 @@ def main():
         tasks = prepare(manifest, rows, args.examples, args.binary, args.runtime)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    for _, job in tasks:
-        job["qcp"]["execution"] = args.execution
+    try:
+        for row, job in tasks:
+            if args.fixed:
+                fixed_job(job, refs[row["id"]])
+            if args.min_timeout_seconds is not None:
+                job["qcp"]["timeout_seconds"] = max(
+                    job["qcp"]["timeout_seconds"], args.min_timeout_seconds
+                )
+            job["qcp"]["execution"] = args.execution
+        if args.verify:
+            summary = json.loads((ACTIVE / "results.json").read_bytes())
+            if summary["references_sha256"] != reference_digest or summary[
+                "results_sha256"
+            ] != sha(ACTIVE / "results.csv"):
+                parser.error("Modified fixed inputs or expected results")
+    except (OSError, ValueError, KeyError) as error:
+        parser.error(str(error))
     if args.check:
         print(f"Verified {len(tasks)} QCP regression jobs")
         return 0
@@ -292,9 +413,13 @@ def main():
     output.mkdir(parents=True)
     with ProcessPoolExecutor(args.jobs) as pool:
         results = list(pool.map(run_one, [(row, job, output) for row, job in tasks]))
+    if args.fixed and sha(index) != reference_digest:
+        parser.error("Fixed inputs changed during replay")
     summary = {
         "suite": manifest["suite"],
         "selected": len(results),
+        "references_sha256": reference_digest,
+        "min_timeout_seconds": args.min_timeout_seconds,
         "execution": args.execution,
         "call_vc": args.execution == "modular",
         "assertion_vc": args.execution == "modular",
@@ -310,9 +435,16 @@ def main():
         "changed_traces": [r["id"] for r in results if r["changed_trace"]],
         "regressions": [r["id"] for r in results if r["regression"]],
     }
+    if args.verify:
+        summary["differences"] = differences(results, args.execution)
     write(output / "summary.json", summary)
     write(output / "comparison.json", results)
     print(json.dumps(summary))
+    if args.fixed:
+        return int(
+            bool(summary.get("differences"))
+            or any(r["status"] not in {"PASS", "FAIL", "UNKNOWN"} for r in results)
+        )
     return int(bool(summary["regressions"]))
 
 

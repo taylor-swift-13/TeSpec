@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
-import hashlib
 import os
 import re
-import signal
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -16,13 +16,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from .itp_schedule import admitted_instance, decision_itp_task
 from .errors import FieldLayoutMismatch, JobError
+from .itp_schedule import admitted_instance, decision_itp_task
 from .modes import (
-    execution_semantics, normalize_execution_strategy, vc_label,
+    execution_semantics,
+    normalize_execution_strategy,
+    vc_label,
 )
 from .verdict import CASE_STATUSES, _executor_result, _executor_target_layout
-
 
 COQ_VERSION_RE = re.compile(r"\bversion 8\.20\.1(?=\s|$)")
 _C_SOURCE_ENCODINGS = ("utf-8-sig", "gb18030")
@@ -82,7 +83,7 @@ def qcp_annotations(source: str, *, include_line: bool = False):
     """Yield QCP annotations while skipping ordinary comments and C literals."""
     tokens = re.finditer(
         _C_COMMENT_PATTERN + r"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""",
-        source, re.S,
+        source, re.DOTALL,
     )
     prefixes = ("/*@", "//@") if include_line else ("/*@",)
     return (token for token in tokens if token[0].startswith(prefixes))
@@ -103,7 +104,7 @@ def extern_declarations(source: str):
 
 def _relocate_strategy_includes(source: str, original: Path) -> str:
     """Preserve source-relative strategy imports after moving a translation unit."""
-    pattern = re.compile(r'(/\*@\s*include\s+strategies\s+")([^"\n]+)("\s*\*/)', re.I)
+    pattern = re.compile(r'(/\*@\s*include\s+strategies\s+")([^"\n]+)("\s*\*/)', re.IGNORECASE)
 
     def replace(match: re.Match[str]) -> str:
         path = Path(match.group(2))
@@ -125,7 +126,7 @@ def _function_definitions(source: str, function: str):
         + r"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
         + r"|^[ \t]*#(?:\\\r?\n|[^\n])*"
     )
-    code = re.sub(ignored, lambda m: " " * len(m[0]), source, flags=re.S | re.M)
+    code = re.sub(ignored, lambda m: " " * len(m[0]), source, flags=re.DOTALL | re.MULTILINE)
     heads_and_braces = re.compile(
         rf"(?P<head>\b{re.escape(function)}\s*\([^;{{}}]*\))\s*(?P<body>{{)|[{{}}]"
     )
@@ -241,6 +242,7 @@ class BindCase:
     types: dict[str, Any]
     spec: str | None
     memory: list[dict[str, Any]] | None = None
+    externals: dict[str, str] | None = None
 
 
 def bundled_qcip_root() -> Path:
@@ -296,9 +298,8 @@ def _validate_expression(expression: Any, variable: str) -> str:
             continue
         if char in "([{":
             stack.append(char)
-        elif char in ")]}":
-            if not stack or stack.pop() != pairs[char]:
-                raise JobError(f"binding {variable!r} has unbalanced delimiters")
+        elif char in ")]}" and (not stack or stack.pop() != pairs[char]):
+            raise JobError(f"binding {variable!r} has unbalanced delimiters")
     if stack or quote is not None:
         raise JobError(f"binding {variable!r} has unbalanced delimiters")
     return expression
@@ -841,8 +842,8 @@ def _infer_logic_type(
         rf"\b(?:Zlength|rev)\s*\(\s*{escaped}\b",
         rf"\bsll\s*\([^,]+,\s*{escaped}\s*\)",
         rf"\bcons\s*\([^,]+,\s*{escaped}\s*\)",
-        rf"\b(?:IntArray|UIntArray|CharArray)::full"
-        rf"\s*\([^)]*,\s*{escaped}\s*\)",
+        (rf"\b(?:IntArray|UIntArray|CharArray)::full"
+        rf"\s*\([^)]*,\s*{escaped}\s*\)"),
         rf"\b(?:app|Permutation|increasing)\s*\([^)]*\b{escaped}\b",
     )
     if any(re.search(pattern, spec_body, re.DOTALL) for pattern in list_patterns):
@@ -1006,8 +1007,8 @@ def _input_hint(logic_type: str | None) -> tuple[str, Any]:
         element_type = _list_element_type(normalized)
         if element_type in {"Z", "nat", "int"}:
             return (
-                "JSON array or {'repeat': value, 'count': n}; "
-                "automatically encoded as cons(..., nil)",
+                ("JSON array or {'repeat': value, 'count': n}; "
+                "automatically encoded as cons(..., nil)"),
                 [1, 2, 3],
             )
         return (
@@ -1015,8 +1016,8 @@ def _input_hint(logic_type: str | None) -> tuple[str, Any]:
             {"qcp": "nil"},
         )
     return (
-        "generic {'ctor': C, 'args': [...]}, raw {'qcp': term}, "
-        "or typed {'type': T, 'qcp'|'value': ...}",
+        ("generic {'ctor': C, 'args': [...]}, raw {'qcp': term}, "
+        "or typed {'type': T, 'qcp'|'value'|'rocq': ...}"),
         {
             "type": normalized or "<Coq type>",
             "qcp": "<well-typed QCP term>",
@@ -1172,13 +1173,28 @@ def analyze_catalog(
 
 
 def _substitute_type_names(text: str, type_bindings: dict[str, str]) -> str:
-    for name in sorted(type_bindings, key=len, reverse=True):
-        text = re.sub(
-            rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])",
-            type_bindings[name],
-            text,
-        )
-    return text
+    # Substitute simultaneously so that a newly inserted type does not
+    # become an accidental reference to another type parameter.
+    def replace(match):
+        value = type_bindings.get(match[0])
+        if value is None:
+            return match[0]
+        if text[: match.start()].rstrip().endswith(":") and text[
+            match.end() :
+        ].lstrip().startswith(")"):
+            return value
+        return _type_argument(value)
+
+    return re.sub(r"\b[A-Za-z_]\w*\b", replace, text)
+
+
+def _type_argument(name):
+    """A compound type must stay a single argument to its type constructor."""
+    return (
+        name
+        if _NAME_RE.fullmatch(name) or _strip_outer_parentheses(name) != name
+        else f"({name})"
+    )
 
 
 def _instantiate_spec_type_variables(
@@ -1276,7 +1292,12 @@ def specialize_source(
                 "missing C argument bindings: " + ", ".join(missing_arguments)
             )
         normalized_arguments = {
-            parameter.name: _format_native_binding(
+            (
+                "&" + parameter.name
+                if not parameter.pointer_like
+                and re.search(r"\bstruct\s+", parameter.declaration)
+                else parameter.name
+            ): _format_native_binding(
                 argument_bindings[parameter.name],
                 (
                     "fp32"
@@ -1349,6 +1370,75 @@ def specialize_source(
     return source[:start] + specialized_comment + source[end:]
 
 
+def _logic_inputs(source, bindings, signatures):
+    """Expose closed mathematical values to QCP as fresh typed constants.
+
+    Keep the original With equality in the entry. The QCP printer renders
+    this occurrence as a term in the actual Rocq namespace of the goal.
+    """
+    result = dict(bindings)
+    declarations = []
+    used = set(re.findall(r"\b[A-Za-z_]\w*\b", signatures or source))
+    for key, item in sorted(bindings.items()):
+        if not isinstance(item, dict) or set(item) != {"type", "rocq"}:
+            continue
+        ty = _validate_logic_type(item["type"], key)
+        term = _validate_expression(item["rocq"], key)
+        if (
+            not re.fullmatch(r"[A-Za-z0-9_ ()*\->]+", ty)
+            or "(*" in ty
+            or "*)" in ty
+            or not re.fullmatch(r"[A-Za-z0-9_ @():.,=<>+*/\\-]+", term)
+            or re.search(r"(?<!\w)\.|\.(?![A-Za-z_])|\(\*|\*\)|\bltac\d*\b", term)
+        ):
+            raise JobError("expected a single Rocq value expression and QCP type")
+        name = (
+            "__tespec_value_"
+            + hashlib.sha256(json.dumps([key, ty, term]).encode()).hexdigest()[:16]
+        )
+        while name in used:
+            name += "_"
+        used.add(name)
+        result[key] = {"qcp": name}
+        declarations.append(
+            f"/*@ Extern Coq ({name} : {ty}) */\n"
+            f"/*@ Printing Coq Name {name} := ({term}) */\n"
+        )
+    if not declarations:
+        return source, bindings
+    pos = max((m.end() for m in _QUOTED_INCLUDE_RE.finditer(source)), default=0)
+    if pos:
+        pos = source.index("\n", pos) + 1
+    return source[:pos] + "".join(declarations) + source[pos:], result
+
+
+def _instantiate_call_types(source, function, types):
+    """Specialize the caller's type arguments on the RHS of where clauses."""
+    if not types:
+        return source
+    definition = next(_function_definitions(source, function), None)
+    if not definition:
+        return source
+    start = definition.start("body")
+    _, end = _consume_balanced(definition.string, start, "{", "}")
+    body = source[start:end]
+
+    def specialize(match):
+        def apply(value):
+            return (
+                value[1] + _type_argument(types[value[2]])
+                if value[2] in types
+                else value[0]
+            )
+
+        return re.sub(r"(=\s*)(\w+)\b", apply, match[0])
+
+    for comment in reversed(list(qcp_annotations(body, include_line=True))):
+        clause = re.sub(r"^/[*/]@\s*where\s*\{[^{}]*\}", specialize, comment[0])
+        body = body[: comment.start()] + clause + body[comment.end() :]
+    return source[:start] + body + source[end:]
+
+
 def specialize_entry_source(
     source: str,
     function: str,
@@ -1362,6 +1452,7 @@ def specialize_entry_source(
     named calls still see the original contracts in their original order.
     Declaration-only checks keep their single original goal interface.
     """
+    source, bindings = _logic_inputs(source, bindings, kwargs.get("signature_source"))
     specialized = specialize_source(source, function, bindings, spec_name, **kwargs)
     if specialized == source:
         return specialized, spec_name
@@ -1743,9 +1834,8 @@ def _runtime_sibling(module: str, imported: str, qcip_root: Path) -> str | None:
     sibling = module.rpartition(".")[0] + "." + imported
     args = _coq_load_path_args(qcip_root / "SeparationLogic", Path("."))
     if any(flag == "-R" and sibling.startswith(args[i + 2] + ".")
-           for i, flag in enumerate(args)):
-        if _runtime_coq_module(sibling, qcip_root):
-            return sibling
+           for i, flag in enumerate(args)) and _runtime_coq_module(sibling, qcip_root):
+        return sibling
     return None
 
 
@@ -1976,12 +2066,41 @@ def _safe_case_id(raw: Any, index: int) -> str:
     return raw
 
 
+def _bind_externals(source, target, bodies):
+    """Supply the body of a declared dependency, keeping its contract intact."""
+    for name, body in sorted((bodies or {}).items()):
+        if name == target or next(_function_definitions(source, name), None):
+            raise JobError(f"cannot override function {name!r}")
+        spec = _find_function_spec(source, name)
+        stop = re.compile(r"\s*;").match(source, spec.end)
+        if not stop or not isinstance(body, str) or not body.strip():
+            raise JobError(f"expected body for a declaration of {name!r}")
+        if not re.fullmatch(r"[A-Za-z0-9_ \n\t(){};.,+*/%=!&|<>?:\[\]-]+", body) or any(
+            x in body for x in ("/*", "//", "*/", "??")
+        ):
+            raise JobError(f"invalid C statements for {name!r}")
+        block = "{\n" + body + "\n}"
+        _, end = _consume_balanced(block, 0, "{", "}")
+        if end != len(block):
+            raise JobError(f"expected one body for {name!r}")
+        source = source[: spec.end] + "\n" + block + source[stop.end() :]
+    return source
+
+
 def _parse_bind_cases(raw_binds: list[Any], default_spec: Any) -> tuple[BindCase, ...]:
     cases: list[BindCase] = []
     seen_ids: set[str] = set()
     for index, raw_case in enumerate(raw_binds):
         case = _require_object(raw_case, f"binds[{index}]")
-        unknown = case.keys() - {"id", "args", "values", "types", "spec", "memory"}
+        unknown = case.keys() - {
+            "id",
+            "args",
+            "values",
+            "types",
+            "spec",
+            "memory",
+            "externals",
+        }
         if unknown:
             raise JobError(f"binds[{index}] has unknown fields: {', '.join(sorted(unknown))}")
         case_id = _safe_case_id(case.get("id"), index)
@@ -1997,9 +2116,14 @@ def _parse_bind_cases(raw_binds: list[Any], default_spec: Any) -> tuple[BindCase
         cases.append(
             BindCase(
                 memory=case.get("memory"),
+                externals=_require_object(
+                    case.get("externals", {}), f"binds[{index}].externals"
+                ),
                 case_id=case_id,
                 arguments=_require_object(case.get("args", {}), f"binds[{index}].args"),
-                values=_require_object(case.get("values", {}), f"binds[{index}].values"),
+                values=_require_object(
+                    case.get("values", {}), f"binds[{index}].values"
+                ),
                 types=_require_object(case.get("types", {}), f"binds[{index}].types"),
                 spec=selected_spec,
             )
@@ -2062,11 +2186,20 @@ def _report_provenance(
 def resolved_binding(result):
     """Export exactly the values chosen for one concrete test, including its spec."""
     return {
-        "id": result["id"], "args": result["arguments"], "values": result["bindings"],
-        "types": result["type_bindings"], "spec": result["spec"],
-        **({"memory": result["memory_search"]["plan"]["cells"]}
-           if (result.get("entry_match", {}).get("status") == "MATCHED"
-               or result.get("memory_search", {}).get("fixed")) else {}),
+        "id": result["id"],
+        "args": result["arguments"],
+        "values": result["bindings"],
+        "types": result["type_bindings"],
+        "spec": result["spec"],
+        **({"externals": result["externals"]} if result.get("externals") else {}),
+        **(
+            {"memory": result["memory_search"]["plan"]["cells"]}
+            if (
+                result.get("entry_match", {}).get("status") == "MATCHED"
+                or result.get("memory_search", {}).get("fixed")
+            )
+            else {}
+        ),
     }
 
 
@@ -2129,8 +2262,8 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             function,
         )
 
-    from .instance import NoInstance, check_observation
     from .concrete_search import project_entry, search
+    from .instance import NoInstance, check_observation
 
     bind_cases = _job_bind_cases(job)
 
@@ -2187,13 +2320,24 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             "spec": case.spec,
             "generated_source": str(generated_source),
         }
+        if case.externals:
+            case_result["externals"] = case.externals
         try:
+            unit = _bind_externals(source, function, case.externals)
             info = case_result["memory_search"] = {}
             if candidate is None:
                 alternatives = [] if entry_attempts is not None else None
                 case, generated, memory = search(
-                    source, signature_source, signatures, source_path, function,
-                    case, config, case_dir, info, alternatives=alternatives,
+                    unit,
+                    signature_source,
+                    signatures,
+                    source_path,
+                    function,
+                    case,
+                    config,
+                    case_dir,
+                    info,
+                    alternatives=alternatives,
                 )
             else:
                 case, generated, memory = candidate
@@ -2208,14 +2352,20 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 generated_inputs=generated,
             )
             if matched:
-                spec = _find_function_spec(source, function, case.spec)
+                spec = _find_function_spec(unit, function, case.spec)
                 specialized, entry_spec = project_entry(
-                    source, spec, function, case, signature_source, memory, [],
+                    unit,
+                    spec,
+                    function,
+                    case,
+                    signature_source,
+                    memory,
+                    [],
                     entry="__tespec_bound",
                 )
             else:
                 specialized, entry_spec = specialize_entry_source(
-                    source,
+                    unit,
                     function,
                     case.values,
                     case.spec,
@@ -2223,6 +2373,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                     signature_source=signature_source,
                     argument_bindings=case.arguments,
                 )
+            specialized = _instantiate_call_types(specialized, function, case.types)
             specialized = _relocate_strategy_includes(specialized, source_path)
             annotation, guard_args = prepared_guard_activation(job, provenance["binary_sha256"])
             specialized += annotation
@@ -2404,6 +2555,10 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 "peak_rss_kib": case_result.get("peak_rss_kb"),
             },
         )
+        if entry_attempts is None:
+            from .auto_bound_entry import check_logic_inputs
+
+            check_logic_inputs(case_result, int(config.timeout_seconds * 1000))
         if case_result.get("reason") == "modular_boundary_frame_unknown":
             from .native_boundary import finalize_native_boundary
 
@@ -2607,9 +2762,14 @@ def check_vc_proof(
     # Import lazily: the complete-certificate checker shares our load-path helper.
     # Coq commands need not start a line; reuse its token-level escape checks.
     from .certificates import (
-        ASSUMPTION_IDENTITIES, IDENT, QUALIFIED, TRUSTED_ASSUMPTIONS,
-        assumption_audit_from_output, check_candidate_commands,
-        check_dependency_namespace, goal_interface,
+        ASSUMPTION_IDENTITIES,
+        IDENT,
+        QUALIFIED,
+        TRUSTED_ASSUMPTIONS,
+        assumption_audit_from_output,
+        check_candidate_commands,
+        check_dependency_namespace,
+        goal_interface,
     )
 
     manual_bytes = files["proof_manual"].read_bytes()

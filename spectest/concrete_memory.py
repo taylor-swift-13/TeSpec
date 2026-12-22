@@ -78,6 +78,7 @@ class Memory:
     skipped: list = field(default_factory=list)
     unbound: list = field(default_factory=list)
     blocks: dict = field(default_factory=dict)
+    lvalues: dict = field(default_factory=dict)
 
     @classmethod
     def from_binding(cls, bits, cells):
@@ -87,13 +88,22 @@ class Memory:
         for cell in cells:
             if (
                 not isinstance(cell, dict)
-                or cell.keys() != {"address", "type", "value"}
+                or cell.keys() - {"lvalue"} != {"address", "type", "value"}
                 or not isinstance(cell["type"], str)
                 or cell["type"] not in types
             ):
                 raise JobError("expected memory cell with address, C type and value")
             try:
                 memory.put(cell["address"], cell["type"], cell["value"])
+                if "lvalue" in cell:
+                    name = cell["lvalue"]
+                    if (
+                        not isinstance(name, str)
+                        or not re.fullmatch(r"[A-Za-z_]\w*\.[A-Za-z_]\w*", name)
+                        or name in memory.lvalues.values()
+                    ):
+                        raise JobError("expected a unique global struct field")
+                    memory.lvalues[cell["address"]] = name
             except Unrepresentable as error:
                 raise JobError(f"invalid memory binding: {error}") from error
         if len(memory.cells) != len(cells):
@@ -143,14 +153,24 @@ class Memory:
 
     def snapshot(self):
         return [
-            {"address": a, "type": t, "value": v}
+            {
+                "address": a,
+                "type": t,
+                "value": v,
+                **({"lvalue": self.lvalues[a]} if a in self.lvalues else {}),
+            }
             for a, (t, v) in sorted(self.cells.items())
         ]
 
     def assertion(self):
+        def address(a):
+            return "&" + self.lvalues[a] if a in self.lvalues else a
+
         return (
             " * ".join(
-                f"data_at({a},{t},{v})" if v is not None else f"undef_data_at({a},{t})"
+                f"data_at({address(a)},{t},{v})"
+                if v is not None
+                else f"undef_data_at({address(a)},{t})"
                 for a, (t, v) in sorted(self.cells.items())
             )
             or "emp"

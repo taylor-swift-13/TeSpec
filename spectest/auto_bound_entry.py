@@ -1,5 +1,6 @@
 """Admit a concrete input by checking its entire heap against the bound Require."""
 
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -8,6 +9,7 @@ from .auto_decide import (
     _TACTICS,
     _audited_program,
     check_original_decision,
+    frozen_bytes,
     record_inconclusive,
 )
 from .auto_definitions import require
@@ -83,8 +85,49 @@ Ltac force_nil :=
     assert (E : xs = nil) by (destruct xs; [reflexivity | refute H]);
     subst xs end
   end.
+(* Propagate information from a single-element list, independently of
+   which predicates supplied the length, membership and concatenation. *)
+Ltac singleton_facts :=
+  repeat match goal with
+  | H : Zlength ?xs = 1%Z |- _ =>
+      is_var xs;
+      let h := fresh in let t := fresh in
+      destruct xs as [|h t]; [discriminate H|];
+      destruct t; [clear H | repeat rewrite Zlength_cons in H;
+                             pose proof (Zlength_nonneg t); lia]
+  | H : List.concat (?x :: nil) = _ |- _ =>
+      cbn [List.concat] in H; rewrite app_nil_r in H
+  | H : ?x = _ |- _ => is_var x; subst x
+  | H : _ = ?x |- _ => is_var x; subst x
+  | H : List.In _ (_ :: nil) |- _ => destruct H as [H | []]
+  | H : ?P |- _ =>
+    let Q := eval hnf in P in
+    lazymatch Q with
+    | _ /\ _ => destruct H
+    | exists _, _ => destruct H
+    | _ \/ _ => change Q in H; destruct H as [H | H]; [ | solve [destruct H]]
+    end
+  end.
+(* Try a measured witness for a bound. Its score must be the requested
+   value and the comparison must hold for every alternative. *)
+Ltac measured_witness :=
+  hnf; eexists; split; [ | reflexivity ]; split.
+Ltac finite_witness :=
+  let xs := constr:((ELEMENTS)%list : list Z) in
+  first [solve [reflexivity | discriminate | left; reflexivity]
+        | solve [hnf; repeat split; first [reflexivity | discriminate
+                                          | solve [repeat constructor; discriminate]]]
+        | hnf; lazymatch goal with
+          | |- exists _ : list (list Z), _ => exists (xs :: nil)%list; finite_witness
+          | |- exists _ : list Z, _ => exists xs; finite_witness
+          | |- _ /\ _ => split; finite_witness
+          | |- forall _, _ => intros; singleton_facts; first [reflexivity | lia]
+          end].
 Ltac bound_pure :=
   first [solve [reflexivity]
+        | solve [hnf; exists tt; split; [exact I | hnf; intros; assumption]]
+        | solve [hnf; eexists; split; [reflexivity | hnf; intros; assumption]]
+        | solve [measured_witness; finite_witness]
         | solve [hnf; exists (@nil _); certify]
         | solve [hnf; exists 0%Z, 1%Z; certify]
         | solve [lazymatch goal with
@@ -148,6 +191,32 @@ Ltac cancel_ordered :=
     eapply derivable1_trans; [ | apply derivable1_sepcon_assoc1 ]; cancel_ordered
   | _ => entailer!
   end.
+(* Inspect the head of a folded assertion before reducing its recursive
+   body. A nullary constructor is a proposal only. The full existential,
+   representation relation and all heap cells must still be proved. *)
+Ltac constructor_view :=
+  match goal with
+  | |- ?cells |-- ?rhs =>
+    first [lazymatch rhs with
+           | ?a ** ?b => let r := eval red in b in change (cells |-- a ** r)
+           end
+          | let r := eval red in rhs in change (cells |-- r)];
+    match goal with
+    | |- _ |-- ?rr => match rr with
+      | context [@naive_C_Rules.exp ?T _] =>
+        let w := constr:(ltac:(solve [constructor 1]) : T) in Exists w
+      end
+    end;
+    cbv beta iota zeta delta
+      -[naive_C_Rules.sepcon naive_C_Rules.emp naive_C_Rules.andp
+        naive_C_Rules.exp naive_C_Rules.coq_prop naive_C_Rules.derivable1 STORES];
+    entailer!;
+    intros; repeat split; intros;
+    repeat match goal with
+    | H : exists _, _ |- _ => destruct H
+    | H : _ /\ _ |- _ => destruct H
+    end; first [contradiction | discriminate | reflexivity | lia]
+  end.
 Ltac match_entry m mem :=
   lazymatch goal with
   | |- @ex _ _ => eexists; match_entry m mem
@@ -165,7 +234,9 @@ Ltac match_entry m mem :=
             |solve [exists 1%Z; match_entry m mem]
             |solve [exists 0%Z; match_entry m mem]
             |eexists; match_entry m mem]
-  | |- @naive_C_Rules.exp _ _ m => eexists; match_entry m mem
+  | |- @naive_C_Rules.exp ?T _ m =>
+      first [solve [let w := constr:(ltac:(solve [constructor 1]) : T) in
+                    exists w; match_entry m mem] | eexists; match_entry m mem]
   | |- naive_C_Rules.andp _ _ m => split; [match_entry m mem | match_entry m mem]
   | |- naive_C_Rules.orp _ _ m =>
       first [solve [left; match_entry m mem] | right; match_entry m mem]
@@ -175,7 +246,8 @@ Ltac match_entry m mem :=
       lazymatch source with
       | ?cells m =>
       let H := fresh in assert (H : cells |-- p) by
-        (let q := eval cbv beta iota zeta delta
+        (first [solve [constructor_view] |
+         let q := eval cbv beta iota zeta delta
            -[Z.add Z.mul Z.sub Z.opp sizeof_front_end_type naive_C_Rules.sepcon
              naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p in
          change (cells |-- q);
@@ -186,7 +258,7 @@ Ltac match_entry m mem :=
                | solve [cancel_ordered]
                | solve [repeat pointer_witness;
                  try (list_witness; cbv beta iota; repeat pointer_witness);
-                 entailer!; try solve [discriminate]]]); exact (H m mem)
+                 entailer!; try solve [discriminate]]]]); exact (H m mem)
       end
   end.
 """
@@ -240,7 +312,40 @@ Ltac bound_post :=
     return _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
 
 
-def _program(roots, memory, sizes):
+def _global_fields(case, memory):
+    """Keep the original symbolic global address in the heap lemma.
+
+    Resolve field offsets from the frontend layout. Replay uses the C
+    lvalue and must independently reproduce every pinned numeric address.
+    """
+    if not memory.lvalues:
+        return {}
+    source = Path(case["generated_source"]).read_text()
+    goal = Path(case["vc"]["files"]["goal"]).read_text()
+    result, bases = {}, {}
+    for address, name in memory.lvalues.items():
+        var, field = name.split(".")
+        tags = re.findall(rf"\bstruct\s+(\w+)\s+{var}\s*;", source)
+        symbols = set(re.findall(rf'&\(\s*"({var}_spec_[0-9]+)"\s*\)', goal))
+        require(len(tags) == len(symbols) == 1, "ambiguous_global_object")
+        fields = [
+            f
+            for r in case["target_layout"]["aggregates"]
+            if r["name"] == tags[0] and r["kind"] == "struct" and r["defined"]
+            for f in r["fields"]
+            if f["name"] == field and f["computational"]
+        ]
+        require(len(fields) == 1, "ambiguous_global_field")
+        offset = fields[0]["offset"]
+        require(
+            bases.setdefault(var, address - offset) == address - offset,
+            "inconsistent_global_addresses",
+        )
+        result[address] = f'(( &( "{symbols.pop()}" ) ) + {offset})'
+    return result
+
+
+def _program(roots, memory, sizes, *, addresses=None):
     (root,) = roots
     cells = []
     for address, (ctype, value) in sorted(memory.cells.items()):
@@ -249,6 +354,7 @@ def _program(roots, memory, sizes):
             type(address) is int and (value is None or type(value) is int),
             "non_integer_cell",
         )
+        address = (addresses or {}).get(address, address)
         if value is None:
             cells.append(f"(naive_C_Rules.undef_{store} ({address}))")
         else:
@@ -281,6 +387,87 @@ def _program(roots, memory, sizes):
     return _audited_program(_TACTICS + _matcher(values), [lemma], 1)
 
 
+def has_logic_inputs(case):
+    return any(
+        isinstance(x, dict) and "rocq" in x for x in case.get("bindings", {}).values()
+    )
+
+
+def _closed_terms(case):
+    """Elaborate values outside the scope of the With and C binders.
+    Use QCP's actual Rocq types, including its names for type constructors.
+    """
+    if not has_logic_inputs(case):
+        return ""
+    vc = case["vc"]
+    raw = frozen_bytes(vc["files"]["goal"], vc["immutable_sha256"]["goal"]).decode()
+    checks = []
+    for name, item in case["bindings"].items():
+        if not isinstance(item, dict) or "rocq" not in item:
+            continue
+        term = item["rocq"].strip()
+        types = set(
+            re.findall(rf"(?m)^exists\s+\({re.escape(name)}:\s*(.+)\)\s*,", raw)
+        )
+        require(len(types) == 1 and term in raw, "missing_logic_input")
+        checks.append(
+            f"Goal True. let t := constr:(({term}) : {types.pop()}) in "
+            "is_ground t; exact I. Qed.\n"
+        )
+    return "".join(checks)
+
+
+def check_logic_inputs(case, timeout_ms):
+    """Native execution only sees opaque constants. Check their printed
+    equations in the original namespace before reporting a concrete test.
+    A matched heap already has this check in its original entry proof.
+    """
+    if (
+        not has_logic_inputs(case)
+        or not case.get("instance", {}).get("entry_branch")
+        or case.get("entry_match", {}).get("status") == "MATCHED"
+    ):
+        return
+    from .auto_original_arm import _compile_original
+
+    try:
+        vc = case["vc"]
+        digest = vc["immutable_sha256"]["goal"]
+        raw = frozen_bytes(vc["files"]["goal"], digest)
+        _compile_original(
+            vc,
+            case.get("auto_guard_recheck"),
+            raw,
+            _closed_terms(case),
+            time.monotonic() + timeout_ms / 1000,
+        )
+        case["logic_input_check"] = {"status": "checked", "goal_sha256": digest}
+    except (
+        OSError,
+        ValueError,
+        JobError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+    ) as error:
+        check = case["logic_input_check"] = {"status": "unknown"}
+        record_inconclusive(check, error)
+        case.update(
+            status="UNKNOWN",
+            overall="UNKNOWN",
+            satisfied=None,
+            test_result="UNKNOWN",
+            reason="unchecked_logic_input",
+            precondition_result="UNKNOWN",
+        )
+        case["phases"]["precondition"] = "UNKNOWN"
+        # Keep the raw execution for diagnostics, but exclude this case
+        # from the admitted execution and automatic proof queues.
+        case["instance"] = dict(case["instance"], complete=False)
+        if "entry_confirmed" in case["instance"]:
+            case["instance"]["entry_confirmed"] = False
+
+
 def _eligible(case):
     return (
         case.get("status") == "UNKNOWN"
@@ -299,8 +486,13 @@ def _check(case, memory, deadline):
     require(memory.bits == layout["architecture_bits"], "inconsistent_address_width")
     root = case["preconditions"][0]["goal"]
     record = {"check_mode": "exact", "layout": layout, "vc": {"proof_roots": [root]}}
+    addresses = _global_fields(case, memory)
+    terms = _closed_terms(case)
     proof = check_original_decision(
-        case, record, deadline, lambda roots: _program(roots, memory, sizes)
+        case,
+        record,
+        deadline,
+        lambda roots: terms + _program(roots, memory, sizes, addresses=addresses),
     )
     return {
         "proof": proof,
@@ -324,6 +516,7 @@ def _validate_run(original, result, memory):
         )
     for key in ("target_layout", "arguments", "bindings", "type_bindings", "spec"):
         require(original[key] == result[key], "changed_entry_context")
+    require(original.get("externals") == result.get("externals"), "changed_entry_context")
 
     def inventory(case, group):
         return {

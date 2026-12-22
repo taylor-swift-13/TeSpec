@@ -1,19 +1,21 @@
 """Export a job's parsed program context without executing or deciding its spec."""
 
 import json
-from pathlib import Path
+import re
 import subprocess
 import time
-import re
+from pathlib import Path
 
 from .core import (
     JobError,
+    _bind_externals,
     _extern_logic_signatures,
+    _instantiate_call_types,
     _job_bind_cases,
-    _report_provenance,
     _parse_qcp_config,
     _qcp_command,
     _relocate_strategy_includes,
+    _report_provenance,
     _require_object,
     _resolve,
     _run_measured,
@@ -104,6 +106,8 @@ def export_program_preflight(
     )
     from .instance import NoInstance, propose
 
+    source = _bind_externals(source, function, case.externals)
+
     try:
         case, _ = propose(
             source, _extern_logic_signatures(signature_source), function,
@@ -133,6 +137,7 @@ def export_program_preflight(
         signature_source=signature_source,
         argument_bindings=case.arguments,
     )
+    specialized = _instantiate_call_types(specialized, function, case.types)
     output = output.expanduser().resolve()
     if output.exists():
         raise JobError(f"preflight output must be fresh: {output}")
@@ -224,6 +229,7 @@ def export_program_preflight(
         "case": case.case_id,
         "function": function,
         "bindings": case.values,
+        **({"externals": case.externals} if case.externals else {}),
         "arguments": case.arguments,
         "type_bindings": case.types,
         "input": {"path": str(generated), "sha256": input_digest},

@@ -43,6 +43,23 @@ class PredicateImports(unittest.TestCase):
         source = f"/*@ Import Coq Require Import {modules} */\n" + self.decl
         return inspect_predicates(self.source, source, self.spec, self.env)
 
+    def test_qualified_module_members_do_not_leak_into_the_outer_scope(self):
+        self.module(
+            "A",
+            f"Module Outer. Section Contexts. Module Inner. "
+            f"{self.definition} End Inner. End Contexts. End Outer.",
+        )
+        with patch(
+            "spectest.predicate_imports._check_names",
+            return_value="visibility_unverified",
+        ) as fallback:
+            self.assertFalse(self.inspect()["eligible"])
+            fallback.assert_called_once()
+            self.decl = self.decl.replace("heap_view", "Outer::Inner::heap_view")
+            self.spec = self.spec.replace("heap_view", "Outer::Inner::heap_view")
+            self.assertTrue(self.inspect()["eligible"])
+            fallback.assert_called_once()
+
     def test_relative_name_is_scoped_and_never_chosen_by_search_order(self):
         self.module("East", self.definition)
         self.module("West", self.definition.replace("f p.", "p."))

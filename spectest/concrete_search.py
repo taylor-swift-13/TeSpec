@@ -29,6 +29,7 @@ def _trial(source, name, config, function, folder, deadline, *, layout=False):
             cmd,
             cwd=config.binary.parent.parent,
             capture_output=True,
+            check=False,
             timeout=max(0.01, deadline - time.monotonic()),
         )
         if out.returncode not in (0, 1, 2, 3):
@@ -118,17 +119,17 @@ def project_entry(
     """Specialize typed cells. Only diagnostic probes may omit logical inputs."""
     if not list(core._function_definitions(source, fn)):
         raise NoInstance("no executable body")
-    a, b = core._require_span(spec.body)
-    body = spec.body[:a] + " " + mem.assertion() + " " + spec.body[b:]
+    # Replacing Require with cells erases information used to infer the
+    # element type of With variables, especially for an empty list.
+    original = core._instantiate_spec_type_variables(
+        spec.body, core._with_analysis(spec.body).types, bound.types
+    )
+    types = core._with_analysis(
+        original, core._extern_logic_signatures(signature_source)
+    ).values
     if unresolved:
         # The program may need no model of a higher-order logical parameter.
         # This mode observes only C and never uses the diagnostic postcondition.
-        original = core._instantiate_spec_type_variables(
-            spec.body, core._with_analysis(spec.body).types, bound.types
-        )
-        types = core._with_analysis(
-            original, core._extern_logic_signatures(signature_source)
-        ).values
         names = " ".join(
             f"({name} : {types[name]})" if types[name] else name
             for name in bound.values
@@ -141,13 +142,41 @@ def project_entry(
             + mem.assertion()
             + " Ensure emp "
         )
+    else:
+        # Restore only omitted list types lost in projection. Other inferred
+        # types may mention uninstantiated parameters of polymorphic predicates.
+        a, b = core._require_span(original)
+        prefix = original[:a]
+        # Only touch top-level bare With declarations. A grouped typed
+        # declaration may contain the same name as a type argument.
+        keyword = re.search(r"\bWith\b", prefix)
+        pos = keyword.end() if keyword else len(prefix)
+        while pos < len(prefix):
+            if prefix[pos] == "(":
+                _, pos = core._consume_balanced(prefix, pos, "(", ")")
+                continue
+            token = re.match(r"[A-Za-z_]\w*", prefix[pos:])
+            if not token:
+                pos += 1
+                continue
+            name = token[0]
+            if isinstance(bound.values.get(name), list) and types.get(name):
+                typed = f"({name} : {types[name]})"
+                prefix = prefix[:pos] + typed + prefix[pos + len(name) :]
+                pos += len(typed)
+            else:
+                pos += len(name)
+        body = prefix + " " + mem.assertion() + " " + original[b:]
     replacement = source[: spec.start] + "/*@" + body + "*/" + source[spec.end :]
+    replacement, values = core._logic_inputs(
+        replacement, bound.values, signature_source
+    )
     specialized = core.specialize_source(
         replacement,
         fn,
-        bound.values,
+        values,
         bound.spec,
-        type_bindings={} if unresolved else bound.types,
+        type_bindings={},
         signature_source=signature_source,
         argument_bindings=bound.arguments,
     )
@@ -162,7 +191,10 @@ def project_entry(
         if definition.end("head") <= spec.start < definition.start("body")
         else spec.end
     )
-    return source[:pos] + extra + source[pos:], entry
+    result, _ = core._logic_inputs(
+        source[:pos] + extra + source[pos:], bound.values, signature_source
+    )
+    return result, entry
 
 
 def search(

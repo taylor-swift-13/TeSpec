@@ -1,134 +1,180 @@
-"""Published QCP runs and native C checks use disjoint evidence."""
+"""Fixed inputs exercise the original QCP target in both execution modes."""
 
 import csv
+import hashlib
 import json
 import unittest
-from collections import Counter, defaultdict
+from collections import Counter
 
+from spectest import core
 from spectest.concrete_memory import Memory
-from spectest.core import _job_bind_cases
-from tools import qcp_reference
 from tools import qcp_regression as suite
 
 
 class ActiveSuiteTests(unittest.TestCase):
-    def test_every_active_target_has_exactly_one_reference(self):
+    def test_every_active_target_has_exactly_one_fixed_qcp_bind(self):
         _, rows, refs = suite.active_suite()
         _, frozen = suite.load_suite()
         self.assertEqual(len(rows), 398)
         self.assertEqual({r["id"] for r in frozen} - refs.keys(), {"359", "360", "361"})
-        files = set()
         for row in rows:
-            ref = refs[row["id"]]
             with self.subTest(key=row["id"]):
-                if "bind" in ref:
-                    self.assertLessEqual(ref.keys(), {"bind", "loop_unroll_limit"})
-                    (case,) = _job_bind_cases(
-                        {"spec": row["spec"] or None, "binds": [ref["bind"]]}
+                ref = refs[row["id"]]
+                job = {"spec": row["spec"] or None, "qcp": {}}
+                suite.fixed_job(job, ref)
+                (case,) = core._job_bind_cases(job)
+                self.assertEqual(case.spec, row["spec"] or None)
+                self.assertNotIn('"symbolic"', json.dumps(ref["bind"]))
+                if case.memory is not None:
+                    self.assertEqual(
+                        Memory.from_binding(32, case.memory).snapshot(),
+                        sorted(case.memory, key=lambda x: x["address"]),
                     )
-                    self.assertEqual(case.spec, row["spec"] or None)
-                    self.assertNotIn('"symbolic"', json.dumps(ref["bind"]))
-                    if case.memory is not None:
-                        Memory.from_binding(32, case.memory)
-                else:
-                    self.assertEqual(set(ref), {"c"})
-                    file = qcp_reference.fixture(ref["c"])
-                    files.add(file)
-                    self.assertIn("TARGET(", file.read_text())
-                    self.assertIn("assert(", file.read_text())
-        self.assertEqual(files, set((suite.ACTIVE / "c").glob("*.c")))
+
+    def test_no_other_test_driver_or_spec_override(self):
+        for ref in [
+            {"c": "check.c"},
+            {"bind": {"id": "reference", "spec": "other"}},
+            {"bind": {"id": "reference"}, "source": "other.c"},
+        ]:
+            with self.assertRaises(ValueError):
+                suite.fixed_job({"qcp": {}}, ref)
 
     def test_outcomes_hashes_and_paired_entries(self):
         _, targets, refs = suite.active_suite()
         folder = suite.ACTIVE
         summary = json.loads((folder / "results.json").read_bytes())
-        self.assertEqual(summary["results_sha256"], suite.sha(folder / "results.csv"))
-        self.assertEqual(
-            summary["references_sha256"], suite.sha(folder / "references.json")
-        )
-        self.assertEqual(
-            summary["manifest_sha256"], suite.sha(suite.SUITE / "manifest.json")
-        )
-        self.assertEqual(
-            summary["previous_review_sha256"],
-            suite.sha(suite.SUITE / "boundary-review.csv"),
-        )
-        self.assertEqual(
-            summary["c_sha256"],
-            {p.name: suite.sha(p) for p in (folder / "c").glob("*.c")},
-        )
+        for key, path in [
+            ("results_sha256", folder / "results.csv"),
+            ("references_sha256", folder / "references.json"),
+            ("manifest_sha256", suite.SUITE / "manifest.json"),
+        ]:
+            self.assertEqual(summary[key], suite.sha(path))
         with (folder / "results.csv").open(newline="") as f:
             rows = list(csv.DictReader(f))
-        with (suite.SUITE / "boundary-review.csv").open(newline="") as f:
-            previous = {row["id"]: row for row in csv.DictReader(f)}
-        groups = defaultdict(Counter)
         for row, target in zip(rows, targets, strict=True):
             for key in ("id", "source", "function", "spec"):
                 self.assertEqual(row[key], target[key])
+            raw = json.dumps(refs[row["id"]], sort_keys=True, separators=(",", ":"))
+            self.assertEqual(
+                row["input_sha256"], hashlib.sha256(raw.encode()).hexdigest()
+            )
+            self.assertEqual(row["inline_entry_sha256"], row["modular_entry_sha256"])
+            self.assertEqual(
+                row["entry"], "same" if row["inline_entry_sha256"] else "neither"
+            )
+            self.assertEqual(
+                len(row["inline_trace_sha256"]), 64 * int(row["inline_complete"])
+            )
             for mode in ("inline", "modular"):
-                self.assertEqual(row["previous_" + mode], previous[row["id"]][mode])
-                if previous[row["id"]][mode + "_entry_sha256"]:
-                    self.assertEqual(
-                        row[mode + "_entry_sha256"],
-                        previous[row["id"]][mode + "_entry_sha256"],
-                    )
-            if row["definition_group"]:
-                self.assertEqual(row["definition_group"], previous[row["id"]]["detail"])
-                groups[row["definition_group"]][row["modular"]] += 1
-            if "bind" in refs[row["id"]]:
-                self.assertEqual(row["reference_check"], "EXECUTED")
-                self.assertEqual(len(row["reference_trace_sha256"]), 64)
-                self.assertEqual(len(row["reference_entry_sha256"]), 64)
-                self.assertIn(row["reference_qcp_status"], ("PASS", "FAIL", "UNKNOWN"))
-                if row["inline_complete"] == "1":
-                    self.assertEqual(
-                        row["reference_trace_sha256"], row["inline_trace_sha256"]
-                    )
-                    self.assertEqual(row["reference_qcp_status"], row["inline"])
-            else:
-                self.assertEqual(row["reference_check"], "CHECKED")
-                self.assertFalse(
-                    row["reference_qcp_status"] or row["reference_trace_sha256"]
-                )
-        self.assertEqual(groups, summary["definition_group"])
-        self.assertEqual(sum(sum(v.values()) for v in groups.values()), 40)
+                self.assertIn(row[mode], ("PASS", "FAIL", "UNKNOWN"))
+                if not row[mode + "_entry_sha256"]:
+                    self.assertEqual(row[mode], "UNKNOWN")
+                if not int(row[mode + "_retry"]):
+                    self.assertEqual(row[mode], row[mode + "_primary"])
+            if row["inline"] in ("PASS", "FAIL"):
+                self.assertEqual(row["inline_complete"], "1")
+        self.assertEqual(Counter(r["entry"] for r in rows), summary["entry"])
+        added = [r for r in rows if r["previous_fixed_inline"] == ""]
+        self.assertEqual(len(added), 33)
         for mode in ("inline", "modular"):
-            for phase, field in (
+            for phase, key in (
                 ("previous", "previous_" + mode),
                 ("primary", mode + "_primary"),
-                ("after_retry", mode),
+                ("final", mode),
             ):
-                self.assertEqual(
-                    summary[mode][phase]["statuses"],
-                    Counter(row[field] for row in rows),
-                )
+                self.assertEqual(Counter(r[key] for r in rows), summary[mode][phase])
+            self.assertEqual(Counter(r[mode] for r in added), summary[mode]["new_33"])
             self.assertEqual(
-                summary[mode]["retry_ids"],
-                sorted(int(r["id"]) for r in rows if r[mode + "_retry"] == "1"),
+                sum(bool(r[mode + "_entry_sha256"]) for r in rows),
+                summary[mode]["entries"],
             )
+            records = [
+                {
+                    "id": int(r["id"]),
+                    "status": r[mode],
+                    "entry_sha256": r[mode + "_entry_sha256"],
+                    "trace_sha256": r["inline_trace_sha256"],
+                }
+                for r in rows
+            ]
+            self.assertEqual(suite.differences(records, mode), [])
+            records[0]["entry_sha256"] = "changed"
+            self.assertEqual(suite.differences(records, mode), [records[0]["id"]])
         self.assertEqual(
-            summary["reference"]["after_retry"],
-            Counter(r["reference_check"] for r in rows),
-        )
-        self.assertEqual(
-            summary["reference"]["qcp_statuses"],
-            Counter(
-                r["reference_qcp_status"] for r in rows if r["reference_qcp_status"]
-            ),
+            summary["inline"]["complete"], sum(int(r["inline_complete"]) for r in rows)
         )
 
-    def test_reference_check_detects_changes_and_rejects_traversal(self):
-        _, rows, refs = suite.active_suite()
-        key = next(r["id"] for r in rows if "bind" in refs[r["id"]])
-        self.assertEqual(
-            qcp_reference.differences(
-                [{"id": int(key), "check": "EXECUTED", "trace_sha256": "unrelated"}]
-            ),
-            [int(key)],
+    def test_external_implementation_is_part_of_the_input_identity(self):
+        result = {
+            "precondition_result": "SAT",
+            "instance": {"entry_branch": 1, "initial_memory": []},
+        }
+        other = dict(result, externals={"dependency": "return 17;"})
+        for digest in (suite.entry_digest, suite.trace_digest):
+            self.assertNotEqual(digest(result), digest(other))
+
+
+class BindingTests(unittest.TestCase):
+    def test_dependency_keeps_contract_and_cannot_overwrite_code(self):
+        source = """int dep(int z) /*@ Require emp Ensure emp */;
+        int target(int a) /*@ Require emp Ensure emp */ { return dep(a); }"""
+        text = core._bind_externals(source, "target", {"dep": "return z;"})
+        self.assertIn("/*@ Require emp Ensure emp */\n{\nreturn z;\n}", text)
+        self.assertEqual(text.split("int target")[1], source.split("int target")[1])
+        for key, body in [
+            ("target", "return a;"),
+            ("missing", "return x;"),
+            ("dep", "} int f() {"),
+            ("dep", "/*@ Require emp */"),
+            ("dep", "#define A 0"),
+        ]:
+            with self.assertRaises(core.JobError):
+                core._bind_externals(source, "target", {key: body})
+        with self.assertRaises(core.JobError):
+            core._bind_externals(text, "target", {"dep": "return z + 1;"})
+
+    def test_compound_type_is_a_single_constructor_argument(self):
+        source = """int keep(int n)
+        /*@ With {A} (v : A) (k : list Z -> program unit A)
+        Require emp Ensure emp */ { return n; }"""
+        result = core.specialize_source(
+            source, "keep", {}, type_bindings={"A": "list Z"}
         )
-        with self.assertRaises(ValueError):
-            qcp_reference.fixture("../other.c")
+        self.assertIn("(v : list Z)", result)
+        self.assertIn("program unit (list Z)", result)
 
+    def test_call_types_only_rewrite_the_target_annotation_rhs(self):
+        source = """
+        int other() { return f() /*@ where {T = T} */; }
+        int entry() { char *s = "/*@ where {T = T} */";
+            return f() /*@ where {T = T} h = h */; }"""
+        out = core._instantiate_call_types(source, "entry", {"T": "list Z"})
+        self.assertEqual(out.count("{T = (list Z)}"), 1)
+        self.assertEqual(out.count("{T = T}"), 2)
+        self.assertIn("h = h", out)
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_typed_term_retains_require_and_rejects_commands(self):
+        src = """int apply(int x)
+        /*@ With (k : Z -> Z) Require k(x) == 9 && emp Ensure __return == k(x) && emp */
+        {return x;}"""
+        term = {"type": "Z -> Z", "rocq": "(fun n : Z => n)"}
+        result, entry = core.specialize_entry_source(src, "apply", {"k": term})
+        self.assertIn("Printing Coq Name", result)
+        body = core._find_function_spec(result, "apply", entry).body
+        self.assertIn("k(x) == 9 && emp", body)
+        self.assertIn("__return == k(x) && emp", body)
+        for bad in ("x. Admitted.", "ltac:(exact I)", "x */", "(x", "(* hidden *)"):
+            with self.assertRaises(core.JobError):
+                core.specialize_entry_source(src, "apply", {"k": dict(term, rocq=bad)})
+
+    def test_global_lvalue_keeps_numeric_observation_pinned(self):
+        cell = {"lvalue": "origin.x", "address": 128, "type": "int", "value": 3}
+        plan = Memory.from_binding(32, [cell])
+        self.assertEqual(plan.snapshot(), [cell])
+        self.assertIn("&origin.x", plan.assertion())
+        self.assertFalse(plan.matches([dict(cell, address=132)]))
+        with self.assertRaises(core.JobError):
+            Memory.from_binding(32, [dict(cell, lvalue="p->x")])
+        with self.assertRaises(core.JobError):
+            Memory.from_binding(32, [cell, dict(cell, address=132)])

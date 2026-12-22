@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from . import auto_route
-from .auto_bound_entry import admit_entries
+from .auto_bound_entry import admit_entries, check_logic_inputs, has_logic_inputs
 from .auto_boundaries import audit_boundaries
 from .coq_objects import entry_dependency_cache
 from .core import JobError, _coq_required_modules, _run_job
@@ -67,10 +67,12 @@ def execute_native(job, output, execute, *, guards):
 def _unqualified_post(case):
     """A native execution may finish before Rocq sees the short import."""
     if (
-        case["status"] != "UNKNOWN"
-        or case["reason"] != "residual_vc_requires_proof"
-        or not admitted_instance(case)
-    ):
+        not has_logic_inputs(case)
+        and (
+            case["status"] != "UNKNOWN"
+            or case["reason"] != "residual_vc_requires_proof"
+        )
+    ) or not admitted_instance(case):
         return False
     name = case.get("vc", {}).get("files", {}).get("goal")
     if not name or not Path(name).is_file():
@@ -232,6 +234,11 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
     match_started = time.monotonic()
     resolved, attempts = _resolve_predicates(job, output, native, pending, layout)
     checked = admit_entries(resolved, attempts, rocq_timeout_ms, output)
+    for case in checked["results"]:
+        check_logic_inputs(case, rocq_timeout_ms)
+    checked["summary"]["concrete_executions"] = sum(
+        case.get("instance", {}).get("complete") is True for case in checked["results"]
+    )
     match_seconds = time.monotonic() - match_started
     report = auto_route.run_auto(
         checked,
