@@ -28,6 +28,20 @@ class DecisionScheduleTests(unittest.TestCase):
         raw["spec_test"]["vc_results"] = deepcopy(case["vc_results"])
         return case, raw
 
+    def test_only_printed_pure_root_can_own_partial_solve(self):
+        from spectest.itp_schedule import bind_proof_roots
+
+        root = "inspect_partial_solve_wit_2_branch_pure"
+        proof = "proof_of_" + root
+        binding = {"all_interface_roots": [proof], "interface_roots": [proof]}
+        record = {"kind": "partial_solve", "proof_roots": [root]}
+        self.assertEqual(bind_proof_roots("inspect", [record], binding), {proof: 0})
+        for wrong in (root[:-5], root[:-5] + "_aux", root + "_split_goal_1", "other_" + root):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                bind_proof_roots("inspect", [dict(record, proof_roots=[wrong])], binding)
+        with self.assertRaises(ValueError):
+            bind_proof_roots("inspect", [record, record], binding)
+
     def test_same_line_distinct_roots_and_multiple_roots_per_vc(self):
         case, raw = self.case()
         case["vc_results"][0]["proof_roots"].append("inspect_entail_wit_3")

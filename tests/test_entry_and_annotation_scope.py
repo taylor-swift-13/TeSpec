@@ -94,6 +94,33 @@ class EntryAndAnnotationScopeTests(unittest.TestCase):
         self.assertTrue(any(vc["kind"] == "entailment" and vc["status"] != "VALID"
                             for vc in case["vc_results"]), case)
 
+    def test_local_ghost_definition_is_not_an_assumption(self):
+        template = """/*@ Extern (encode : Z -> Z) */
+int sample(int *p)
+/*@ general With key Require key == encode(*p)
+    Ensure key == encode(*p) && __return == 0 */;
+int sample(int *p)
+/*@ concrete <= general With a Require *p == a Ensure *p == a && __return == 0 */;
+int sample(int *p) /*@ general */ {
+   /*@ Assert exists b, b == *p && p == p@pre && CONDITION */
+   return 0;
+}"""
+        for condition, expected in (
+            ("key == encode(b)", "PASS"),
+            ("key > 0", "UNKNOWN"),
+            ("key == encode(b) && key < 0", "UNKNOWN"),
+            ("key == encode(7)", "UNKNOWN"),
+            ("key == encode(b) && b == 3", "FAIL"),
+        ):
+            with self.subTest(condition=condition):
+                case = self.run_source(
+                    template.replace("CONDITION", condition),
+                    strategy="modular", args={"p": 4096}, values={"a": 2}, spec="concrete",
+                )
+                self.assertEqual(case["status"], expected)
+                if expected == "UNKNOWN":
+                    self.assertEqual(case["reason"], "modular_unbound_annotation")
+
     def test_named_spec_selection_does_not_depend_on_declaration_order(self):
         specs = [
             "/*@ one With k Require n == k && k == 1 && emp Ensure __return == k && emp */",

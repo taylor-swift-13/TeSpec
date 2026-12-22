@@ -272,6 +272,42 @@ Local Open Scope Z_scope.
                 check=False,
             )
 
+    def test_symbolic_outputs_need_a_relation_to_the_observed_heap(self):
+        program = bound_post_program(["obligation"], [], {}, {}, check_return=False)
+        original = """Definition obligation := forall (ys : list Z) (v : Z),
+  Coq.Sorting.Permutation.Permutation nil ys ->
+  128 # Int |-> v |-- “ ys = nil ” && (128 # Int |-> v).
+"""
+        valid = self.compile_goal(original + program)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        _verified_assumptions(valid.stdout, 1)
+        for changed in (
+            original.replace("Permutation nil ys", "Permutation ys ys"),
+            original.replace("|-> v).", "|-> (v + 1))."),
+        ):
+            invalid = self.compile_goal(changed + program)
+            self.assertNotEqual(invalid.returncode, 0)
+
+    def test_symbolic_payload_preserves_field_order_and_shared_witness(self):
+        program = bound_post_program(["obligation"], [], {}, {}, check_return=False)
+        original = """Inductive block := empty_block | row (a b c : Z).
+Definition owns (p : Z) (r : block) : Assertion :=
+  match r with
+  | empty_block => emp
+  | row a b c => p # Int |-> a ** (p+4) # Int |-> b ** (p+8) # Int |-> c
+  end.
+Definition relation (p x y z : Z) : Assertion :=
+  EX r : block, “ r = row x y z ” && owns p r.
+Definition obligation := forall (p x y z : Z),
+  p # Int |-> x ** (p+4) # Int |-> y ** (p+8) # Int |-> z
+  |-- relation p x y z.
+"""
+        valid = self.compile_goal(original + program)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        _verified_assumptions(valid.stdout, 1)
+        invalid = self.compile_goal(original.replace("p x y z.", "p x z y.") + program)
+        self.assertNotEqual(invalid.returncode, 0)
+
     def test_checked_type_cannot_be_replaced_by_another_equality(self):
         checks = size_checks({"width": ("Local.width", "Packet", 8)})
         header = """Module Local.

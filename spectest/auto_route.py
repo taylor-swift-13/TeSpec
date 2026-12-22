@@ -461,7 +461,7 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
     coverage = covered == roots and unknown <= set(owners.values())
     info["parent_coverage"] = coverage
     phases = case["phases"]
-    by_phase = {"safety": {"safety"}, "postcondition": {"return"}, "annotations": {"entailment", "which_implies"}}
+    by_phase = {"safety": {"safety"}, "postcondition": {"return"}, "annotations": {"entailment", "which_implies", "partial_solve"}}
     states = [vc["status"] for vc in refined]
     status, reason = original_status, case["reason"]
     if entry == "UNSAT":

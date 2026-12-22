@@ -7,7 +7,7 @@ import re
 
 FAMILIES = {
     "return": "return", "entailment": "entail", "safety": "safety",
-    "which_implies": "which_implies",
+    "which_implies": "which_implies", "partial_solve": "partial_solve",
 }
 
 
@@ -23,6 +23,8 @@ def bind_proof_roots(function, records, binding):
             raise ValueError("invalid_native_proof_roots")
         for name in names:
             pattern = re.escape(function) + "_" + family + r"_wit_[1-9][0-9]*(?:_\w+)?"
+            if record["kind"] == "partial_solve":
+                pattern += "_pure"
             if not isinstance(name, str) or not re.fullmatch(pattern, name):
                 raise ValueError("native_root_family_mismatch")
             proof = "proof_of_" + name

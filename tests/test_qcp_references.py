@@ -105,6 +105,66 @@ class ActiveSuiteTests(unittest.TestCase):
             summary["inline"]["complete"], sum(int(r["inline_complete"]) for r in rows)
         )
 
+    def test_modular_gap_and_evidence_follow_the_same_rows(self):
+        folder = suite.ACTIVE
+        stats = json.loads((folder / "results.json").read_bytes())["comparison"]
+        with (folder / "results.csv").open(newline="") as f:
+            rows = list(csv.DictReader(f))
+        focus = [
+            r for r in rows
+            if r["previous_inline"] == "PASS" and r["previous_modular"] == "UNKNOWN"
+        ]
+        gap = stats["modular_gap"]
+        self.assertEqual(len(focus), 85)
+        self.assertEqual(gap["previous"], len(focus))
+        self.assertEqual(gap["outcomes"], Counter(r["modular"] for r in focus))
+        self.assertEqual(
+            gap["now"],
+            sum(r["inline"] == "PASS" and r["modular"] == "UNKNOWN" for r in rows),
+        )
+        self.assertEqual(
+            gap["resolved"], [int(r["id"]) for r in focus if r["modular"] == "PASS"]
+        )
+        transitions = gap["transitions_by_reason"]
+        self.assertEqual(set(transitions), {r["previous_modular_reason"] for r in focus})
+        for reason, counts in transitions.items():
+            self.assertEqual(
+                counts,
+                Counter(
+                    r["modular_reason"] if r["modular"] == "UNKNOWN" else r["modular"]
+                    for r in focus if r["previous_modular_reason"] == reason
+                ),
+            )
+        evidence = stats["modular_new_pass_evidence"]
+        gained = {
+            r["id"]: r for r in rows
+            if r["previous_modular"] != "PASS" and r["modular"] == "PASS"
+        }
+        self.assertEqual(set(evidence), set(gained))
+        for key, result in gained.items():
+            self.assertEqual(result["modular_completed"], "1")
+            self.assertEqual(result["modular_open_vcs"], "")
+            item = evidence[key]
+            self.assertEqual(len(item["original_goal_sha256"]), 64)
+            self.assertEqual(item["native_vcs"], int(result["modular_vcs"]))
+            roots = []
+            for proof in item["checked"]:
+                self.assertEqual(proof["certificate"], "KERNEL_CHECKED")
+                self.assertEqual(len(proof["proof_program_sha256"]), 64)
+                self.assertTrue(proof["roots"])
+                for name in proof["roots"]:
+                    self.assertTrue(name.startswith(result["function"] + "_"))
+                    if proof["kind"] == "partial_solve":
+                        self.assertTrue(name.endswith("_pure"))
+                    roots.append(name)
+            self.assertEqual(len(set(roots)), len(roots))
+            self.assertEqual(len(roots), int(result["modular_checked_roots"]))
+        def total(terms):
+            return sum(int(term.rsplit("=", 1)[1]) for term in terms.split())
+
+        for row in rows:
+            self.assertEqual(total(row["modular_open_vcs"]), total(row["modular_open_diagnostics"]))
+
     def test_return_replay_keeps_the_input_and_distinguishes_proof_from_model(self):
         folder = suite.ACTIVE
         summary = json.loads((folder / "results.json").read_bytes())
@@ -115,8 +175,7 @@ class ActiveSuiteTests(unittest.TestCase):
             focus = {
                 row["id"]: row
                 for row in csv.DictReader(f)
-                if row["previous_inline"] == "UNKNOWN"
-                and row["previous_inline_complete"] == "1"
+                if row["inline_return_evidence"]
             }
         comparison = summary["comparison"]
         self.assertEqual(len(focus), 35)

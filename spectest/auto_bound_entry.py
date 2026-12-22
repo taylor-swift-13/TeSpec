@@ -306,17 +306,17 @@ Ltac bound_post :=
   end.
 """
     )
-    observed = ""
-    if check_return:
-        from .auto_observed import observed_tactics
+    from .auto_observed import observed_tactics
+    from .auto_symbolic import SYMBOLIC
 
-        tactics += observed_tactics(final, bindings, returned, _store_symbols())
-        observed = "solve [timeout 8 observed_return] | "
-    tactics += imported
+    tactics += observed_tactics(final, bindings, returned, _store_symbols())
+    tactics += SYMBOLIC + imported
+    observed = "solve [timeout 8 observed_return] | " if check_return else ""
     expansion = "solve [timeout 3 expand_target] | " if imported else ""
     lemmas = [
         f"Lemma checked_{i} : {root}.\nProof. unfold {root}. "
-        f"{facts}first [{observed}{expansion}solve [structural_entailment] | solve [timeout 8 bound_post] | original]. Qed.\n"
+        f"{facts}first [{observed}solve [timeout 3 symbolic_goal] | {expansion}"
+        "solve [structural_entailment] | solve [timeout 8 bound_post] | original]. Qed.\n"
         for i, root in enumerate(roots)
     ]
     return _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
