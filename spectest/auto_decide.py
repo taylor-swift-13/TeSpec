@@ -21,7 +21,7 @@ from .heap_encoding import Unsupported
 
 # Only the proof program selects branches. The compiler checks its completed
 # proof against the unmodified original proposition, including its quantifiers.
-_TACTICS = (
+_COMMON_TACTICS = (
     r"""
 From Coq Require Import Classes.DecidableClass micromega.Lia.
 From SimpleC.SL Require Import SeparationLogic.
@@ -199,13 +199,36 @@ Ltac list_step :=
         first [solve [list_equations] | solve [exfalso; apply H; reflexivity] | contradiction | congruence]
       end
     end].
-Ltac original :=
+"""
+)
+
+# entailer! and Intros are tactic notations. Standalone Rocq propositions
+# can use the pure decider without importing QCP's separation-logic syntax.
+_STRUCTURAL = r"""(* Constructor injectivity identifies the payload of a frozen input. At
+   a null root, try both list constructors. The nonempty branch must
+   actually produce a contradiction in the imported predicate. *)
+Ltac structural_entailment :=
+  try left; intros; normalize_context;
+  repeat match goal with
+  | H : _ = _ |- _ => progress injection H as ? ?; normalize_context
+  end;
+  first [reflexivity |
+    match goal with
+    | |- context [?p 0%Z ?l] =>
+       is_var l; let t := type of l in constr_eq t (list Z);
+       destruct l;
+       [ rewrite ?List.app_nil_r in *; rewrite ?List.rev_involutive;
+         cbn [p]; entailer!; apply store_ptr_undef_store_ptr
+       | cbn [p]; let y := fresh in Intros y; contradiction ]
+    end ].
+"""
+_ORIGINAL = r"""Ltac original :=
   cbv beta iota zeta delta
     [naive_C_Rules.derivable1 naive_C_Rules.andp naive_C_Rules.orp
      naive_C_Rules.truep naive_C_Rules.coq_prop naive_C_Rules.impp];
   first [solve [right; intros; normalize_context; list_step] | certify].
 """
-)
+_TACTICS = _COMMON_TACTICS + _STRUCTURAL + _ORIGINAL
 
 
 _ASSUMPTIONS = {
@@ -232,12 +255,14 @@ def _audited_program(tactics, lemmas, count, *, extra_names=()):
     return "".join(parts)
 
 
-def _proof_program(roots):
+def _proof_program(roots, *, structural=False):
+    tactics = _TACTICS if structural else _COMMON_TACTICS + _ORIGINAL
+    proof = "first [solve [structural_entailment] | original]" if structural else "original"
     lemmas = [
-        f"Lemma checked_{index} : {root}.\nProof. unfold {root}. original. Qed.\n"
+        f"Lemma checked_{index} : {root}.\nProof. unfold {root}. {proof}. Qed.\n"
         for index, root in enumerate(roots)
     ]
-    return _audited_program(_TACTICS, lemmas, len(roots))
+    return _audited_program(tactics, lemmas, len(roots))
 
 
 def _verified_assumptions(log, count, *, sizes=None):
@@ -361,7 +386,9 @@ def check_original_decision(
                     else case["instance"]["final_memory"]), case.get("bindings", {}), sizes
         )
     else:
-        program = _proof_program(roots)
+        program = _proof_program(
+            roots, structural=bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw))
+        )
     compiler = {}
     log = _compile_original(
         manifest,

@@ -343,7 +343,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 [Auto 全量重放对比](benchmark/results/auto.md)按不同 QCP 输入和策略计数。[CN–QCP 逐题结果](benchmark/README.md)按 45 个程序组列出出处、主程序验证和逐输入实测。可直接查阅 [289 个函数配对](benchmark/cn-qcp/pairs.csv)和 [1,561 个配对输入](benchmark/cn-qcp/cases.csv)。[配对说明](benchmark/cn-qcp/README.md)介绍如何核对来源、复现输入和比较两端结果。
 
-[回归测试](regression/README.md)单独保存。[QCP 401 双策略对照](regression/qcp-401/current.csv)列出源码、函数、规约、判定和入口摘要。[逐题变化](regression/qcp-401/modular-review.csv)和[复测说明](regression/qcp-401/README.md)保留与上版的对比。
+[回归测试](regression/README.md)单独保存。[QCP 401 双策略对照](regression/qcp-401/boundary.csv)列出源码、函数、规约、判定和入口摘要。[逐题变化](regression/qcp-401/boundary-review.csv)和[复测说明](regression/qcp-401/README.md)保留与上版的对比。
 
 ## Experimental baseline environment
 

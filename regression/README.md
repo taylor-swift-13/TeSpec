@@ -1,6 +1,6 @@
 # 回归测试
 
-[QCP 401 双策略对照](qcp-401/current.csv)按原编号列出出处、函数、规约、inline 与 modular 的判定、原因和入口摘要。[modular 变化明细](qcp-401/modular-review.csv)按原编号列出两种旧配置、本次结果和未决原因。[冻结基线](qcp-401/cases.csv)保留原判定与执行轨迹摘要。[复测说明](qcp-401/README.md)给出源文件版本与命令。401 条中 227 条来自外部 sac 示例，174 条来自仓库自带的 [QCIP 示例](../runtime/qcip/QCP_examples/)。这批输入用于独立回归，不计入 [CN–QCP 主实验](../benchmark/README.md)。
+[QCP 401 双策略对照](qcp-401/boundary.csv)按原编号列出出处、函数、规约、inline 与 modular 的判定、原因和入口摘要。[modular 变化明细](qcp-401/boundary-review.csv)按原编号列出两版复核结果、原分组、未决原因与 VC 行号。[冻结基线](qcp-401/cases.csv)保留原判定与执行轨迹摘要。[复测说明](qcp-401/README.md)给出源文件版本与命令。401 条中 227 条来自外部 sac 示例，174 条来自仓库自带的 [QCIP 示例](../runtime/qcip/QCP_examples/)。这批输入用于独立回归，不计入 [CN–QCP 主实验](../benchmark/README.md)。
 
 | 测试 | 来源与用途 |
 | --- | --- |
@@ -13,5 +13,5 @@
 
 ```sh
 python3 tools/qcp_regression.py --check
-python3 tools/qcp_regression.py --output .spectest/qcp-401 --jobs 5
+python3 tools/qcp_regression.py --output .spectest/qcp-401 --jobs 4
 ```

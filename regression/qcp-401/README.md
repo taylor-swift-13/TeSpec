@@ -1,10 +1,48 @@
 # QCP 401 额外回归集
 
-[回归首页](../README.md) · [逐题对照](current.csv) · [modular 变化明细](modular-review.csv) · [复测摘要](current.json) · [冻结基线](cases.csv) · [来源与配置](manifest.json) · [历史对照](../../docs/evaluation/concrete-instance.md)
+[回归首页](../README.md) · [首轮对照](boundary.csv) · [复核与变化](boundary-review.csv) · [复测摘要](boundary.json) · [冻结基线](cases.csv) · [来源与配置](manifest.json) · [历史对照](../../docs/evaluation/concrete-instance.md)
 
 这批作业用于检查 Auto 从 Require 生成初态、运行目标程序和检查 Ensure 的行为。它没有对应的 CN 输入，单独计数。主实验见 [CN–QCP 配对集](../../benchmark/cn-qcp/README.md)。
 
-## 2026-12-23 统一绑定后的复测
+## 2026-12-23 边界堆与剩余 VC 复测
+
+modular 新增 31 条 PASS，全都来自上版 inline 通过但 modular 未决的规约。两版复核后，这组差异从 105 条降到 74 条。原有的 238 条 modular PASS、4 条 FAIL 全部保持。inline 复核后的判定和 361 条完整轨迹逐条保持一致，包含 39 条使用经契约检查的外部模型的执行。
+
+| 策略与轮次 | 确认入口 | 完整具体执行 | PASS | FAIL | UNKNOWN | ERROR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 上版 inline 首轮 | 363 | 357 | 335 | 5 | 61 | 0 |
+| 本版 inline 首轮 | 364 | 358 | 336 | 5 | 60 | 0 |
+| 两版 inline 各自复核后 | 367 | 361 | 339 | 5 | 57 | 0 |
+| 上版 modular 首轮 | 364 | — | 238 | 4 | 159 | 0 |
+| 本版 modular 首轮 | 363 | — | 269 | 4 | 128 | 0 |
+| 上版 modular 复核后 | 367 | — | 238 | 4 | 159 | 0 |
+| 本版 modular 复核后 | 366 | — | 269 | 4 | 128 | 0 |
+
+[首轮逐题表](boundary.csv)保留首次运行的判定和轨迹摘要。[复核后逐题表](boundary-review.csv)按原编号列出两版各自复核后的结果。按 `previous_inline=PASS`、`previous_modular=UNKNOWN` 筛选上版差异，按 `inline=PASS`、`modular=UNKNOWN` 筛选本版差异。首轮对应的差异为 101 和 71 条。复核后双 PASS 从 234 增到 265。modular 使用具体入口，随后按契约和不变式做符号推演，固定检查调用及断言两类 VC。inline 默认关闭这两项，检查实际执行与出口。
+
+### 上版首轮的 69 条和 28 条
+
+`target_group` 按[上版首轮](current.csv)的首个停止原因固定分组。下表每份规约只计一次，组内的 inline 判定使用上版复核结果。
+
+| 原因 | 原数 | 其中 inline 通过 | 新增 PASS | 仍待证明 | 堆未匹配 | 权限未决 | 超时 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 剩余 VC（`residual_vc`） | 69 | 61 | 27 | 42 | 0 | 0 | 0 |
+| 边界堆（`boundary_frame`） | 28 | 23 | 4 | 8 | 10 | 5 | 1 |
+
+- 31 条新增 PASS 中，20 条使用了有完整覆盖检查的有界整数分类，1 条只需直接排除反例，10 条由 Rocq 检查原始目标。执行器保持活跃局部变量的栈地址，按类型和区间匹配边界资源，并将 `which_implies` 关联到实际打印的父目标。Auto 对核验过的二维数组定义展开连续行或指针表，并用实际单元约束行指针。详见[边界处理](../../docs/auto.md#两种策略共用具体入口)与[有限数组判定](../../docs/auto.md#调用与判定)。
+- 原先的 28 条中，只有 4 条完成了整份检查。另有 8 条留下新 VC，3 条缺调用权限，2 条缺读取权限。仍停在堆匹配的 10 条涉及树（35、37、40、43）、链表连接（325、326）、队列（735、736）、字符串（581）和递归求值（737）。见 `open_vcs`、`open_lines` 与 `vc_diagnostics`。这些字段记录执行器报告的未决目标和诊断，行号取自生成的验证输入。
+- 本版复核后共 53 条剩余 VC，其中 42 条来自原组，8 条来自堆匹配组，3 条来自上版首轮的入口超时。按每份规约的诊断归类，22 条定义导入未核验，12 条辅助证明含未支持的命令，9 条超出定义解析范围，4 条只有子查询反例，3 条缺少原始导入，2 条有限函数暂不支持，1 条局部变量重名。子查询反例需要进一步核对原命题。
+- 74 条 inline 通过但 modular 未决的规约中，43 条留下 VC，9 条仍卡在边界堆，7 条注解缺绑定，7 条不变式缺失或覆盖不足，7 条缺读或调用权限，1 条契约返回类型不支持。43 条中有 21 条涉及未核验的定义导入、11 条涉及辅助证明命令、5 条涉及定义上下文、3 条缺少原始导入。定义加载及作用域校验是下一步最集中的问题。
+
+### 运行条件和超时
+
+上版为 TeSpec `30d8b19f62` 与 sac `ef7a3473`，本版 sac 为 `e10a4eb2`，SMT 为 `2cb25d2e`。本机为 macOS arm64，分发包为同一源码构建的 Linux x86-64。两种模式使用同一份来源清单与运行库，均使用默认自动绑定。首轮 inline 4 个进程、modular 7 个进程，上限为循环 16 次、调用深度 16，单次执行器、SMT 和 Rocq 外层限时分别为 6、2、20 秒。并发度不同，不能据此判断耗时改善。[摘要](boundary.json)记录构建摘要、重试历史、两版分组与结果变化。
+
+首轮有 362 条两边入口一致，36 条均未确认，2 条只有 inline 确认，1 条只有 modular 确认。只对上版已确认、本版首轮超时而缺少入口的作业做同预算单进程复核。inline 的 127、737、897 在第一次复核仍超时，降低并发负载后再次复核通过。modular 的 127、370、897 取得入口后仍有 VC 待证明。复核后两边有 366 条入口一致，34 条均未确认，另有 1 条只在 inline 确认。所有共有入口都与上版摘要一致。相对最早冻结基线，113、114、330、331 使用的链表输入仍有变化，以冻结绑定重放后四条轨迹均与基线一致。
+
+591 由原先的堆匹配失败变为执行器超时，复核仍超过 6 秒。另行诊断只运行原生执行器，约 12.9 秒后取得与上版相同的入口，留下 28 条蕴含目标。采样显示打印目标时仍在尝试纯命题求解。该次诊断没有进入 Auto 后续检查，也未替换正式结果，记录在 `native_timeout_diagnostics`。
+
+## 历史快照 · 2026-12-23 统一绑定后的复测
 
 [逐题结果](current.csv)沿用同一批 401 份规约。两种策略都先构造具体 C 内存、回读绑定并检查原始 Require。inline 默认只检查入口、执行安全与出口，modular 固定再检查调用契约、断言和循环不变式。为区分配置变化和实现改进，另用上版执行器跑了开启两类 VC 的 modular 对照组。
 
@@ -110,8 +148,8 @@ modular 的 209 条 UNKNOWN 中，34 条没有入口。其余 175 条中，90 �
 
 ```sh
 python3 tools/qcp_regression.py --check
-python3 tools/qcp_regression.py --execution inline --jobs 5 --output .spectest/qcp-inline
-python3 tools/qcp_regression.py --execution modular --jobs 6 --output .spectest/qcp-modular
+python3 tools/qcp_regression.py --execution inline --jobs 4 --output .spectest/qcp-inline
+python3 tools/qcp_regression.py --execution modular --jobs 7 --output .spectest/qcp-modular
 python3 tools/qcp_regression.py --pair .spectest/qcp-inline .spectest/qcp-modular > .spectest/qcp-pair.csv
 ```
 

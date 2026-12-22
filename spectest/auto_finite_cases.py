@@ -60,6 +60,10 @@ def prove_finite_cases(record, solve, timeout_ms, *, excluded=(), max_cases=64):
                       and not re.search(r"\b" + re.escape(name) + r"\s*[({.]", uses)
                       and not _symbol(name).search(protected)
                       and not any(_symbol(name).search(s) for s in quoted)]
+        # Resolve subscripts before unrelated bounded scalars. Every level
+        # shares the parent's deadline and records its own coverage query.
+        indices = re.findall(r'(?:\[|\bZnth(?:\{[^}]+\})?\()\s*([A-Za-z_]\w*)', uses)
+        candidates.sort(key=lambda name: -indices.count(name))
         for name in candidates:
             def left():
                 return max(0, int((deadline - time.monotonic()) * 1000))
@@ -102,6 +106,8 @@ def prove_finite_cases(record, solve, timeout_ms, *, excluded=(), max_cases=64):
                 branches.append({"value": value, "status": decision["status"],
                                  "reason": decision.get("reason"),
                                  "smt2": decision.get("smt2")})
+                if "finite_partition" in decision:
+                    branches[-1]["finite_partition"] = decision["finite_partition"]
                 if decision["status"] != "VALID":
                     break
             if len(branches) == len(values) and all(b["status"] == "VALID" for b in branches):

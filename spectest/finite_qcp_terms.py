@@ -20,7 +20,7 @@ def normalize_builtin_type_arguments(text):
     """Accept the native printer's explicit integer type argument syntax only."""
     text=re.sub(r'(?<![\w.])nil\s*\{\s*Z(?:_1)?\s*\}', 'nil(Z_1)', text)
     return re.sub(
-        r'(?<![\w.])(cons|repeat_Z|app|Zlength|Znth|sublist)\s*\{\s*Z(?:_1)?\s*\}\s*\(',
+        r'(?<![\w.])(cons|repeat_Z|app|Zlength|Znth|replace_Znth|sublist)\s*\{\s*Z(?:_1)?\s*\}\s*\(',
         lambda m: m[1]+'(Z_1, ', text)
 
 
@@ -56,7 +56,12 @@ def numeral(text):
 
 def reduce_term(text,lists=None):
     lists=lists or {}
-    if "__fsm_abs" in text:raise Unsupported("reserved_identifier")
+    if "__fsm_abs" in text or "__fsm_qcp_quot" in text:raise Unsupported("reserved_identifier")
+    if prelude_terms.get():
+        # Both the element and row operations reduce on explicit constructors.
+        # Preserve nested AST lists until the typed scalar/row consumer.
+        text = re.sub(r'(?<![\w.])(nil|cons|Znth|Zlength)\s*\{\s*list\(Z\s*\)\s*\}',
+                      r'\1{Z}', text)
     text=normalize_builtin_type_arguments(text)
     text=text.replace('&&',' and ').replace('||',' or ')
     text=normalize_diagnostic_arithmetic(re.sub(r'!(?!=)',' not ',text).strip())
@@ -67,6 +72,13 @@ def reduce_term(text,lists=None):
         def visit_Name(self,node):
             if node.id in lists:
                 return ast.List(elts=[ast.parse(v,mode='eval').body for v in lists[node.id]],ctx=ast.Load())
+            return node
+
+        def visit_BinOp(self, node):
+            node = self.generic_visit(node)
+            # The native Coq printer emits Z.quot (truncation towards zero).
+            if isinstance(node.op, ast.Div):
+                return ast.Call(ast.Name("__fsm_qcp_quot", ast.Load()), [node.left, node.right], [])
             return node
 
         def visit_Call(self,node):
@@ -95,6 +107,14 @@ def reduce_term(text,lists=None):
                     # Positional.v uses skipn lo (firstn hi xs).
                     lo, hi = (max(0, numeral(ast.unparse(a))) for a in args[1:3])
                     return ast.List(elts=seq(args[3])[:hi][lo:], ctx=ast.Load())
+                if name == "replace_Znth" and len(args) == 4:
+                    tag()
+                    index = numeral(ast.unparse(args[1]))
+                    values = list(seq(args[3]))
+                    if not 0 <= index < len(values):
+                        raise Unsupported('out_of_bounds_list_update')
+                    values[index] = args[2]
+                    return ast.List(elts=values, ctx=ast.Load())
                 if name == "zeros" and len(args) == 1:
                     n = max(0, numeral(ast.unparse(args[0])))
                     if n > 512:

@@ -231,7 +231,7 @@ Ltac bound_post :=
     )
     lemmas = [
         f"Lemma checked_{i} : {root}.\nProof. unfold {root}. "
-        f"{facts}first [solve [timeout 8 bound_post] | original]. Qed.\n"
+        f"{facts}first [solve [structural_entailment] | solve [timeout 8 bound_post] | original]. Qed.\n"
         for i, root in enumerate(roots)
     ]
     return _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)

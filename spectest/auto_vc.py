@@ -25,10 +25,10 @@ def solve_heap(record, timeout_ms, *, prefer_witnesses=False):
         and any(re.fullmatch(r"[A-Za-z_]\w* == [A-Za-z_]\w*", str(fact))
                 for fact in ir["pre"][0]["pure"])
     )
-    # Shape predicates introduce one initialized existential per cell.
+    # Shapes and indirect matrices introduce existential values and pointers.
     # Eliminate witnesses with the original typed stores before byte search.
-    shape_witnesses = any(name.startswith("qcp_shape_cell_")
-                          for part in ir["pre"] for name in part["exists"])
+    shape_witnesses = any(name.startswith(("qcp_shape_cell_", "qcp_row_ptr_"))
+                          for part in ir["pre"] + ir["post"] for name in part["exists"])
     if prefer_witnesses or alias_witnesses or shape_witnesses:
         try:
             result = check_cell_witnesses(ir, timeout_ms)

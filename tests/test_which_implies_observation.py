@@ -120,7 +120,16 @@ class WhichImpliesObservationTests(unittest.TestCase):
             "Ensure __return == 7 && data_at(p,int,7) */ { "
             "/*@ data_at(p,int,7) which implies data_at(p,int,7) */ return *p; }\n"
         )
-        self.assert_pass(self.run_source(source, args={"p": 4096}, strategy="modular"))
+        case = self.run_source(source, args={"p": 4096}, strategy="modular")
+        self.assert_pass(case)
+        records = [v for v in case["vc_results"] if v["kind"] == "which_implies"]
+        self.assertTrue(records)
+        goal = Path(case["vc"]["files"]["goal"]).read_text()
+        for vc in records:
+            self.assertTrue(vc["proof_roots"])
+            for name in vc["proof_roots"]:
+                self.assertTrue(name.startswith("sample_which_implies_wit_"))
+                self.assertIn("Definition " + name + " :=", goal)
 
     def test_opaque_precondition_preserves_execution_and_original_itp_goal(self):
         source = (

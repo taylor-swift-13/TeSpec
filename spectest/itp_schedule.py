@@ -5,7 +5,10 @@ from pathlib import Path
 import re
 
 
-FAMILIES = {"return": "return", "entailment": "entail", "safety": "safety"}
+FAMILIES = {
+    "return": "return", "entailment": "entail", "safety": "safety",
+    "which_implies": "which_implies",
+}
 
 
 def bind_proof_roots(function, records, binding):

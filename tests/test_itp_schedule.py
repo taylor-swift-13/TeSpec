@@ -14,7 +14,7 @@ class DecisionScheduleTests(unittest.TestCase):
         case, raw = fixtures.annotation_sample()
         first, returned = case["vc_results"]
         first.update(path=fixtures.PRE, goal=fixtures.PRE, proof_roots=["inspect_entail_wit_1"])
-        family = {"entailment": "entail", "safety": "safety"}[other_kind]
+        family = {"entailment": "entail", "safety": "safety", "which_implies": "which_implies"}[other_kind]
         number = 2 if other_kind == "entailment" else 1
         second_name = f"inspect_{family}_wit_{number}"
         second = dict(first, kind=other_kind, goal=other_goal, proof_roots=[second_name])
@@ -38,6 +38,20 @@ class DecisionScheduleTests(unittest.TestCase):
         self.assertIsNone(decision_itp_task(result, "inspect"))
         self.assertEqual(result["vc"]["residual_goals"], case["residual_vcs"])
         self.assertEqual(len(result["auto_route"]["proof_root_vc_indices"]), 3)
+
+    def test_which_implies_requires_its_own_native_identity(self):
+        for roots, expected in ((["inspect_which_implies_wit_1"], "PASS"),
+                                ([], "UNKNOWN"), (["inspect_entail_wit_1"], "UNKNOWN"),
+                                (["foreign_which_implies_wit_1"], "UNKNOWN")):
+            with self.subTest(roots=roots):
+                case, raw = self.case(other_kind="which_implies")
+                case["vc_results"][1]["proof_roots"] = roots
+                raw["spec_test"]["vc_results"] = deepcopy(case["vc_results"])
+                result, _ = self.apply(case, raw)
+                self.assertEqual(result["status"], expected)
+                if expected == "PASS":
+                    owners = result["auto_route"]["proof_root_vc_indices"]
+                    self.assertEqual(owners["proof_of_inspect_which_implies_wit_1"], 1)
 
     def test_only_unresolved_parent_remains(self):
         case, raw = self.case(other_goal="PROP[]\nLOCAL[]\nSEP[unknown(4096)]\n")

@@ -193,7 +193,7 @@ def _same_counterexample(goal, root, nonempty, timeout_ms):
         return False
 
 
-def _verified_prelude(deps, compiled_names):
+def _verified_prelude(deps, compiled_names, *, matrix=False):
     """Only assign prelude semantics to short names in their pinned namespace."""
     from .auto_original_arm import _check_runtime_prelude
     from .auto_definitions import QCP_INTEGER_PRELUDE, frozen_bytes
@@ -206,6 +206,10 @@ def _verified_prelude(deps, compiled_names):
         qcip = Path(deps["qcip_root"])
         _check_runtime_prelude(qcip)
         root = qcip / "SeparationLogic"
+        if matrix:
+            from .qcp_import import MATRIX_RUNTIME
+            for name, digest in MATRIX_RUNTIME.items():
+                frozen_bytes(root / "SeparationLogic" / name, digest)
         frozen_bytes(root / "SeparationLogic/IntLib.v", QCP_INTEGER_PRELUDE["IntLib.v"])
         frozen_bytes(root / "auxlibs/ListLib.v",
                      "964f34652a167d1a39665fc52b0c9501949b0daab8ca2c916e835b670e4b872f")
@@ -216,11 +220,12 @@ def _verified_prelude(deps, compiled_names):
     return True
 
 
-def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=True):
+def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=3):
     from .finite_qcp_terms import prelude_terms
 
     deps = case.get("vc", {})
-    token = prelude_terms.set(_verified_prelude(deps, compiled_names))
+    matrix = any("Array2." in record["vc"][side] for side in ("path", "goal"))
+    token = prelude_terms.set(_verified_prelude(deps, compiled_names, matrix=matrix))
     try:
         return _solve_scoped_record(record, case, budget, compiled_names, ground_cache, finite_cases)
     finally:
@@ -244,7 +249,7 @@ def _solve_scoped_record(record, case, budget, compiled_names, ground_cache, fin
     return result
 
 
-def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=True):
+def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=3):
     # A native scalar parser can treat a bare imported Coq constant as a
     # free integer. Consult its bound definition before that interpretation.
     vc = record["vc"]
@@ -286,13 +291,14 @@ def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=N
         matched = prove_original_resources(case, record, budget)
         if matched is not None:
             return matched
-    if (finite_cases and decision["status"] == "UNKNOWN"
-            and (simple_error == "nonconcrete_finite_bound" or decision.get("reason") in {"nonconcrete_finite_bound", "nonconcrete_array_length", "nonconstant_array_bound"})):
+    pending_bounds = {"nonconcrete_finite_bound", "nonconcrete_array_length", "nonconstant_array_bound"}
+    if (finite_cases > 0 and decision["status"] == "UNKNOWN"
+            and (simple_error in pending_bounds or decision.get("reason") in pending_bounds)):
         from .auto_finite_cases import prove_finite_cases
 
         partitioned = prove_finite_cases(
             record, lambda child, remaining: _solve_auto_record(
-                child, case, remaining, compiled_names, ground_cache, finite_cases=False),
+                child, case, remaining, compiled_names, ground_cache, finite_cases=finite_cases - 1),
             budget, excluded=compiled_names)
         if partitioned is not None:
             decision = partitioned

@@ -105,6 +105,14 @@ def check_cell_witnesses(ir, timeout_ms):
                 or (ir["mode"] == "exact" and len(cells) != len(sources))):
             continue
         bindings = {}
+        # A pure equality can determine a scalar which does not have its
+        # own cell. This is only a proposal, checked in the original body.
+        for fact in right["pure"]:
+            eq = re.fullmatch(r"([A-Za-z_]\w*|-?\d+) == ([A-Za-z_]\w*|-?\d+)", str(fact))
+            if eq:
+                for name, value in (eq.groups(), reversed(eq.groups())):
+                    if name in names and value not in names:
+                        bindings[name] = value
         while names - bindings.keys():
             previous = len(bindings)
             for cell in cells:

@@ -12,7 +12,7 @@ from tools import qcp_regression
 
 class ExtraRegressionTests(unittest.TestCase):
     def test_published_pairs_match_frozen_sources_and_replay_evidence(self):
-        for name in ("paired", "current"):
+        for name in ("paired", "current", "boundary"):
             with self.subTest(snapshot=name):
                 self.check_pairs(name)
 
@@ -51,6 +51,9 @@ class ExtraRegressionTests(unittest.TestCase):
             }
             for mode in ("inline", "modular")
         }
+        diagnostics = {
+            str(x["id"]): x for x in summary.get("native_timeout_diagnostics", ())
+        }
         outcomes = {"inline": Counter(), "modular": Counter()}
         for old, pair in zip(roster, rows, strict=True):
             for key in ("id", "source", "function", "spec"):
@@ -73,12 +76,26 @@ class ExtraRegressionTests(unittest.TestCase):
                 if retry:
                     self.assertEqual(pair[mode], "UNKNOWN")
                     self.assertEqual(pair[mode + "_entry_sha256"], "")
-                    self.assertTrue(retry["entry_sha256"])
+                    if not retry["entry_sha256"]:
+                        self.assertEqual((name, mode), ("boundary", "modular"))
+                        self.assertEqual(
+                            (retry["status"], retry["reason"]),
+                            ("UNKNOWN", "qcp_timeout"),
+                        )
+                        self.assertIn(old["id"], diagnostics)
                 entries.append(
                     retry["entry_sha256"] if retry else pair[mode + "_entry_sha256"]
                 )
                 outcomes[mode][retry["status"] if retry else pair[mode]] += 1
-            self.assertEqual(*entries)
+            if old["id"] in diagnostics:
+                check = diagnostics.pop(old["id"])
+                self.assertIs(check["diagnostic_only"], True)
+                self.assertEqual(check["stage"], "native")
+                self.assertEqual(check["status"], "UNKNOWN")
+                self.assertTrue(check["entry_sha256"])
+                self.assertEqual(entries, [check["entry_sha256"], ""])
+            else:
+                self.assertEqual(*entries)
             if (
                 old["trace_sha256"]
                 and old["trace_sha256"] != pair["inline_trace_sha256"]
@@ -86,10 +103,11 @@ class ExtraRegressionTests(unittest.TestCase):
                 replay = replays.pop(old["id"])
                 self.assertEqual(replay["trace_sha256"], old["trace_sha256"])
                 self.assertEqual(replay["status"], old["status"])
+        self.assertFalse(diagnostics)
         self.assertFalse(replays)
         for mode, unmatched in retries.items():
             self.assertFalse(unmatched)
-            if name == "current":
+            if name in ("current", "boundary"):
                 self.assertEqual(
                     outcomes[mode], summary[mode + "_after_single_worker_retry"]
                 )
@@ -158,6 +176,119 @@ class ExtraRegressionTests(unittest.TestCase):
         self.assertEqual(
             data["old_inline_pass_modular_unknown"],
             Counter(r["modular"] for r in passed),
+        )
+
+    def test_boundary_review_tracks_original_cohorts_and_checked_entries(self):
+        folder = qcp_regression.SUITE
+
+        def table(name):
+            with (folder / f"{name}.csv").open(encoding="utf-8", newline="") as src:
+                return list(csv.DictReader(src))
+
+        data = json.loads((folder / "boundary.json").read_bytes())
+        self.assertEqual(
+            data["review_sha256"], qcp_regression.sha(folder / "boundary-review.csv")
+        )
+        self.assertEqual(
+            data["previous_snapshot_sha256"],
+            qcp_regression.sha(folder / "current.json"),
+        )
+        review = table("boundary-review")
+        groups = {
+            "residual_vc_requires_proof": "residual_vc",
+            "modular_boundary_frame_unknown": "boundary_frame",
+        }
+        for snapshot, prefix in (("current", "previous_"), ("boundary", "")):
+            summary = json.loads((folder / f"{snapshot}.json").read_bytes())
+            for mode in ("inline", "modular"):
+                run = summary[mode]
+                self.assertIs(run["call_vc"], mode == "modular")
+                self.assertIs(run["assertion_vc"], mode == "modular")
+                retries = {
+                    str(x["id"]): x for x in summary[mode + "_single_worker_replays"]
+                }
+                for pair, row in zip(table(snapshot), review, strict=True):
+                    for key in ("id", "source", "function", "spec"):
+                        self.assertEqual(row[key], pair[key])
+                    retry = retries.get(pair["id"])
+                    self.assertEqual(
+                        row[prefix + mode], retry["status"] if retry else pair[mode]
+                    )
+                    self.assertEqual(
+                        row[
+                            "previous_entry_sha256"
+                            if prefix
+                            else mode + "_entry_sha256"
+                        ],
+                        retry["entry_sha256"]
+                        if retry
+                        else pair[mode + "_entry_sha256"],
+                    )
+                    if mode == "modular":
+                        self.assertEqual(
+                            row[prefix + "reason"],
+                            retry["reason"] if retry else pair["modular_reason"],
+                        )
+                    if prefix:
+                        self.assertEqual(
+                            row["target_group"], groups.get(pair["modular_reason"], "")
+                        )
+                    else:
+                        self.assertEqual(int(row[mode + "_retry"]), int(bool(retry)))
+                        if row[mode + "_entry_sha256"]:
+                            self.assertEqual(
+                                row[mode + "_entry_sha256"],
+                                row["previous_entry_sha256"],
+                            )
+
+        self.assertEqual(
+            data["after_retry"]["same_entry"],
+            sum(
+                bool(r["inline_entry_sha256"])
+                and r["inline_entry_sha256"] == r["modular_entry_sha256"]
+                for r in review
+            ),
+        )
+        for mode in ("inline", "modular"):
+            self.assertEqual(
+                data[mode + "_changes"],
+                Counter(r["previous_" + mode] + "->" + r[mode] for r in review),
+            )
+        for group, size in (("residual_vc", 69), ("boundary_frame", 28)):
+            members = [r for r in review if r["target_group"] == group]
+            self.assertEqual(len(members), size)
+            cohort = data["primary_cohorts"][group]
+            self.assertEqual(cohort["statuses"], Counter(r["modular"] for r in members))
+            self.assertEqual(
+                cohort["unresolved"],
+                Counter(r["reason"] for r in members if r["modular"] == "UNKNOWN"),
+            )
+            self.assertEqual(
+                cohort["previous_inline_pass"],
+                Counter(
+                    r["modular"] for r in members if r["previous_inline"] == "PASS"
+                ),
+            )
+            self.assertEqual(
+                cohort["new_pass_ids"],
+                [int(r["id"]) for r in members if r["modular"] == "PASS"],
+            )
+        for row in review:
+            if row["previous_modular"] == "UNKNOWN" and row["modular"] == "PASS":
+                self.assertEqual(row["previous_inline"], "PASS")
+                self.assertTrue(row["modular_entry_sha256"])
+                self.assertEqual(row["parent_coverage"], "1")
+                self.assertFalse(row["open_vcs"])
+                self.assertTrue(row["valid_decisions"])
+        self.assertEqual(
+            data["after_retry"]["comparison"],
+            Counter(r["inline"] + "/" + r["modular"] for r in review),
+        )
+        unknown = [r for r in review if r["modular"] == "UNKNOWN"]
+        self.assertEqual(data["modular_unknown"], Counter(r["reason"] for r in unknown))
+        self.assertEqual(
+            data["inline_pass_modular_unknown"],
+            Counter(r["reason"] for r in unknown if r["inline"] == "PASS"),
         )
 
     def test_frozen_baseline_distinct_from_comparison(self):

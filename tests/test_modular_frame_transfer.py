@@ -46,6 +46,44 @@ class ModularFrameTransferTests(unittest.TestCase):
         self.assertEqual([c["status"] for c in final["results"]], ["PASS"] * 3)
         self.assertFalse(final["itp_vcs"])
 
+    def test_full_invariant_reopens_values_but_keeps_the_c_slots(self):
+        source = (
+            '#include "verification_stdlib.h"\n'
+            'int steps(int bound) /*@ Require 0<=bound && bound<=8 && emp '
+            'Ensure __return==bound && emp */ {'
+            'int cursor=0; int tally=0; '
+            '/*@ Inv Assert bound==bound@pre && 0<=cursor && cursor<=bound && '
+            'tally==cursor && emp */ '
+            'while(cursor<bound){cursor++;tally++;}return tally;}\n')
+        bind = [{"id": "steps", "args": {"bound": 4}, "values": {}}]
+        native, final = self.run_case(source, "steps", bind)
+        case = native["results"][0]
+        self.assertTrue(case["execution_completed"], case)
+        self.assertTrue(any(e["kind"] == "modular-loop-invariant"
+                            for e in case["abstraction_events"]))
+        self.assertEqual(final["results"][0]["status"], "PASS")
+        # Same concrete entry, broken inductive step.
+        _, broken = self.run_case(source.replace("tally++;", "tally+=2;"), "steps", bind)
+        self.assertNotEqual(broken["results"][0]["status"], "PASS")
+        self.assertTrue(broken["results"][0]["instance"]["entry_confirmed"])
+
+    def test_array_split_must_check_the_values_at_the_cut(self):
+        source = (
+            '#include "verification_stdlib.h"\n#include "int_array_def.h"\n'
+            'int first(int *data) /*@ With (xs:list Z) '
+            'Require IntArray::full(data,2,xs) '
+            'Ensure __return==xs[0] && IntArray::full(data,2,xs) */ {'
+            '/*@ Assert IntArray::seg(data,0,1,cons(7,nil)) * '
+            'IntArray::seg(data,1,2,cons(8,nil)) */ '
+            'return data[0];}\n')
+        bind = [{"id": "two", "args": {"data": 8192}, "values": {"xs": [7, 8]}}]
+        native, final = self.run_case(source, "first", bind)
+        self.assertTrue(native["results"][0]["execution_completed"], native)
+        self.assertEqual(final["results"][0]["status"], "PASS")
+        _, wrong = self.run_case(source.replace("cons(8,nil)", "cons(9,nil)"), "first", bind)
+        self.assertNotEqual(wrong["results"][0]["status"], "PASS")
+        self.assertTrue(wrong["results"][0]["instance"]["entry_confirmed"])
+
     def test_changed_parameter_stays_symbolic_across_the_loop(self):
         source = (
             '#include "verification_stdlib.h"\n'

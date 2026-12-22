@@ -8,7 +8,7 @@ import ast
 import re
 import z3
 from .heap_encoding import Expressions, Unsupported, integer, type_info
-from .finite_qcp_terms import list_values, pure_terms, materialize_list_binders, normalize_diagnostic_arithmetic
+from .finite_qcp_terms import list_values, pure_terms, materialize_list_binders, normalize_diagnostic_arithmetic, reduce_term, prelude_terms
 
 
 TYPES={'signed int':'i32','unsigned int':'u32','signed I8':'i8','unsigned I8':'u8',
@@ -111,14 +111,85 @@ def finite_list(text,limit=512):
         raise Unsupported('unsupported_list_constructor:'+name)
 
 
+MATRIX_RUNTIME = {
+    "Array2Lib.v": "0f42403689cea2d75887bfb1acdac3a39b81010ab92a3b90b2d48b84b0b1d757",
+    "Array2LibCore.v": "a04342e85c9ab5c48f7cddec081e72d0145f9260243b0d7ebd1e2391d845acda",
+    "ArrayLib.v": "61ea8eae89d837d37c249abe59d313354369a7579f57b71ab9e56b0459273480",
+    "ArrayLibCore.v": "d1c3f069fd9c3602ce52178014b929b5706d890835ba6573a3510ccccaa67535",
+    "PtrArray2Lib.v": "5e3484c9495daaa226954aed011cc583995772e97ab791d1b3d41ee3e3753d05",
+    "PtrArray2LibCore.v": "61f3340269e60cfab80d2c8510ea4cb806b36ee4cf10bf694c4bd4d6655fb74a",
+    "CommonAssertion.v": "3a535b7562b99400eb3432860173aebf1722494d9d411c8efaa80b2b306e1738",
+}
+
+
+def matrix_cells(module, method, args, lists, witnesses):
+    """Expand Array2 rows and the separate pointer table of PtrArray2.
+
+    missing_i removes the entire row including its pointer slot, if any.
+    The caller's explicit row pointer is the missing vector element. Every
+    other pointer is quantified in this alternative's own assertion.
+    """
+    indirect = module.endswith('PtrArray2')
+    element = module.removesuffix('PtrArray2' if indirect else 'Array2') + 'Array'
+    typ = ARRAYS.get(element)
+    hole = method == 'missing_i'
+    arity = (5 if hole else 3) if indirect else (6 if hole else 4)
+    if (not prelude_terms.get() or witnesses is None or typ in (None, 'ptr')
+            or method not in ('full', 'missing_i') or len(args) != arity):
+        raise Unsupported('unsupported_matrix_predicate:' + module + '.' + method)
+    base = scalar(args[0])
+    if indirect:
+        lo, hi = 0, concrete(args[1])
+        skip = concrete(args[2]) if hole else None
+        if hole:
+            scalar(args[3])
+    else:
+        lo, hi = (concrete(args[2]), concrete(args[3])) if hole else (0, concrete(args[1]))
+        skip = concrete(args[1]) if hole else None
+        columns = concrete(args[-2])
+        if columns < 0:
+            raise Unsupported('negative_matrix_width')
+    rows = reduce_term(args[-1], lists)
+    if (not isinstance(rows, ast.List) or len(rows.elts) != hi-lo or hi-lo > 128
+            or (hole and not lo <= skip < hi)):
+        raise Unsupported('invalid_matrix_extent')
+    result = []
+    stride = type_info(typ, 32).size
+    for i, row in enumerate(rows.elts, lo):
+        if i == skip:
+            continue
+        if not isinstance(row, ast.List) or (not indirect and len(row.elts) != columns):
+            raise Unsupported('invalid_matrix_row')
+        if indirect:
+            pointer = f'qcp_row_ptr_{len(witnesses)}'
+            witnesses.append(pointer)
+            result.append(dict(kind='cell', address=f'({base}) + {4*i}', type='ptr', value=pointer))
+        else:
+            pointer = f'({base}) + {i*columns*stride}'
+        for j, value in enumerate(row.elts):
+            if len(result) >= 512:
+                raise Unsupported('matrix_byte_budget')
+            result.append(dict(kind='cell', address=f'({pointer}) + {j*stride}',
+                               type=typ, value=ast.unparse(value)))
+    return result
+
+
 def spatial(text,lists=None,*,witnesses=None):
     name,args=call(text)
     if name=='store' and len(args)==3:
-        return {'kind':'cell','address':scalar(args[0]),'value':scalar(args[1]),'type':scalar_type(args[2])}
+        value = args[1]
+        if '[' in value or 'Znth' in value or '/' in value:
+            value = ast.unparse(reduce_term(value, lists))
+            integer(Expressions().parse(value))
+        else:
+            value = scalar(value)
+        return {'kind':'cell','address':scalar(args[0]),'value':value,'type':scalar_type(args[2])}
     if name=='has_permission' and len(args)==2:
         return {'kind':'cell','address':scalar(args[0]),'value':None,'type':scalar_type(args[1])}
     if '.' in name:
         module,method=name.split('.')
+        if module.endswith('Array2'):
+            return matrix_cells(module, method, args, lists, witnesses)
         if module not in ARRAYS:raise Unsupported('unsupported_array_module:'+module)
         typ=ARRAYS[module]
         if method in ("full_shape", "seg_shape") and witnesses is not None:
@@ -139,7 +210,8 @@ def spatial(text,lists=None,*,witnesses=None):
             return [{"kind": "cell", "address": f"({base}) + {(lo+j)*stride}",
                      "type": typ, "value": value} for j, value in enumerate(values)]
         if method=='full' and len(args)==3:
-            n=concrete(args[1]);values=list_values(args[2],lists)
+            n = concrete(ast.unparse(reduce_term(args[1], lists))) if 'Zlength' in args[1] else concrete(args[1])
+            values = list_values(args[2], lists)
             if n!=len(values):raise Unsupported('array_length_mismatch')
             return {'kind':'array','address':scalar(args[0]),'type':typ,'length':n,'values':values}
         if method=='undef_full' and len(args)==2:
@@ -172,7 +244,15 @@ def spatial(text,lists=None,*,witnesses=None):
     raise Unsupported('unsupported_spatial_predicate:'+name)
 
 
-PATTERN=re.compile(r'\s*(?P<ex>(?:EX\s+[^\n]+\n\s*)*)PROP\[(?P<pure>.*?)\]\s*LOCAL\[(?P<local>.*?)\]\s*SEP\[(?P<spatial>.*?)\]\s*',re.S)
+# A closing bracket inside xs[i] does not end PROP or SEP. Match only
+# balanced fields and keep Match.span for scoped finite substitutions.
+_field = r'[^\[\]]*'
+for _ in range(8):
+    _field = rf'(?:[^\[\]]|\[{_field}\])*'
+PATTERN = re.compile(
+    r'\s*(?P<ex>(?:EX\s+[^\n]+\n\s*)*)'
+    rf'PROP\[(?P<pure>{_field})\]\s*LOCAL\[(?P<local>{_field})\]\s*'
+    rf'SEP\[(?P<spatial>{_field})\]\s*', re.S)
 
 
 LOCAL_SEMANTICS = 'same-program-environment/v1'
@@ -280,6 +360,38 @@ def symbolic_array_lists(parts, whole_text):
     return lists
 
 
+def _known_indices(names, pure):
+    """Use explicit conjuncts only, retaining each equality in the formula."""
+    indices = {}
+    for fact in pure:
+        pair = fact.split("==")
+        if len(pair) != 2:
+            continue
+        for left, right in (pair, reversed(pair)):
+            name = left.strip()
+            if name in names and re.fullmatch(r'(?:-?\d+|\(-?\d+\))', right.strip()):
+                indices[name] = right.strip()
+    return indices
+
+
+def _explicit_cells(atoms):
+    """Expose the same row cells on both sides for typed witness matching."""
+    for atom in atoms:
+        if atom["kind"] != "array":
+            yield atom
+            continue
+        stride = type_info(atom["type"], 32).size
+        n = atom["length"]
+        if not 0 <= n <= 512:
+            raise Unsupported("invalid_row_length")
+        values = atom.get("values", [None] * n)
+        if len(values) != n:
+            raise Unsupported("array_length_mismatch")
+        for i, value in enumerate(values, atom.get("start", 0)):
+            yield dict(kind="cell", type=atom["type"], value=value,
+                       address=f"({atom['address']}) + {i * stride}")
+
+
 def assertions(text,*,local_symbols=None,free_lists=None):
     result=[]
     for m in assertion_parts(text):
@@ -309,7 +421,10 @@ def assertions(text,*,local_symbols=None,free_lists=None):
             if name not in bound:
                 lists.setdefault(name, values)
         pure=[]
+        indices = _known_indices(names, original_pure) if 'Array2.' in m['spatial'] else {}
         for p in original_pure:
+            if indices and ('Znth' in p or '[' in p) and not re.search(r'\b(?:forall|exists)\b', p):
+                p = re.sub(r'\b[A-Za-z_]\w*\b', lambda v: indices.get(v[0], v[0]), p)
             p={'prop_false':'False','prop_true':'True'}.get(p,p)
             pure.extend(pure_terms(p,lists))
         for name,(value,_) in local_bindings(m).items():
@@ -320,6 +435,8 @@ def assertions(text,*,local_symbols=None,free_lists=None):
         for term in split_top(m['spatial'],';'):
             imported=spatial(term,lists,witnesses=names)
             atoms.extend(imported if isinstance(imported,list) else [imported])
+        if any(name.startswith("qcp_row_ptr_") for name in names):
+            atoms = list(_explicit_cells(atoms))
         result.append({'exists':names,'pure':pure,'spatial':atoms})
     return result
 
@@ -419,6 +536,10 @@ def import_record(row,*,check_mode=None,local_semantics=None):
         raise Unsupported('disjunctive_symbolic_list_shape')
     lists={name: values for name, values in lists.items()
            if name not in set(existential_names(pre_parts[0]))}
+    if "qcp_row_ptr_" in pre_text + post_text:
+        raise Unsupported("generated_row_binder_collision")
+    if bits != 32 and "PtrArray2." in pre_text + post_text:
+        raise Unsupported("pointer_array_stride_not_established")
     if "qcp_shape_cell_" in pre_text + post_text:
         raise Unsupported("generated_shape_binder_collision")
     pre=assertions(pre_text,local_symbols=symbols,free_lists=lists)
