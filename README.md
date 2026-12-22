@@ -40,7 +40,7 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 
 ### 固定输入与选择检查范围
 
-同一份绑定可以用于两种执行策略。用 `--binds partial.json` 指定输入，未填写的变量自动补全。重放时把报告中 `resolved_binds` 指向的文件直接传给 `--binds`。绑定文件保存实参、逻辑变量和类型参数，执行器会重新建立并核验初始堆。
+同一份绑定可以用于两种执行策略。用 `--binds partial.json` 指定输入，未填写的变量自动补全。重放时把报告中 `resolved_binds` 指向的文件直接传给 `--binds`。绑定文件保存实参、逻辑变量和类型参数。可用 [`memory`](docs/usage-reference.md#自动构造具体初态) 固定完整初始堆，执行器重新核验每个单元。
 
 例如 [add_one](cases/add_one/add_one.c) 要求 `x == v`。下面的作业测两次。第一条固定 C 参数 `x = 7`，推得 `v = 7`，返回 8。第二条固定逻辑变量 `v = -5`，推得 `x = -5`，返回 −4。
 
@@ -68,7 +68,7 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 
 inline 可独立打开任一项或同时打开两项，检查保留当前执行状态。只有声明的调用可能使用经契约检查的具体模型，见 `instance.external_calls`。modular 不允许将任一项设为 `false`，报告的 `instance.entry_only=true` 表示只观察了初态。Auto 对通过的 modular 用例中有定义的被调函数补做同绑定 inline 检查，详见[边界复核](docs/auto.md#调用边界复核)。
 
-`result_scope` 区分 `concrete-execution`、`inline-with-concrete-models`、`inline-with-symbolic-contracts` 和 `contract-and-invariant-symbolic`。只有前两类可计入完整具体执行。作为测试目标的函数缺少实现时，无法从声明得到实际终态。判定细节见[调用和入口策略](docs/auto.md#两种策略共用具体入口)和 [401 条规约对照](regression/qcp-401/README.md)。
+`result_scope` 区分 `concrete-execution`、`inline-with-concrete-models`、`inline-with-symbolic-contracts` 和 `contract-and-invariant-symbolic`。只有前两类可计入完整具体执行。作为测试目标的函数缺少实现时，无法从声明得到实际终态。判定细节见[调用和入口策略](docs/auto.md#两种策略共用具体入口)和 [398 条规约对照](regression/qcp-398/README.md)。
 
 默认执行器为 `bin/tespec-symexec`。输出目录中的 `report.json` 给出最终判定，`native/report.json` 保留同一次执行的原始结果。逐例的 VC、耗时和内存记录可从报告中的路径访问。
 
@@ -343,7 +343,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 [Auto 全量重放对比](benchmark/results/auto.md)按不同 QCP 输入和策略计数。[CN–QCP 逐题结果](benchmark/README.md)按 45 个程序组列出出处、主程序验证和逐输入实测。可直接查阅 [289 个函数配对](benchmark/cn-qcp/pairs.csv)和 [1,561 个配对输入](benchmark/cn-qcp/cases.csv)。[配对说明](benchmark/cn-qcp/README.md)介绍如何核对来源、复现输入和比较两端结果。
 
-[回归测试](regression/README.md)单独保存。[QCP 401 双策略对照](regression/qcp-401/boundary.csv)列出源码、函数、规约、判定和入口摘要。[逐题变化](regression/qcp-401/boundary-review.csv)和[复测说明](regression/qcp-401/README.md)保留与上版的对比。
+[回归测试](regression/README.md)单独保存。[QCP 398 逐题对照](regression/qcp-398/results.csv)列出来源、函数、规约、两种策略的变化和参考测试结果。[复测说明](regression/qcp-398/README.md)提供逐题运行命令和[固定输入索引](regression/qcp-398/references.json)。
 
 ## Experimental baseline environment
 

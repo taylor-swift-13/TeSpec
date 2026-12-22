@@ -12,7 +12,22 @@
       "spec": { "type": ["string", "null"] },
       "args": { "type": "object", "description": "C parameters by name. Pointers use numeric addresses." },
       "values": { "type": "object", "description": "Logical With variables by name, checked against the selected specification." },
-      "types": { "type": "object", "additionalProperties": { "type": "string" } }
+      "types": { "type": "object", "additionalProperties": { "type": "string" } },
+      "memory": {
+        "description": "Exact initial heap. Supply all C arguments, With values and type parameters. A null cell value denotes uninitialized storage.",
+        "type": "array",
+        "maxItems": 256,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["address", "type", "value"],
+          "properties": {
+            "address": { "type": "integer", "minimum": 1 },
+            "type": { "enum": ["char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long long", "unsigned long long", "void*"] },
+            "value": { "type": ["integer", "null"] }
+          }
+        }
+      }
     }
   },
   "examples": [

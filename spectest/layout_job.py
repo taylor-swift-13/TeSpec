@@ -22,6 +22,7 @@ from .core import (
     _coq_load_path_args,
     _coq_required_modules,
     _default_coqc_command,
+    _find_function_spec,
     _job_bind_cases,
     _parse_qcp_config,
     _relocate_strategy_includes,
@@ -213,7 +214,76 @@ def _compile_auto_libraries(depdir, build, runtime, modules, other_runtime):
     return True
 
 
-def _prepare_libraries(inventory, modules, layout, depdir, build, runtime, compiler):
+def _definition_closure(sources, roots, *, selected=None):
+    """Slice simple declaration libraries, following references across imports.
+
+    Only ordinary definitions and opaque lemmas are eligible. No proof is
+    turned into an assumption. Missing names fail during elaboration.
+    """
+    declarations = {}
+    units = {}
+    for name, text in sources.items():
+        code = _coq_dependency_code(text)
+        end = 0
+        entries = []
+        in_proof = False
+        for stop in re.finditer(r"\.(?=\s|$)", code):
+            raw = text[end : stop.end()]
+            command = " ".join(code[end : stop.start()].split())
+            end = stop.end()
+            if in_proof:
+                if command == "Qed":
+                    in_proof = False
+                elif re.search(
+                    r"\b(?:Admit|Admitted|Abort|Defined|Require|Import|Export|Notation|Module|Scope|Set|Unset|Definition|Axiom|Parameter|Section|Instance|Ltac|Hint|Arguments|Fixpoint|Theorem|Lemma)\b",
+                    command,
+                ):
+                    raise JobError("unsupported library proof context")
+                continue
+            if re.match(r"^(?:Lemma|Theorem|Corollary|Fact)\s+", command):
+                if ":=" in command:
+                    raise JobError("unsupported inline proof")
+                in_proof = True
+                continue
+            match = re.match(r"^(?:Definition|Fixpoint)\s+([A-Za-z_][\w']*)\b", command)
+            if match and ":=" in command:
+                key = match[1]
+                if key in declarations:
+                    raise JobError("ambiguous definition in dependency closure")
+                declarations[key] = set(re.findall(r"[A-Za-z_][\w']*", command))
+                entries.append((key, raw))
+            elif re.fullmatch(
+                r"(?:(?:From [\w.]+ )?Require (?:Import |Export )?|Import |Local Open Scope )[\w. ]+",
+                command,
+            ):
+                entries.append((None, raw))
+            else:
+                raise JobError("unsupported library declaration context")
+        if in_proof or code[end:].strip():
+            raise JobError("incomplete library declaration")
+        units[name] = entries
+    needed = set(re.findall(r"[A-Za-z_][\w']*", roots)) & declarations.keys()
+    if selected is not None:
+        active = set(re.findall(r"[A-Za-z_][\w']*", selected))
+        if not needed & active:
+            raise JobError("selected specification does not use these definitions")
+    if not needed:
+        raise JobError("no visible definition to project")
+    pending = list(needed)
+    while pending:
+        new = (declarations[pending.pop()] & declarations.keys()) - needed
+        needed.update(new)
+        pending.extend(new)
+    return {
+        name: "".join(raw for key, raw in entries if key is None or key in needed)
+        + "\n"
+        for name, entries in units.items()
+    }
+
+
+def _prepare_libraries(
+    inventory, modules, layout, depdir, build, runtime, compiler, *, requested=None
+):
     # A source bundle may contain a layout emitted for a different compiler
     # revision. Rebuild its generated module, keeping the notation semantics.
     prebound = "GeneratedLayout" in inventory
@@ -237,6 +307,13 @@ def _prepare_libraries(inventory, modules, layout, depdir, build, runtime, compi
         if users <= affected:
             break
         affected.update(users)
+    if requested is not None:
+        if any("compiled" not in inventory[name] for name in affected):
+            raise JobError("definition closure requires runtime libraries")
+        projected = _definition_closure(
+            {name: sources[name] for name in affected}, **requested
+        )
+        sources.update(projected)
     names = {
         name: "TeSpecLayout_"
         + hashlib.sha256(
@@ -246,6 +323,11 @@ def _prepare_libraries(inventory, modules, layout, depdir, build, runtime, compi
                 + inventory[name]["sha256"]
                 + ":"
                 + target_layout_digest(layout)
+                + (
+                    ":" + hashlib.sha256(sources[name].encode()).hexdigest()
+                    if requested is not None
+                    else ""
+                )
             ).encode()
         ).hexdigest()[:24]
         for name in affected
@@ -292,9 +374,14 @@ def _prepare_libraries(inventory, modules, layout, depdir, build, runtime, compi
                 "active_module": module,
                 "source_sha256": dep["sha256"],
                 "active_sha256": _sha256(dest),
+                **(
+                    {"definition_closure": True}
+                    if requested is not None and name in affected
+                    else {}
+                ),
             }
         )
-    # Compile complete modules, including their original auxiliary lemmas.
+    # Compile every retained declaration. Full modules include auxiliary lemmas.
     # Keep build products private and publish only source and the receipt.
     shutil.copytree(depdir, build)
     args = _coq_load_path_args(runtime, build)
@@ -404,20 +491,56 @@ def prepare_auto_layout(job_path, output, *, project_guards=True):
     if output.exists():
         # Preserve the bound libraries referenced by a previous report on retry.
         output = Path(tempfile.mkdtemp(dir=output.parent, prefix="layout-")) / "bound"
-    receipt = prepare_layout_job(job_path, modules, output, coqc_command=auto_compiler(), project_guards=project_guards)
+    try:
+        receipt = prepare_layout_job(
+            job_path,
+            modules,
+            output,
+            coqc_command=auto_compiler(),
+            project_guards=project_guards,
+        )
+    except JobError as error:
+        if job.get("spec_file") or not str(error).startswith(
+            "layout library compilation failed:"
+        ):
+            raise
+        # Never publish an unchecked lemma or assume the rejected module.
+        # Retry only with independently compiled, reachable definitions.
+        receipt = prepare_layout_job(
+            job_path,
+            modules,
+            output,
+            coqc_command=auto_compiler(),
+            project_guards=False,
+            _definitions_only=True,
+        )
     derived = Path(receipt["job"])
     prepared = json.loads(derived.read_bytes())
     if project_guards and "guard_projection" in prepared["field_layout_context"]:
         prepared["field_layout_context"]["auto_final_guard_check"] = True
         derived.write_text(json.dumps(prepared, indent=2) + "\n")
-    return {"status": "bound", "modules": modules, "job": receipt["job"],
-            "original_job_sha256": receipt["original_job_sha256"],
-            "layout_sha256": receipt["target_layout_sha256"],
-            "original_source_sha256": _sha256(_resolve(Path(job_path).resolve().parent, job["source"], "source")),
-            "libraries": receipt["libraries"]}
+    return {
+        "status": "bound",
+        "modules": modules,
+        "job": receipt["job"],
+        "original_job_sha256": receipt["original_job_sha256"],
+        "layout_sha256": receipt["target_layout_sha256"],
+        "original_source_sha256": _sha256(
+            _resolve(Path(job_path).resolve().parent, job["source"], "source")
+        ),
+        "libraries": receipt["libraries"],
+    }
 
 
-def prepare_layout_job(job_path, modules, output, *, coqc_command=None, project_guards=True):
+def prepare_layout_job(
+    job_path,
+    modules,
+    output,
+    *,
+    coqc_command=None,
+    project_guards=True,
+    _definitions_only=False,
+):
     job_path, output = Path(job_path).resolve(), Path(output).resolve()
     job = _require_object(json.loads(job_path.read_text()), "job")
     cases = _job_bind_cases(job)
@@ -459,6 +582,17 @@ def prepare_layout_job(job_path, modules, output, *, coqc_command=None, project_
                 base / "coq",
                 config.qcip_root / "SeparationLogic",
                 compiler,
+                requested=dict(
+                    roots=source_with_local_includes(source, config.include_dirs),
+                    selected="\n".join(
+                        _find_function_spec(
+                            read_source_text(source), job["function"], case.spec
+                        ).body
+                        for case in cases
+                    ),
+                )
+                if _definitions_only
+                else None,
             )
 
             staged_source = stage_frontend(

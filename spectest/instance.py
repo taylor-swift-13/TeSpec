@@ -425,6 +425,15 @@ def propose(
         for name, expr in names.items():
             if name in generated and name in params and not params[name].pointer_like:
                 opt.add(expr >= 0, expr <= 1)
+    if case.memory is not None:
+        from .concrete_memory import Memory
+
+        if generated:
+            raise JobError("a fixed memory binding requires complete args, values and types")
+        memory = Memory.from_binding(bits, case.memory)
+        if trace is not None:
+            trace["memory"] = memory
+        return replace(case, spec=spec.name), generated
     if not generated:
         # Fully resolved binds must replay through the same heap check. A
         # fixed input never goes through Optimize or gets substituted.

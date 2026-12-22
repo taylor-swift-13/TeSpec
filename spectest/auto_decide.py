@@ -255,9 +255,12 @@ def _audited_program(tactics, lemmas, count, *, extra_names=()):
     return "".join(parts)
 
 
-def _proof_program(roots, *, structural=False):
+def _proof_program(roots, *, structural=False, imported=""):
     tactics = _TACTICS if structural else _COMMON_TACTICS + _ORIGINAL
     proof = "first [solve [structural_entailment] | original]" if structural else "original"
+    if imported:
+        tactics += imported
+        proof = f"first [solve [timeout 3 expand_target] | {proof}]"
     lemmas = [
         f"Lemma checked_{index} : {root}.\nProof. unfold {root}. {proof}. Qed.\n"
         for index, root in enumerate(roots)
@@ -366,6 +369,9 @@ def check_original_decision(
         all(interface.get("proof_of_" + root) == root for root in roots),
         "original_decide_interface",
     )
+    from .auto_imported_facts import imported_tactics
+
+    imported = imported_tactics(manifest, raw, record["vc"]) if program_builder is None else ""
     sizes = {}
     if program_builder is not None:
         program = program_builder(roots)
@@ -383,11 +389,11 @@ def check_original_decision(
             # Initial cells are candidate terms only. No statement about a
             # symbolic exit is imported from the concrete entry or inline.
             roots, (case["instance"]["initial_memory"] if case.get("execution_strategy") == "modular"
-                    else case["instance"]["final_memory"]), case.get("bindings", {}), sizes
+                    else case["instance"]["final_memory"]), case.get("bindings", {}), sizes, imported=imported
         )
     else:
         program = _proof_program(
-            roots, structural=bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw))
+            roots, imported=imported, structural=bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw))
         )
     compiler = {}
     log = _compile_original(

@@ -1,4 +1,6 @@
-# QCP 401 额外回归集
+# QCP 401 历史回归集
+
+现行清单和参考输入见 [QCP 398](../qcp-398/README.md)。本页保留剔除三个仅有声明的测试目标之前的统计。
 
 [回归首页](../README.md) · [首轮对照](boundary.csv) · [复核与变化](boundary-review.csv) · [复测摘要](boundary.json) · [冻结基线](cases.csv) · [来源与配置](manifest.json) · [历史对照](../../docs/evaluation/concrete-instance.md)
 
@@ -144,7 +146,7 @@ modular 的 209 条 UNKNOWN 中，34 条没有入口。其余 175 条中，90 �
 
 ## 重放
 
-从仓库根目录运行。完整重放需要外部示例目录，版本与文件摘要见 `manifest.json`。可以用 `--examples DIR` 指向另一份内容一致的示例目录，`--binary FILE` 和 `--runtime DIR` 选择本机执行器与 QCIP 运行库。运行库参数不会切换已冻结的示例来源。
+以下命令现在运行 398 条。原始 401 条的重放脚本保留在提交 `aea55e3d33`。完整重放需要外部示例目录，版本与文件摘要见 `manifest.json`。可以用 `--examples DIR` 指向另一份内容一致的示例目录，`--binary FILE` 和 `--runtime DIR` 选择本机执行器与 QCIP 运行库。运行库参数不会切换已冻结的示例来源。
 
 ```sh
 python3 tools/qcp_regression.py --check

@@ -240,6 +240,7 @@ class BindCase:
     values: dict[str, Any]
     types: dict[str, Any]
     spec: str | None
+    memory: list[dict[str, Any]] | None = None
 
 
 def bundled_qcip_root() -> Path:
@@ -1980,7 +1981,7 @@ def _parse_bind_cases(raw_binds: list[Any], default_spec: Any) -> tuple[BindCase
     seen_ids: set[str] = set()
     for index, raw_case in enumerate(raw_binds):
         case = _require_object(raw_case, f"binds[{index}]")
-        unknown = case.keys() - {"id", "args", "values", "types", "spec"}
+        unknown = case.keys() - {"id", "args", "values", "types", "spec", "memory"}
         if unknown:
             raise JobError(f"binds[{index}] has unknown fields: {', '.join(sorted(unknown))}")
         case_id = _safe_case_id(case.get("id"), index)
@@ -1991,8 +1992,11 @@ def _parse_bind_cases(raw_binds: list[Any], default_spec: Any) -> tuple[BindCase
         selected_spec = case.get("spec", default_spec)
         if selected_spec is not None and not isinstance(selected_spec, str):
             raise JobError(f"binds[{index}].spec must be a string")
+        if "memory" in case and not isinstance(case["memory"], list):
+            raise JobError(f"binds[{index}].memory must be a list of typed cells")
         cases.append(
             BindCase(
+                memory=case.get("memory"),
                 case_id=case_id,
                 arguments=_require_object(case.get("args", {}), f"binds[{index}].args"),
                 values=_require_object(case.get("values", {}), f"binds[{index}].values"),
@@ -2006,9 +2010,9 @@ def _parse_bind_cases(raw_binds: list[Any], default_spec: Any) -> tuple[BindCase
 def _job_bind_cases(job: dict[str, Any]) -> tuple[BindCase, ...]:
     if "auto_bind" in job:
         raise JobError("auto_bind was removed. Supplied bindings are fixed and missing inputs are inferred")
-    misplaced = job.keys() & {"args", "values", "types"}
+    misplaced = job.keys() & {"args", "values", "types", "memory"}
     if misplaced:
-        raise JobError("Place args, values and types inside a binds item")
+        raise JobError("Place args, values and types inside a binds item, along with optional memory")
     if "bind" in job:
         raise JobError("Use binds, a non-empty array of binding objects")
     raw = job.get("binds", [{"id": "auto"}])
@@ -2060,6 +2064,9 @@ def resolved_binding(result):
     return {
         "id": result["id"], "args": result["arguments"], "values": result["bindings"],
         "types": result["type_bindings"], "spec": result["spec"],
+        **({"memory": result["memory_search"]["plan"]["cells"]}
+           if (result.get("entry_match", {}).get("status") == "MATCHED"
+               or result.get("memory_search", {}).get("fixed")) else {}),
     }
 
 
@@ -2191,6 +2198,8 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             else:
                 case, generated, memory = candidate
                 info["plan"] = memory.receipt()
+            if case.memory is not None:
+                info["fixed"] = True
             case_result.update(
                 arguments=case.arguments,
                 bindings=case.values,
@@ -2258,6 +2267,9 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 if memory is not None:
                     actual = verdict.get("instance", {}).get("initial_memory")
                     info["exact_memory_match"] = memory.matches(actual)
+                    if (case.memory is not None and verdict.get("precondition_result") == "SAT"
+                            and not info["exact_memory_match"]):
+                        raise JobError("observed entry differs from the fixed memory binding")
                     if memory.sources:
                         info["observed_read_addresses"] = memory.readback(
                             actual, (value for value in case.arguments.values() if type(value) is int)

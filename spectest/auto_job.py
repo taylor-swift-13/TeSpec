@@ -113,6 +113,13 @@ def _resolve_predicates(job, output, native, pending, layout):
             if c["reason"] == "no_concrete_candidate"
             and str(c.get("error")).startswith("unresolved logical inputs")
         }
+        # A fixed value may already name the omitted constructor. Let the
+        # same audited inductive supply its declaration as for inferred binds.
+        unresolved.update(
+            c["id"] for c in native["results"]
+            if c.get("reason") == "qcp_execution_error"
+            and "Use of undeclared identifier" in str(c.get("executor_error"))
+        )
         selected = pending.keys() | completed.keys() | unresolved
         if not selected:
             return native, pending

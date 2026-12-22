@@ -1,6 +1,6 @@
 # 回归测试
 
-[QCP 401 双策略对照](qcp-401/boundary.csv)按原编号列出出处、函数、规约、inline 与 modular 的判定、原因和入口摘要。[modular 变化明细](qcp-401/boundary-review.csv)按原编号列出两版复核结果、原分组、未决原因与 VC 行号。[冻结基线](qcp-401/cases.csv)保留原判定与执行轨迹摘要。[复测说明](qcp-401/README.md)给出源文件版本与命令。401 条中 227 条来自外部 sac 示例，174 条来自仓库自带的 [QCIP 示例](../runtime/qcip/QCP_examples/)。这批输入用于独立回归，不计入 [CN–QCP 主实验](../benchmark/README.md)。
+[QCP 398 逐题结果](qcp-398/results.csv)按原编号列出出处、函数、规约、inline 与 modular 判定和参考测试。224 条来自外部 sac 示例，174 条来自仓库内的 [QCIP 示例](../runtime/qcip/QCP_examples/)。[复测说明](qcp-398/README.md)提供固定输入、运行命令和未决原因。原 [401 条历史结果](qcp-401/README.md)保留用于对照。这批输入独立于 [CN–QCP 主实验](../benchmark/cn-qcp/README.md)。
 
 | 测试 | 来源与用途 |
 | --- | --- |
@@ -9,9 +9,10 @@
 | [比较测试](comparison/) | 旧比较实验中仍供脚本、单元测试和证明复查使用的输入 |
 | [双向生成](experiments/README.md) | 同一实现和规约的双向生成及隐藏测试 |
 
-从仓库根目录运行以下命令校验 401 条基线。重跑输出保存在新建的本地目录中。
+从仓库根目录运行以下命令校验 398 条在测规约。重跑输出保存在新建的本地目录中。
 
 ```sh
 python3 tools/qcp_regression.py --check
-python3 tools/qcp_regression.py --output .spectest/qcp-401 --jobs 4
+python3 tools/qcp_regression.py --output .spectest/qcp-398 --jobs 4
+python3 tools/qcp_reference.py --output .spectest/qcp-reference --jobs 2
 ```

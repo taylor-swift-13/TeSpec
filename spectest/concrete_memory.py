@@ -79,6 +79,27 @@ class Memory:
     unbound: list = field(default_factory=list)
     blocks: dict = field(default_factory=dict)
 
+    @classmethod
+    def from_binding(cls, bits, cells):
+        """An explicit heap is exact, including its negative space and aliases."""
+        memory = cls(bits)
+        types = set(_WIDTH) | {"unsigned " + t for t in _WIDTH} | {"void*"}
+        for cell in cells:
+            if (
+                not isinstance(cell, dict)
+                or cell.keys() != {"address", "type", "value"}
+                or not isinstance(cell["type"], str)
+                or cell["type"] not in types
+            ):
+                raise JobError("expected memory cell with address, C type and value")
+            try:
+                memory.put(cell["address"], cell["type"], cell["value"])
+            except Unrepresentable as error:
+                raise JobError(f"invalid memory binding: {error}") from error
+        if len(memory.cells) != len(cells):
+            raise JobError("duplicate memory binding")
+        return memory
+
     def put(self, address, ctype, value):
         pointer = ctype == "void*"
         width = self.bits // 8 if pointer else _WIDTH[ctype.removeprefix("unsigned ")]

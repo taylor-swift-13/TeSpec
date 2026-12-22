@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / "regression/qcp-401"
+ACTIVE = ROOT / "regression/qcp-398"
 EXAMPLES = ROOT.parent / "sac_c_parser/examples"
 sys.path.insert(0, str(ROOT))
 
@@ -42,6 +43,16 @@ def load_suite(folder=SUITE):
     ):
         raise ValueError("Expected 401 distinct QCP targets with baseline traces")
     return manifest, rows
+
+
+def active_suite():
+    """Use the reference index as the current roster. Keep the archived IDs."""
+    manifest, rows = load_suite()
+    refs = json.loads((ACTIVE / "references.json").read_bytes())
+    selected = [r for r in rows if r["id"] in refs]
+    if len(selected) != 398 or len(selected) != len(refs):
+        raise ValueError("Invalid active QCP reference roster")
+    return dict(manifest, suite=ACTIVE.name), selected, refs
 
 
 def resolve(roots, key):
@@ -249,7 +260,7 @@ def main():
     parser.add_argument("--execution", choices=("inline", "modular"), default="inline")
     parser.add_argument("--jobs", type=int, default=1)
     args = parser.parse_args()
-    manifest, rows = load_suite()
+    manifest, rows, _ = active_suite()
     if args.id is not None:
         selected = set(args.id)
         rows = [r for r in rows if int(r["id"]) in selected]

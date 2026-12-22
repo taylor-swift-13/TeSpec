@@ -125,6 +125,44 @@ int change(struct block *p)
         self.assertEqual(case["instance"], self.good["instance"])
         self.assertEqual(case["status"], "PASS")
 
+    def test_explicit_wrong_payload_never_executes_a_different_heap(self):
+        (bind, *_) = json.loads(Path(self.report["resolved_binds"]).read_bytes())
+        bind["memory"][0]["value"] += 10
+        path = self.folder / "wrong-memory.json"
+        path.write_text(json.dumps(dict(self.job, binds=[bind])))
+        (case,) = run_job(path, self.folder / "wrong-memory")["results"]
+        self.assertEqual(case["generated_inputs"], [])
+        self.assertNotEqual(case["status"], "PASS")
+        self.assertFalse(case["instance"]["complete"])
+
+    def test_rocq_reduction_checks_payload_and_exact_owned_heap(self):
+        from spectest.auto_projection import project_decision
+
+        case = json.loads(Path(self.report["native_report"]).read_bytes())["results"][0]
+        record = dict(
+            layout=case["target_layout"],
+            local_semantics="same-program-environment/v1",
+            check_mode="exact",
+            vc=dict(
+                kind="entailment", path="PROP[]\nLOCAL[]\nSEP[packed(4096, 1, 2)]\n"
+            ),
+        )
+        for cells, valid in (
+            ("store(4096, 1, signed int); store(4100, 2, signed int)", True),
+            ("store(4096, 1, signed int); store(4100, 3, signed int)", False),
+            ("store(4096, 1, signed int)", False),
+            ("store(4096, 1, signed int); store(4096, 2, signed int)", False),
+        ):
+            with self.subTest(cells=cells):
+                record["vc"]["goal"] = f"PROP[]\nLOCAL[]\nSEP[{cells}]\n"
+                result = project_decision(case, record, 2000, 20000)
+                if valid:
+                    self.assertIsNotNone(result)
+                    self.assertEqual(result["status"], "VALID")
+                    self.assertEqual(result["certificate"], "NOT_CHECKED")
+                else:
+                    self.assertIsNone(result)
+
     def test_replay_rejects_stale_binding_layout_or_heap(self):
         memory = Memory(32)
         for cell in self.good["memory_search"]["plan"]["cells"]:

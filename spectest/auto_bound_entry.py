@@ -130,7 +130,8 @@ Ltac list_witness :=
   | |- _ |-- ?rhs =>
     lazymatch rhs with
     | context [@naive_C_Rules.exp (list Z) _] =>
-      Exists (ELEMENTS)%list; try Exists (@nil Z)
+      (Exists (ELEMENTS)%list; try Exists (@nil Z))
+      + (Exists (@nil Z); try Exists (ELEMENTS)%list)
     end
   end.
 (* Cancel identical cells in order. The remaining suffix, including any
@@ -183,9 +184,9 @@ Ltac match_entry m mem :=
          cbv beta iota zeta delta [Z.add Z.mul Z.sub Z.opp Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ];
          first [reflexivity
                | solve [cancel_ordered]
-               | repeat pointer_witness;
+               | solve [repeat pointer_witness;
                  try (list_witness; cbv beta iota; repeat pointer_witness);
-                 entailer!; try solve [discriminate]]); exact (H m mem)
+                 entailer!; try solve [discriminate]]]); exact (H m mem)
       end
   end.
 """
@@ -208,7 +209,7 @@ def _matcher(values=()):
     )
 
 
-def bound_post_program(roots, final, bindings, sizes):
+def bound_post_program(roots, final, bindings, sizes, *, imported=""):
     """Use the actual final heap to propose witnesses for the unmodified VC."""
     from .auto_post_views import size_checks, witness_tactic
 
@@ -229,9 +230,11 @@ Ltac bound_post :=
   end.
 """
     )
+    tactics += imported
+    expansion = "solve [timeout 3 expand_target] | " if imported else ""
     lemmas = [
         f"Lemma checked_{i} : {root}.\nProof. unfold {root}. "
-        f"{facts}first [solve [structural_entailment] | solve [timeout 8 bound_post] | original]. Qed.\n"
+        f"{facts}first [{expansion}solve [structural_entailment] | solve [timeout 8 bound_post] | original]. Qed.\n"
         for i, root in enumerate(roots)
     ]
     return _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)

@@ -426,6 +426,12 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
         parents = ["proof_of_" + name for name in names if "proof_of_" + name in owners]
         if decision["status"] == "VALID" or not parents:
             return decision
+        if decision["status"] == "UNKNOWN" and decision.get("supported") is False:
+            from .auto_projection import project_decision
+            reduction = project_decision(case, record, budget, rocq_timeout_ms)
+            if reduction is not None:
+                reduction["prior_reason"] = decision.get("reason")
+                return reduction
         if decision["status"] == "INVALID":
             # A counterexample to only one alternative can leave a valid parent.
             nonempty = bool(decision.get("countermodel", {}).get("heap"))
