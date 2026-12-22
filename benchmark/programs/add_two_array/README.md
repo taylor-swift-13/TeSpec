@@ -1,10 +1,12 @@
 # add_two_array
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/add_two_array/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/add_two_array/auto.json) · [历史结果和成本](../../results/add_two_array/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 1 个函数配对、8 行输入，去重后有 8 个 QCP 输入。主程序验证结果为 CN [通过](../../results/add_two_array/cn/results.json)，QCP [内核通过（含库假设）](../../results/add_two_array/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 16 次，符合预期 16 次，其中 inline 8 次、modular 8 次。执行器报告执行结束 16 次。Fulminate 按配对行统计，符合预期 8/8。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. array_read_two · 主变体
 
@@ -15,11 +17,11 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `array_0` | `{"array":[0,0],"i":0,"j":1}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) |
-| `array_1` | `{"array":[1,2],"i":1,"j":0}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) |
-| `array_2` | `{"array":[4294967295,1],"i":0,"j":1}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) |
-| `array_3` | `{"array":[4294967295,4294967295],"i":1,"j":0}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) |
-| `array_4` | `{"array":[0,2,3,4],"i":0,"j":3}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) |
-| `array_5` | `{"array":[2,3,5,7,11],"i":3,"j":2}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) |
-| `array_6` | `{"array":[2,3,5,7,11],"i":0,"j":4}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) |
-| `array_7` | `{"array":[2147483648,2147483648,9],"i":1,"j":0}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) | [PASS](../../results/add_two_array/tespec/current-executions.json) |
+| `array_0` | `{"array":[0,0],"i":0,"j":1}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/auto.json) | [PASS](../../results/add_two_array/auto.json) |
+| `array_1` | `{"array":[1,2],"i":1,"j":0}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/auto.json) | [PASS](../../results/add_two_array/auto.json) |
+| `array_2` | `{"array":[4294967295,1],"i":0,"j":1}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/auto.json) | [PASS](../../results/add_two_array/auto.json) |
+| `array_3` | `{"array":[4294967295,4294967295],"i":1,"j":0}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/auto.json) | [PASS](../../results/add_two_array/auto.json) |
+| `array_4` | `{"array":[0,2,3,4],"i":0,"j":3}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/auto.json) | [PASS](../../results/add_two_array/auto.json) |
+| `array_5` | `{"array":[2,3,5,7,11],"i":3,"j":2}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/auto.json) | [PASS](../../results/add_two_array/auto.json) |
+| `array_6` | `{"array":[2,3,5,7,11],"i":0,"j":4}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/auto.json) | [PASS](../../results/add_two_array/auto.json) |
+| `array_7` | `{"array":[2147483648,2147483648,9],"i":1,"j":0}` | PASS | [PASS](../../results/add_two_array/fulminate/results.json) | [PASS](../../results/add_two_array/auto.json) | [PASS](../../results/add_two_array/auto.json) |

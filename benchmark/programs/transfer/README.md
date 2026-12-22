@@ -1,10 +1,12 @@
 # transfer
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/transfer/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/transfer/auto.json) · [历史结果和成本](../../results/transfer/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 2 个函数配对、16 行输入，去重后有 16 个 QCP 输入。主程序验证结果为 CN [通过](../../results/transfer/cn/results.json)，QCP [内核通过](../../results/transfer/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 32 次，符合预期 32 次，其中 inline 16 次、modular 16 次。执行器报告执行结束 32 次。Fulminate 按配对行统计，符合预期 16/16。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. transfer · 主变体
 
@@ -15,14 +17,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `pair_0` | `{"aliased":false,"v":0,"w":0}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_1` | `{"aliased":false,"v":1,"w":0}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_2` | `{"aliased":false,"v":0,"w":1}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_3` | `{"aliased":false,"v":5,"w":11}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_4` | `{"aliased":false,"v":4294967295,"w":1}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_5` | `{"aliased":false,"v":4294967295,"w":4294967295}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_6` | `{"aliased":false,"v":2147483648,"w":2147483648}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_7` | `{"aliased":false,"v":42,"w":99}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
+| `pair_0` | `{"aliased":false,"v":0,"w":0}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_1` | `{"aliased":false,"v":1,"w":0}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_2` | `{"aliased":false,"v":0,"w":1}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_3` | `{"aliased":false,"v":5,"w":11}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_4` | `{"aliased":false,"v":4294967295,"w":1}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_5` | `{"aliased":false,"v":4294967295,"w":4294967295}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_6` | `{"aliased":false,"v":2147483648,"w":2147483648}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_7` | `{"aliased":false,"v":42,"w":99}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
 
 ## 2. transfer
 
@@ -33,11 +35,11 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `pair_0` | `{"aliased":true,"v":0}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_1` | `{"aliased":true,"v":1}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_2` | `{"aliased":true,"v":5}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_3` | `{"aliased":true,"v":2147483647}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_4` | `{"aliased":true,"v":2147483648}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_5` | `{"aliased":true,"v":4294967294}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_6` | `{"aliased":true,"v":4294967295}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
-| `pair_7` | `{"aliased":true,"v":42}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/tespec/current-executions.json) | [PASS](../../results/transfer/tespec/current-executions.json) |
+| `pair_0` | `{"aliased":true,"v":0}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_1` | `{"aliased":true,"v":1}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_2` | `{"aliased":true,"v":5}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_3` | `{"aliased":true,"v":2147483647}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_4` | `{"aliased":true,"v":2147483648}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_5` | `{"aliased":true,"v":4294967294}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_6` | `{"aliased":true,"v":4294967295}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |
+| `pair_7` | `{"aliased":true,"v":42}` | PASS | [PASS](../../results/transfer/fulminate/results.json) | [PASS](../../results/transfer/auto.json) | [PASS](../../results/transfer/auto.json) |

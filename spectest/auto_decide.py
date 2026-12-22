@@ -180,11 +180,30 @@ Ltac certify :=
                        | lia
                        | split_index; certify ]
           end ].
+(* Normalize list equations after a constructor step. On exit, split one
+   still-symbolic list in an assertion at a fixed base. Each branch must
+   close against the original heap, including its empty-list requirement. *)
+Ltac list_equations :=
+  normalize_context; cbn [List.rev List.app] in *;
+  repeat rewrite <- List.app_assoc in *;
+  cbn [List.app] in *; normalize_context;
+  solve [repeat match goal with |- _ /\ _ => split end;
+         first [assumption | reflexivity | exact I | congruence | lia]].
+Ltac list_step :=
+  first [solve [list_equations] |
+    match goal with
+    | H : ?P ?p ?xs ?heap |- _ =>
+      lazymatch type of xs with
+      | list Z =>
+        is_var xs; destruct xs; hnf in H; normalize_context;
+        first [solve [list_equations] | solve [exfalso; apply H; reflexivity] | contradiction | congruence]
+      end
+    end].
 Ltac original :=
   cbv beta iota zeta delta
     [naive_C_Rules.derivable1 naive_C_Rules.andp naive_C_Rules.orp
      naive_C_Rules.truep naive_C_Rules.coq_prop naive_C_Rules.impp];
-  certify.
+  first [solve [right; intros; normalize_context; list_step] | certify].
 """
 )
 

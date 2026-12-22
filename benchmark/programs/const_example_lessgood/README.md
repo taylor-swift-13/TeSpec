@@ -1,10 +1,12 @@
 # const_example_lessgood
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/const_example_lessgood/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/const_example_lessgood/auto.json) · [历史结果和成本](../../results/const_example_lessgood/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 1 个函数配对、1 行输入，去重后有 1 个 QCP 输入。主程序验证结果为 CN [通过](../../results/const_example_lessgood/cn/results.json)，QCP [内核通过](../../results/const_example_lessgood/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 2 次，符合预期 2 次，其中 inline 1 次、modular 1 次。执行器报告执行结束 2 次。Fulminate 按配对行统计，符合预期 1/1。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. main · 主变体
 
@@ -15,4 +17,4 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_main_only_entry` | `null` | PASS | [PASS](../../results/const_example_lessgood/fulminate/results.json) | [PASS](../../results/const_example_lessgood/tespec/current-executions.json) | [PASS](../../results/const_example_lessgood/tespec/current-executions.json) |
+| `original_main_only_entry` | `null` | PASS | [PASS](../../results/const_example_lessgood/fulminate/results.json) | [PASS](../../results/const_example_lessgood/auto.json) | [PASS](../../results/const_example_lessgood/auto.json) |

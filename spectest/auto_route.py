@@ -466,10 +466,12 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
                         and decision.get("goal_sha256") == binding["sha256"]["goal"]
                         and root.removeprefix("proof_of_") in decision.get("proof_roots", [])):
                     disproved.add(kind)
+                    info.setdefault("refuted_roots", {})[root] = i
                     kernel_refuted = True
                 continue
             if _same_counterexample(goal, root, bool(decision.get("countermodel", {}).get("heap")), timeout_ms):
                 disproved.add(kind)
+                info.setdefault("refuted_roots", {})[root] = i
             else:
                 from .auto_parent_evidence import refute_parent_by_footprint
                 witness = refute_parent_by_footprint(case, function, goal, root, kind, timeout_ms)
@@ -479,6 +481,7 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
                 if witness is not None:
                     info.setdefault("parent_counterexamples", []).append({"vc_index": i, **witness})
                     disproved.add(kind)
+                    info.setdefault("refuted_roots", {})[root] = i
         if "safety" in disproved:
             status, reason = "CRASH", "invalid_safety_vc"
             phases["safety"] = "FAIL"

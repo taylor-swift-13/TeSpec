@@ -1,10 +1,12 @@
 # slf17_get_and_free
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/slf17_get_and_free/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/slf17_get_and_free/auto.json) · [历史结果和成本](../../results/slf17_get_and_free/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 2 个函数配对、12 行输入，去重后有 12 个 QCP 输入。主程序验证结果为 CN [原模块被拒](../../results/slf17_get_and_free/cn/results.json)，QCP [内核通过（含库假设）](../../results/slf17_get_and_free/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 24 次，符合预期 24 次，其中 inline 12 次、modular 12 次。执行器报告执行结束 24 次。Fulminate 按配对行统计，符合预期 12/12。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. get_and_free · 主变体
 
@@ -15,12 +17,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_free_body_0` | `0` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `original_free_body_1` | `1` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `original_free_body_2` | `5` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `original_free_body_3` | `2147483648` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `original_free_body_4` | `4294967294` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `original_free_body_5` | `4294967295` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
+| `original_free_body_0` | `0` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `original_free_body_1` | `1` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `original_free_body_2` | `5` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `original_free_body_3` | `2147483648` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `original_free_body_4` | `4294967294` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `original_free_body_5` | `4294967295` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
 
 ## 2. get_and_free
 
@@ -31,9 +33,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `trusted_free_interface_0` | `0` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `trusted_free_interface_1` | `1` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `trusted_free_interface_2` | `5` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `trusted_free_interface_3` | `2147483648` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `trusted_free_interface_4` | `4294967294` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
-| `trusted_free_interface_5` | `4294967295` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) | [PASS](../../results/slf17_get_and_free/tespec/current-executions.json) |
+| `trusted_free_interface_0` | `0` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `trusted_free_interface_1` | `1` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `trusted_free_interface_2` | `5` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `trusted_free_interface_3` | `2147483648` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `trusted_free_interface_4` | `4294967294` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |
+| `trusted_free_interface_5` | `4294967295` | PASS | [PASS](../../results/slf17_get_and_free/fulminate/results.json) | [PASS](../../results/slf17_get_and_free/auto.json) | [PASS](../../results/slf17_get_and_free/auto.json) |

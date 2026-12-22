@@ -1,10 +1,12 @@
 # dll_remove
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/dll_remove/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/dll_remove/auto.json) · [历史结果和成本](../../results/dll_remove/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 2 个函数配对、18 行输入，去重后有 9 个 QCP 输入。主程序验证结果为 CN [兼容头文件下通过](../../results/dll_remove/cn/gold.json)，QCP [内核通过（含库假设）](../../results/dll_remove/qcp/gold/receipt.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 18 次，符合预期 18 次，其中 inline 9 次、modular 9 次。执行器报告执行结束 18 次。Fulminate 按配对行统计，符合预期 18/18。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. remove · 主变体
 
@@ -15,15 +17,15 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `shape_payload_0` | `{"current":-2147483648,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_1` | `{"current":-1,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_2` | `{"current":0,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_3` | `{"current":1,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_4` | `{"current":5,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_5` | `{"current":2147483647,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_6` | `{"current":7,"left":[2],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_7` | `{"current":7,"left":[],"right":[3]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_8` | `{"current":7,"left":[2],"right":[3]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
+| `shape_payload_0` | `{"current":-2147483648,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_1` | `{"current":-1,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_2` | `{"current":0,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_3` | `{"current":1,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_4` | `{"current":5,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_5` | `{"current":2147483647,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_6` | `{"current":7,"left":[2],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_7` | `{"current":7,"left":[],"right":[3]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_8` | `{"current":7,"left":[2],"right":[3]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
 
 ## 2. remove
 
@@ -34,12 +36,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `shape_payload_0` | `{"current":-2147483648,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_1` | `{"current":-1,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_2` | `{"current":0,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_3` | `{"current":1,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_4` | `{"current":5,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_5` | `{"current":2147483647,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_6` | `{"current":7,"left":[2],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_7` | `{"current":7,"left":[],"right":[3]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
-| `shape_payload_8` | `{"current":7,"left":[2],"right":[3]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/evidence/gold-validation.json) |
+| `shape_payload_0` | `{"current":-2147483648,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_1` | `{"current":-1,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_2` | `{"current":0,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_3` | `{"current":1,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_4` | `{"current":5,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_5` | `{"current":2147483647,"left":[],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_6` | `{"current":7,"left":[2],"right":[]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_7` | `{"current":7,"left":[],"right":[3]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |
+| `shape_payload_8` | `{"current":7,"left":[2],"right":[3]}` | PASS | [PASS](../../results/dll_remove/evidence/gold-validation.json) | [PASS](../../results/dll_remove/auto.json) | [PASS](../../results/dll_remove/auto.json) |

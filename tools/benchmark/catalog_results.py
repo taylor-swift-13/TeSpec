@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-from collections import Counter
 
 from tools.benchmark.current_test_plan import sha256
 from tools.benchmark.organize_tespec_routes import ROOT, read, reusable_row
@@ -84,7 +83,7 @@ def qcp_key(row):
     return row["variant"], row["case"], row["strategy"]
 
 
-def observations(summary, pairs):
+def observations(summary, pairs, auto):
     group = summary["group"]
     base = f"benchmark/results/{group}"
     current = read(evidence(f"{base}/result-cost.json"))["current_evaluation"]
@@ -97,25 +96,7 @@ def observations(summary, pairs):
     if gold:
         path = gold_ref["path"]
         cn = records(path, "/fulminate/rows", gold["fulminate"]["rows"], cn_key)
-        auto = records(
-            path, "/tespec/executions", gold["tespec"]["executions"], qcp_key
-        )
         return cn, auto
-    ref = current["executions"]
-    batch = receipt(ref, summary["plan_sha256"])
-    check(batch["group"] == group, ref)
-    pointer = ref.get("pointer", "/executions")
-    rows = batch
-    for part in pointer.lstrip("/").split("/"):
-        rows = rows[int(part)] if isinstance(rows, list) else rows[part]
-    auto = records(ref["path"], pointer, rows, qcp_key)
-    for item in current["strategies"]:
-        if "auto_statuses" in item:
-            counts = Counter(
-                x["effective_status"] for x in rows if x["strategy"] == item["strategy"]
-            )
-            check(counts == item["auto_statuses"], (group, item["strategy"]))
-
     path = f"{base}/fulminate/results.json"
     ref = current.get("primary_results", {}).get("fulminate")
     if ref:
@@ -172,6 +153,8 @@ def bind_results(pair, case, selected, row, cn, auto):
     )
     check(status, ref)
     row["actual_fulminate"] = status
+    row["fulminate_match"] = int(status == row["expected_fulminate"] or
+        (status == "RUNTIME_FAILURE" and row["expected_fulminate"] == "FAIL"))
     row["fulminate_evidence"] = ref
     row["fulminate_relinked"] = int(bool(mapping))
     for mode in ("inline", "modular"):
@@ -188,6 +171,14 @@ def bind_results(pair, case, selected, row, cn, auto):
             reusable_row(result, (job, None, case.get("expected_crash_fault_code"))),
             ref,
         )
-        row["actual_tespec_" + mode] = result["effective_status"]
+        actual = result["effective_status"]
+        match = actual == job[3] and (actual != "CRASH" or (
+            result.get("fault_checked") and result.get("fault_code") == case.get("expected_crash_fault_code")))
+        check(result["function"] == job[0] and result["expected_match"] is match, ref)
+        row["actual_tespec_" + mode] = actual
+        row["match_" + mode] = int(match)
+        row["reason_" + mode] = result["reason"]
+        row["before_" + mode] = result.get("before", {}).get("status", "")
+        row["archive_mismatch_" + mode] = result.get("archive_mismatch", "")
         row["fault_" + mode] = result.get("fault_code") or ""
         row["tespec_" + mode + "_evidence"] = ref

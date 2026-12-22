@@ -37,7 +37,14 @@ def prove_finite_cases(record, solve, timeout_ms, *, excluded=(), max_cases=64):
             term = {"prop_false": "False", "prop_true": "True"}.get(term, term)
             constraints.extend(boolean(expr.parse(p)) for p in qcp.pure_terms(term, {}))
         spatial = " ".join(p["spatial"] for p in pre + post)
-        protected = " ".join(p["ex"] + p["local"] for p in pre + post)
+        # A Temp key names a C slot, not an occurrence of the quantified
+        # integer. Protect the slot's value and leave the entire LOCAL intact.
+        protected = []
+        for part in pre + post:
+            qcp.local_bindings(part)
+            for item in qcp.split_top(part["local"], ";"):
+                protected.append(item.split(None, 2)[2])
+        protected = " ".join(protected)
         quoted = re.findall(r'"[^"]*"', vc["path"] + vc["goal"])
         candidates = [name for name, var in expr.variables.items()
                       if name not in bound and name not in excluded and z3.is_int(var)
@@ -74,8 +81,14 @@ def prove_finite_cases(record, solve, timeout_ms, *, excluded=(), max_cases=64):
                 if left() < 1:
                     return None
                 child = deepcopy(record)
-                for side in ("path", "goal"):
-                    child["vc"][side] = pattern.sub("(" + str(value) + ")", vc[side])
+                for side, parts in (("path", pre), ("goal", post)):
+                    text = vc[side]
+                    for part in reversed(parts):
+                        for field in ("spatial", "pure"):
+                            start, end = part.span(field)
+                            replacement = pattern.sub("(" + str(value) + ")", part[field])
+                            text = text[:start] + replacement + text[end:]
+                    child["vc"][side] = text
                 decision = solve(child, left())
                 branches.append({"value": value, "status": decision["status"],
                                  "reason": decision.get("reason"),

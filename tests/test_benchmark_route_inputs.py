@@ -12,7 +12,7 @@ class BenchmarkRouteInputTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
         base = self.root / "benchmark/programs/group"
         base.mkdir(parents=True)
         self.original = base / "original.c"
@@ -54,6 +54,26 @@ class BenchmarkRouteInputTests(unittest.TestCase):
     def tasks(self):
         routes.save(self.plan_file, self.plan)
         return routes.inputs("group")[0]
+
+    def test_relocate_only_unambiguous_strategy_dependencies(self):
+        src = self.root / "benchmark/programs/group/variants/v/qcp/f.c"
+        src.parent.mkdir()
+        src.write_text('/*@ include strategies "/old/workspace/helpers.strategies" */')
+        deps = src.parent.parent / "dependencies"
+        deps.mkdir()
+        strategy = deps / "helpers.strategies"
+        strategy.write_text("same")
+        (self.root / "helpers.strategies").write_text("same")
+        source = dict(path=str(src.relative_to(self.root)), sha256=routes.fingerprint(src),
+                      include_dirs=["."])
+        task = (("v", "entry", "inline"), (("f", source, {"id": "entry"}, "PASS"), 32, None))
+        job, files, copied, _ = routes.make_test_job(task, self.root)
+        self.assertEqual(files, [routes.reference(strategy)])
+        self.assertIn(str(strategy), copied.read_text())
+        self.assertEqual(routes.fingerprint(src), source["sha256"])
+        strategy.write_text("different")
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            routes.make_test_job(task, self.root)
 
     def test_fixture_selection_invalidates_original_archive(self):
         tasks = self.tasks()

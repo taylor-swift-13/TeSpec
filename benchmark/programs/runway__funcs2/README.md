@@ -1,10 +1,12 @@
 # runway__funcs2
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/runway__funcs2/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/runway__funcs2/auto.json) · [历史结果和成本](../../results/runway__funcs2/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 40 个函数配对、150 行输入，去重后有 150 个 QCP 输入。主程序验证结果为 CN [原模块被拒](../../results/runway__funcs2/cn/results.json)，QCP [独立运行被拒](../../results/runway__funcs2/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 300 次，符合预期 300 次，其中 inline 150 次、modular 150 次。执行器报告执行结束 300 次。Fulminate 按配对行统计，符合预期 150/150。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. increment_Plane_Counter
 
@@ -15,9 +17,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`increment_Plane_Counter_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Plane_Counter_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`increment_Plane_Counter_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Plane_Counter_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`increment_Plane_Counter_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Plane_Counter_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`increment_Plane_Counter_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Plane_Counter_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`increment_Plane_Counter_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Plane_Counter_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`increment_Plane_Counter_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Plane_Counter_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 2. reset_Plane_Counter
 
@@ -28,9 +30,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`reset_Plane_Counter_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Plane_Counter_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`reset_Plane_Counter_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Plane_Counter_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`reset_Plane_Counter_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Plane_Counter_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`reset_Plane_Counter_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Plane_Counter_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`reset_Plane_Counter_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Plane_Counter_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`reset_Plane_Counter_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Plane_Counter_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 3. increment_Runway_Time
 
@@ -41,9 +43,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`increment_Runway_Time_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Runway_Time_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`increment_Runway_Time_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Runway_Time_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`increment_Runway_Time_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Runway_Time_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`increment_Runway_Time_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Runway_Time_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`increment_Runway_Time_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Runway_Time_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`increment_Runway_Time_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/increment_Runway_Time_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 4. reset_Runway_Time
 
@@ -54,9 +56,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`reset_Runway_Time_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Runway_Time_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`reset_Runway_Time_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Runway_Time_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`reset_Runway_Time_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Runway_Time_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`reset_Runway_Time_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Runway_Time_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`reset_Runway_Time_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Runway_Time_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`reset_Runway_Time_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/reset_Runway_Time_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 5. arrive
 
@@ -67,9 +69,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`arrive_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/arrive_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`arrive_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/arrive_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`arrive_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/arrive_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`arrive_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/arrive_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`arrive_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/arrive_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`arrive_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/arrive_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 6. depart
 
@@ -80,9 +82,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`depart_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/depart_0.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`depart_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/depart_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`depart_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/depart_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`depart_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/depart_0.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`depart_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/depart_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`depart_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/depart_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 7. switch_modes
 
@@ -93,9 +95,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`switch_modes_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/switch_modes_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`switch_modes_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/switch_modes_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`switch_modes_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/switch_modes_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`switch_modes_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/switch_modes_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`switch_modes_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/switch_modes_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`switch_modes_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/switch_modes_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 8. tick
 
@@ -106,15 +108,15 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`tick_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_1.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_2.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation1_3`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_3.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation1_4`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_4.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation1_5`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_5.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation1_6`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_6.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation1_7`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_7.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation1_8`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_8.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) | [ERROR](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`tick_translation1_0`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation1_1`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_1.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation1_2`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_2.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation1_3`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_3.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation1_4`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_4.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation1_5`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_5.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation1_6`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_6.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation1_7`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_7.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation1_8`](../../programs/runway__funcs2/variants/qcp_existing_0cb8f24f0043303f340c/tests/20261016-aggregate-entry/tick_8.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 9. increment_Plane_Counter · 主变体
 
@@ -125,9 +127,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`increment_Plane_Counter_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Plane_Counter_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`increment_Plane_Counter_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Plane_Counter_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`increment_Plane_Counter_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Plane_Counter_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`increment_Plane_Counter_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Plane_Counter_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`increment_Plane_Counter_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Plane_Counter_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`increment_Plane_Counter_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Plane_Counter_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 10. reset_Plane_Counter · 主变体
 
@@ -138,9 +140,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`reset_Plane_Counter_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Plane_Counter_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`reset_Plane_Counter_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Plane_Counter_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`reset_Plane_Counter_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Plane_Counter_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`reset_Plane_Counter_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Plane_Counter_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`reset_Plane_Counter_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Plane_Counter_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`reset_Plane_Counter_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Plane_Counter_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 11. increment_Runway_Time · 主变体
 
@@ -151,9 +153,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`increment_Runway_Time_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Runway_Time_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`increment_Runway_Time_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Runway_Time_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`increment_Runway_Time_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Runway_Time_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`increment_Runway_Time_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Runway_Time_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`increment_Runway_Time_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Runway_Time_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`increment_Runway_Time_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/increment_Runway_Time_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 12. reset_Runway_Time · 主变体
 
@@ -164,9 +166,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`reset_Runway_Time_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Runway_Time_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`reset_Runway_Time_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Runway_Time_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`reset_Runway_Time_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Runway_Time_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`reset_Runway_Time_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Runway_Time_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`reset_Runway_Time_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Runway_Time_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`reset_Runway_Time_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/reset_Runway_Time_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 13. arrive · 主变体
 
@@ -177,9 +179,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`arrive_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/arrive_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`arrive_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/arrive_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`arrive_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/arrive_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`arrive_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/arrive_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`arrive_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/arrive_1.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`arrive_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/arrive_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 14. depart · 主变体
 
@@ -190,9 +192,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`depart_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/depart_0.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`depart_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/depart_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`depart_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/depart_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`depart_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/depart_0.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`depart_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/depart_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`depart_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/depart_2.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 15. switch_modes · 主变体
 
@@ -203,9 +205,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`switch_modes_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/switch_modes_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`switch_modes_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/switch_modes_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`switch_modes_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/switch_modes_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`switch_modes_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/switch_modes_0.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`switch_modes_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/switch_modes_1.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`switch_modes_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/switch_modes_2.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 16. tick · 主变体
 
@@ -216,15 +218,15 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| [`tick_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_1.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_2.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation2_3`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_3.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation2_4`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_4.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation2_5`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_5.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation2_6`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_6.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation2_7`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_7.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| [`tick_translation2_8`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_8.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| [`tick_translation2_0`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_0.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation2_1`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_1.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation2_2`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_2.qcp.c) | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation2_3`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_3.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation2_4`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_4.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation2_5`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_5.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation2_6`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_6.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation2_7`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_7.qcp.c) | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| [`tick_translation2_8`](../../programs/runway__funcs2/variants/qcp_existing_15ab9261f3b027c78fe6/tests/20261016-aggregate-entry/tick_8.qcp.c) | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 17. increment_Plane_Counter
 
@@ -235,9 +237,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `increment_Plane_Counter_translation3_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Plane_Counter_translation3_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Plane_Counter_translation3_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `increment_Plane_Counter_translation3_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Plane_Counter_translation3_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Plane_Counter_translation3_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 18. reset_Plane_Counter
 
@@ -248,9 +250,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `reset_Plane_Counter_translation3_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Plane_Counter_translation3_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Plane_Counter_translation3_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `reset_Plane_Counter_translation3_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Plane_Counter_translation3_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Plane_Counter_translation3_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 19. increment_Runway_Time
 
@@ -261,9 +263,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `increment_Runway_Time_translation3_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Runway_Time_translation3_1` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Runway_Time_translation3_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `increment_Runway_Time_translation3_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Runway_Time_translation3_1` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Runway_Time_translation3_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 20. reset_Runway_Time
 
@@ -274,9 +276,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `reset_Runway_Time_translation3_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Runway_Time_translation3_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Runway_Time_translation3_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `reset_Runway_Time_translation3_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Runway_Time_translation3_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Runway_Time_translation3_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 21. arrive
 
@@ -287,9 +289,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `arrive_translation3_0` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `arrive_translation3_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `arrive_translation3_2` | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `arrive_translation3_0` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `arrive_translation3_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `arrive_translation3_2` | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 22. depart
 
@@ -300,9 +302,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `depart_translation3_0` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `depart_translation3_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `depart_translation3_2` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `depart_translation3_0` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `depart_translation3_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `depart_translation3_2` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 23. switch_modes
 
@@ -313,9 +315,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `switch_modes_translation3_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `switch_modes_translation3_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `switch_modes_translation3_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `switch_modes_translation3_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `switch_modes_translation3_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `switch_modes_translation3_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 24. tick
 
@@ -326,15 +328,15 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `tick_translation3_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation3_1` | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation3_2` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation3_3` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation3_4` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation3_5` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation3_6` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation3_7` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation3_8` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `tick_translation3_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation3_1` | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation3_2` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation3_3` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation3_4` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation3_5` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation3_6` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation3_7` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation3_8` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 25. increment_Plane_Counter
 
@@ -345,9 +347,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `increment_Plane_Counter_translation4_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Plane_Counter_translation4_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Plane_Counter_translation4_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `increment_Plane_Counter_translation4_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Plane_Counter_translation4_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Plane_Counter_translation4_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 26. reset_Plane_Counter
 
@@ -358,9 +360,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `reset_Plane_Counter_translation4_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Plane_Counter_translation4_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Plane_Counter_translation4_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `reset_Plane_Counter_translation4_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Plane_Counter_translation4_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Plane_Counter_translation4_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 27. increment_Runway_Time
 
@@ -371,9 +373,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `increment_Runway_Time_translation4_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Runway_Time_translation4_1` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Runway_Time_translation4_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `increment_Runway_Time_translation4_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Runway_Time_translation4_1` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Runway_Time_translation4_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 28. reset_Runway_Time
 
@@ -384,9 +386,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `reset_Runway_Time_translation4_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Runway_Time_translation4_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Runway_Time_translation4_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `reset_Runway_Time_translation4_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Runway_Time_translation4_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Runway_Time_translation4_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 29. arrive
 
@@ -397,9 +399,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `arrive_translation4_0` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `arrive_translation4_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `arrive_translation4_2` | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `arrive_translation4_0` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `arrive_translation4_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `arrive_translation4_2` | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 30. depart
 
@@ -410,9 +412,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `depart_translation4_0` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `depart_translation4_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `depart_translation4_2` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `depart_translation4_0` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `depart_translation4_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `depart_translation4_2` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 31. switch_modes
 
@@ -423,9 +425,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `switch_modes_translation4_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `switch_modes_translation4_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `switch_modes_translation4_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `switch_modes_translation4_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `switch_modes_translation4_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `switch_modes_translation4_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 32. tick
 
@@ -436,15 +438,15 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `tick_translation4_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation4_1` | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation4_2` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation4_3` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation4_4` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation4_5` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation4_6` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation4_7` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation4_8` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `tick_translation4_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation4_1` | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation4_2` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation4_3` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation4_4` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation4_5` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation4_6` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation4_7` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation4_8` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 33. increment_Plane_Counter
 
@@ -455,9 +457,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `increment_Plane_Counter_translation5_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Plane_Counter_translation5_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Plane_Counter_translation5_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `increment_Plane_Counter_translation5_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Plane_Counter_translation5_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Plane_Counter_translation5_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":3,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 34. reset_Plane_Counter
 
@@ -468,9 +470,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `reset_Plane_Counter_translation5_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Plane_Counter_translation5_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Plane_Counter_translation5_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `reset_Plane_Counter_translation5_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Plane_Counter_translation5_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Plane_Counter_translation5_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 35. increment_Runway_Time
 
@@ -481,9 +483,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `increment_Runway_Time_translation5_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Runway_Time_translation5_1` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `increment_Runway_Time_translation5_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `increment_Runway_Time_translation5_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Runway_Time_translation5_1` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":1,"Runway_Time":4,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `increment_Runway_Time_translation5_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":2,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 36. reset_Runway_Time
 
@@ -494,9 +496,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `reset_Runway_Time_translation5_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Runway_Time_translation5_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `reset_Runway_Time_translation5_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `reset_Runway_Time_translation5_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Runway_Time_translation5_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":5,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `reset_Runway_Time_translation5_2` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":3,"Runway_Time":3,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 37. arrive
 
@@ -507,9 +509,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `arrive_translation5_0` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `arrive_translation5_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `arrive_translation5_2` | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `arrive_translation5_0` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `arrive_translation5_1` | `{"ModeA":1,"ModeD":0,"W_A":2,"W_D":1,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `arrive_translation5_2` | `{"ModeA":1,"ModeD":0,"W_A":3,"W_D":2,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 38. depart
 
@@ -520,9 +522,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `depart_translation5_0` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `depart_translation5_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `depart_translation5_2` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `depart_translation5_0` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `depart_translation5_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":2,"Runway_Time":1,"Plane_Counter":1}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `depart_translation5_2` | `{"ModeA":0,"ModeD":1,"W_A":2,"W_D":3,"Runway_Time":5,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 39. switch_modes
 
@@ -533,9 +535,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `switch_modes_translation5_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `switch_modes_translation5_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `switch_modes_translation5_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `switch_modes_translation5_0` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `switch_modes_translation5_1` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `switch_modes_translation5_2` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":2,"Runway_Time":3,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
 
 ## 40. tick
 
@@ -546,12 +548,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `tick_translation5_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation5_1` | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation5_2` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation5_3` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation5_4` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation5_5` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation5_6` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation5_7` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
-| `tick_translation5_8` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) | [PASS](../../results/runway__funcs2/tespec/current-executions.json) |
+| `tick_translation5_0` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation5_1` | `{"ModeA":0,"ModeD":0,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation5_2` | `{"ModeA":0,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation5_3` | `{"ModeA":1,"ModeD":0,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation5_4` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":1,"Runway_Time":0,"Plane_Counter":2}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation5_5` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":1,"Runway_Time":0,"Plane_Counter":3}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation5_6` | `{"ModeA":0,"ModeD":1,"W_A":1,"W_D":0,"Runway_Time":0,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation5_7` | `{"ModeA":1,"ModeD":0,"W_A":0,"W_D":0,"Runway_Time":4,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |
+| `tick_translation5_8` | `{"ModeA":0,"ModeD":1,"W_A":0,"W_D":0,"Runway_Time":5,"Plane_Counter":0}` | PASS | [PASS](../../results/runway__funcs2/fulminate/results.json) | [PASS](../../results/runway__funcs2/auto.json) | [PASS](../../results/runway__funcs2/auto.json) |

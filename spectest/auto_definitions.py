@@ -187,6 +187,7 @@ def proof_tactics(command):
     if replacement:
         text = replacement[1]
     text = re.sub(r"destruct (\w+) as \[\|(\w+) (\w+)\]", r"destruct \1", text)
+    text = re.sub(r"\bcbn \[\w+(?: \w+)*\]", "simpl", text)
     branches = re.fullmatch(r"(.*); \[([^][]*)\]", text)
     if branches:
         return proof_tactics(branches[1]) and all(

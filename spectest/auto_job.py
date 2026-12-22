@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import auto_route
 from .auto_bound_entry import admit_entries
+from .auto_boundaries import audit_boundaries
 from .coq_objects import entry_dependency_cache
 from .core import JobError, _coq_required_modules, _run_job
 from .layout_job import prepare_auto_layout
@@ -210,6 +211,7 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
         rocq_timeout_ms=rocq_timeout_ms,
         only_case_ids=set() if layout["status"] == "unavailable" else None,
     )
+    audit_boundaries(report, Path(native["job"]), output, smt_timeout_ms, rocq_timeout_ms)
     report["native_report"] = native["report"]
     report["layout"] = layout
     summary = report["summary"]

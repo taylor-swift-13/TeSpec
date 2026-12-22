@@ -1,10 +1,12 @@
 # slf18_two_dice
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/slf18_two_dice/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/slf18_two_dice/auto.json) · [历史结果和成本](../../results/slf18_two_dice/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 4 个函数配对、14 行输入，去重后有 14 个 QCP 输入。主程序验证结果为 CN [原模块被拒](../../results/slf18_two_dice/cn/results.json)，QCP [内核通过](../../results/slf18_two_dice/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 28 次，符合预期 28 次，其中 inline 14 次、modular 14 次。执行器报告执行结束 28 次。Fulminate 按配对行统计，符合预期 14/14。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. val_rand · 主变体
 
@@ -15,12 +17,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `bounded_modulus_1` | `{"n":1,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `bounded_modulus_2` | `{"n":2,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `bounded_modulus_6` | `{"n":6,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `bounded_modulus_7` | `{"n":7,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `bounded_modulus_2147483648` | `{"n":2147483648,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `bounded_modulus_4294967295` | `{"n":4294967295,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
+| `bounded_modulus_1` | `{"n":1,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `bounded_modulus_2` | `{"n":2,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `bounded_modulus_6` | `{"n":6,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `bounded_modulus_7` | `{"n":7,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `bounded_modulus_2147483648` | `{"n":2147483648,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `bounded_modulus_4294967295` | `{"n":4294967295,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
 
 ## 2. two_dice · 主变体
 
@@ -31,7 +33,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `bounded_two_dice_no_args` | `{"target":"two_dice","arguments":[],"random_state":"default libc state"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
+| `bounded_two_dice_no_args` | `{"target":"two_dice","arguments":[],"random_state":"default libc state"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
 
 ## 3. val_rand
 
@@ -42,12 +44,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `implicit_range_modulus_1` | `{"n":1,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `implicit_range_modulus_2` | `{"n":2,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `implicit_range_modulus_6` | `{"n":6,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `implicit_range_modulus_7` | `{"n":7,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `implicit_range_modulus_2147483648` | `{"n":2147483648,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
-| `implicit_range_modulus_4294967295` | `{"n":4294967295,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
+| `implicit_range_modulus_1` | `{"n":1,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `implicit_range_modulus_2` | `{"n":2,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `implicit_range_modulus_6` | `{"n":6,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `implicit_range_modulus_7` | `{"n":7,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `implicit_range_modulus_2147483648` | `{"n":2147483648,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
+| `implicit_range_modulus_4294967295` | `{"n":4294967295,"rand_state":"default C library state; external rand missing from QCP execution"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |
 
 ## 4. two_dice
 
@@ -58,4 +60,4 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `implicit_range_two_dice_no_args` | `{"target":"two_dice","arguments":[],"random_state":"default libc state"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) | [PASS](../../results/slf18_two_dice/tespec/current-executions.json) |
+| `implicit_range_two_dice_no_args` | `{"target":"two_dice","arguments":[],"random_state":"default libc state"}` | PASS | [PASS](../../results/slf18_two_dice/fulminate/results.json) | [PASS](../../results/slf18_two_dice/auto.json) | [PASS](../../results/slf18_two_dice/auto.json) |

@@ -1,10 +1,12 @@
 # slf3_basic_inplace_double
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/slf3_basic_inplace_double/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/slf3_basic_inplace_double/auto.json) · [历史结果和成本](../../results/slf3_basic_inplace_double/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 8 个函数配对、52 行输入，去重后有 52 个 QCP 输入。主程序验证结果为 CN [通过](../../results/slf3_basic_inplace_double/cn/results.json)，QCP [内核通过](../../results/slf3_basic_inplace_double/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 104 次，符合预期 104 次，其中 inline 52 次、modular 52 次。执行器报告执行结束 100 次。Fulminate 按配对行统计，符合预期 52/52。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. inplace_double · 主变体
 
@@ -15,14 +17,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-1073741824` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_1` | `-1` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_3` | `1` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_4` | `2` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_5` | `5` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_6` | `1073741822` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_7` | `1073741823` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
+| `value_0` | `-1073741824` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_1` | `-1` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_3` | `1` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_4` | `2` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_5` | `5` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_6` | `1073741822` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_7` | `1073741823` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
 
 ## 2. inplace_double
 
@@ -33,14 +35,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-1073741824` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_4` | `2` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_5` | `5` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_6` | `1073741822` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_7` | `1073741823` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
+| `value_0` | `-1073741824` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_1` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_3` | `1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_4` | `2` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_5` | `5` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_6` | `1073741822` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_7` | `1073741823` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
 
 ## 3. inplace_double
 
@@ -51,14 +53,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-1073741824` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_4` | `2` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_5` | `5` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_6` | `1073741822` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_7` | `1073741823` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
+| `value_0` | `-1073741824` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_1` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_3` | `1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_4` | `2` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_5` | `5` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_6` | `1073741822` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_7` | `1073741823` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
 
 ## 4. inplace_double
 
@@ -69,14 +71,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-1073741824` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_1` | `-1` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_3` | `1` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_4` | `2` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_5` | `5` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_6` | `1073741822` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_7` | `1073741823` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
+| `value_0` | `-1073741824` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_1` | `-1` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_3` | `1` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_4` | `2` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_5` | `5` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_6` | `1073741822` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_7` | `1073741823` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
 
 ## 5. inplace_double
 
@@ -87,14 +89,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-1073741824` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_2` | `0` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_4` | `2` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_5` | `5` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_6` | `1073741822` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_7` | `1073741823` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
+| `value_0` | `-1073741824` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_1` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_2` | `0` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_3` | `1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_4` | `2` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_5` | `5` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_6` | `1073741822` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_7` | `1073741823` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
 
 ## 6. inplace_double
 
@@ -105,8 +107,8 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_1` | `0` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
+| `value_0` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_1` | `0` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
 
 ## 7. inplace_double
 
@@ -117,14 +119,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-1073741824` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [PASS](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_4` | `2` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_5` | `5` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_6` | `1073741822` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_7` | `1073741823` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [FAIL](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
+| `value_0` | `-1073741824` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_1` | `-1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/slf3_basic_inplace_double/fulminate/results.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) | [PASS](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_3` | `1` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_4` | `2` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_5` | `5` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_6` | `1073741822` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_7` | `1073741823` | FAIL | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) | [FAIL](../../results/slf3_basic_inplace_double/auto.json) |
 
 ## 8. inplace_double
 
@@ -135,5 +137,5 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `0` | FAIL / CRASH / CRASH | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [CRASH](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [CRASH](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
-| `value_1` | `7` | FAIL / CRASH / CRASH | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [CRASH](../../results/slf3_basic_inplace_double/tespec/current-executions.json) | [CRASH](../../results/slf3_basic_inplace_double/tespec/current-executions.json) |
+| `value_0` | `0` | FAIL / CRASH / CRASH | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [CRASH](../../results/slf3_basic_inplace_double/auto.json) | [CRASH](../../results/slf3_basic_inplace_double/auto.json) |
+| `value_1` | `7` | FAIL / CRASH / CRASH | [FAIL](../../results/slf3_basic_inplace_double/fulminate/results.json) | [CRASH](../../results/slf3_basic_inplace_double/auto.json) | [CRASH](../../results/slf3_basic_inplace_double/auto.json) |

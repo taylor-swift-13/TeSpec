@@ -40,6 +40,15 @@ Definition after := 12.
         self.assertIn('undef_store_ptr_align4 (&(x # "parcel" ->ₛ "second"))', revised)
         self.assertIn("store_align_merge 4 4", revised)
 
+    def test_generated_reduction_tactic_is_confined_to_the_alignment_proof(self):
+        code = self.source.replace("  cancel.", "  replace (0 + 8) with 8 by "
+                                   "(cbn [sizeof_front_end_type]; ring).\n  cancel.", 1)
+        revised = alignment_proof_source(code, self.layout)
+        self.assertNotEqual(code, revised)
+        self.assertEqual(revised.split("Qed.")[1], code.split("Qed.")[1])
+        altered = code.replace("sizeof_front_end_type", "other")
+        self.assertEqual(alignment_proof_source(altered, self.layout), altered)
+
     def test_coq_checks_mixed_field_widths(self):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
         if not compiler or "version 8.20" not in subprocess.check_output(

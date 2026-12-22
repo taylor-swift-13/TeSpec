@@ -1,10 +1,12 @@
 # slf_sized_stack
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/slf_sized_stack/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/slf_sized_stack/auto.json) · [历史结果和成本](../../results/slf_sized_stack/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 14 个函数配对、47 行输入，去重后有 47 个 QCP 输入。主程序验证结果为 CN [原模块被拒](../../results/slf_sized_stack/cn/results.json)，QCP [内核通过（含库假设）](../../results/slf_sized_stack/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 94 次，符合预期 94 次，其中 inline 47 次、modular 47 次。执行器报告执行结束 94 次。Fulminate 按配对行统计，符合预期 47/47。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. IntList_cons · 主变体
 
@@ -15,10 +17,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `IntList_cons_translation0_0` | `{"list":[],"inserted":7}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `IntList_cons_translation0_1` | `{"list":[1],"inserted":-2147483648}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `IntList_cons_translation0_2` | `{"list":[2,1],"inserted":2147483647}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `IntList_cons_translation0_3` | `{"list":[-1,0,3],"inserted":-1}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `IntList_cons_translation0_0` | `{"list":[],"inserted":7}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `IntList_cons_translation0_1` | `{"list":[1],"inserted":-2147483648}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `IntList_cons_translation0_2` | `{"list":[2,1],"inserted":2147483647}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `IntList_cons_translation0_3` | `{"list":[-1,0,3],"inserted":-1}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 2. create · 主变体
 
@@ -29,7 +31,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `create_translation0_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `create_translation0_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 3. sizeOf · 主变体
 
@@ -40,10 +42,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `sizeOf_translation0_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `sizeOf_translation0_1` | `{"list":[1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `sizeOf_translation0_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `sizeOf_translation0_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `sizeOf_translation0_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `sizeOf_translation0_1` | `{"list":[1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `sizeOf_translation0_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `sizeOf_translation0_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 4. push · 主变体
 
@@ -54,10 +56,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `push_translation0_0` | `{"list":[],"inserted":7}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `push_translation0_1` | `{"list":[1],"inserted":-2147483648}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `push_translation0_2` | `{"list":[2,1],"inserted":2147483647}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `push_translation0_3` | `{"list":[-1,0,3],"inserted":-1}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `push_translation0_0` | `{"list":[],"inserted":7}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `push_translation0_1` | `{"list":[1],"inserted":-2147483648}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `push_translation0_2` | `{"list":[2,1],"inserted":2147483647}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `push_translation0_3` | `{"list":[-1,0,3],"inserted":-1}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 5. top · 主变体
 
@@ -68,10 +70,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `top_translation0_0` | `{"list":[0],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `top_translation0_1` | `{"list":[-2147483648],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `top_translation0_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `top_translation0_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `top_translation0_0` | `{"list":[0],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `top_translation0_1` | `{"list":[-2147483648],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `top_translation0_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `top_translation0_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 6. pop · 主变体
 
@@ -82,10 +84,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `pop_translation0_0` | `{"list":[0],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `pop_translation0_1` | `{"list":[-2147483648],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `pop_translation0_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `pop_translation0_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `pop_translation0_0` | `{"list":[0],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `pop_translation0_1` | `{"list":[-2147483648],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `pop_translation0_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `pop_translation0_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 7. IntList_nil · 主变体
 
@@ -96,7 +98,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `IntList_nil_translation0_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `IntList_nil_translation0_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 8. IntList_length · 主变体
 
@@ -107,10 +109,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `IntList_length_translation0_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `IntList_length_translation0_1` | `{"list":[1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `IntList_length_translation0_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `IntList_length_translation0_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `IntList_length_translation0_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `IntList_length_translation0_1` | `{"list":[1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `IntList_length_translation0_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `IntList_length_translation0_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 9. IntList_cons
 
@@ -121,10 +123,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `IntList_cons_translation1_0` | `{"list":[],"inserted":7}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `IntList_cons_translation1_1` | `{"list":[1],"inserted":-2147483648}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `IntList_cons_translation1_2` | `{"list":[2,1],"inserted":2147483647}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `IntList_cons_translation1_3` | `{"list":[-1,0,3],"inserted":-1}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `IntList_cons_translation1_0` | `{"list":[],"inserted":7}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `IntList_cons_translation1_1` | `{"list":[1],"inserted":-2147483648}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `IntList_cons_translation1_2` | `{"list":[2,1],"inserted":2147483647}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `IntList_cons_translation1_3` | `{"list":[-1,0,3],"inserted":-1}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 10. create
 
@@ -135,7 +137,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `create_translation1_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `create_translation1_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 11. sizeOf
 
@@ -146,10 +148,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `sizeOf_translation1_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `sizeOf_translation1_1` | `{"list":[1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `sizeOf_translation1_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `sizeOf_translation1_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `sizeOf_translation1_0` | `{"list":[],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `sizeOf_translation1_1` | `{"list":[1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `sizeOf_translation1_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `sizeOf_translation1_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 12. push
 
@@ -160,10 +162,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `push_translation1_0` | `{"list":[],"inserted":7}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `push_translation1_1` | `{"list":[1],"inserted":-2147483648}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `push_translation1_2` | `{"list":[2,1],"inserted":2147483647}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `push_translation1_3` | `{"list":[-1,0,3],"inserted":-1}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `push_translation1_0` | `{"list":[],"inserted":7}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `push_translation1_1` | `{"list":[1],"inserted":-2147483648}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `push_translation1_2` | `{"list":[2,1],"inserted":2147483647}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `push_translation1_3` | `{"list":[-1,0,3],"inserted":-1}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 13. top
 
@@ -174,10 +176,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `top_translation1_0` | `{"list":[0],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `top_translation1_1` | `{"list":[-2147483648],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `top_translation1_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `top_translation1_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `top_translation1_0` | `{"list":[0],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `top_translation1_1` | `{"list":[-2147483648],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `top_translation1_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `top_translation1_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
 
 ## 14. pop
 
@@ -188,7 +190,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `pop_translation1_0` | `{"list":[0],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `pop_translation1_1` | `{"list":[-2147483648],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `pop_translation1_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
-| `pop_translation1_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) | [PASS](../../results/slf_sized_stack/tespec/current-executions.json) |
+| `pop_translation1_0` | `{"list":[0],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `pop_translation1_1` | `{"list":[-2147483648],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `pop_translation1_2` | `{"list":[2,1],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |
+| `pop_translation1_3` | `{"list":[-1,0,3],"inserted":null}` | PASS | [PASS](../../results/slf_sized_stack/fulminate/results.json) | [PASS](../../results/slf_sized_stack/auto.json) | [PASS](../../results/slf_sized_stack/auto.json) |

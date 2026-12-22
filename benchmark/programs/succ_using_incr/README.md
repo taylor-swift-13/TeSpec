@@ -1,10 +1,12 @@
 # succ_using_incr
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/succ_using_incr/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/succ_using_incr/auto.json) · [历史结果和成本](../../results/succ_using_incr/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 4 个函数配对、19 行输入，去重后有 19 个 QCP 输入。主程序验证结果为 CN [原模块被拒](../../results/succ_using_incr/cn/results.json)，QCP [内核通过（含库假设）](../../results/succ_using_incr/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 38 次，符合预期 38 次，其中 inline 19 次、modular 19 次。执行器报告执行结束 38 次。Fulminate 按配对行统计，符合预期 19/19。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. succ_using_incr · 主变体
 
@@ -15,12 +17,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `bounded_0` | `0` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `bounded_1` | `1` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `bounded_2` | `5` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `bounded_3` | `2147483647` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `bounded_4` | `4294967294` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `bounded_5` | `4294967295` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
+| `bounded_0` | `0` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `bounded_1` | `1` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `bounded_2` | `5` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `bounded_3` | `2147483647` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `bounded_4` | `4294967294` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `bounded_5` | `4294967295` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
 
 ## 2. succ_using_incr
 
@@ -31,12 +33,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `implicit_range_0` | `0` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `implicit_range_1` | `1` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `implicit_range_2` | `5` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `implicit_range_3` | `2147483647` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `implicit_range_4` | `4294967294` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
-| `implicit_range_5` | `4294967295` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
+| `implicit_range_0` | `0` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `implicit_range_1` | `1` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `implicit_range_2` | `5` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `implicit_range_3` | `2147483647` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `implicit_range_4` | `4294967294` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
+| `implicit_range_5` | `4294967295` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |
 
 ## 3. succ_using_incr_attempt
 
@@ -47,12 +49,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `leak_0` | `0` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) |
-| `leak_1` | `1` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) |
-| `leak_2` | `5` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) |
-| `leak_3` | `2147483647` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) |
-| `leak_4` | `4294967294` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) |
-| `leak_5` | `4294967295` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) | [FAIL](../../results/succ_using_incr/tespec/current-executions.json) |
+| `leak_0` | `0` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/auto.json) | [FAIL](../../results/succ_using_incr/auto.json) |
+| `leak_1` | `1` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/auto.json) | [FAIL](../../results/succ_using_incr/auto.json) |
+| `leak_2` | `5` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/auto.json) | [FAIL](../../results/succ_using_incr/auto.json) |
+| `leak_3` | `2147483647` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/auto.json) | [FAIL](../../results/succ_using_incr/auto.json) |
+| `leak_4` | `4294967294` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/auto.json) | [FAIL](../../results/succ_using_incr/auto.json) |
+| `leak_5` | `4294967295` | FAIL | [FAIL](../../results/succ_using_incr/fulminate/results.json) | [FAIL](../../results/succ_using_incr/auto.json) | [FAIL](../../results/succ_using_incr/auto.json) |
 
 ## 4. main
 
@@ -63,4 +65,4 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `empty_driver_only_entry` | `null` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) | [PASS](../../results/succ_using_incr/tespec/current-executions.json) |
+| `empty_driver_only_entry` | `null` | PASS | [PASS](../../results/succ_using_incr/fulminate/results.json) | [PASS](../../results/succ_using_incr/auto.json) | [PASS](../../results/succ_using_incr/auto.json) |

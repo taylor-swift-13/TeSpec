@@ -121,6 +121,11 @@ def _objects(case, function, source, bits, *, bound_parameters=False):
         info = type_info(types[tuple(names)], bits)
         return info.size, info.alignment
     objects = {}
+    if bound_parameters and params:
+        for formal in params.params:
+            require(isinstance(formal, c_ast.Decl) and formal.name in case["arguments"],
+                    "unbound_parameter_object")
+            objects[formal.name] = object_type(formal.type)
     for name, fn in functions.items():
         uses = set()
         locals_ = set()
@@ -142,6 +147,7 @@ def _objects(case, function, source, bits, *, bound_parameters=False):
                 locals_.add(node.name)
                 shape = object_type(node.type)
                 if name == function:
+                    require(node.name not in objects, "ambiguous_parameter_object")
                     objects[node.name] = shape
             for _, child in node.children():
                 visit(child)
@@ -352,14 +358,15 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
                          "e684cde823bad5406627506b51e441345ca5c296e89f5362406c9962cef80bf2")
         entry_specs = _function_specs(source, function)
         parameters = inline and kind == "return"
-        if parameters:
+        bound_call = not inline and bool(case.get("arguments"))
+        if parameters or bound_call:
             entry_specs = [s for s in entry_specs if s.name == "__tespec_entry"]
         require(len(entry_specs) == 1 and not case.get("type_bindings"), "unsupported_entry")
-        if not parameters:
+        if not (parameters or bound_call):
             require(re.fullmatch(r"\s*Require\s+emp\s+Ensure\b.*", entry_specs[0].body, re.S)
                     and not case.get("arguments") and not case.get("bindings"),
                     "entry_inputs_require_binding_bridge")
-        objects = _objects(case, function, source, layout["architecture_bits"], bound_parameters=parameters)
+        objects = _objects(case, function, source, layout["architecture_bits"], bound_parameters=parameters or bound_call)
         record = records[owners[0]]
         native_locals = {}
         for side in ("path", "goal"):
@@ -374,12 +381,16 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
         arms = _texts(goal, root, layout)
         binders = [_binders(header) for header, _ in arms]
         signature = [(name, kind) for name, kind, _ in binders[0] if kind != "guard"]
-        require(all([(name, kind) for name, kind, _ in b if kind != "guard"] == signature for b in binders),
-                "incompatible_parent_binders")
+        # Cancellation may remove unused binders from a later arm. Give
+        # retained variables the same witnesses, with no extra free names.
+        for bs in binders[1:]:
+            require(all((n, k) in signature for n, k, _ in bs if k != "guard"),
+                    "incompatible_parent_binders")
         list_names = {n for n, k in signature if k == "list Z"}
         lengths = {}
         for _, formula in arms:
-            _hints(formula, list_names, lengths)
+            for side in split_operator(formula, "|--") or ():
+                _hints(side, list_names, lengths)
         if inline and not parameters:
             require(not signature, "unbound_inline_local")
         env = {n: n for n, k in signature if k == "Z"}
@@ -399,10 +410,18 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
                 else:
                     require(type(value) is int, "nonconcrete_scalar_input")
                     env[name] = str(value)
+        if bound_call:
+            require(not case["arguments"].keys() & case.get("bindings", {}).keys(),
+                    "ambiguous_call_inputs")
+            for name, value in {**case["arguments"], **case.get("bindings", {})}.items():
+                require((name, "Z") in signature and type(value) is int, "unbound_call_input")
+                env[name] = str(value)
         addresses = {}
         encoded = []
         ir_layout = {k: layout[k] for k in ("architecture_bits", "byte_order", "memory_rules")}
+        witnesses_by_name = env
         for (_, formula), bs in zip(arms, binders):
+            env = {n: witnesses_by_name[n] for n, k, _ in bs if k != "guard"}
             red = _OriginalAssertions(layout, objects, addresses)
             sides = split_operator(formula, "|--")
             require(sides is not None, "expected_original_entailment")
@@ -502,7 +521,7 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
                 "goal_sha256": vc["immutable_sha256"]["goal"],
                 "scope": "original_parent_in_supported_memory_model",
                 "bindings": {name: integer(v) for name, v in variables.items()},
-                "list_witnesses": {name: [integer(variables[x]) if x in variables else int(x) if parameters else None for x in env[name]]
+                "list_witnesses": {name: [integer(variables[x]) if x in variables else int(x) if parameters else None for x in witnesses_by_name[name]]
                                    for name in list_names},
                 "address_terms": {term: {"symbol": symbol, "c_object": name}
                                   for term, (symbol, name) in addresses.items()},

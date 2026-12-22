@@ -2,7 +2,9 @@
 
 [逐题结果](../README.md) · [逐输入实测与证据位置](../cn-qcp/cases.csv) · [各组成本](group-result-cost-index.md)
 
-每组的 `result-cost.json` 记录不同阶段的测量。索引读取 `current_evaluation` 指定的执行记录，并核对两端主变体、源码、输入绑定、执行策略及故障预期。原始证据保留当时的工具链和预算。不同日期的记录不能合并成一次当前版本全量实跑。
+[Auto 本轮对比](auto.md)和[批次摘要](auto.json)汇总每组 `auto.json`。逐题页面、三张 CSV 和组级数字都取自这些逐次回执。以 `(qcp_input_id, strategy)` 为统计单位，执行结束、符合预期、主程序全称验证和历史工具测量齐全分别列出。
+
+每组的 `result-cost.json`、`result-cost.md` 与 `group-result-cost-index.*` 是较早阶段的档案。旧版的 `complete` 和 `latest_complete` 包含其他工具或成本的可用性，不能代替本轮判定。历史对照只读各组 `latest_results` 中的 Auto 计数，并核对异常清单。原始证据保留对应工具链和预算。
 
 - 主程序的 CN 与 QCP 验证结果只在组级列出。源码或规约更新后尚未重验的项目单独标注。
 - Fulminate 优先使用逐例回执。若摘要只保留部分输入，则从其指向的原始运行记录核对源码、变体和输入。复用其他配对的测量需要显式的对齐记录。

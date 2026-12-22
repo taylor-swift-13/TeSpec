@@ -41,8 +41,11 @@ def validate(row, detail, directory, binary_sha):
             prov["source_sha256"], prov["job_sha256"], prov["binary_sha256"]):
         raise ValueError(f"job or source differs in {directory}")
     if prov["source_sha256"] != source["sha256"]:
-        strategy = row.get("relocated_strategy")
-        if not strategy or reference(ROOT / strategy["path"]) != strategy:
+        strategies = row.get("relocated_strategy")
+        if isinstance(strategies, dict):
+            strategies = [strategies]  # Archived single-dependency receipts.
+        if not strategies or any(reference(ROOT / item["path"]) != item
+                                 for item in strategies):
             raise ValueError(f"missing relocation provenance in {directory}")
     if (case["arguments"], case["bindings"], case["id"], case["execution_strategy"], report["function"]) != (
             bind.get("args", {}), bind.get("values", {}), row["executor_case_id"], row["strategy"], function):

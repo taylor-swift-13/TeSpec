@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
 from tools.benchmark.catalog_pages import TOOLS, counts, pages
 from tools.benchmark.catalog_results import bind_results, observations
+from tools.benchmark.paired_auto import INDEX, load_snapshot
 from tools.benchmark.current_test_plan import (
     load_current_plan,
     select_qcp_input,
@@ -127,7 +128,7 @@ def case_row(pair, case, pointer, selected):
     }
 
 
-def group_records(group, review):
+def group_records(group, review, batch, stats):
     base = BENCH / "programs" / group
     plan_path = base / "evaluation-plan.json"
     plan, oracle_hash = load_current_plan(plan_path)
@@ -246,10 +247,19 @@ def group_records(group, review):
         "plan_sha256": sha256(plan_path),
         "fault_oracle_sha256": oracle_hash or "",
     }
-    cn, auto = observations(summary, pairs)
+    cn, auto = observations(summary, pairs, batch)
     require(len(auto) == 2 * len(qcp_inputs), f"Execution count mismatch: {group}")
     for detail in details:
         bind_results(*detail, cn, auto)
+    summary.update(
+        auto_results=stats["path"], auto_executions=stats["executions"],
+        auto_matches=stats["matches"], auto_completed=stats["completed"],
+        archive_matches=stats["archive"]["matches"],
+        before_matches=stats.get("before", {}).get("matches", ""),
+        fulminate_matches=sum(r["fulminate_match"] for r in cases),
+    )
+    for mode, counts_ in stats["strategies"].items():
+        summary[mode + "_matches"] = counts_["matches"]
     for pair in pairs:
         inputs = [row for row in cases if row["pair_id"] == pair["pair_id"]]
         for tool in TOOLS:
@@ -303,8 +313,11 @@ def catalog():
     groups = []
     pairs = []
     cases = []
+    auto, batches = load_snapshot(names)
     for group in sorted(names):
-        summary, targets, inputs = group_records(group, review["groups"][group])
+        summary, targets, inputs = group_records(
+            group, review["groups"][group], batches[group], auto["groups"][group]
+        )
         groups.append(summary)
         pairs.extend(targets)
         cases.extend(inputs)
@@ -321,6 +334,12 @@ def catalog():
     )
     paired = {
         "suite": "cn-qcp",
+        "auto": {
+            "path": INDEX.relative_to(ROOT).as_posix(), "sha256": sha256(INDEX),
+            "executor": auto["executor"], **auto["summary"],
+            "matching_groups": sum(g["auto_matches"] == g["auto_executions"] for g in groups),
+        },
+        "fulminate_matches": sum(r["fulminate_match"] for r in cases),
         "upstream": upstream_sources(pairs),
         "protocol": "benchmark/protocol.json",
         "protocol_sha256": sha256(BENCH / "protocol.json"),
@@ -339,7 +358,7 @@ def catalog():
         },
     }
     index = {"schema": "tespec-benchmark-catalog/v2", "primary": paired}
-    outputs = dict(pages(BENCH, groups, pairs, cases, paired["upstream"]))
+    outputs = dict(pages(BENCH, groups, pairs, cases, paired["upstream"], paired["auto"]))
     for name, rows in [("groups", groups), ("pairs", pairs), ("cases", cases)]:
         path = PAIRED / f"{name}.csv"
         paired[name] = path.relative_to(ROOT).as_posix()

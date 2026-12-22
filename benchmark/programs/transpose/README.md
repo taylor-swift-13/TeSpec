@@ -1,10 +1,12 @@
 # transpose
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/transpose/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/transpose/auto.json) · [历史结果和成本](../../results/transpose/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 3 个函数配对、24 行输入，去重后有 24 个 QCP 输入。主程序验证结果为 CN [通过](../../results/transpose/cn/results.json)，QCP [内核通过](../../results/transpose/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 48 次，符合预期 48 次，其中 inline 24 次、modular 24 次。执行器报告执行结束 48 次。Fulminate 按配对行统计，符合预期 24/24。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. transpose · 主变体
 
@@ -15,14 +17,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `point_0` | `{"x":0,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_1` | `{"x":1,"y":-1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_2` | `{"x":-1,"y":1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_3` | `{"x":3,"y":4}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_4` | `{"x":-2147483648,"y":2147483647}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_5` | `{"x":2147483647,"y":-2147483648}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_6` | `{"x":-2147483648,"y":-2147483648}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_7` | `{"x":42,"y":42}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
+| `point_0` | `{"x":0,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_1` | `{"x":1,"y":-1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_2` | `{"x":-1,"y":1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_3` | `{"x":3,"y":4}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_4` | `{"x":-2147483648,"y":2147483647}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_5` | `{"x":2147483647,"y":-2147483648}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_6` | `{"x":-2147483648,"y":-2147483648}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_7` | `{"x":42,"y":42}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
 
 ## 2. transpose
 
@@ -33,14 +35,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `point_0` | `{"x":0,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_1` | `{"x":1,"y":-1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_2` | `{"x":-1,"y":1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_3` | `{"x":3,"y":4}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_4` | `{"x":-2147483648,"y":2147483647}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_5` | `{"x":2147483647,"y":-2147483648}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_6` | `{"x":-2147483648,"y":-2147483648}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_7` | `{"x":42,"y":42}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
+| `point_0` | `{"x":0,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_1` | `{"x":1,"y":-1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_2` | `{"x":-1,"y":1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_3` | `{"x":3,"y":4}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_4` | `{"x":-2147483648,"y":2147483647}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_5` | `{"x":2147483647,"y":-2147483648}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_6` | `{"x":-2147483648,"y":-2147483648}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_7` | `{"x":42,"y":42}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
 
 ## 3. transpose2
 
@@ -51,11 +53,11 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `point_0` | `{"x":0,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_1` | `{"x":1,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_2` | `{"x":0,"y":1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_3` | `{"x":3,"y":4}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_4` | `{"x":4294967295,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_5` | `{"x":0,"y":4294967295}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_6` | `{"x":2147483648,"y":2147483647}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
-| `point_7` | `{"x":4294967295,"y":4294967295}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/tespec/current-executions.json) | [PASS](../../results/transpose/tespec/current-executions.json) |
+| `point_0` | `{"x":0,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_1` | `{"x":1,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_2` | `{"x":0,"y":1}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_3` | `{"x":3,"y":4}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_4` | `{"x":4294967295,"y":0}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_5` | `{"x":0,"y":4294967295}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_6` | `{"x":2147483648,"y":2147483647}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |
+| `point_7` | `{"x":4294967295,"y":4294967295}` | PASS | [PASS](../../results/transpose/fulminate/results.json) | [PASS](../../results/transpose/auto.json) | [PASS](../../results/transpose/auto.json) |

@@ -1,6 +1,6 @@
 # CN–QCP 配对主实验
 
-[基准首页](../README.md) · [程序组](groups.csv) · [函数配对](pairs.csv) · [逐输入实测](cases.csv) · [已有结果](../results/group-result-cost-index.md)
+[基准首页](../README.md) · [程序组](groups.csv) · [函数配对](pairs.csv) · [逐输入实测](cases.csv) · [Auto 重放对比](../results/auto.md) · [历史成本](../results/group-result-cost-index.md)
 
 以 CN 原始声明为参照，按组内计划查找对应的 QCP 变体和目标函数。两个语言版本的函数名、变体 ID 以及声明位置都可能不同。下列三张表由 [45 个程序组](../programs/index.json)、[逐项规约审查](../results/cn-qcp-contract-review.json)与[分组回执](../results/README.md)生成，路径从仓库根目录算起。
 
@@ -14,9 +14,9 @@
 
 [逐题目录](../README.md)按组列出 CN 原始示例。[来源目录](../../arxiv/fulminate-cn/src/examples/)中有 76 个文件。函数配对里 212 对来自原 CN 示例与 QCP 翻译，77 对来自[配对变体](../../arxiv/benchmark-support/selection/paired-mutations/cases/)。`*_origin` 指向出处，`*_source` 指向本次计划使用的版本，二者的 SHA-256 分别保存。含改写的版本在题目页标明。
 
-例如 [read](../programs/read/README.md) 的主程序验证只适用于表中标出的主变体。每个函数配对下按计划顺序列出输入与三列归档实测。`actual_*` 在函数表中按状态计数，在输入表中逐条给出原判定。`*_evidence` 的 `#` 后是从零计数的 JSON Pointer。`fulminate_relinked=1` 标记经[对齐记录](../results/array_load/evidence/contract-alignment.json)授权复用的实测，36 行复用了 6 次调用。
+例如 [read](../programs/read/README.md) 的主程序验证只适用于表中标出的主变体。每个函数配对下按计划顺序列出输入与三列实测。`actual_*` 在函数表中按状态计数，在输入表中逐条给出原判定。`*_evidence` 的 `#` 后是从零计数的 JSON Pointer。`fulminate_relinked=1` 标记经[对齐记录](../results/array_load/evidence/contract-alignment.json)授权复用的实测，36 行复用了 6 次调用。
 
-TeSpec 读取分组 `result-cost.json` 的 `current_evaluation` 所指批次，展示原生与 Auto 合并后的 `effective_status`，不叠加 ITP 或其他诊断重跑。Fulminate 保留原始运行状态，包括 `RUNTIME_FAILURE`。故障码为空表示回执未单列该字段。预期、运行时判定和是否检查了目标合同各有含义，比较前请核对[合同检查范围](../results/fulminate-coverage.json)。
+TeSpec 两列都读取[固定批次](../results/auto.json)索引的逐次回执，显示最终的 `effective_status`。其中 `native_status` 保存原生结果，`boundary_check` 保存有函数体的调用复核摘要，`completed` 记录执行器是否执行结束。计分以判定和故障码为准。历史重测、ITP 及主程序验证各自单列。Fulminate 保留原始运行状态，包括 `RUNTIME_FAILURE`。故障码为空表示回执未单列该字段。预期、运行时判定和是否检查了目标合同各有含义，比较前请核对[合同检查范围](../results/fulminate-coverage.json)。
 
 ## 选择比较范围
 
@@ -54,6 +54,20 @@ cn instrument --run --output-dir=.spectest/read-pair/cn .spectest/read-pair/fulm
 ```
 
 示例要求已安装对应平台的执行器、运行库与 [CN 工具链](../../docs/experiment-toolchain.md)。其他组可能还需 `pair.json` 记录的头文件目录、编译器包装脚本或专用适配。导出文件不复用旧测量，正式评测遵守[协议](../protocol.json)。单个输入的运行无法代替全称验证。
+
+## 重放 Auto 全集
+
+使用 Python 3.10 以上的项目环境及已经编译好逻辑库的运行目录。执行器旁需保留构建脚本生成的 `.build.json`。本机执行器须与仓库中的 Linux 包对应同一 sac 和 SMT 提交。脚本用独立进程跑全部策略，工作目录保留完整原始报告。只有检查全部身份、绑定、执行器、预算、源码和运行库摘要后才会发布精简回执。
+
+```sh
+python3 tools/benchmark/paired_auto.py .spectest/paired-run --workers 4
+python3 tools/benchmark/catalog.py --write
+python3 tools/benchmark/catalog.py
+```
+
+另选本机构建和运行库时传入 `--binary`、`--runtime`。可用 `--previous` 和 `--old-binary` 指定同序的改前全量工作目录和带构建回执的旧执行器。仅重新校验和汇总已有完整报告时加 `--collect`。历史列只记录已核实的异常，空白不代表已找回该次历史原始报告。各题的 `auto.json` 保存本轮判定、原因、用时和原始报告摘要，不收录含本机路径的完整日志。支持相同策略文件在不同目录重复归档，发现同名异内容则拒绝选择。
+
+2026 年 12 月 22 日的对照使用 macOS arm64、Python 3.12.16、Z3 4.13.3 和 Coq 8.20.1。改前 sac 为 `000f7991`，改后为 `ab19df9c`。两个版本都检查全部边界，循环及调用深度上限均为 64。每次原生执行限时 30 秒，SMT 查询预算 2 秒，Rocq 预算 20 秒。改后使用 10 个工作进程，从开始到生成首次汇总用时 9 分 18 秒。摘要中的 `seconds` 累加所有任务耗时，包含边界复核，不能用作并行批次的实际用时。仓库中的 Linux x86-64 二进制与本机执行器分别记录哈希。
 
 ## 更新与校验
 

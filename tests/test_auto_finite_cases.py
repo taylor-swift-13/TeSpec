@@ -93,6 +93,21 @@ class FiniteCaseTests(unittest.TestCase):
             self.assertIsNone(prove_finite_cases(query, lambda *args: calls.append(args), 1000, excluded=excluded))
             self.assertFalse(calls)
 
+    def test_program_slot_key_does_not_bind_the_integer_of_the_same_name(self):
+        initial = record(local="Temp k slot_addr")
+        visited = []
+
+        def solve(child, remaining):
+            for key in ("path", "goal"):
+                self.assertIn("Temp k slot_addr", child["vc"][key])
+                self.assertNotIn("4096, k", child["vc"][key])
+            visited.append(child)
+            return {"status": "VALID"}
+
+        self.assertIsNotNone(prove_finite_cases(initial, solve, 1000))
+        self.assertEqual(len(visited), 3)
+        self.assertIn("4096, k", initial["vc"]["path"])
+
     def test_disjunction_and_unsupported_constraints_are_not_ignored(self):
         for query in (record("unrecognized(k)"), record()):
             if "unrecognized" not in query["vc"]["path"]:

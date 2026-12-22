@@ -1,10 +1,12 @@
 # read
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/read/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/read/auto.json) · [历史结果和成本](../../results/read/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 10 个函数配对、61 行输入，去重后有 61 个 QCP 输入。主程序验证结果为 CN [通过](../../results/read/cn/results.json)，QCP [内核通过](../../results/read/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 122 次，符合预期 122 次，其中 inline 61 次、modular 61 次。执行器报告执行结束 108 次。Fulminate 按配对行统计，符合预期 60/61。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. read
 
@@ -15,12 +17,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_1` | `-1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_3` | `1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_4` | `7` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_5` | `2147483647` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
 
 ## 2. read
 
@@ -31,12 +33,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_1` | `-1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_3` | `1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_4` | `7` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_5` | `2147483647` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
 
 ## 3. read · 主变体
 
@@ -47,12 +49,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_1` | `-1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_3` | `1` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_4` | `7` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_5` | `2147483647` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
 
 ## 4. read
 
@@ -63,12 +65,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_2` | `0` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
 
 ## 5. read
 
@@ -79,12 +81,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_2` | `0` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
 
 ## 6. read
 
@@ -95,12 +97,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
 
 ## 7. read
 
@@ -111,12 +113,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
 
 ## 8. read
 
@@ -127,13 +129,13 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/tespec/current-executions.json) | [CRASH](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/tespec/current-executions.json) | [CRASH](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/tespec/current-executions.json) | [CRASH](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/tespec/current-executions.json) | [CRASH](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/tespec/current-executions.json) | [CRASH](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/tespec/current-executions.json) | [CRASH](../../results/read/tespec/current-executions.json) |
-| `null_pointer` | `null` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/tespec/current-executions.json) | [CRASH](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/auto.json) | [CRASH](../../results/read/auto.json) |
+| `value_1` | `-1` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/auto.json) | [CRASH](../../results/read/auto.json) |
+| `value_2` | `0` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/auto.json) | [CRASH](../../results/read/auto.json) |
+| `value_3` | `1` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/auto.json) | [CRASH](../../results/read/auto.json) |
+| `value_4` | `7` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/auto.json) | [CRASH](../../results/read/auto.json) |
+| `value_5` | `2147483647` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/auto.json) | [CRASH](../../results/read/auto.json) |
+| `null_pointer` | `null` | FAIL / CRASH / CRASH | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [CRASH](../../results/read/auto.json) | [CRASH](../../results/read/auto.json) |
 
 ## 9. read
 
@@ -144,12 +146,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
 
 ## 10. read
 
@@ -160,9 +162,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `value_0` | `-2147483648` | FAIL / CRASH / CRASH | [PASS](../../results/read/fulminate/results.json) | [CRASH](../../results/read/tespec/current-executions.json) | [CRASH](../../results/read/tespec/current-executions.json) |
-| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/tespec/current-executions.json) | [PASS](../../results/read/tespec/current-executions.json) |
-| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
-| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/tespec/current-executions.json) | [FAIL](../../results/read/tespec/current-executions.json) |
+| `value_0` | `-2147483648` | FAIL / CRASH / CRASH | [PASS](../../results/read/fulminate/results.json) | [CRASH](../../results/read/auto.json) | [CRASH](../../results/read/auto.json) |
+| `value_1` | `-1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_2` | `0` | PASS | [PASS](../../results/read/fulminate/results.json) | [PASS](../../results/read/auto.json) | [PASS](../../results/read/auto.json) |
+| `value_3` | `1` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_4` | `7` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |
+| `value_5` | `2147483647` | FAIL | [RUNTIME_FAILURE](../../results/read/fulminate/results.json) | [FAIL](../../results/read/auto.json) | [FAIL](../../results/read/auto.json) |

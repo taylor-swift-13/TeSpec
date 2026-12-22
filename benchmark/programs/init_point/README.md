@@ -1,10 +1,12 @@
 # init_point
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/init_point/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/init_point/auto.json) · [历史结果和成本](../../results/init_point/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 1 个函数配对、6 行输入，去重后有 6 个 QCP 输入。主程序验证结果为 CN [通过](../../results/init_point/cn/results.json)，QCP [内核通过](../../results/init_point/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 12 次，符合预期 12 次，其中 inline 6 次、modular 6 次。执行器报告执行结束 12 次。Fulminate 按配对行统计，符合预期 6/6。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. init_point · 主变体
 
@@ -15,9 +17,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `region_0` | `{"region_index":0,"byte_offset":0,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/tespec/current-executions.json) | [PASS](../../results/init_point/tespec/current-executions.json) |
-| `region_1` | `{"region_index":1,"byte_offset":8,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/tespec/current-executions.json) | [PASS](../../results/init_point/tespec/current-executions.json) |
-| `region_2` | `{"region_index":2,"byte_offset":16,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/tespec/current-executions.json) | [PASS](../../results/init_point/tespec/current-executions.json) |
-| `region_3` | `{"region_index":3,"byte_offset":24,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/tespec/current-executions.json) | [PASS](../../results/init_point/tespec/current-executions.json) |
-| `region_4` | `{"region_index":4,"byte_offset":32,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/tespec/current-executions.json) | [PASS](../../results/init_point/tespec/current-executions.json) |
-| `region_5` | `{"region_index":5,"byte_offset":40,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/tespec/current-executions.json) | [PASS](../../results/init_point/tespec/current-executions.json) |
+| `region_0` | `{"region_index":0,"byte_offset":0,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/auto.json) | [PASS](../../results/init_point/auto.json) |
+| `region_1` | `{"region_index":1,"byte_offset":8,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/auto.json) | [PASS](../../results/init_point/auto.json) |
+| `region_2` | `{"region_index":2,"byte_offset":16,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/auto.json) | [PASS](../../results/init_point/auto.json) |
+| `region_3` | `{"region_index":3,"byte_offset":24,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/auto.json) | [PASS](../../results/init_point/auto.json) |
+| `region_4` | `{"region_index":4,"byte_offset":32,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/auto.json) | [PASS](../../results/init_point/auto.json) |
+| `region_5` | `{"region_index":5,"byte_offset":40,"entry_fields":"uninitialized (Block/undef ownership)"}` | PASS | [PASS](../../results/init_point/fulminate/results.json) | [PASS](../../results/init_point/auto.json) | [PASS](../../results/init_point/auto.json) |

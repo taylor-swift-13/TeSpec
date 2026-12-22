@@ -168,22 +168,34 @@ def make_test_job(task, folder):
     source_path = ROOT / source["path"]
     if fingerprint(source_path) != source["sha256"]:
         raise ValueError(f"Selected QCP input changed before execution: {source_path}")
-    relocated_strategy = None
-    if source_path.name == "init_array_rev.qcp.c":
-        legacy = (
-            ROOT
-            / "benchmark/selection/qcp-migration/simple/init_array_rev.strategies"
-        )
-        dependency = (
-            source_path.parent.parent / "dependencies/init_array_rev.strategies"
-        )
-        original = source_path.read_bytes()
-        if str(legacy).encode() in original and not legacy.is_file():
-            relocated_strategy = reference(dependency)
-            source_path = folder / source_path.name
-            source_path.write_bytes(
-                original.replace(str(legacy).encode(), str(dependency).encode())
-            )
+    # Relocate archived absolute strategy imports inside the selected
+    # variant. Resolve only tracked dependency directories, never the old host.
+    dependencies = {}
+    def relocate(match):
+        old = Path(match[2])
+        variant = next((d for d in source_path.parents
+                        if d.parent.name == "variants"), None)
+        roots = [ROOT / name for name in source["include_dirs"]]
+        if variant:
+            roots.append(variant / "dependencies")
+        candidates = {(d / old.name).resolve() for d in roots
+                      if (d / old.name).is_file()}
+        if (not candidates or not all(p.is_relative_to(ROOT) for p in candidates)
+                or len({fingerprint(p) for p in candidates}) != 1):
+            raise ValueError(f"Unresolved or ambiguous strategy dependency: {old}")
+        dependency = min(candidates, key=lambda p: (not p.is_relative_to(source_path.parent.parent), p))
+        dependencies[old.name] = reference(dependency)
+        return match[1] + str(dependency) + match[3]
+
+    original = source_path.read_text()
+    rewritten = re.sub(r'(/\*@\s*include\s+strategies\s+")(/[^"\n]+)("\s*\*/)',
+                       relocate, original, flags=re.I)
+    relocated_strategy = list(dependencies.values()) or None
+    if relocated_strategy:
+        from spectest.core import _relocate_strategy_includes
+        rewritten = _relocate_strategy_includes(rewritten, source_path)
+        source_path = folder / source_path.name
+        source_path.write_text(rewritten)
     save(
         job,
         {

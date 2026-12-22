@@ -1,10 +1,12 @@
 # incr
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/incr/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/incr/auto.json) · [历史结果和成本](../../results/incr/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 18 个函数配对、103 行输入，去重后有 103 个 QCP 输入。主程序验证结果为 CN [通过](../../results/incr/cn/results.json)，QCP [内核通过](../../results/incr/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 206 次，符合预期 206 次，其中 inline 103 次、modular 103 次。执行器报告执行结束 182 次。Fulminate 按配对行统计，符合预期 97/103。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. incr · 主变体
 
@@ -15,12 +17,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `0` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `5` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `2147483648` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `4294967294` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `4294967295` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `0` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_1` | `1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_2` | `5` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_3` | `2147483648` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_4` | `4294967294` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_5` | `4294967295` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
 
 ## 2. incr
 
@@ -31,13 +33,13 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `-2147483648` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `-1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `0` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `5` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `2147483645` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_6` | `2147483646` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `-2147483648` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_1` | `-1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_2` | `0` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_3` | `1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_4` | `5` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_5` | `2147483645` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_6` | `2147483646` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
 
 ## 3. incr
 
@@ -48,9 +50,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"pointer":4096,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `{"pointer":8192,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `{"pointer":16384,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `{"pointer":4096,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
+| `input_1` | `{"pointer":8192,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
+| `input_2` | `{"pointer":16384,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
 
 ## 4. incr
 
@@ -61,9 +63,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"pointer":4096,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `{"pointer":8192,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `{"pointer":16384,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `{"pointer":4096,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
+| `input_1` | `{"pointer":8192,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
+| `input_2` | `{"pointer":16384,"initial":"undef"}` | FAIL / CRASH / CRASH | [PASS](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
 
 ## 5. incr
 
@@ -74,13 +76,13 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `-1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_6` | `2147483646` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `-1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_6` | `2147483646` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
 
 ## 6. incr
 
@@ -91,12 +93,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `4294967295` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `4294967295` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
 
 ## 7. incr
 
@@ -107,12 +109,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `4294967295` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `4294967295` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
 
 ## 8. incr
 
@@ -123,13 +125,13 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `-1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_6` | `2147483646` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `-1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_6` | `2147483646` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
 
 ## 9. incr
 
@@ -140,13 +142,13 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `-1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_6` | `2147483646` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `-1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_6` | `2147483646` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
 
 ## 10. incr
 
@@ -157,9 +159,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"pointer":4096,"outside_footprint_initial":0}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `{"pointer":8192,"outside_footprint_initial":1}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `{"pointer":12288,"outside_footprint_initial":5}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `{"pointer":4096,"outside_footprint_initial":0}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
+| `input_1` | `{"pointer":8192,"outside_footprint_initial":1}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
+| `input_2` | `{"pointer":12288,"outside_footprint_initial":5}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
 
 ## 11. incr
 
@@ -170,13 +172,13 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `-2147483648` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `-1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `0` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `5` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `2147483645` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_6` | `2147483646` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `-2147483648` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_1` | `-1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_2` | `0` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_3` | `1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_4` | `5` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_5` | `2147483645` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_6` | `2147483646` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
 
 ## 12. incr
 
@@ -187,13 +189,13 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `-1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_6` | `2147483646` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `-1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_6` | `2147483646` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
 
 ## 13. incr
 
@@ -204,12 +206,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `4294967295` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `4294967295` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
 
 ## 14. incr
 
@@ -220,12 +222,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `0` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `5` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `2147483648` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `4294967294` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `4294967295` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `0` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_1` | `1` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_2` | `5` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_3` | `2147483648` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_4` | `4294967294` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
+| `input_5` | `4294967295` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |
 
 ## 15. incr
 
@@ -236,9 +238,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"pointer":4096,"outside_footprint_initial":0}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `{"pointer":8192,"outside_footprint_initial":1}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `{"pointer":12288,"outside_footprint_initial":5}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/tespec/current-executions.json) | [CRASH](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `{"pointer":4096,"outside_footprint_initial":0}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
+| `input_1` | `{"pointer":8192,"outside_footprint_initial":1}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
+| `input_2` | `{"pointer":12288,"outside_footprint_initial":5}` | FAIL / CRASH / CRASH | [FAIL](../../results/incr/fulminate/results.json) | [CRASH](../../results/incr/auto.json) | [CRASH](../../results/incr/auto.json) |
 
 ## 16. incr
 
@@ -249,13 +251,13 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `-1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_6` | `2147483646` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `-2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `-1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_2` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `2147483645` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_6` | `2147483646` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
 
 ## 17. incr
 
@@ -266,12 +268,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `4294967295` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `4294967295` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
 
 ## 18. incr
 
@@ -282,9 +284,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/tespec/current-executions.json) | [FAIL](../../results/incr/tespec/current-executions.json) |
-| `input_5` | `4294967295` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/tespec/current-executions.json) | [PASS](../../results/incr/tespec/current-executions.json) |
+| `input_0` | `0` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_1` | `1` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_2` | `5` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_3` | `2147483648` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_4` | `4294967294` | FAIL | [FAIL](../../results/incr/fulminate/results.json) | [FAIL](../../results/incr/auto.json) | [FAIL](../../results/incr/auto.json) |
+| `input_5` | `4294967295` | PASS | [PASS](../../results/incr/fulminate/results.json) | [PASS](../../results/incr/auto.json) | [PASS](../../results/incr/auto.json) |

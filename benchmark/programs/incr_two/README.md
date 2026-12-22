@@ -1,10 +1,12 @@
 # incr_two
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/incr_two/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/incr_two/auto.json) · [历史结果和成本](../../results/incr_two/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 6 个函数配对、40 行输入，去重后有 40 个 QCP 输入。主程序验证结果为 CN [通过](../../results/incr_two/cn/results.json)，QCP [内核通过](../../results/incr_two/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 80 次，符合预期 80 次，其中 inline 40 次、modular 40 次。执行器报告执行结束 78 次。Fulminate 按配对行统计，符合预期 40/40。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. incr_two · 主变体
 
@@ -15,14 +17,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"v":0,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_1` | `{"v":0,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_2` | `{"v":1,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_3` | `{"v":5,"w":11,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_4` | `{"v":4294967295,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_5` | `{"v":1,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_6` | `{"v":4294967295,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_7` | `{"v":4294967294,"w":4294967293,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
+| `input_0` | `{"v":0,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_1` | `{"v":0,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_2` | `{"v":1,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_3` | `{"v":5,"w":11,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_4` | `{"v":4294967295,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_5` | `{"v":1,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_6` | `{"v":4294967295,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_7` | `{"v":4294967294,"w":4294967293,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
 
 ## 2. aliased_call
 
@@ -33,8 +35,8 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"v":0,"w":null,"entry_regions":1}` | FAIL | [FAIL](../../results/incr_two/fulminate/results.json) | [UNKNOWN](../../results/incr_two/tespec/current-executions.json) | [UNKNOWN](../../results/incr_two/tespec/current-executions.json) |
-| `input_1` | `{"v":4294967295,"w":null,"entry_regions":1}` | FAIL | [FAIL](../../results/incr_two/fulminate/results.json) | [UNKNOWN](../../results/incr_two/tespec/current-executions.json) | [UNKNOWN](../../results/incr_two/tespec/current-executions.json) |
+| `input_0` | `{"v":0,"w":null,"entry_regions":1}` | FAIL | [FAIL](../../results/incr_two/fulminate/results.json) | [FAIL](../../results/incr_two/auto.json) | [FAIL](../../results/incr_two/auto.json) |
+| `input_1` | `{"v":4294967295,"w":null,"entry_regions":1}` | FAIL | [FAIL](../../results/incr_two/fulminate/results.json) | [FAIL](../../results/incr_two/auto.json) | [FAIL](../../results/incr_two/auto.json) |
 
 ## 3. aliased_call
 
@@ -45,12 +47,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"v":0,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_1` | `{"v":1,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_2` | `{"v":5,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_3` | `{"v":4294967293,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_4` | `{"v":4294967294,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_5` | `{"v":4294967295,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
+| `input_0` | `{"v":0,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_1` | `{"v":1,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_2` | `{"v":5,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_3` | `{"v":4294967293,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_4` | `{"v":4294967294,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_5` | `{"v":4294967295,"w":null,"entry_regions":1}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
 
 ## 4. call_both_better
 
@@ -61,14 +63,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"v":0,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_1` | `{"v":0,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_2` | `{"v":1,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_3` | `{"v":5,"w":11,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_4` | `{"v":4294967295,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_5` | `{"v":1,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_6` | `{"v":4294967295,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_7` | `{"v":4294967294,"w":4294967293,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
+| `input_0` | `{"v":0,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_1` | `{"v":0,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_2` | `{"v":1,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_3` | `{"v":5,"w":11,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_4` | `{"v":4294967295,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_5` | `{"v":1,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_6` | `{"v":4294967295,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_7` | `{"v":4294967294,"w":4294967293,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
 
 ## 5. call_both
 
@@ -79,14 +81,14 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"v":0,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_1` | `{"v":0,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_2` | `{"v":1,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_3` | `{"v":5,"w":11,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_4` | `{"v":4294967295,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_5` | `{"v":1,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_6` | `{"v":4294967295,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_7` | `{"v":4294967294,"w":4294967293,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
+| `input_0` | `{"v":0,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_1` | `{"v":0,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_2` | `{"v":1,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_3` | `{"v":5,"w":11,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_4` | `{"v":4294967295,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_5` | `{"v":1,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_6` | `{"v":4294967295,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_7` | `{"v":4294967294,"w":4294967293,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
 
 ## 6. incr2a
 
@@ -97,11 +99,11 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `input_0` | `{"v":0,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_1` | `{"v":0,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_2` | `{"v":1,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_3` | `{"v":5,"w":11,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_4` | `{"v":4294967295,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_5` | `{"v":1,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_6` | `{"v":4294967295,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
-| `input_7` | `{"v":4294967294,"w":4294967293,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/tespec/current-executions.json) | [PASS](../../results/incr_two/tespec/current-executions.json) |
+| `input_0` | `{"v":0,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_1` | `{"v":0,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_2` | `{"v":1,"w":0,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_3` | `{"v":5,"w":11,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_4` | `{"v":4294967295,"w":1,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_5` | `{"v":1,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_6` | `{"v":4294967295,"w":4294967295,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |
+| `input_7` | `{"v":4294967294,"w":4294967293,"entry_regions":2}` | PASS | [PASS](../../results/incr_two/fulminate/results.json) | [PASS](../../results/incr_two/auto.json) | [PASS](../../results/incr_two/auto.json) |

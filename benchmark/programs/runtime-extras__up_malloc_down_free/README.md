@@ -1,10 +1,12 @@
 # runtime-extras__up_malloc_down_free
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/runtime-extras__up_malloc_down_free/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/runtime-extras__up_malloc_down_free/auto.json) · [历史结果和成本](../../results/runtime-extras__up_malloc_down_free/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 4 个函数配对、14 行输入，去重后有 14 个 QCP 输入。主程序验证结果为 CN [接受（信任目标）](../../results/runtime-extras__up_malloc_down_free/cn/results.json)，QCP [源码已改，待重验](../../results/runtime-extras__up_malloc_down_free/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 28 次，符合预期 28 次，其中 inline 14 次、modular 14 次。执行器报告执行结束 28 次。Fulminate 按配对行统计，符合预期 14/14。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. mkref · 主变体
 
@@ -15,12 +17,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `mkref_translation0_0` | `0` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation0_1` | `1` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation0_2` | `5` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation0_3` | `2147483647` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation0_4` | `4294967294` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation0_5` | `4294967295` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
+| `mkref_translation0_0` | `0` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation0_1` | `1` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation0_2` | `5` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation0_3` | `2147483647` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation0_4` | `4294967294` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation0_5` | `4294967295` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
 
 ## 2. main · 主变体
 
@@ -31,7 +33,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_main_translation0_only_entry` | `null` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
+| `original_main_translation0_only_entry` | `null` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
 
 ## 3. mkref
 
@@ -42,12 +44,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `mkref_translation1_0` | `0` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation1_1` | `1` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation1_2` | `5` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation1_3` | `2147483647` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation1_4` | `4294967294` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
-| `mkref_translation1_5` | `4294967295` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
+| `mkref_translation1_0` | `0` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation1_1` | `1` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation1_2` | `5` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation1_3` | `2147483647` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation1_4` | `4294967294` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
+| `mkref_translation1_5` | `4294967295` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |
 
 ## 4. main
 
@@ -58,4 +60,4 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_main_translation1_only_entry` | `null` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/tespec/current-executions.json) |
+| `original_main_translation1_only_entry` | `null` | PASS | [PASS](../../results/runtime-extras__up_malloc_down_free/fulminate/results.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) | [PASS](../../results/runtime-extras__up_malloc_down_free/auto.json) |

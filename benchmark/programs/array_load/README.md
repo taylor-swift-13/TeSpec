@@ -1,10 +1,12 @@
 # array_load
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/array_load/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/array_load/auto.json) · [历史结果和成本](../../results/array_load/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 17 个函数配对、67 行输入，去重后有 67 个 QCP 输入。主程序验证结果为 CN [通过](../../results/array_load/cn/results.json)，QCP [内核通过（含库假设）](../../results/array_load/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 134 次，符合预期 134 次，其中 inline 67 次、modular 67 次。执行器报告执行结束 134 次。Fulminate 按配对行统计，符合预期 67/67。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. array_load_read → read
 
@@ -15,12 +17,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation3_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation3_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation3_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation3_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation3_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation3_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation3_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation3_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation3_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation3_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation3_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation3_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 2. array_load_read → read
 
@@ -31,12 +33,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation4_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation4_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation4_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation4_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation4_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation4_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation4_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation4_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation4_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation4_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation4_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation4_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 3. array_load_read → read
 
@@ -47,12 +49,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation5_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation5_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation5_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation5_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation5_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation5_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation5_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation5_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation5_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation5_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation5_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation5_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 4. main → verify_main
 
@@ -63,7 +65,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_client_translation5_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [UNKNOWN](../../results/array_load/tespec/current-executions.json) |
+| `original_client_translation5_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [FAIL](../../results/array_load/auto.json) |
 
 ## 5. array_load_read → read
 
@@ -74,12 +76,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation6_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation6_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation6_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation6_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation6_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation6_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation6_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation6_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation6_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation6_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation6_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation6_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 6. main
 
@@ -90,7 +92,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_client_translation6_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [UNKNOWN](../../results/array_load/tespec/current-executions.json) |
+| `original_client_translation6_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [FAIL](../../results/array_load/auto.json) |
 
 ## 7. array_load_read → read
 
@@ -101,12 +103,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation7_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation7_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation7_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation7_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation7_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation7_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation7_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation7_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation7_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation7_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation7_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation7_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 8. main
 
@@ -117,7 +119,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_client_translation7_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [UNKNOWN](../../results/array_load/tespec/current-executions.json) |
+| `original_client_translation7_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [FAIL](../../results/array_load/auto.json) |
 
 ## 9. array_load_read → read
 
@@ -128,12 +130,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation8_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation8_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation8_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation8_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation8_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation8_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation8_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation8_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation8_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation8_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation8_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation8_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 10. main → verify_main
 
@@ -144,7 +146,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_client_translation8_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [UNKNOWN](../../results/array_load/tespec/current-executions.json) |
+| `original_client_translation8_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [FAIL](../../results/array_load/auto.json) |
 
 ## 11. array_load_read → read
 
@@ -155,12 +157,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation9_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation9_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation9_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation9_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation9_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation9_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation9_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation9_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation9_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation9_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation9_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation9_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 12. main → verify_main
 
@@ -171,7 +173,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_client_translation9_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [UNKNOWN](../../results/array_load/tespec/current-executions.json) |
+| `original_client_translation9_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [FAIL](../../results/array_load/auto.json) |
 
 ## 13. array_load_read → read · 主变体
 
@@ -182,12 +184,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation10_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation10_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation10_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation10_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation10_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation10_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation10_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation10_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation10_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation10_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation10_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation10_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 14. array_load_read → read
 
@@ -198,12 +200,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation11_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation11_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation11_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation11_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation11_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation11_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation11_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation11_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation11_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation11_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation11_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation11_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/20261018-evaluation-v3/results.json)（复用） | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 15. main
 
@@ -214,7 +216,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_client_translation11_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [UNKNOWN](../../results/array_load/tespec/current-executions.json) |
+| `original_client_translation11_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [FAIL](../../results/array_load/auto.json) |
 
 ## 16. array_load_read → read
 
@@ -225,12 +227,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `read_translation12_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation12_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation12_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation12_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation12_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
-| `read_translation12_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [PASS](../../results/array_load/tespec/current-executions.json) |
+| `read_translation12_0` | `{"array":[0],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation12_1` | `{"array":[-2147483648],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation12_2` | `{"array":[2147483647,-1],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation12_3` | `{"array":[0,1,2],"index":0}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation12_4` | `{"array":[0,1,2],"index":2}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
+| `read_translation12_5` | `{"array":[-7,0,7,12],"index":1}` | PASS | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [PASS](../../results/array_load/auto.json) |
 
 ## 17. main
 
@@ -241,4 +243,4 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `original_client_translation12_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/tespec/current-executions.json) | [UNKNOWN](../../results/array_load/tespec/current-executions.json) |
+| `original_client_translation12_only_entry` | `{"array":[0,1,2]}` | PASS / PASS / FAIL | [PASS](../../results/array_load/fulminate/results.json) | [PASS](../../results/array_load/auto.json) | [FAIL](../../results/array_load/auto.json) |

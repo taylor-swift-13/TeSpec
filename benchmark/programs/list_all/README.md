@@ -1,10 +1,12 @@
 # list_all
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/list_all/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/list_all/auto.json) · [历史结果和成本](../../results/list_all/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 25 个函数配对、94 行输入，去重后有 94 个 QCP 输入。主程序验证结果为 CN [原模块被拒](../../results/list_all/cn/results.json)，QCP [独立运行被拒](../../results/list_all/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 188 次，符合预期 188 次，其中 inline 94 次、modular 94 次。执行器报告执行结束 188 次。Fulminate 按配对行统计，符合预期 94/94。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. IntList_nil
 
@@ -15,7 +17,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `ab15e46b_IntList_nil_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
+| `ab15e46b_IntList_nil_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 2. IntList_cons
 
@@ -26,10 +28,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `ab15e46b_IntList_cons_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_cons_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_cons_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_cons_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `ab15e46b_IntList_cons_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_cons_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_cons_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_cons_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 3. IntList_copy
 
@@ -40,10 +42,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `ab15e46b_IntList_copy_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_copy_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_copy_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_copy_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `ab15e46b_IntList_copy_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_copy_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_copy_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_copy_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 4. IntList_free_list
 
@@ -54,10 +56,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `ab15e46b_IntList_free_list_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_free_list_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_free_list_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_free_list_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `ab15e46b_IntList_free_list_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_free_list_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_free_list_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_free_list_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 5. IntList_length
 
@@ -68,10 +70,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `ab15e46b_IntList_length_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_length_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_length_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_length_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `ab15e46b_IntList_length_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_length_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_length_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_length_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 6. IntList_rev_aux
 
@@ -82,10 +84,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `ab15e46b_IntList_rev_aux_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_rev_aux_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_rev_aux_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_rev_aux_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `ab15e46b_IntList_rev_aux_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_rev_aux_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_rev_aux_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_rev_aux_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 7. IntList_rev
 
@@ -96,10 +98,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `ab15e46b_IntList_rev_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_rev_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_rev_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_rev_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `ab15e46b_IntList_rev_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_rev_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_rev_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_rev_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 8. IntList_append
 
@@ -110,10 +112,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `ab15e46b_IntList_append_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_append_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_append_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_append_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `ab15e46b_IntList_append_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_append_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_append_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_append_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 9. IntList_append2
 
@@ -124,10 +126,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `ab15e46b_IntList_append2_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_append2_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_append2_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `ab15e46b_IntList_append2_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `ab15e46b_IntList_append2_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_append2_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_append2_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `ab15e46b_IntList_append2_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 10. IntList_nil · 主变体
 
@@ -138,7 +140,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_nil_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_nil_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 11. IntList_cons · 主变体
 
@@ -149,10 +151,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_cons_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_cons_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_cons_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_cons_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_cons_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_cons_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_cons_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_cons_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 12. IntList_copy · 主变体
 
@@ -163,10 +165,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_copy_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_copy_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_copy_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_copy_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_copy_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_copy_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_copy_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_copy_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 13. IntList_free_list · 主变体
 
@@ -177,10 +179,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_free_list_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_free_list_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_free_list_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_free_list_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_free_list_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_free_list_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_free_list_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_free_list_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 14. IntList_length · 主变体
 
@@ -191,10 +193,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_length_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_length_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_length_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_length_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_length_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_length_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_length_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_length_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 15. IntList_rev_aux · 主变体
 
@@ -205,10 +207,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_rev_aux_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_rev_aux_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_rev_aux_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_rev_aux_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_rev_aux_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_rev_aux_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_rev_aux_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_rev_aux_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 16. IntList_rev · 主变体
 
@@ -219,10 +221,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_rev_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_rev_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_rev_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_rev_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_rev_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_rev_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_rev_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_rev_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 17. IntList_append · 主变体
 
@@ -233,10 +235,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_append_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_append_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_append_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_append_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_append_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_append_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_append_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_append_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 18. IntList_append2 · 主变体
 
@@ -247,10 +249,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_append2_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_append2_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_append2_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_append2_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_append2_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_append2_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_append2_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_append2_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 19. IntList_rev_loop · 主变体
 
@@ -261,10 +263,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_rev_loop_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_rev_loop_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_rev_loop_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_rev_loop_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_rev_loop_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_rev_loop_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_rev_loop_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_rev_loop_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 20. IntList_split · 主变体
 
@@ -275,10 +277,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_split_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_split_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_split_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_split_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_split_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_split_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_split_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_split_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 21. IntList_merge · 主变体
 
@@ -289,10 +291,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_merge_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_merge_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_merge_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_merge_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_merge_0` | `{"list":[],"second_list":[1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_merge_1` | `{"list":[1],"second_list":[2,-1]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_merge_2` | `{"list":[2,-1],"second_list":[2147483647,0,-2147483648]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_merge_3` | `{"list":[2147483647,0,-2147483648],"second_list":[]}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 22. IntList_mergesort · 主变体
 
@@ -303,10 +305,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_mergesort_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_mergesort_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_mergesort_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_mergesort_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_mergesort_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_mergesort_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_mergesort_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_mergesort_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 23. refUnsignedInt · 主变体
 
@@ -317,10 +319,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_refUnsignedInt_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_refUnsignedInt_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_refUnsignedInt_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_refUnsignedInt_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_refUnsignedInt_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_refUnsignedInt_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_refUnsignedInt_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_refUnsignedInt_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 24. IntList_length_acc_aux · 主变体
 
@@ -331,10 +333,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_length_acc_aux_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_length_acc_aux_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_length_acc_aux_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_length_acc_aux_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_length_acc_aux_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_length_acc_aux_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_length_acc_aux_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_length_acc_aux_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
 
 ## 25. IntList_length_acc · 主变体
 
@@ -345,7 +347,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `11aff98e_IntList_length_acc_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/tespec/current-executions.json) | [PASS](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_length_acc_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_length_acc_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
-| `11aff98e_IntList_length_acc_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) | [UNKNOWN](../../results/list_all/tespec/current-executions.json) |
+| `11aff98e_IntList_length_acc_0` | `{"list":[],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_length_acc_1` | `{"list":[1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_length_acc_2` | `{"list":[2,-1],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |
+| `11aff98e_IntList_length_acc_3` | `{"list":[2147483647,0,-2147483648],"second_list":null}` | PASS | [PASS](../../results/list_all/fulminate/results.json) | [PASS](../../results/list_all/auto.json) | [PASS](../../results/list_all/auto.json) |

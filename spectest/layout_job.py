@@ -214,6 +214,15 @@ def _compile_auto_libraries(depdir, build, runtime, modules, other_runtime):
 
 
 def _prepare_libraries(inventory, modules, layout, depdir, build, runtime, compiler):
+    # A source bundle may contain a layout emitted for a different compiler
+    # revision. Rebuild its generated module, keeping the notation semantics.
+    prebound = "GeneratedLayout" in inventory
+    if prebound:
+        canonical = Path(__file__).resolve().parents[1] / "runtime/tespec/LayoutAddress.v"
+        if inventory.get("LayoutAddress", {}).get("sha256") != _sha256(canonical):
+            raise JobError("different layout address semantics")
+        inventory = {n: d for n, d in inventory.items()
+                     if n not in {"GeneratedLayout", "LayoutAddress"}}
     sources = {}
     imports = {}
     for name, dep in inventory.items():
@@ -266,7 +275,8 @@ def _prepare_libraries(inventory, modules, layout, depdir, build, runtime, compi
                         "predicate library and target use different memory rules: "
                         + name
                     )
-                text = elaborate_library(text, check_address_aliases=True)
+                if not (prebound and "GeneratedLayout" in imports[name]):
+                    text = elaborate_library(text, check_address_aliases=True)
         elif "staged" not in dep:
             continue
         module = names.get(name, name)
@@ -371,7 +381,8 @@ def auto_layout_modules(job_path):
         staged = _stage_source_coq_dependencies(source, source, config.qcip_root, Path(tmp), text, runtime,
                                                 include_dirs=config.include_dirs)
         return sorted({d["module"] for d in [*staged, *runtime]
-                       if _uses_field_addresses(Path(d["source"]).read_text())})
+                       if _uses_field_addresses(Path(d["source"]).read_text())
+                       or "GeneratedLayout" in _coq_required_modules(Path(d["source"]).read_text())})
 
 
 def auto_compiler():

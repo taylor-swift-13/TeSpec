@@ -1,10 +1,12 @@
 # ref_greater
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/ref_greater/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/ref_greater/auto.json) · [历史结果和成本](../../results/ref_greater/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 5 个函数配对、30 行输入，去重后有 30 个 QCP 输入。主程序验证结果为 CN [客户端资源被拒](../../results/ref_greater/cn/results.json)，QCP [内核通过（含库假设）](../../results/ref_greater/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 60 次，符合预期 60 次，其中 inline 30 次、modular 30 次。执行器报告执行结束 60 次。Fulminate 按配对行统计，符合预期 30/30。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. ref_greater · 主变体
 
@@ -15,12 +17,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `exact_bounded_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_bounded_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_bounded_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_bounded_3` | `2147483648` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_bounded_4` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_bounded_5` | `4294967295` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
+| `exact_bounded_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_bounded_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_bounded_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_bounded_3` | `2147483648` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_bounded_4` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_bounded_5` | `4294967295` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
 
 ## 2. ref_greater
 
@@ -31,12 +33,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `exact_implicit_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_implicit_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_implicit_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_implicit_3` | `2147483648` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_implicit_4` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `exact_implicit_5` | `4294967295` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
+| `exact_implicit_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_implicit_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_implicit_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_implicit_3` | `2147483648` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_implicit_4` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `exact_implicit_5` | `4294967295` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
 
 ## 3. ref_greater
 
@@ -47,12 +49,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `strict_bounded_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_bounded_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_bounded_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_bounded_3` | `2147483647` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_bounded_4` | `4294967293` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_bounded_5` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
+| `strict_bounded_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_bounded_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_bounded_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_bounded_3` | `2147483647` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_bounded_4` | `4294967293` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_bounded_5` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
 
 ## 4. ref_greater
 
@@ -63,12 +65,12 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `strict_implicit_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_implicit_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_implicit_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_implicit_3` | `2147483647` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_implicit_4` | `4294967293` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `strict_implicit_5` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
+| `strict_implicit_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_implicit_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_implicit_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_implicit_3` | `2147483647` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_implicit_4` | `4294967293` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `strict_implicit_5` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
 
 ## 5. ref_greater_abstract
 
@@ -79,9 +81,9 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `weak_ge_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `weak_ge_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `weak_ge_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `weak_ge_3` | `2147483647` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `weak_ge_4` | `4294967293` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
-| `weak_ge_5` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) | [PASS](../../results/ref_greater/tespec/current-executions.json) |
+| `weak_ge_0` | `0` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `weak_ge_1` | `1` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `weak_ge_2` | `5` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `weak_ge_3` | `2147483647` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `weak_ge_4` | `4294967293` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |
+| `weak_ge_5` | `4294967294` | PASS | [PASS](../../results/ref_greater/fulminate/results.json) | [PASS](../../results/ref_greater/auto.json) | [PASS](../../results/ref_greater/auto.json) |

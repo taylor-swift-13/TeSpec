@@ -282,6 +282,44 @@ class NativeExecutionStrategyTests(unittest.TestCase):
         kind = "contract-use" if kind == "contract-sample" else kind
         self.assertTrue(any(event.get("kind") == kind for event in case["abstraction_events"]), case)
 
+    def test_compact_boolean_product_still_checks_each_input(self):
+        names = [f"flag{i}" for i in range(7)]
+        declarations = ", ".join("int " + k for k in names)
+        guards = " && ".join(f"({k} == 0 || {k} == 2)" for k in names)
+        source = (
+            f"int sample({declarations})\n"
+            f"/*@ Require {guards} && emp Ensure __return == flag0 && emp */\n"
+            "{ return flag0; }"
+        )
+        for value, expected, entry in ((2, "PASS", "SAT"), (1, "FAIL", "UNSAT")):
+            args = dict.fromkeys(names, 2)
+            args[names[-1]] = value
+            case, _ = self.run_source(source, "inline", "all-boundaries", arguments=args)
+            self.assertEqual((case["status"], case["precondition_result"]), (expected, entry))
+
+    def test_distinct_owned_cells_and_aliased_call_are_distinguished(self):
+        source = """
+void verify_pair(int *p, int *q)
+/*@ Require data_at(p,int,3) * data_at(q,int,3)
+    Ensure data_at(p,int,3) * data_at(q,int,3) */;
+int sample(void)
+/*@ Require emp Ensure __return == 0 && emp */
+{
+    int x = 3;
+    int y = 3;
+    verify_pair(&x, ARG);
+    return 0;
+}"""
+        for strategy in ("inline", "modular"):
+            for arg, expected in (("&y", "PASS"), ("&x", "FAIL")):
+                with self.subTest(strategy=strategy, arg=arg):
+                    case, _ = self.run_source(
+                        source.replace("ARG", arg), strategy, "all-boundaries"
+                    )
+                    self.assertEqual(case["status"], expected)
+                    invalid = [v["kind"] for v in case["vc_results"] if v["status"] == "INVALID"]
+                    self.assertEqual(invalid, ["callee-require"] if arg == "&x" else [])
+
     def test_symbolic_modular_keeps_range_and_all_original_obligations(self):
         source = (
             "int external(void) /*@ Require emp Ensure "

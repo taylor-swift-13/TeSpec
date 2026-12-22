@@ -2,6 +2,8 @@
 import hashlib
 from pathlib import Path
 import re
+import shutil
+import sys
 import tempfile
 import time
 
@@ -42,7 +44,7 @@ def alignment_proof_source(source, layout):
             continue
         # Restrict replacement to the tactics emitted in an opaque alignment proof.
         # A Defined/Admitted terminator or a following declaration must never be swallowed.
-        tactic = r"(?:intros\.|unfold \w+\.|sep_apply [^.\n]+\.|replace [^.\n]+ by\s+\(simpl_nonptr_sizeof; ring\)\.|cancel\.)"
+        tactic = r"(?:intros\.|unfold \w+\.|sep_apply [^.\n]+\.|replace [^.\n]+ by\s+\((?:simpl_nonptr_sizeof|cbn \[sizeof_front_end_type\]); ring\)\.|cancel\.)"
         if not re.fullmatch(r"(?:\s*" + tactic + r")+\s*", lemma["body"]):
             continue
         cells = definition[1].split("**")
@@ -99,7 +101,9 @@ def recheck(context, manifest, compiler):
         args = [*compiler, "-q", *_coq_load_path_args(Path(manifest["qcip_root"])/"SeparationLogic", root)]
         def compile_file(path):
             rss = root / "coqc.rss"
-            error = compile_unit(["/usr/bin/time", "-q", "-f", "%M", "-o", str(rss), *args], root, path)
+            timer = shutil.which("gtime" if sys.platform == "darwin" else "/usr/bin/time")
+            prefix = [timer, "-q", "-f", "%M", "-o", str(rss)] if timer else []
+            error = compile_unit([*prefix, *args], root, path)
             if rss.exists() and rss.read_text().strip().isdigit():
                 peak.append(int(rss.read_text().strip()))
             return error

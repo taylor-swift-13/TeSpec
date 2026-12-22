@@ -1,10 +1,12 @@
 # queue_all
 
-[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [结果和成本](../../results/queue_all/result-cost.md) · [统计口径](../../cn-qcp/README.md)
+[全部题目](../../README.md) · [配对计划](evaluation-plan.json) · [本轮 Auto 回执](../../results/queue_all/auto.json) · [历史结果和成本](../../results/queue_all/result-cost.md) · [统计口径](../../cn-qcp/README.md)
 
 本组有 10 个函数配对、34 行输入，去重后有 34 个 QCP 输入。主程序验证结果为 CN [原模块被拒](../../results/queue_all/cn/results.json)，QCP [待证明](../../results/queue_all/qcp/results.json)。
 
-预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。后三列为归档实测。点击状态查看回执，具体行号和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
+Auto 按输入与策略去重，共 68 次，符合预期 68 次，其中 inline 34 次、modular 34 次。执行器报告执行结束 68 次。Fulminate 按配对行统计，符合预期 34/34。
+
+预期相同时只写一次，分列时依次为 Fulminate、TeSpec inline、TeSpec modular。Fulminate 沿用归档，TeSpec 两列来自同一批 Auto 重跑。点击状态查看回执，原因和故障码见[输入表](../../cn-qcp/cases.csv)。带链接的输入使用专用 QCP 源文件。出处标有“有修改”表示当前文件与来源文件字节不同。
 
 ## 1. push_induction
 
@@ -15,10 +17,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `24820f92_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `24820f92_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| [`24820f92_push_induction_2`](../../programs/queue_all/variants/qcp_existing_24820f920e1acd20ba09/tests/finite-heap/queue_push_induction.qcp.c) | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| [`24820f92_push_induction_3`](../../programs/queue_all/variants/qcp_existing_24820f920e1acd20ba09/tests/finite-heap/queue_push_induction.qcp.c) | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `24820f92_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `24820f92_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| [`24820f92_push_induction_2`](../../programs/queue_all/variants/qcp_existing_24820f920e1acd20ba09/tests/finite-heap/queue_push_induction.qcp.c) | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| [`24820f92_push_induction_3`](../../programs/queue_all/variants/qcp_existing_24820f920e1acd20ba09/tests/finite-heap/queue_push_induction.qcp.c) | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
 
 ## 2. IntQueue_push_induction
 
@@ -29,10 +31,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `24820f92_IntQueue_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `24820f92_IntQueue_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `24820f92_IntQueue_push_induction_2` | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `24820f92_IntQueue_push_induction_3` | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `24820f92_IntQueue_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `24820f92_IntQueue_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `24820f92_IntQueue_push_induction_2` | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `24820f92_IntQueue_push_induction_3` | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
 
 ## 3. IntQueue_empty
 
@@ -43,7 +45,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `e603e457_IntQueue_empty_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `e603e457_IntQueue_empty_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
 
 ## 4. IntQueue_pop
 
@@ -54,10 +56,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `e603e457_IntQueue_pop_0` | `{"sequence":[1],"payload":1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `e603e457_IntQueue_pop_1` | `{"sequence":[2,-1],"payload":2}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `e603e457_IntQueue_pop_2` | `{"sequence":[2147483647,0,-2147483648],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `e603e457_IntQueue_pop_3` | `{"sequence":[-2147483648],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `e603e457_IntQueue_pop_0` | `{"sequence":[1],"payload":1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `e603e457_IntQueue_pop_1` | `{"sequence":[2,-1],"payload":2}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `e603e457_IntQueue_pop_2` | `{"sequence":[2147483647,0,-2147483648],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `e603e457_IntQueue_pop_3` | `{"sequence":[-2147483648],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
 
 ## 5. IntQueue_push
 
@@ -68,10 +70,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `e603e457_IntQueue_push_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `e603e457_IntQueue_push_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `e603e457_IntQueue_push_2` | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `e603e457_IntQueue_push_3` | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `e603e457_IntQueue_push_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `e603e457_IntQueue_push_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `e603e457_IntQueue_push_2` | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `e603e457_IntQueue_push_3` | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
 
 ## 6. push_induction · 主变体
 
@@ -82,10 +84,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `774d9e08_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `774d9e08_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| [`774d9e08_push_induction_2`](../../programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/tests/finite-heap/queue_corrected.qcp.c) | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| [`774d9e08_push_induction_3`](../../programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/tests/finite-heap/queue_corrected.qcp.c) | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `774d9e08_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `774d9e08_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| [`774d9e08_push_induction_2`](../../programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/tests/finite-heap/queue_corrected.qcp.c) | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| [`774d9e08_push_induction_3`](../../programs/queue_all/variants/qcp_existing_774d9e08f9926ca23e73/tests/finite-heap/queue_corrected.qcp.c) | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
 
 ## 7. IntQueue_empty · 主变体
 
@@ -96,7 +98,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `774d9e08_IntQueue_empty_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `774d9e08_IntQueue_empty_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
 
 ## 8. IntQueue_pop · 主变体
 
@@ -107,10 +109,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `774d9e08_IntQueue_pop_0` | `{"sequence":[1],"payload":1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `774d9e08_IntQueue_pop_1` | `{"sequence":[2,-1],"payload":2}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `774d9e08_IntQueue_pop_2` | `{"sequence":[2147483647,0,-2147483648],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `774d9e08_IntQueue_pop_3` | `{"sequence":[-2147483648],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `774d9e08_IntQueue_pop_0` | `{"sequence":[1],"payload":1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `774d9e08_IntQueue_pop_1` | `{"sequence":[2,-1],"payload":2}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `774d9e08_IntQueue_pop_2` | `{"sequence":[2147483647,0,-2147483648],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `774d9e08_IntQueue_pop_3` | `{"sequence":[-2147483648],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
 
 ## 9. IntQueue_push_induction · 主变体
 
@@ -121,10 +123,10 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `774d9e08_IntQueue_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `774d9e08_IntQueue_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `774d9e08_IntQueue_push_induction_2` | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `774d9e08_IntQueue_push_induction_3` | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `774d9e08_IntQueue_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `774d9e08_IntQueue_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `774d9e08_IntQueue_push_induction_2` | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `774d9e08_IntQueue_push_induction_3` | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
 
 ## 10. push_induction
 
@@ -135,7 +137,7 @@
 
 | 输入 ID | 输入值 | 预期 | Fulminate | TeSpec inline | TeSpec modular |
 | --- | --- | --- | --- | --- | --- |
-| `1be32f3d_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| `1be32f3d_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| [`1be32f3d_push_induction_2`](../../programs/queue_all/variants/qcp_existing_1be32f3d3f9a7e3fda7d/tests/finite-heap/push_induction.qcp.c) | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
-| [`1be32f3d_push_induction_3`](../../programs/queue_all/variants/qcp_existing_1be32f3d3f9a7e3fda7d/tests/finite-heap/push_induction.qcp.c) | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/tespec/current-executions.json) | [PASS](../../results/queue_all/tespec/current-executions.json) |
+| `1be32f3d_push_induction_0` | `{"sequence":[],"payload":7}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| `1be32f3d_push_induction_1` | `{"sequence":[1],"payload":-2147483648}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| [`1be32f3d_push_induction_2`](../../programs/queue_all/variants/qcp_existing_1be32f3d3f9a7e3fda7d/tests/finite-heap/push_induction.qcp.c) | `{"sequence":[2,-1],"payload":2147483647}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |
+| [`1be32f3d_push_induction_3`](../../programs/queue_all/variants/qcp_existing_1be32f3d3f9a7e3fda7d/tests/finite-heap/push_induction.qcp.c) | `{"sequence":[2147483647,0,-2147483648],"payload":-1}` | PASS | [PASS](../../results/queue_all/fulminate/results.json) | [PASS](../../results/queue_all/auto.json) | [PASS](../../results/queue_all/auto.json) |

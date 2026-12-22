@@ -90,6 +90,17 @@ class ParentModelTests(unittest.TestCase):
             solver.from_string(result[key])
             self.assertEqual(solver.check(), z3.sat)
 
+    def test_cancelled_array_binder_is_scoped_to_the_original_arm(self):
+        arms = self.weak_arms()
+        arms[1] = 'forall (r: Z), TT && emp |-- “ (r = 0) ” && emp'
+        model = self.solve(arms)
+        self.assertIsNotNone(model)
+        self.assertEqual(len(model["list_witnesses"]["xs"]), 2)
+        arms[1] = 'forall (r: Z), TT && emp |-- “ (r = r) ” && emp'
+        self.assertIsNone(self.solve(arms))
+        arms[1] = 'forall (r: Z) (xs: Z), TT && emp |-- “ (xs = 0) ” && emp'
+        self.assertIsNone(self.solve(arms))
+
     def test_one_true_parent_branch_prevents_refutation(self):
         same = arrays() + " ** " + cell()
         arms = self.weak_arms()

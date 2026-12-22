@@ -110,13 +110,20 @@ class PairedCatalogTests(unittest.TestCase):
         self.assertEqual(len(executions), 3056)
         self.assertEqual(len(reused), 6)
         self.assertEqual(sum(x["fulminate_relinked"] for x in self.cases), 36)
-        self.assertTrue(
-            any(
-                c["actual_tespec_inline"] == "UNKNOWN"
-                and c["expected_tespec_inline"] == "PASS"
-                for c in self.cases
-            )
-        )
+        actual = self.index["primary"]["auto"]
+        self.assertEqual(actual["executions"], len(executions))
+        flags = {}
+        for row in self.cases:
+            for mode in ("inline", "modular"):
+                key = row["qcp_input_id"], mode
+                hit = row["actual_tespec_" + mode] == row["expected_tespec_" + mode]
+                if row["actual_tespec_" + mode] == "CRASH":
+                    hit = hit and row["fault_" + mode] == row["expected_fault"]
+                self.assertEqual(row["match_" + mode], hit)
+                self.assertEqual(flags.setdefault(key, hit), hit)
+        self.assertEqual(sum(flags.values()), actual["matches"])
+        self.assertEqual(actual["archive"]["matches"], 2968)
+        self.assertEqual(actual["archive"]["mismatches"], {"ERROR": 60, "UNKNOWN": 27, "PASS": 1})
 
     def test_ambiguous_or_mismatched_receipts_are_rejected(self):
         item = {"variant": "cn", "case": "id", "initial": 0, "actual": "PASS"}
