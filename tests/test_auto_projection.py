@@ -51,7 +51,10 @@ class ClosureTests(unittest.TestCase):
     def test_index_only_suggests_lemmas_from_direct_frozen_imports(self):
         with tempfile.TemporaryDirectory() as tmp:
             proof = Path(tmp) / "Library.v"
-            proof.write_text("""Lemma relevant : forall i, needle i. Proof. auto. Qed.
+            proof.write_text(r"""Definition step (i : Z) := i > 0.
+                                Definition needle (i : Z) := step i /\ i = 9.
+                                Lemma relevant : needle 9. Proof. cbv. lia. Qed.
+                                Lemma next' : forall i, step i -> step (i + 1). Proof. lia. Qed.
                                 Lemma unrelated : True. Proof. exact I. Qed.""")
             dep = {
                 "source": str(proof),
@@ -70,7 +73,8 @@ class ClosureTests(unittest.TestCase):
             )
             code = imported_tactics(manifest, raw, {"goal": "needle(9)"})
             self.assertIn("eapply Library.relevant", code)
-            self.assertNotIn("eapply Hidden", code)
+            self.assertIn("use_step Library.next'", code)
+            self.assertNotIn("Hidden.", code)
             self.assertNotIn("unrelated", code)
             proof.write_text("Lemma replacement : True.")
             with self.assertRaises(ValueError):

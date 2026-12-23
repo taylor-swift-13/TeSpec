@@ -257,6 +257,59 @@ int update(int *p, int delta, int value)
             "vc": case["vc_results"][0],
         }
 
+    def symbolic_query(self, second):
+        source = Path(self.native["results"][1]["vc"]["files"]["goal"]).read_text()
+        root = "sample_return_wit_1"
+        head = "forall (k : Z) (PreH1 : 1 < k) (PreH2 : k < 9), TT && emp |-- "
+        arms = [f"({head}“ {fact} ” && emp)" for fact in ("k <= 7", second)]
+        source, count = re.subn(
+            rf"(?ms)^Definition {root}\s*:=.*?\.(?=\s|$)",
+            lambda _: f"Definition {root} := " + r" \/ ".join(arms) + ".",
+            source,
+        )
+        self.assertEqual(count, 1)
+        case, record = self.frozen_case(source)
+        case.update(
+            assertion_vc=True,
+            execution_strategy="modular",
+            result_scope="contract-and-invariant-symbolic",
+            instance={"entry_confirmed": True, "complete": False},
+        )
+        record["local_semantics"] = "same-program-environment/v1"
+        record["vc"].update(
+            kind="entailment",
+            path="PROP[1 < k; k < 9]LOCAL[Temp x a; Temp x b]SEP[]",
+            goal="PROP[k <= 7]LOCAL[Temp x b; Temp x a]SEP[]",
+        )
+        return case, record
+
+    def test_symbolic_counterexample_needs_every_guard_and_alternative(self):
+        case, record = self.symbolic_query("k = 2")
+        diagnostic = {}
+        proof = refute_original_decide(case, record, 10000, diagnostics=diagnostic)
+        self.assertIsNotNone(proof, diagnostic)
+        self.assertEqual(proof["certificate"], "KERNEL_CHECKED")
+        self.assertEqual(proof["counterexample"]["bindings"]["k"]["value"], 8)
+        case, record = self.symbolic_query("k < 9")
+        self.assertIsNone(refute_original_decide(case, record, 10000))
+
+    def test_symbolic_refutation_rejects_changed_scope_and_missing_entry(self):
+        case, record = self.symbolic_query("k = 2")
+        for alternative in (
+            dict(case, assertion_vc=False),
+            dict(case, instance={"entry_confirmed": False}),
+            dict(case, sampling_events=[{"kind": "contract-sample"}]),
+            dict(case, execution_completed=False),
+        ):
+            self.assertIsNone(refute_original_decide(alternative, record, 10000))
+        for goal in (
+            "PROP[]LOCAL[Temp x a]SEP[]",
+            "PROP[]LOCAL[Temp x a; Temp x a]SEP[]",
+            "PROP[]LOCAL[Temp x b; Temp x a]SEP[store(p, k, signed int)]",
+        ):
+            changed = dict(record, vc=dict(record["vc"], goal=goal))
+            self.assertIsNone(refute_original_decide(case, changed, 10000))
+
     def test_one_refuted_arm_or_root_is_insufficient(self):
         source = Path(self.native["results"][1]["vc"]["files"]["goal"]).read_text()
         root = "sample_return_wit_1"

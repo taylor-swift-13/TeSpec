@@ -38,17 +38,50 @@ Ltac empty_equations :=
 
 (* Read the ordered scalar payload directly from the antecedent. Pointer
    fields are checked separately by matching addresses in the folded heap. *)
-Ltac payload heap tail :=
+Ltac payload concrete heap tail :=
   lazymatch heap with
-  | ?l ** ?r => let rest := payload r tail in payload l rest
-  | naive_C_Rules.store_int _ ?v => constr:((v :: tail)%list)
+  | ?l ** ?r => let rest := payload concrete r tail in payload concrete l rest
+  | naive_C_Rules.store_int ?a ?v =>
+    lazymatch concrete with
+    | true => lazymatch a with Z.pos _ => constr:((v :: tail)%list) | _ => tail end
+    | false => constr:((v :: tail)%list)
+    end
   | _ => tail
   end.
+(* Match constructor arguments by equality, then recover existential
+   addresses from pointer cells. The final entailment checks all frames. *)
+Ltac align_fields :=
+ repeat match goal with
+ | |- ?l |-- ?r =>
+   match r with context [naive_C_Rules.store_ptr ?a ?v] =>
+     is_evar v;
+     match l with context [naive_C_Rules.store_ptr a ?w] => unify v w end
+   end
+ end.
+Ltac unpack_node :=
+ lazymatch goal with
+ | |- ?pred ?p ?t |-- @naive_C_Rules.exp ?T _ =>
+    let U := type of t in unify U T; is_var t;
+    destruct t; cbn [pred]; Intros; try contradiction;
+    repeat match goal with |- @naive_C_Rules.exp ?A ?b |-- _ => let u:=fresh in Intros u end;
+    repeat (apply naive_C_Rules.exp_exp_right; eexists);
+    match goal with |- context [@eq T ?x ?y] => unify x y end;
+    align_fields; entailer!
+ end.
+Ltac pack_node :=
+ lazymatch goal with
+ | |- ?heap |-- @naive_C_Rules.exp ?T _ =>
+    let values := payload true heap (@nil Z) in
+    let node := constr:(ltac:(FIELDS) : T) in Exists node;
+    lazymatch goal with |- _ |-- ?a && (?b ** ?pred ?p node) => cbn [pred] end;
+    slots; repeat pointer_witness; entailer!; try discriminate; try lia;
+    unfold naive_C_Rules.derivable1, naive_C_Rules.truep; intros; exact Coq.Init.Logic.I
+ end.
 Ltac rebuild_payload :=
   try entailer!;
   lazymatch goal with
   | |- ?l |-- _ =>
-    let values := payload l (@nil Z) in
+    let values := payload false l (@nil Z) in
     lazymatch values with
     | _ :: _ =>
       unfold_head; slots;
@@ -134,6 +167,7 @@ Ltac symbolic_goal :=
     normalize_context;
     first [solve [progress empty_equations;
                   first [discriminate | contradiction | solve [cbn; entailer!] | observed_return]]
+          | solve [unpack_node] | solve [pack_node]
           | solve [rebuild_payload] | solve [apply_relation] | split_singleton]
   end.
 """.replace("FIELDS", _fields())

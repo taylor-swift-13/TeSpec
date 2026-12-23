@@ -1,12 +1,12 @@
 """Modular frame completion preserves callers' locals without freezing loop values."""
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
-from spectest.core import run_job
 from spectest.auto_route import run_auto
+from spectest.core import run_job
 
 
 class ModularFrameTransferTests(unittest.TestCase):
@@ -27,6 +27,27 @@ class ModularFrameTransferTests(unittest.TestCase):
                                      str(repo / "arxiv/benchmark-support/selection/qcp-migration/simple")]}}))
         native = run_job(job, root / "native", backend="native")
         return native, run_auto(native, root / "auto")
+
+    def test_local_cut_keeps_an_unrelated_recursive_predicate_folded(self):
+        source = """#include "sll_def.h"
+void unchanged(struct list *head)
+/*@ With (xs: list Z) Require sll(head, xs) Ensure sll(head, xs) */
+{
+    struct list *tmp = (void *)0;
+    /*@ sll(tmp, nil) */
+    /*@ Assert tmp == 0 && head == head@pre && sll(tmp, nil) * sll(head, xs) */
+}
+"""
+        native, final = self.run_case(source, "unchanged", [
+            {"id": "nodes", "args": {"head": 8192}, "values": {"xs": [7, 8]}}
+        ])
+        self.assertEqual(final["results"][0]["status"], "PASS")
+        cuts = [
+            vc for vc in native["results"][0]["vc_results"] if vc["kind"] == "entailment"
+        ]
+        self.assertEqual(len(cuts), 2)
+        self.assertIn("sll (8192,", cuts[-1]["path"])
+        self.assertEqual(cuts[-1]["status"], "VALID")
 
     def test_loop_preserves_unmentioned_parameter_cells(self):
         source = (

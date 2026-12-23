@@ -105,6 +105,61 @@ class ActiveSuiteTests(unittest.TestCase):
             summary["inline"]["complete"], sum(int(r["inline_complete"]) for r in rows)
         )
 
+    def test_previous_residuals_include_checked_counterexamples(self):
+        meta = json.loads((suite.ACTIVE / "results.json").read_bytes())
+        with (suite.ACTIVE / "results.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        cohort = [
+            r for r in rows
+            if r["previous_inline"] == "PASS"
+            and r["previous_modular"] == "UNKNOWN"
+            and r["previous_modular_reason"] == "residual_vc_requires_proof"
+        ]
+        self.assertEqual(len(cohort), 38)
+        data = meta["comparison"]["previous_residual_vcs"]
+        self.assertEqual(data["count"], len(cohort))
+        self.assertEqual(data["outcomes"], Counter(r["modular"] for r in cohort))
+        for key, field in (("open", "modular_open_vcs"), ("previous_open", "previous_modular_open_vcs")):
+            total = sum(
+                int(part.split("=")[1]) for r in cohort for part in r[field].split()
+            )
+            self.assertEqual(data[key], total)
+        for status, ids in data["ids"].items():
+            self.assertEqual(ids, [int(r["id"]) for r in cohort if r["modular"] == status])
+        negatives = meta["comparison"]["modular_new_refutations"]
+        self.assertEqual(set(negatives), {str(i) for i in data["ids"]["FAIL"]})
+        self.assertTrue(negatives)
+        for proof in negatives.values():
+            self.assertEqual(proof["certificate"], "KERNEL_CHECKED")
+            self.assertEqual(len(proof["proof_program_sha256"]), 64)
+            self.assertEqual(len(proof["original_goal_sha256"]), 64)
+            self.assertTrue(proof["roots"])
+            self.assertTrue(proof["counterexample"]["bindings"])
+
+    def test_fragment_does_not_change_the_full_denominator(self):
+        meta = json.loads((suite.ACTIVE / "results.json").read_bytes())
+        with (suite.ACTIVE / "results.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        for mode in ("inline", "modular"):
+            profile = meta[mode]["fragment"]
+            labels = Counter(r[mode + "_fragment"] for r in rows)
+            self.assertEqual(sum(labels.values()), 398)
+            self.assertEqual(profile["admission"], labels)
+            included = [r for r in rows if r[mode + "_fragment"] == "finite_linear"]
+            self.assertEqual(Counter(r[mode] for r in included), profile["outcomes"])
+            self.assertNotIn("UNKNOWN", profile["outcomes"])
+            self.assertNotIn("unknown", profile["replay"])
+            self.assertGreater(len(included), 0)
+            self.assertEqual(
+                sum(profile["replay"].values()),
+                sum(int(r[mode + "_replayed_vcs"]) for r in included),
+            )
+            for row in rows:
+                self.assertEqual(
+                    int(row[mode + "_replayed_vcs"]) > 0,
+                    row[mode + "_fragment"] == "finite_linear",
+                )
+
     def test_modular_gap_and_evidence_follow_the_same_rows(self):
         folder = suite.ACTIVE
         stats = json.loads((folder / "results.json").read_bytes())["comparison"]
@@ -115,7 +170,7 @@ class ActiveSuiteTests(unittest.TestCase):
             if r["previous_inline"] == "PASS" and r["previous_modular"] == "UNKNOWN"
         ]
         gap = stats["modular_gap"]
-        self.assertEqual(len(focus), 85)
+        self.assertEqual(len(focus), 67)
         self.assertEqual(gap["previous"], len(focus))
         self.assertEqual(gap["outcomes"], Counter(r["modular"] for r in focus))
         self.assertEqual(

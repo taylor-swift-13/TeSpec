@@ -5,8 +5,10 @@ the unmodified goal, including the original hypotheses and assumption audit.
 """
 
 import re
+from functools import lru_cache
 
 from .auto_definitions import frozen_bytes
+from .auto_induction import induction_tactics
 from .certificates import strip_comments
 
 _TACTICS = r"""
@@ -41,7 +43,7 @@ Ltac finish_leaf :=
         solve [repeat split; repeat rewrite tespec_empty_interval by lia;
                first [assumption|lia|reflexivity|constructor]] |
         solve [use_imports] | solve [split_index; first [reflexivity|lia|vm_compute; easy]]].
-Ltac expand_target :=
+Ltac expand_simple :=
  try left; intros; normalize_context;
  try solve [lazymatch goal with
    | |- naive_C_Rules.derivable1 _ (naive_C_Rules.andp (naive_C_Rules.coq_prop _) (naive_C_Rules.coq_prop _)) =>
@@ -55,6 +57,39 @@ Ltac expand_target :=
  end;
  entailer!; try solve [finish_leaf].
 """
+
+
+@lru_cache(maxsize=16)
+def _module_index(data):
+    """Share syntax only. The caller authenticates the bytes for every VC."""
+    source = strip_comments(data.decode())
+    # A module block needs a qualified name that a text index cannot infer.
+    if re.search(r"(?m)^\s*Module\b", source):
+        return {}, ()
+
+    def symbols(text):
+        return frozenset(re.findall(r"\b\w+\b", text))
+
+    definitions = {
+        name: symbols(body)
+        for name, body in re.findall(
+            r"(?ms)^\s*(?:Definition|Fixpoint)\s+([A-Za-z_]\w*)\b[^.]*?:=(.*?)\.(?=\s|$)",
+            source,
+        )
+    }
+    dependencies = {key: names & definitions.keys() for key, names in definitions.items()}
+    lemmas = []
+    for command in re.split(r"\.(?=\s|$)", source):
+        match = re.fullmatch(
+            r"\s*(?:Theorem|Lemma|Corollary)\s+([A-Za-z_]\w*'*)(?=\s|:)(.*)",
+            command,
+            re.DOTALL,
+        )
+        if match:
+            name, statement = match.groups()
+            conclusion = statement.split("->")[-1].split(",")[-1]
+            lemmas.append((name, statement, symbols(statement), symbols(conclusion)))
+    return dependencies, tuple(lemmas)
 
 
 def imported_tactics(manifest, raw, vc):
@@ -73,30 +108,31 @@ def imported_tactics(manifest, raw, vc):
         )
     )
     candidates = []
+    steps = []
     for dep in manifest["coq_dependencies"] + manifest["runtime_dependencies"]:
         module = dep["module"]
         if module not in direct:
             continue
         data = frozen_bytes(dep.get("staged") or dep["source"], dep["sha256"])
-        source = strip_comments(data.decode())
-        # A module block needs a qualified name that a text index cannot infer.
-        if re.search(r"(?m)^\s*Module\b", source):
-            continue
-        for command in re.split(r"\.(?=\s|$)", source):
-            match = re.fullmatch(
-                r"\s*(?:Theorem|Lemma|Corollary)\s+([A-Za-z_]\w*)\b(.*)",
-                command,
-                re.DOTALL,
-            )
-            if not match:
-                continue
-            conclusion = match[2].split("->")[-1].split(",")[-1]
-            if set(re.findall(r"\b\w+\b", conclusion)) & names:
-                candidates.append(module + "." + match[1])
+        dependencies, lemmas = _module_index(data)
+        # One delta step may expose another local relation in a conjunct.
+        visible = set(names)
+        for name in names & dependencies.keys():
+            visible.update(dependencies[name])
+        for name, statement, symbols, conclusion in lemmas:
+            qualified = module + "." + name
+            if symbols & visible:
+                steps.append((qualified, statement))
+            if conclusion & names:
+                candidates.append(qualified)
     choices = " | ".join(
         "solve [eapply "
         + n
         + "; rewrite_lengths; first [assumption|reflexivity|lia|easy]]"
         for n in list(dict.fromkeys(candidates))[:28]
     )
-    return _TACTICS.replace("IMPORTS", choices or "fail")
+    return (
+        _TACTICS.replace("IMPORTS", choices or "fail")
+        + induction_tactics(steps, names)
+        + "Ltac expand_target := first [solve [timeout 2 induction_step] | expand_simple].\n"
+    )

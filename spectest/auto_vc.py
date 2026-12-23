@@ -1,17 +1,18 @@
 """Decide residual path VCs and retain reproducible per-obligation Auto evidence."""
 
-from copy import deepcopy
 import hashlib
 import json
 import re
+from copy import deepcopy
 
 
 def solve_heap(record, timeout_ms, *, prefer_witnesses=False):
     """Use the same importer, instance search, timeout recovery and replay for every path."""
     import z3
+
+    from .auto_heap_witnesses import check_cell_witnesses
     from .heap_encoding import Unsupported
     from .qcp_import import import_record
-    from .auto_heap_witnesses import check_cell_witnesses
 
     ir = import_record(
         record, check_mode=record.get("check_mode"),
@@ -74,6 +75,22 @@ def _has_unmapped_local_scope(obligation: dict) -> bool:
     return any(left - right for left in pre for right in post)
 
 
+def path_record(layout, obligation):
+    """Attach the native check mode before importing a path or replaying it."""
+    record = {"layout": layout, "vc": obligation}
+    # Modes follow the native witness solver, not an execution event or
+    # whole-group count: full entailment is exact; partial matching allows
+    # a frame; safety goals are pure (the importer checks their shape).
+    kind = obligation.get("kind")
+    modes = {
+        "return": "exact", "entailment": "exact", "which_implies": "exact",
+        "partial_solve": "frame", "safety": "frame",
+    }
+    if kind in modes:
+        record.update(check_mode=modes[kind], local_semantics="same-program-environment/v1")
+    return record
+
+
 def _refine_records(original, layout, artifact_dir, timeout_ms, solver, info):
     """Decide copied path formulas and preserve the original per-VC evidence."""
     refined = deepcopy(original)
@@ -81,22 +98,12 @@ def _refine_records(original, layout, artifact_dir, timeout_ms, solver, info):
     for index, obligation in enumerate(original):
         if obligation.get("status") != "UNKNOWN":
             continue
-        record = {"layout": layout, "vc": obligation}
-        # Modes follow the native witness solver, not an execution event or
-        # whole-group count: full entailment is exact; partial matching allows
-        # a frame; safety goals are pure (the importer checks their shape).
-        kind = obligation.get("kind")
-        modes = {
-            "return": "exact", "entailment": "exact", "which_implies": "exact",
-            "partial_solve": "frame", "safety": "frame",
-        }
-        if kind in modes:
-            record.update(check_mode=modes[kind], local_semantics="same-program-environment/v1")
+        record = path_record(layout, obligation)
         # Dependency errors, parser failures and SMT failures must never be
         # interpreted as invalid bindings or discard the existing ITP task.
         try:
             decision = solver(record, timeout_ms)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - preserve unresolved VCs across backend errors
             decision = {
                 "status": "UNKNOWN",
                 "reason": "backend_error:" + type(error).__name__ + ":" + str(error),

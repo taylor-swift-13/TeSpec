@@ -308,6 +308,61 @@ Definition obligation := forall (p x y z : Z),
         invalid = self.compile_goal(original.replace("p x y z.", "p x z y.") + program)
         self.assertNotEqual(invalid.returncode, 0)
 
+    def test_recursive_fold_and_unfold_follow_the_same_links(self):
+        original = """Inductive chain := stop | link (v : Z) (tail : chain).
+Fixpoint node (p : Z) (c : chain) : Assertion :=
+  match c with
+  | stop => “ p = 0 ” && emp
+  | link v rest => EX q : Z, “ p <> 0 ” &&
+     (p # Int |-> v ** (p+4) # Ptr |-> q ** node q rest)
+  end.
+Definition pack := 128 # Int |-> 7 ** 132 # Ptr |-> 0
+  |-- EX c : chain, “ 128 <> 0 ” && (TT ** node 128 c).
+Definition unpack := forall (p : Z) (c : chain), p <> 0 ->
+  node p c |-- EX t : chain, EX n : Z, EX q : Z,
+    “ c = link n t ” && (p # Int |-> n ** (p+4) # Ptr |-> q ** node q t).
+"""
+        program = bound_post_program(["pack", "unpack"], [], {}, {}, check_return=False)
+        valid = self.compile_goal(original + program)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        _verified_assumptions(valid.stdout, 2)
+        for changed in (
+            original.replace("132 # Ptr |-> 0", "132 # Ptr |-> 144"),
+            original.replace("p <> 0 ->", "True ->"),
+        ):
+            self.assertNotEqual(self.compile_goal(changed + program).returncode, 0)
+
+    def test_symbolic_prefix_requires_uniform_values_and_preserves_the_heap(self):
+        from spectest.auto_decide import _TACTICS, _audited_program
+        from spectest.auto_imported_facts import imported_tactics
+
+        original = """Definition claim := forall (i : Z), 0 <= i -> i <= 4 ->
+  64 # Int |-> i |-- “ sum (sublist 0 i (3 :: 3 :: 3 :: 3 :: nil)) = i * 3 ”
+    && (64 # Int |-> i).
+"""
+        header = (
+            b"From SimpleC.Verification Require Import VCPrelude.\n"
+            b"Import naive_C_Rules.\nRequire Import LocalRules.\n"
+        )
+        imported = imported_tactics(
+            {"coq_dependencies": [], "runtime_dependencies": []},
+            header,
+            {"goal": "sum(l)"},
+        )
+        program = _audited_program(
+            _TACTICS + imported,
+            ["Lemma checked_0 : claim. Proof. unfold claim. solve [induction_step]. Qed.\n"],
+            1,
+        )
+        valid = self.compile_goal(original + program)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        _verified_assumptions(valid.stdout, 1)
+        for changed in (
+            original.replace("3 :: 3", "3 :: 5", 1),
+            original.replace("64 # Int |-> i).", "64 # Int |-> 4)."),
+        ):
+            self.assertNotEqual(self.compile_goal(changed + program).returncode, 0)
+
     def test_checked_type_cannot_be_replaced_by_another_equality(self):
         checks = size_checks({"width": ("Local.width", "Packet", 8)})
         header = """Module Local.
