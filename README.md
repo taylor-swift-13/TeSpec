@@ -2,18 +2,17 @@
 
 # TeSpec
 
-### Concrete specification testing for QCP-annotated C
+### Testing QCP contracts before and after implementation
 
-输入 **C implementation + QCP spec**、spec 引用的 **Coq definitions /
-strategies**，可以从 **Require** 自动构造一组输入，也可以提供 **binds**。逐例返回
-`PASS / FAIL / CRASH / UNKNOWN / ERROR / INVALID`。
+只给 **QCP 函数声明**就能检查一个结果是否允许，或自动寻找同一入口的两种合法结果。
+有函数体时，可以再用 **inline** 和 **modular** 检查实现及其内部断言。
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Coq 8.20.1](https://img.shields.io/badge/Coq-8.20.1-7C3AED)](https://coq.inria.fr/)
 [![Automation](https://img.shields.io/badge/Automation-QCP%20%2B%20SMT-0E7490)](#结果解释)
 [![Core](https://img.shields.io/badge/Core-model--free-334155)](#结果解释)
 
-[`测试一道新题`](#测试一道新题) ·
+[`只测声明`](docs/contract-testing.md) · [`论文`](paper/main.pdf) · [`测试一道新题`](#测试一道新题) ·
 [`命令行接口`](#命令行接口) ·
 [`Binds`](#binds-输入) ·
 [`完整参考`](docs/usage-reference.md) ·
@@ -22,6 +21,17 @@ strategies**，可以从 **Require** 自动构造一组输入，也可以提供 
 </div>
 
 ---
+
+## 只有函数声明时
+
+```sh
+python3 -m pip install -e .
+python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/vary
+```
+
+这个[声明](examples/contracts/observations.c)要求返回读到的值。Auto 在没有实参和内存的情况下，找到两种返回值相同但终态内容不同的合法结果。详见[规约测试](docs/contract-testing.md)和[逐项实验](regression/qcp-398/contracts.csv)。
+
+## 有函数体时
 
 TeSpec 先检查实例化的 Require 是否可满足，再检查安全性和 Ensure。输入可以留空、只填一部分或全部指定。只有 inline 的完整轨迹包含实测返回值和终态。
 
@@ -79,7 +89,7 @@ inline 可独立打开任一项或同时打开两项，检查保留当前执行�
 Auto 报告的 `results[i].support` 给出每组绑定的[核心支持范围和具体原因](docs/auto.md#自动判定的核心范围)。`status` 表示执行判定，`support.status` 区分完整支持、语言限制、证据缺失和资源超限。
 
 
-`python3 -m spectest routes job.json --output-dir out/test` 默认只对原生未决输入运行 Auto。双路线评测显式加 `--route both`，Auto 和 ITP 依次处理同一份原生执行的剩余义务。只重放已有证明可用 `--route itp --itp-replay-only`。各路线的结果和成本保存在输出目录的 `routes.json`。[独立路线与统计口径](docs/auto.md#auto-与-itp-的独立对照)
+`python3 -m spectest routes job.json --output-dir out/test` 默认只对原生未决输入运行 Auto。按需兜底加 `--itp-fallback`，仅把 Auto 仍为 UNKNOWN 的输入交给 ITP。双路线评测显式加 `--route both`，Auto 和 ITP 依次处理同一份原生执行的剩余义务。只重放已有证明可用 `--route itp --itp-replay-only`。各路线的结果和成本保存在输出目录的 `routes.json`。[独立路线与统计口径](docs/auto.md#auto-与-itp-的独立对照)
 
 ## 使用流程
 

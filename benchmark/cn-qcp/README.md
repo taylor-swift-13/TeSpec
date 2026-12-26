@@ -2,6 +2,27 @@
 
 [基准首页](../README.md) · [程序组](groups.csv) · [函数配对](pairs.csv) · [逐输入实测](cases.csv) · [Auto 重放对比](../results/auto.md) · [历史成本](../results/group-result-cost-index.md)
 
+## 2026-12-27 独立重跑
+
+[本版逐输入回执](auto-20261227.csv) 按 `qcp_input_id` 和 `strategy` 索引。下方的 cases.csv 和分组回执保留旧版记录。新结果使用同一份计划的 1,528 份不同 QCP 输入，每种策略运行一次，打开两类边界检查。45 组中 28 组全部符合预期，17 组至少有一次 UNKNOWN。
+
+| 执行策略 | PASS | FAIL | CRASH | UNKNOWN | 符合计划 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| inline | 769 | 385 | 32 | 342 | 1,186 |
+| modular | 902 | 403 | 38 | 185 | 1,343 |
+
+全部 2,529 次确定判定均符合 QCP 计划，故障还要匹配规定的诊断。527 次未决包括结构体按值传参缺少候选 300、外部调用 98、入口未确认 58、规约绑定 41、返回值未确定 14、执行未完成 8、调用权限 6、剩余 VC 2。仅对这 527 次用改动前的版本重新运行，每次仍为 UNKNOWN 且原因相同。其余行的 `previous_*` 留空。前端没有生成可执行源码时，`executed_source_sha256` 留空，保留原始源码、输入、作业和报告摘要。
+
+与 Fulminate 比较时按 `qcp_input_id` 连接 cases.csv，保留 `scope=source_reviewed` 的 1,505 行，含 1,493 个不同的 QCP 输入。Fulminate 使用已归档记录。inline 确定的 1,181 行中有 1,172 行一致，modular 确定的 1,320 行中有 1,311 行一致。两种策略在同样的 9 行出现差异。对照工具的一致率和 QCP 计划符合率分开计算。
+
+本版使用 macOS Arm64 Release 执行器 `6f565c3c`，二进制 SHA-256 为 `edd143bb9cdc92dd9e776e788eed618ae68f77bcf127b4a23f60634ce0089f55`。对照为 TeSpec `74e5385aa7` 配执行器 `b4fe8f2d`，二进制 SHA-256 为 `6dc52dc5527d581845a5fbe06b78a93300584e0e12b02b89c0c26a9123e70a50`。运行库源码摘要均为 `7ae56a9803a61a3674a5c160759598e4737ba58338897befaaedf868b756c6f2`。以下命令独立生成 CSV，不更新已发布的旧版归档。收集旧版本对照时再加 `--previous` 和 `--old-binary` 指向旧报告目录及执行器。
+
+```sh
+python3 tools/benchmark/paired_auto.py .spectest/paired --workers 10 --snapshot .spectest/paired.csv
+```
+
+## 归档与配对方法
+
 以 CN 原始声明为参照，按组内计划查找对应的 QCP 变体和目标函数。两个语言版本的函数名、变体 ID 以及声明位置都可能不同。下列三张表由 [45 个程序组](../programs/index.json)、[逐项规约审查](../results/cn-qcp-contract-review.json)与[分组回执](../results/README.md)生成，路径从仓库根目录算起。
 
 | 问题 | 查哪张表 | 关键列 |

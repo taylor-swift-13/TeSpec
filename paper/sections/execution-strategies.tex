@@ -1,41 +1,20 @@
-\subsection{Modular continuations and observation schedules}
+\subsection{Continuing from an interface}
 \label{sec:strategies}
-The \texttt{inline} strategy above tests states reached by executing
-available bodies and loop iterations. The \texttt{modular} strategy instead
-uses contracts, invariants, and assertions to construct continuations.
-At a boundary it checks the incoming obligation before abstracting and
-sampling a legal continuation; sampling does not erase an earlier obligation.
-Both strategies reuse QCP's resource matching, invocation bindings and frames.
+Modular execution starts from the same input and checks both classes
+of boundaries. At a call it matches the callee's precondition to the
+available resources, records the corresponding obligation, and keeps
+the disjoint remainder for the caller. The postcondition and this
+remainder describe the successor states. At a loop it checks the
+invariant on entry and on the back edge. Variables that remain in
+scope keep their storage addresses, while their contents are constrained
+by the invariant. The continuation must work for all represented
+values. This is where a bound list at entry can give way to a list of
+unknown length.
 
-For a modular call, the contract constrains the returned value and modified
-resources. A modular loop checks entry, samples a guard-satisfying invariant
-state for a preservation path, and samples an invariant state satisfying the
-exit guard for the continuation. These need not be successive states of an
-actual loop run. An assertion can similarly provide a boundary state.
-Sampling retains the represented relational constraints and framed resources;
-it cannot reconstruct constraints omitted from the annotation.
-Unsupported or unsuccessful sampling remains unresolved.
-
-The observation schedule is independent of this choice.
-\texttt{entry-exit} selects entry, safety and final checks;
-\texttt{all-boundaries} additionally selects internal observations.
-A call without a body uses contract instantiation in either strategy.
-A declaration-only root provides an entry check, not evidence of successful
-execution or a satisfied postcondition.
-
-\paragraph{Interpreting the feedback.}
-Body execution checks reached states, whereas modular execution checks
-selected models of summaries. For example, let a helper return 1 under the
-contract $0\le\mathit{ret}\le1$, and let its caller require $\mathit{ret}=1$.
-Inline execution passes this check; modular execution may sample 0 and
-expose that the contract does not suffice for the caller.
-This diagnoses an interface obligation without exhibiting a violating
-execution of the available helper body. Archived paired controls exercise
-both this case and an exact-summary case under both observation schedules.
-
-Reports therefore identify the transition model and the states covered.
-A passing sample does not establish all behaviors admitted by a summary.
-Mixed executions with bodyless calls inherit this qualification unless
-those external transitions have a justified implementation model.
-Section~\ref{sec:mode-correspondence} relates the two strategies when the
-complete modular specification has already been verified.
+The modular result concerns the contracts and invariants used in
+these transitions. When a modular pass relies on a call with an
+available definition, Auto also checks the call contract in an
+inline replay from the same binding. The replay can expose an
+implementation that fails to supply the promised resources. It does
+not replace the symbolic caller obligation by the particular outcome
+of that implementation.

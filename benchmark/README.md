@@ -6,7 +6,9 @@
 
 题目来自 [rems-project/cn-tutorial](https://github.com/rems-project/cn-tutorial/tree/c67da060a4741b7c49619578910ba81bd0d16fcc/src/examples) 的 `cn-runtime-testing` 分支，固定在 [`c67da060a474`](../arxiv/benchmark-support/selection/fulminate-source-lock.json)。共 76 份 CN 示例，另有对应的 QCP 翻译和构造变体。
 
-[本轮 Auto 对比](results/auto.md)使用 sac `ab19df9c`，3,056/3,056 次符合预期，45/45 组两种策略全部符合预期。
+[12 月 27 日逐项重跑](cn-qcp/auto-20261227.csv)有 2,529 次符合计划，527 次 UNKNOWN，详见[版本对照](cn-qcp/README.md)。下表保留原归档。
+
+[归档 Auto 对比](results/auto.md)使用 sac `ab19df9c`，3,056/3,056 次符合预期，45/45 组两种策略全部符合预期。
 
 CN、QCP 两列只描述主程序验证。Fulminate 沿用归档，按配对输入统计。TeSpec 各策略按不同 QCP 输入统计，同一输入共享的执行只计一次。FAIL 可符合负例预期。结果包含受限配对。
 

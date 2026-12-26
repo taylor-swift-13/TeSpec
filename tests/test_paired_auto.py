@@ -2,10 +2,28 @@
 
 import unittest
 
-from tools.benchmark.paired_auto import summary
+from tools.benchmark.paired_auto import checked_execution_digest, summary
 
 
 class PairedAutoTests(unittest.TestCase):
+    def test_only_a_missing_candidate_can_have_no_source(self):
+        rejected = {
+            "status": "UNKNOWN",
+            "reason": "no_concrete_candidate",
+            "execution_completed": False,
+            "scope": "NOT_REPORTED",
+        }
+        self.assertIsNone(checked_execution_digest(rejected))
+        for change in (
+            {"status": "PASS"},
+            {"reason": "unavailable"},
+            {"scope": "inline"},
+            {"execution_completed": True},
+            {"command": ["symexec"]},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                checked_execution_digest(rejected | change)
+
     def test_recovery_and_regression_do_not_cancel(self):
         rows = [
             {

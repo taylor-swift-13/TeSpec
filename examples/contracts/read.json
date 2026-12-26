@@ -1,0 +1,13 @@
+{
+  "query": "contract",
+  "source": "observations.c",
+  "function": "read",
+  "binds": [
+    {"id": "synthesize", "values": {"v": 7}, "args": {"p": 4096}},
+    {"id": "infer", "memory": [{"address": 4096, "type": "int", "value": 7}],
+     "outcome": {"return": 7, "memory": [{"address": 4096, "type": "int", "value": 7}]}},
+    {"id": "overwrite", "memory": [{"address": 4096, "type": "int", "value": 7}],
+     "outcome": {"return": 7, "memory": [{"address": 4096, "type": "int", "value": 8}]},
+     "expect": "reject"}
+  ]
+}

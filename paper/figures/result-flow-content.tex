@@ -9,10 +9,10 @@
 \node[tsOp,fill=tsProof!5,minimum width=1.0cm,minimum height=.6cm] (smt) at (.65,-2.6) {SMT};
 \node[tsGood] (valid) at (6.15,-1.7) {VALID};
 \node[tsBad] (invalid) at (6.15,-2.6) {INVALID};
-\node[tsOp,text width=1.9cm,minimum height=.5cm] (model) at (3.35,-2.6) {validate model};
+\node[tsOp,text width=1.9cm,minimum height=.5cm] (model) at (3.35,-2.6) {valid model?};
 \draw[tsEvidence] (smt.north)--(.65,-1.7)--node[tsLabel,above]{UNSAT: sound encoding}(valid.west);
 \draw[tsEvidence] (smt.east)--node[tsLabel,above]{SAT}(model.west);
-\draw[tsEvidence] (model.east)--node[tsLabel,above]{checked}(invalid.west);
+\draw[tsEvidence] (model.east)--node[tsLabel,above]{yes}(invalid.west);
 \node[tsOp,draw=tsProof,fill=tsProof!3,text width=4.65cm,minimum height=.6cm] (itp) at (3.35,-4.15)
  {offline ITP $\longrightarrow$ kernel + audit};
 \draw[tsEvidence] (smt.south)--(.65,-4.15)--(itp.west);
@@ -56,7 +56,7 @@
 \draw[tsEvidence] (open.east)--(unk.west);
 \draw[tsRule] (10.25,-4.7)--(17.35,-4.7);
 \node[align=center,font=\sffamily\fontsize{8}{10}\selectfont] at (13.8,-5.55)
- {entry UNSAT $\to$ FAIL (empty instance)\\[3pt]
+ {entry UNSAT $\to$ INVALID input\\[3pt]
    reachable violation $\to$ FAIL\\[3pt]
    entry SAT + coverage + all paths PASS $\to$ PASS\\[3pt]
    otherwise UNKNOWN};

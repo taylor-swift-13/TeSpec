@@ -12,7 +12,7 @@ import z3
 
 from .auto_definitions import ID, require, write_branch
 from .auto_original_arm import _compile_original
-from .auto_projection import _QUOTE, _decode, frozen_goal
+from .auto_projection import _QUOTE, _decode_branches, frozen_goal
 from .heap_encoding import encode
 from .qcp_import import assertions
 
@@ -51,7 +51,7 @@ Ltac tsp_root :=
 """
 
 
-def _arm(lines, layout):
+def _arm(lines, layout, address_scope):
     if lines == ["top"]:
         return z3.BoolVal(False)
     require(lines.count("left") == lines.count("right") == 1, "missing_entailment")
@@ -73,28 +73,51 @@ def _arm(lines, layout):
         else:
             require(guards, "unexpected_guard")
             guards[-1].append(line)
-    pre = _decode(lines[split + 1 : end], variables, serial)
+    addresses = set()
+
+    def decode(tokens, *, allow_pure=False):
+        return _decode_branches(
+            tokens, variables, serial, allow_pure=allow_pure, addresses=addresses
+        )
+
+    pre = decode(lines[split + 1 : end])
+    facts = []
     for guard in guards:
-        pre.pure.extend(_decode(guard, variables, serial, allow_pure=True).pure)
-    post = _decode(lines[end + 1 :], variables, serial, allow_pure=True)
-    mode = "exact" if post.exact else "frame"
-    post.exact = True  # A pure conclusion uses an empty footprint plus a frame.
+        (constraint,) = decode(guard, allow_pure=True)
+        facts.extend(constraint.pure)
+    post = decode(lines[end + 1 :], allow_pure=True)
+    # CNotation.addr_of_LE_var_not_zero is the only address fact we use.
+    # Distinct labels may alias unless separated by owned resources.
+    facts.extend(f"{name} != 0" for name in sorted(addresses))
+    for branch in pre:
+        branch.pure.extend(facts)
+    require(len({b.exact for b in post}) == 1, "mixed_spatial_postcondition")
+    mode = "exact" if post[0].exact else "frame"
+    for branch in post:
+        branch.exact = True  # A pure conclusion has an empty footprint plus a frame.
     enc = encode(
         {
             "layout": layout,
             "mode": mode,
-            "pre": assertions(write_branch(pre)),
-            "post": assertions(write_branch(post)),
+            "pre": [a for b in pre for a in assertions(write_branch(b))],
+            "post": [a for b in post for a in assertions(write_branch(b))],
         }
     )
     free = [
         enc.owned,
         enc.memory,
         enc.initialized,
-        *enc.variables.values(),
+        *(v for name, v in enc.variables.items() if name not in addresses),
         *enc.witnesses.values(),
     ]
-    return z3.substitute(enc.query, *((v, z3.FreshConst(v.sort())) for v in free))
+    replacements = [(v, z3.FreshConst(v.sort())) for v in free]
+    for name, value in enc.variables.items():
+        if name in addresses:
+            # LE_var denotes one fixed parameter throughout a parent formula.
+            if name not in address_scope:
+                address_scope[name] = z3.FreshConst(value.sort())
+            replacements.append((value, address_scope[name]))
+    return z3.substitute(enc.query, *replacements)
 
 
 def _root(text, layout):
@@ -103,8 +126,12 @@ def _root(text, layout):
     require(cuts and cuts[0] == 0 and len(cuts) <= 64, "invalid_disjunction")
     # ~(A \/ B) requires both negations, with fresh environments for the
     # independently quantified arms, even if the printer reused all names.
+    address_scope = {}
     return z3.And(
-        *(_arm(lines[i + 1 : j], layout) for i, j in zip(cuts, cuts[1:] + [len(lines)]))
+        *(
+            _arm(lines[i + 1 : j], layout, address_scope)
+            for i, j in zip(cuts, cuts[1:] + [len(lines)])
+        )
     )
 
 
@@ -121,7 +148,9 @@ def finite_roots(case, seconds=12, *, groups=None):
     if groups is None:
         groups = [item["proof_roots"] for item in case["vc_results"]]
     names = [name for group in groups for name in group]
-    require(names and all(groups) and len(names) == len(set(names)), "invalid_root_groups")
+    require(
+        names and all(groups) and len(names) == len(set(names)), "invalid_root_groups"
+    )
     require(
         len(raw) <= 131072 and len(names) <= 64,
         f"projection_budget:goal_bytes={len(raw)}/131072 roots={len(names)}/64",

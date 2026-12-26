@@ -1,74 +1,240 @@
-\section{Evaluation Design}
+\section{Evaluation}
 \label{sec:evaluation}
-The broader evaluation will test whether the case-study mechanisms transfer
-across programs and predicate families. The protocol fixes program groups,
-variants, input cases, expected outcomes, and resource accounting before
-aggregating results. Case studies in Section~\ref{sec:case-studies} are the
-current evidence; the following comparisons are the study design.
 
-\paragraph{Baseline versions and reproducibility.}
-For each new experimental batch, CN verification and Fulminate instrumentation
-will use the same build of the latest commit on the official CN default branch,
-frozen with its dependencies for the entire batch. On 2026-10-17, the upstream
-head was \href{https://github.com/rems-project/cn/commit/b4a2f009234d9c80380dbf95a9b2325e36a4705d}{\texttt{b4a2f00923}};
-this identifies the next baseline, not a completed measurement.
-We will archive full revision and dependency identifiers, executable hashes,
-build settings, compiler and runtime-check flags, and exact commands.
-Historical measurements retain their original versions; each claimed case and
-its controls will be rerun before contributing to the new comparison.
+We first test declarations alone. We then ask how often two oracles
+agree on matched programs, how much
+automation transfers to existing \qcp{} contracts, and which properties
+of a test make the finite reduction succeed. The paired study measures
+agreement with each other and the test plan. The \qcp{} study
+measures decision coverage on a development corpus.
 
-\paragraph{Program groups and comparison units.}
-Each group has a primary program and several implementation or specification
-variants, with multiple inputs per variant. Existing source variants are
-retained. Expected behavior is reviewed independently of a tool verdict,
-including whether a case exercises defined execution, a functional mismatch,
-a spatial mismatch, or an unsafe operation. Only the primary program requires
-full verification. Every selected variant/input pair is a test unit.
-Mutants from one program are correlated observations, so aggregate analysis
-will report both group-level coverage and per-input outcomes.
+\subsection{Can proposed outcomes distinguish the contracts?}
+We tested three prototypes with the postconditions in
+Table~\ref{tab:read}. For each we supplied an integer cell at model
+address 4096 containing $v\in\{-2^{31},-1,0,1,7,2^{31}-1\}$.
+We left both $p$ and the logical parameter $v$ for the solver to
+recover. For each input we used the four proposals in the table,
+replacing 7 by $v$ and 8 by $v+1$ (or $v-1$ at the upper bound).
 
-\paragraph{Comparators and research questions.}
-Fulminate~\cite{banerjee2025fulminate} is the direct runtime-checking baseline on matched CN contracts and
-inputs. On the shared latest-version build, we will compare the standard
-runtime-check configuration with a sanitizer-augmented configuration for
-arithmetic and memory-safety cases.
-Original quantified contracts and proved executable reformulations are
-reported separately. COINS~\cite{yang2026coins} is compared on the shared pure input/output relation under the same
-model and proof budget. A proved admission is positive evidence;
-an unproved rejection remains an unconfirmed prediction. This comparison
-isolates what execution-derived state and
-internal observations add. Gillian-C~\cite{santos2020gillian,maksimovic2021gillian} supplies
-an independent symbolic-testing comparison on a reviewed common feature
-subset. Unsupported inputs remain visible in coverage figures.
+All 72 membership decisions agreed with Table~\ref{tab:read}. $E_1$ admitted only the
+six ordinary reads. $E_2$ also admitted the six changed cells.
+$E_3$ admitted only the six empty footprints. No contract admitted an
+incorrect return with an unchanged cell. Thus an experiment varying
+only return values would have missed the difference between $E_1$
+and $E_2$ on every input. Each query used the declaration alone.
 
-CN and \qcp{} verify each primary program's original contract once, without
-adding test-input equalities. This comparison asks how early instance
-feedback and its cost relate to full verification; their denominators are
-kept separate. Within each execution strategy, the four combinations of spatial SMT on/off
-and ITP on/off measure automatic decision coverage and the contribution of
-proof completion. Strategy pairs use identical bindings and observation
-schedules. We report body-execution and summary-model outcomes separately,
-with verified primaries serving as agreement controls and insufficient
-summaries as interface-diagnosis controls.
-The protocol asks: which violations are detected, which original assertions
-can be checked, which obligations require proofs, and what each completed
-decision costs?
+\subsection{How often do runtime and logical tests agree?}
+\label{sec:comparison}
+We paired 289 CN and \qcp{} functions across 45 program groups. Of
+these, 212 pairs come from CN examples and their translations and 77
+from paired variants. The plans specify 1,561 input pairs. For a
+comparison of contracts, we retained the 259 function pairs whose
+declarations and resource requirements underwent source-level review,
+giving 1,505 tests across 44 groups. The exclusions comprise two inputs
+requiring a layout restriction, 21 testing client assertions alone,
+30 without an explicit CN contract, and three with differing treatment
+of uninitialized output.
 
-\paragraph{Outcomes and cost accounting.}
-Reports retain pass, confirmed violation, unresolved, expected semantic
-execution error, unsupported input, and infrastructure error. Following the distinction between noncompliance and prover incapacity
-in proof-failure diagnosis~\cite{petiot2018stady}, a proof timeout never
-counts as detection. For proof-producing routes, the report additionally
-records goal coverage, kernel replay, and admitted assumptions.
+We used recorded executions of CN tests instrumented by Fulminate.
+For the same input the
+two \tespec{} strategies use the corresponding \qcp{} implementation.
+Here both strategies check calls, assertions, and invariants.
+We count a rejection or runtime failure as a negative runtime outcome.
+On the \qcp{} side a fault must match the expected diagnostic, such
+as an uninitialized read. A tool error never counts as a detected fault.
+The comparison unit is a paired input. The 1,505 rows use 1,493 distinct
+\qcp{} inputs. Thirty-six positive rows reuse six runtime observations
+after alignment of the contract pairs.
 
-Each group receives a result-and-cost table. CN records verification time and
-peak RSS; Fulminate records instrumentation/compilation and test execution
-separately. \qcp{} and \tespec{} separate VC generation/execution, agent proof
-filling, proof compilation with assumption audit, and independent kernel
-checking. One execution's complete residual VC set is one ITP job, including
-retries. Agent comparisons use \texttt{gpt-6.1-sol} with fixed budgets and
-record input, output, and total tokens. Peak RSS is measured per stage with
-its process-scope definition; memory peaks are not summed. Repeated isolated
-runs will report average per-execution cost, retaining raw records and failed
-attempts. Reused proofs are identified so replay cost is not mistaken for
-fresh proof-generation cost.
+\begin{table}[t]
+\centering\small
+\caption{Source-reviewed inputs by \tespec{} outcome (rows) and
+Fulminate outcome (columns). RTF denotes runtime failure.}
+\label{tab:paired}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{Fulminate} & \\
+\cmidrule(lr){3-5}
+Strategy & Outcome & Accept & Reject & RTF & Total\\
+\midrule
+Inline & Accept & 770 & 0 & 0 & 770\\
+ & Violation & 2 & 349 & 31 & 382\\
+ & Fault & 7 & 15 & 7 & 29\\
+ & Open & 316 & 8 & 0 & 324\\
+\midrule
+Modular & Accept & 901 & 0 & 0 & 901\\
+ & Violation & 2 & 357 & 31 & 390\\
+ & Fault & 7 & 15 & 7 & 29\\
+ & Open & 185 & 0 & 0 & 185\\
+\midrule
+Either & Total & 1,095 & 372 & 38 & 1,505\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:paired} shows agreement on 1,172 of 1,181 inline
+decisions and 1,311 of 1,320 modular decisions. Both strategies left
+150 inputs open because the argument was a structure passed by value,
+and 29 because the entry heap could not be established. Inlining also
+needed concrete effects for 88 external calls. Modular reasoning
+could use a contract in their place. All 29 faults matched the planned
+diagnostics. The nine disagreements come from five function pairs.
+
+\begin{itemize}
+\item Four inputs overflow signed arithmetic in absolute value, addition,
+or negation. Section~\ref{sec:read-min} describes the negation case.
+\item Three inputs to an increment routine supply uninitialized
+storage. The body reads the old value to compute its successor.
+\item Two tests of a zeroing routine supply uninitialized storage and
+require an initialized zero at exit. The mutant has an empty body.
+Its entry grants write permission but the missing write leaves the
+initialization obligation unsatisfied.
+\end{itemize}
+All nine produced successful runtime exits. The last five cases show
+why separating ownership from initialization matters even when the
+numeric contents of the test storage appear harmless.
+
+\subsection{How many existing contracts can Auto decide?}
+The body-test corpus contains 224 contracts from C verifier examples
+and 174 from the \qcp{} examples distributed with the logic library.
+The 398 contracts span 122 files and 367 combinations of source file
+and function. We used one fixed binding per contract. For 88 bindings
+we supplied explicit memory cells. The remainder use arguments, logical
+values and the precondition to construct the initial footprint.
+The two strategies confirmed identical entries for 394 contracts.
+Four require callback specifications that could not be established
+from the given addresses.
+
+\begin{table}[t]
+\centering\small
+\caption{Automatic results on 398 \qcp{} contracts. A finite check
+requires a decisive answer on every reduced query.}
+\label{tab:qcp}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Strategy & Pass & Fail & Open & Decided & Finite\\
+\midrule
+Inline & 388 & 6 & 4 & 394 & 248\\
+Modular & 330 & 5 & 63 & 335 & 158\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Inline tests here check entry, safety, and return. Modular tests
+also check all boundaries. Table~\ref{tab:qcp} therefore reflects
+both the change of state representation and additional obligations.
+Auto decides 99.0\% of inline tests and 84.2\% of modular tests.
+Of the 63 open modular tests, 30 retain proof obligations, 14 lack
+read or call permissions, seven leave annotation variables unbound,
+and five lack a boundary frame. The remaining seven involve callbacks,
+missing invariants or an unsupported contract return type.
+
+A failed postcondition can involve a small fraction of the footprint.
+In one test, three calls to a modeled dependency write 1 into three
+data fields. Three links remain null. The postcondition accounts for
+the twelve bytes of data but requires the rest of the heap to be empty.
+Each null link still occupies four owned bytes. Replaying the model with
+the exit addresses, initialization flags, and bytes confirmed the
+mismatch. The pointer values and the permissions to their storage play
+different roles in this counterexample.
+
+\paragraph{Searching without a body or an input}
+We gave the checker each declaration and its logical dependencies, with
+no bindings. It found 66 pairs of distinct outcomes, excluded such a
+pair for 96 contracts, and left 236 open. Of the pairs, 35 differed
+only in the sign of zero. Floating-point comparison treats these zeros
+as equal, but a client can inspect their sign. We distinguish the two
+zeros and identify all NaN payloads. In 75 open cases an array length
+or a bound on a quantifier was unavailable.
+
+With the fixed bindings, 206 contracts admitted at least one outcome.
+Among them, 44 admitted two different outcomes for the same entry,
+including two pairs differing only in the sign of zero. For 162 the
+outcome was unique under each satisfying entry binding. The remaining
+192 contracts stayed open, chiefly because of untranslated functions
+(60), binder types (57), and unresolved imports (42).
+
+\paragraph{Testing the endpoints without the bodies}
+We submitted the 394 recorded input and output pairs to the declaration
+checker, again without using any bodies. It admitted 200 and
+rejected the same six that failed inline. The other 188 remained open.
+This measures consistency between two uses of the same front end.
+The declaration checker supports pure binary32 and binary64 constraints
+in addition to the integer and spatial fragment.
+
+We then varied one observation at a time among the 200 admitted pairs.
+Flipping the low bit of an integer result gave 82 exclusions and nine
+admissions. Flipping that bit in the lowest-addressed cell gave 51
+exclusions and nine admissions. Two contracts admitted both changes.
+For example, the sum routine promises an initialized array of the
+original length but constrains neither the elements nor the sum.
+Removing the first cell instead ruled out all 60 proposals with
+nonempty footprints. The distinction matters for clients that rely on
+values as well as storage. These changes exposed 16 contracts with
+multiple outcomes. Self-composition found all 16 and 28 others.
+
+\subsection{Which observations reduce to the finite fragment?}
+We repeated the check using only the finite reduction on the original
+obligations. Table~\ref{tab:size} partitions the 394 confirmed inputs
+by the number of initial cells. A cell is a typed entry in the model.
+This count measures one property of a test, independently of the size
+of its execution or its proof obligations.
+
+\begin{table}[t]
+\centering\small
+\caption{Complete finite reductions by number of initial cells.
+Each entry shows decisions and percentage within the row.}
+\label{tab:size}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Cells & Inputs & Inline & Modular\\
+\midrule
+0 & 186 & 160 (86.0\%) & 132 (71.0\%)\\
+1--3 & 116 & 66 (56.9\%) & 26 (22.4\%)\\
+4 or more & 92 & 22 (23.9\%) & 0 (0.0\%)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The gap between Auto and the finite checker is largest on
+nonempty heaps. Across the 92 largest inputs, Auto decides 57 modular
+tests. None admits a complete finite reduction. The first obstacles
+are unsupported binder types in 29 tests, loading original goals in
+22, incomplete execution in 14, and extraction budgets in 12.
+Fifteen more require operations outside the translator's language.
+This distribution points to two distinct obstacles. Some instances
+lose finite shape information at a boundary. Others never reach the
+solver because of a missing definition or a budget limit.
+
+Accounting for original goals matters independently of solver power.
+In 107 modular tests, path diagnostics alone omitted 281 spatial
+obligations, including 12 combinations of pure and spatial goals.
+Recovering the entire set allowed 12 tests to complete the finite
+check. Ten pass and two fail. The others retain a specific obstacle
+even after the checker identifies all required goals.
+
+\paragraph{Costs and budgets}
+Both body studies used macOS on Arm64, with two seconds per SMT query and
+20 seconds for \rocq{}. We report the paired run of December 27, 2026, with a
+30-second execution limit, and the fixed-input run of December 26,
+2026. In the \qcp{} study the usual limit was
+six seconds, with larger limits for two long array computations.
+The first batch took 285 seconds inline and 831 seconds modular with
+five workers per strategy. We repeated seven pairs serially, increasing
+the execution limit to 30 seconds for three. Two modular tests then
+completed, raising the decision count from 333 to 335. One SMT timeout
+remained in the finite checks and is counted as open for that measure.
+
+\paragraph{Replaying the same obligations}
+To isolate improvements to the translation, we held all 796 batches
+of obligations fixed. We extended the translator to preserve local
+address identities across alternatives, handle additional typed
+cells, and expand bounded integer indices. The resulting
+finite checks completed on 249 inline and 193 modular batches on the
+first attempt. Repeating 19 and 18 timed-out batches serially raised
+the counts to 259 and 203. All previous completions were retained.
+Only one of the 92 larger modular tests now reduced completely.
+In two modular tests, a satisfiable countermodel query refuted an
+abstract obligation while the execution result remained open.
+These examples illustrate the reachability condition of
+Proposition~\ref{prop:reachable-refutation}.

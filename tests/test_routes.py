@@ -1,10 +1,10 @@
 import argparse
 import copy
-import json
 import io
-from pathlib import Path
+import json
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from spectest.errors import JobError
@@ -189,6 +189,64 @@ class IndependentRoutesTests(unittest.TestCase):
             self.assertEqual(result["cases"][1]["auto_status"], "NOT_RUN")
             self.assertEqual(result["cases"][1]["itp_status"], "NOT_RUN")
             self.assertEqual(result["native_executions"], 2)
+
+    def test_itp_fallback_only_receives_unresolved_original_cases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = root / "native"
+            artifact = root / "raw.json"
+            artifact.write_text("{}")
+            cases = [
+                {
+                    "id": k,
+                    "status": "UNKNOWN",
+                    "stdout": str(artifact),
+                    "vc": {"manifest": str(artifact), "files": {}},
+                }
+                for k in ("ok", "bad", "pending", "broken")
+            ]
+            raw.write_text(
+                json.dumps({"schema": "qcp-spectest-report/v1", "results": cases})
+            )
+            common = [
+                "--native-report",
+                str(raw),
+                "--itp-fallback",
+                "--itp-replay-only",
+            ]
+            selected = {r["id"] for r in cases}
+            auto = {
+                "ok": "PASS",
+                "bad": "FAIL",
+                "pending": "UNKNOWN",
+                "broken": "ERROR",
+            }
+
+            def worker(route, args, native, output, subset, cases, digest):
+                self.assertEqual(native, raw)
+                self.assertEqual(subset, selected if route == "auto" else {"pending"})
+                result = auto if route == "auto" else {"pending": "PASS"}
+                return route, {"status": "COMPLETED"}, result
+
+            with (
+                patch("spectest.routes.route_case_ids", return_value=selected),
+                patch("spectest.routes.run_backend", side_effect=worker) as run,
+                patch("sys.stdout", new_callable=io.StringIO),
+            ):
+                self.assertEqual(
+                    routes_cli([*common, "--output-dir", str(root / "a")]), 0
+                )
+                result = json.loads((root / "a/routes.json").read_text())
+                self.assertEqual(
+                    [r["final_status"] for r in result["cases"]],
+                    ["PASS", "FAIL", "PASS", "ERROR"],
+                )
+                self.assertEqual(run.call_count, 2)
+                auto["pending"] = "PASS"
+                self.assertEqual(
+                    routes_cli([*common, "--output-dir", str(root / "b")]), 0
+                )
+                self.assertEqual(run.call_count, 3)
 
     def test_checker_costs_include_failed_attempts_and_count_kernel_separately(self):
         agent = {

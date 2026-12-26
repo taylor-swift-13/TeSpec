@@ -1,15 +1,10 @@
 \section{Instance Semantics and Guarantees}
 \label{sec:semantics}
-We distinguish constructing an execution tree, establishing its obligations,
-and assigning a verdict. The body-execution model below applies to inline
-execution with actual program transitions. A modular sampled tree instead
-uses contract transitions, so its claims refer to that model.
-Transferring a modular counterexample to body execution requires a matching
-reachable execution. The final result in this section relates the two
-strategies when a complete modular proof is available. A failed proof does not change execution, and a
-refuted abstract obligation does not by itself establish an execution
-counterexample~\cite{maksimovic2023exact}.
-
+A declaration test has two endpoints and no intervening trace.
+A body test has a trace and may encounter the same assertion several
+times. We first give the reduction argument common to both, then
+specify the extra evidence that turns decisions on assertions into
+a verdict on an execution.
 \subsection{Semantic objects}
 A C configuration $\sigma=\langle\ell,\nu,h,\kappa\rangle$ contains its
 control location, variable environment, owned heap, and call stack.
@@ -30,14 +25,50 @@ Assertions use the interface syntax
 \]
 A fixed interpretation $\Gamma$ supplies predicate definitions, typed
 resources, and layout. Write $A(z)$ for satisfaction.
-Ownership is exact: $\mathsf{emp}(h)$ means $h=\varnothing$, and
+Under exact ownership, $\mathsf{emp}(h)$ means $h=\varnothing$, and
 $(A*B)(h)$ requires $h=h_1\uplus h_2$ with disjoint components satisfying
 $A$ and $B$~\cite{reynolds2002separation}.
 
+
+\begin{proposition}[Reduction of a pair of observations]
+\label{prop:pair}
+Consider a contract whose two assertions reduce to finite disjunctions
+of branches with linear integer constraints and typed cells. Suppose
+the reductions preserve the joint denotation, the cells use a common
+layout, and every eliminated witness is determined by a required
+equality or a typed read from a determined address. Then the joint
+encoding is satisfiable exactly when an extension of the supplied
+bindings satisfies \eqref{eq:admit}.
+\end{proposition}
+\begin{proof}
+Fix a branch for each assertion. An eliminating substitution for
+$x$ uses a term $u$ independent of $x$ such that branch satisfaction
+implies $x=u$. Hence $\exists x.\,B(x)$ is equivalent to $B(u)$.
+For a read, $u$ decodes the bytes at the determined address. Even if
+this read is undefined in the C semantics, the encoding can give
+$u$ a total value since $B(u)$ still requires a readable, initialized
+cell. Induction eliminates any chain of such witnesses.
+
+A satisfying pair of heaps supplies the owned domains, flags, and
+contents to the solver. Fill unowned bytes arbitrarily. Conversely,
+restrict each model to its owned domain. Disjointness and exact footprint
+constraints partition each domain into the required cells. Decoding
+recovers the cell values and the substitutions recover the eliminated
+witnesses. The branches agree on arguments and logical entry values
+because these variables share symbols across the two encodings.
+Branch-local witnesses and the two heaps remain independent.
+Taking the disjunction over branch pairs gives the claim.
+\end{proof}
+The same argument applies to \eqref{eq:entry} with just the first
+heap. For a closed assertion at a fixed outcome, a solver can refute
+membership only after excluding every branch. For partial observations,
+satisfiability exhibits one completion.
+
+\subsection{Body instances}
 \begin{definition}[Specification instance]
-An instance is $I=\langle c,R,E,\theta,\mathcal B,\Gamma,b\rangle$:
-a body, entry and return assertions, typed partial binding, observation
-schedule, interpretation, and resource bounds. Its domain is
+A body instance $I=\langle c,R,E,\theta,\mathcal B,\Gamma,b\rangle$
+comprises a body, entry and return assertions, a typed binding, an
+observation schedule, an interpretation, and resource bounds. Its domain is
 \begin{equation}
 \begin{split}
 \dom=\{z=(\sigma,\rho,\bar v)\mid {}&
@@ -48,12 +79,12 @@ schedule, interpretation, and resource bounds. Its domain is
 $\mathsf{Entry}_c$ fixes the entry location and initializes the program
 and live-value environments.
 \end{definition}
-An instance check quantifies over all of $\dom$. Establishing its
-nonemptiness does not replace this domain by the existence witness.
+A body check quantifies over all of $\dom$ even when one
+witness suffices to establish its nonemptiness.
 
-Each source check has an identity $\alpha$ and an independent meaning
-$\mathsf{Check}_\Gamma(\alpha,z)$: interpret its original annotation in the
-current invocation, including the exact eligible local-storage frame.
+For each source check $\alpha$, let $\mathsf{Check}_\Gamma(\alpha,z)$
+interpret its original annotation in the current invocation with the
+exact local frame.
 Resolution must produce a predicate $Q_\alpha$ satisfying
 \begin{equation}
 \label{eq:resolution}
@@ -62,14 +93,14 @@ Resolution must produce a predicate $Q_\alpha$ satisfying
 \end{equation}
 Here $S_N$ is the represented state set defined below. This interface
 preserves invocation bindings, all existential witness choices and their
-frames, and user-owned resources. Acceptance uses the forward direction;
+frames, and user-owned resources. Acceptance uses the forward direction and
 refutation uses the reverse direction.
 
 \subsection{Candidate execution and observation rules}
-A symbolic node $N=\langle\chi;P,\bar t,U,\Omega\rangle$ contains its control and invocation context $\chi$, an assertion,
-live terms, pending check identities, and an append-only obligation inventory. Each record stores its check identity, source state predicate, and target predicate; its proposition is frozen when the record is created.
-Its represented states use the joint denotation defined in
-Section~\ref{sec:normalization}:
+A symbolic node $N=\langle\chi,P,\bar t,U,\Omega\rangle$ contains its
+control and invocation context, an assertion, live terms, pending
+checks, and the sequence of recorded obligations. Using the joint
+denotation from Section~\ref{sec:normalization}, it represents
 \[
 \begin{split}
  S_N=\{(\sigma,\rho,\bar v)\mid {}&\sigma\sim\chi\ \land\ {}\\
@@ -80,16 +111,10 @@ where $\sigma\sim\chi$ fixes the represented control location and call
 context. Thus normalization may change auxiliary witnesses while preserving
 that context, root bindings, and live values.
 
-The following rules construct a candidate tree; construction does not
-assume its obligations are valid. Program execution uses
-\[
-\frac{U=[]\qquad
-      \mathsf{Transfer}_c(N)=[N_1,\ldots,N_k]}
-     {N\overset{\mathrm{exec}}{\Longrightarrow}\{N_1,\ldots,N_k\}} .
-\]
-Children inherit the obligation inventory and receive the observations
-selected at their new boundaries.
-Certification requires safety, progress, and successor coverage:
+At an execution node with no pending checks, the transfer function
+produces children $N_1,\ldots,N_k$. They inherit the records and add
+the observations selected at each new boundary.
+Safety, progress, and successor coverage require
 \begin{equation}
 \label{eq:coverage}
 \begin{gathered}
@@ -106,35 +131,27 @@ Coverage permits overapproximation.
 At an observation, create the record
 $e=(\alpha,S_N,Q_\alpha)$, whose proposition is
 $\phi_e\equiv\forall z\in S_N.\,Q_\alpha(z)$.
-The rule records $e$ without changing the continuation:
+We append $e$ using the rule
 \begin{equation}
 \label{eq:observe}
 \frac{U=\alpha::U'\qquad Q_\alpha=\mathsf{Resolve}_{\Gamma}(N,\alpha)}
  {N\ \overset{\mathrm{obs}}{\Longrightarrow}\
   N[U\gets U',\ \Omega\gets\Omega\mathbin{\cdot}[e]]}.
 \end{equation}
-The field update preserves $\chi$, $P$, and $\bar t$. Neither $\phi_e$
-nor its negation is a premise. Resolution faithfulness
-(Equation~\eqref{eq:resolution}) is required when certifying the tree.
+This rule changes neither $P$ nor $\bar t$ and applies regardless of
+whether $\phi_e$ holds.
 
-Write $N\equiv_JN'$ when only $(P,\bar t)$ changes and its joint
-denotation is preserved pointwise for every $\rho$. Normalization uses
-\[
- \frac{N\equiv_JN'}{N\overset{\mathrm{norm}}{\Longrightarrow}N'} .
-\]
-Therefore $S_N=S_{N'}$, retaining both the heap and its live values.
-
-Administrative progress requires a well-founded rank decreasing on
-every observation or normalization step between program transitions.
-This is a reference-construction condition, independent of the
-implementation's choice of resource bounds. Exhausting a bound creates an
+A normalization step may change $(P,\bar t)$ while preserving
+its joint denotation for each $\rho$. It follows that $S_N$ is
+unchanged. A well-founded rank decreases on each administrative step
+between program transitions. Exhausting a bound creates an
 \textsc{Unfinished} leaf. A \textsc{Done} node has no pending observations
 and must establish safety, finality, $E$, and absence of outgoing
 program transitions.
 
 \begin{definition}[Boundary completeness]
-Let $\mathsf{rec}_{\mathcal B}(z)$ list the selected pairs $(\alpha,z)$;
-$\mathsf{Observe}_{\mathcal B}(\tau)$ concatenates them along $\tau$.
+Let $\mathsf{rec}_{\mathcal B}(z)$ list the selected pairs $(\alpha,z)$
+and let $\mathsf{Observe}_{\mathcal B}(\tau)$ concatenate them along $\tau$.
 A concrete trace embeds in a tree branch by matching program steps to
 execution edges and retaining its state across administrative edges.
 Let $\Omega^{\rm obs}_\pi$ be that branch's ordered observation records,
@@ -146,10 +163,7 @@ The tree is boundary-complete when every complete embedded branch satisfies
        =\mathsf{Observe}_{\mathcal B}(\tau).
 \]
 \end{definition}
-The state at each matched edge belongs to its record's source set.
 List equality preserves check identity, order, and repeated loop visits.
-Together with faithful resolution, it connects valid recorded propositions
-to the original selected annotations.
 
 \subsection{Oracle evidence and verdicts}
 For an original obligation $j$, define
@@ -173,8 +187,8 @@ $B_j$ and original-model validator must satisfy
 \begin{proposition}[Oracle soundness]
 \label{prop:oracle-soundness}
 Assuming sound solver answers and
-Equation~\eqref{eq:oracle-interface}, UNSAT establishes $\phi_j$;
-successful original-model validation establishes $\neg\phi_j$.
+Equation~\eqref{eq:oracle-interface}, UNSAT establishes $\phi_j$ and
+model validation establishes $\neg\phi_j$.
 A kernel-checked proof establishes its checked polarity when its
 statement denotes the original obligation and $\Gamma$ satisfies
 its admitted dependency theory.
@@ -186,14 +200,11 @@ satisfying $S_j$ and violating $A_j$, contradicting $\phi_j$.
 The proof-assistant case follows from kernel soundness under the stated
 interpretation of its dependencies.
 \end{proof}
-SAT without validated reconstruction, unsupported encodings, and
-unsuccessful proof attempts establish neither polarity.
-In particular, proving $\neg\phi_j$ need not construct a reachable model.
+An unvalidated SAT result leaves the goal open. A proof of $\neg\phi_j$
+can establish invalidity while leaving reachability open.
 
-Entry uses the separate proposition $\exists z.\,z\in\dom$:
-SAT means nonempty, and UNSAT means empty.
-The executor's negative-entailment entry encoding has this meaning
-under the explicit classical premise in \texttt{PreconditionOracle.v}.
+Entry uses $\exists z.\,z\in\dom$. The executor checks the
+equivalent negation of entailment to false under classical logic.
 
 For a branch $\pi$, let $F_\pi$ mean actual feasibility from $\dom$,
 $K_\pi$ mean complete execution and selected checks, and $W_\pi$ mean
@@ -208,39 +219,19 @@ violating state reached at that check. With original VC results $v_j$,
   \unknown, & \text{otherwise}.
  \end{cases}
 \]
-Rules have priority order: a reachable violation suffices despite other
-unresolved obligations. Vacuous validity on an infeasible branch does
-not establish a passing execution. Removing infeasible branches must
-preserve coverage.
+A reachable violation takes priority over an unresolved obligation.
+Removing infeasible branches must preserve coverage.
 
-\begin{table}[t]
-\centering\small
-\caption{Instance verdicts in priority order.}
-\label{tab:verdicts}
-\begin{tabular}{@{}p{.24\columnwidth}p{.71\columnwidth}@{}}
-\toprule
-Verdict & Evidence\\
-\midrule
-\fail{}: empty &
-Entry UNSAT: an invalid test instance.\\
-\fail{}: violation &
-Some branch has a reachable violating state.\\
-\pass &
-Entry SAT, a complete covering tree, and all retained branches PASS.\\
-\unknown &
-None of the preceding conditions is established.\\
-\bottomrule
-\end{tabular}
-\end{table}
-Execution errors retain separate diagnostics. Refuting a coverage or
-normalization side condition prevents acceptance; it is not itself a
-program violation.
+At the root, an empty domain gives an invalid input. With nonempty
+entry, a reachable violation suffices for failure. We report a safety
+fault separately from an assertion failure. Acceptance requires a
+covering tree and passing branches throughout (Fig.~\ref{fig:result-flow}).
 
 \subsection{Reference guarantees}
 \label{sec:noninterference}
 The monitored judgment
 $z\Longrightarrow_{\mathcal B}^{\tau,\omega}z'$
-records a finite trace and its observations:
+records a finite trace and its observations by the following rules.
 \[
 \frac{}{z\Longrightarrow_{\mathcal B}^{[z],\,
                   \mathsf{rec}_{\mathcal B}(z)}z}.
@@ -266,8 +257,10 @@ derivation retains exactly its program-step premises.
 The same induction establishes the observation-list equation.
 No rule tests an observation's truth.
 \end{proof}
-The theorem establishes reference trace preservation. Resource bounds
-add a separate completeness check to the implementation.
+The theorem applies to inline observations. For modular execution,
+$\to_c$ includes contract and invariant transitions. In that setting,
+termination of the transition tree means completion of the symbolic
+test, leaving termination of a summarized body as a separate question.
 
 \label{sec:verdicts}
 \begin{theorem}[Nonvacuous instance acceptance]
@@ -283,8 +276,8 @@ Entry SAT supplies nonemptiness. Induct on tree height for a represented
 state. Terminal obligations establish the \textsc{Done} case.
 At an execution node, progress excludes stuck nonfinal states and
 coverage places every successor in a child subtree.
-Normalization preserves the joint state set; observation retains it
-and establishes the recorded predicate by oracle soundness. Faithful
+Normalization and observation preserve the joint state set.
+An observation establishes the recorded predicate by oracle soundness. Faithful
 resolution transfers that result to the original annotation.
 Each program step descends the finite tree, so an execution cannot have
 more program steps than its height. Every maximal execution therefore
@@ -316,16 +309,17 @@ establishing badness. The trace supplies the initial state and
 reachability. Acceptance would establish safety and the same selected
 predicate at that state by Theorem~\ref{thm:acceptance}, a contradiction.
 \end{proof}
-The reachability condition is essential: an abstract endpoint may admit
-$x=1$ and refute a requirement $x=0$ even when only $x=0$ is reachable.
+For example, the modular client in Fig.~\ref{fig:overview} admits
+the outcome $a\mapsto8$ while the body returns with $a\mapsto7$.
 
 \input{sections/mode-correspondence}
 
-\paragraph{Mechanized scope.}
-The Rocq artifact proves parameterized finite-tree acceptance, trace
-erasure and lifting, exact local framing, and preservation under licensed
-normalization. It also formalizes entry polarity, scalar call/alias properties, and
-verified-specification preservation under arbitrary legal samples, with a
-bridge from faithful original VCs to completed verdict agreement. The rules in this section compose these interfaces at paper
-level. Correct realization of transfer, resolution, the observation
-schedule, and solver adapters is a premise of the implementation guarantee.
+\paragraph{Mechanization}
+The \rocq{} development proves trace erasure and lifting, finite-tree
+acceptance, exact local framing, and preservation under licensed
+normalization for the reference semantics. It also proves preservation
+by legal contract transitions and the corresponding implication for
+faithfully generated obligations. The implementation relies on \qcp{}
+for C transitions and boundary generation, and on the translation
+and solver for SMT decisions. Proposition~\ref{prop:pair} gives the
+argument for the two-heap encoding at the level of the logic.

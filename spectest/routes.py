@@ -187,6 +187,9 @@ def run_backend(route, args, native, output, selected, cases, raw_hash):
 
 
 def compare(args):
+    fallback = getattr(args, "itp_fallback", False)
+    if fallback and args.route != "auto":
+        raise JobError("--itp-fallback requires --route auto")
     if not hasattr(args, "rocq_timeout_ms"):
         args.rocq_timeout_ms = DEFAULT_ROCQ_TIMEOUT_MS
     output = args.output_dir.resolve()
@@ -254,8 +257,8 @@ def compare(args):
     }
     requested = [r for r in ("auto", "itp") if selected and args.route in (r, "both")]
 
-    def run(route):
-        data = run_backend(route, args, native, output, selected, cases, raw_hash)
+    def run(route, subset):
+        data = run_backend(route, args, native, output, subset, cases, raw_hash)
         if native.read_bytes() != original or any(
             fingerprint(p) != h for p, h in artifacts.items()
         ):
@@ -264,12 +267,23 @@ def compare(args):
             )
         return data
 
-    outcomes = [run(route) for route in requested]
+    outcomes = [run(route, selected) for route in requested]
+    if fallback and outcomes:
+        # Pass only identifiers across routes. ITP checks the original obligations.
+        undecided = {k for k, v in outcomes[0][2].items() if v == "UNKNOWN"}
+        if undecided:
+            outcomes.append(run("itp", undecided))
     routes = {}
     for route, stats, verdicts in outcomes:
         routes[route] = stats
         for key, status in verdicts.items():
             rows[key][route + "_status"] = status
+    if fallback:
+        for row in rows.values():
+            status = row["auto_status"] if row["eligible"] else row["native_status"]
+            if status == "UNKNOWN" and row["itp_status"] != "NOT_RUN":
+                status = row["itp_status"]
+            row["final_status"] = status
     conflicts = [
         k
         for k, r in rows.items()
@@ -286,7 +300,8 @@ def compare(args):
         "requested_route": args.route,
         "smt_timeout_ms": args.smt_timeout_ms,
         "rocq_timeout_ms": args.rocq_timeout_ms,
-        "itp_config": args.itp_config if args.route in ("itp", "both") else None,
+        "itp_fallback": fallback,
+        "itp_config": args.itp_config if fallback or args.route in ("itp", "both") else None,
         "routes": routes,
         "native_executions": len(rows),
         "eligible_executions": len(selected),
@@ -341,6 +356,11 @@ def routes_cli(argv):
         choices=("auto", "itp", "both"),
         default="auto",
         help="residual solver (default: auto); both runs them sequentially",
+    )
+    parser.add_argument(
+        "--itp-fallback",
+        action="store_true",
+        help="send only remaining Auto UNKNOWN cases to ITP on their original obligations",
     )
     parser.add_argument(
         "--itp-replay-only",

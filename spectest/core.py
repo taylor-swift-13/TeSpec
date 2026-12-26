@@ -2237,6 +2237,13 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
         output_dir = _resolve(base, job.get("output_dir", ".spectest"), "output_dir")
         (output_dir / "report.json").unlink(missing_ok=True)
 
+    if job.get("query") == "contract":
+        if backend != "auto":
+            raise JobError("contract queries require Auto")
+        from .contract_query import run as check_contract
+        return check_contract(job, base, output_dir, smt_timeout_ms, rocq_timeout_ms)
+    if "query" in job:
+        raise JobError("unknown query; use contract or omit for execution")
     if backend == "auto":
         from .auto_job import run_auto_job
         return run_auto_job(job_path, output_dir, smt_timeout_ms, rocq_timeout_ms)

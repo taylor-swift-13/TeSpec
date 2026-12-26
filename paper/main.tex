@@ -1,4 +1,6 @@
 \documentclass[10pt,conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{times}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{booktabs,array}
 \usepackage{graphicx}
@@ -35,30 +37,33 @@
  linewidth=\columnwidth,
  xleftmargin=0pt,framexleftmargin=0pt,showstringspaces=false,
  captionpos=b,abovecaptionskip=10pt,belowcaptionskip=6pt,aboveskip=9pt,belowskip=9pt}
-\title{TeSpec: Proof-Based Testing of\\Separation-Logic Specifications for C}
+\title{Testing Separation-Logic Contracts for C\\Before and After Implementation}
 \author{\IEEEauthorblockN{Anonymous Authors}}
 \begin{document}
 \maketitle
 \begin{abstract}
-Fixing a program's input does not necessarily make its logical
-specification executable. A finite execution can leave quantified
-properties and spatial ownership conditions to establish.
-We present \tespec{}, a method for proof-based testing of separation-logic
-specifications for C. The method uses execution to determine program
-states and proof to check the specification at those states.
-Inline symbolic execution follows function bodies and loop iterations under
-selected input bindings; a modular strategy samples summary-admitted states. Inline annotations generate obligations on copies of
-the reached states, allowing execution to continue with the values and
-memory it produced. Automatic reasoning and proof-assistant completion
-check these obligations in the original specification logic.
-The formal account separates evidence for an assertion from the execution
-and coverage evidence required for a test verdict, with mechanized support
-for its reference guarantees.
-Recorded case studies examine a signed-overflow violation missed by a
-Fulminate configuration, original quantified contracts with equivalent
-runtime controls, and spatial obligations resolved by automatic reasoning
-or checked refutation. \tespec{} supports execution-based feedback from
-proof-oriented contracts before full program verification is complete.
+A read routine can pass every test of a contract that allows it to
+overwrite the cell it reads. To test the contract itself, we need to ask which
+other outcomes it admits. We present \tespec{}, a tool for testing
+separation-logic contracts in \qcp{}. A declaration test supplies a
+candidate result and a description of the resources at entry and return.
+The checker evaluates the two assertions under a common binding without
+invoking the function or allocating C objects. When a body is available,
+symbolic execution can supply the observations and expose intermediate
+assertions, arithmetic faults, and violations of ownership. We give
+conditions under which checking these observations preserves the
+execution and a countermodel witnesses a failing test.
+Given only the declarations of 398 contracts, the checker found pairs
+of distinct outcomes for the same input in 66 cases. In 35 of these
+pairs the results differed only in the sign of a floating-point zero.
+With fixed input bindings it decided 206 contracts, finding 44 with
+multiple outcomes.
+On 398 contracts with fixed inputs, automatic body checking produced
+394 decisions with inlining and 335 with modular reasoning.
+In a separate study of 1,505 paired tests with CN's Fulminate,
+the inline and modular oracles decided 1,181 and 1,320 cases.
+Both disagreed with the runtime oracle on the same nine inputs.
+The nine discrepancies concern signed overflow and uninitialized storage.
 \end{abstract}
 \begin{IEEEkeywords}
 Specification testing, symbolic execution, separation logic, proof checking
@@ -72,22 +77,24 @@ Specification testing, symbolic execution, separation logic, proof checking
 \input{sections/discussion}
 \input{sections/related-work}
 \section{Conclusion}
-\tespec{} connects execution-based feedback with proof-oriented C contracts.
-Input bindings select the tested domain; body execution or explicit summary
-models supply states; proofs check the original assertions at those states.
-Copied observations, joint normalization, and exact local frames preserve
-the connection between execution state and proof obligation. Recording each
-result against its original obligation supports verdicts with an explicit
-execution scope. The case studies show
-why a useful oracle must account for arithmetic safety, original quantified
-relations, and spatial ownership. The resulting workflow supports testing
-with the same specifications and logical libraries used for full verification.
+The contract of a function describes a set of outcomes. Testing a candidate
+outcome reveals what that set contains. Following a body reveals which
+outcomes the code produces and whether it obtains them safely. \tespec{}
+connects these questions through a common interpretation of the resources
+at entry and return. A weak contract can admit every result produced by
+the available body, and an apparently correct return value can hide a
+missing write or a failing safety check. The largest remaining gap in
+automatic checking occurs when modular reasoning loses the finite
+structure that an input made explicit.
+
 \section*{Data Availability}
-The accompanying artifact includes the implementation identities, original
-case-study sources and logs, proof certificates, and the Rocq reference
-semantics. The paper's case-study inventory pins evidence by file hash and
-separates recorded observations from the broader evaluation protocol.
-The build script regenerates the manuscript and its three vector method figures.
+The accompanying materials include the paired C and \qcp{} examples, the
+fixed bindings, individual outcomes and model evidence, and the \rocq{}
+development for the reference semantics.
+\section*{Acknowledgment}
+We used OpenAI Codex~\cite{codex} to draft and revise text throughout
+the paper, prepare figures and tables, and assist with implementation
+and analysis.
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 \end{document}

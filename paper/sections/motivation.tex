@@ -1,76 +1,65 @@
-\section{A Running Example}
+\section{Testing the Interface of a Read}
 \label{sec:example}
-Consider a routine that replaces an owned integer by its least nonnegative
-integer square root rounded upward. The contract relates the initial value
-$x$, the returned value, and the final cell contents. Its imported Rocq
-proposition is
-\begin{equation}
-\label{eq:least-root}
-\begin{split}
-\mathsf{LeastRoot}(n,r)\equiv{}&0\le r\ \land\\[-2pt]
- &\forall k\in\mathbb Z.\;0\le k\Rightarrow
-       (r\le k\Leftrightarrow n\le k^2).
-\end{split}
-\end{equation}
-Listing~\ref{lst:root} shows the C body and abbreviated annotations of the
-archived instance. We use $p\mapsto_{\mathrm{int}}v$ for typed cell ownership;
-the artifact uses QCP's \texttt{data\_at} notation.
 
-\begin{lstlisting}[caption={Least-root instance with an intermediate observation. The imported relation is Equation~\eqref{eq:least-root}.},label={lst:root}]
-int root_cell(int *p)
-/*@ With x
-    Require 0 <= x && x <= 100 &&
-            data_at(p, int, x)
-    Ensure least_root(x, __return) &&
-           data_at(p, int, __return) */
-{
-  int n = *p;
-  int r = 0;
-  /*@ Inv n == x && 0 <= r && r <= 10 &&
-      (r == 0 || (r-1)*(r-1) < n) &&
-      data_at(p, int, x) */
-  while (r*r < n) { r = r + 1; }
-  /*@ Assert least_root(n, r) &&
-              data_at(p, int, x) */
-  *p = r;
-  return r;
-}
+Listing~\ref{lst:read} gives the strong specification from the
+introduction. The \texttt{With} clause introduces a logical integer.
+The \texttt{Require} clause states that the caller supplies an initialized
+integer cell. The \texttt{Ensure} clause connects two independently
+observable values to its initial contents.
+
+\begin{lstlisting}[caption={A read contract in \qcp{}.},label={lst:read}]
+int read(int *p)
+/*@ With v
+    Require *p == v
+    Ensure __return == v && *p == v */;
 \end{lstlisting}
 
-\paragraph{A logical instance.}
-The binding $\theta=\{x\mapsto13\}$ fixes the logical input and retains the
-address $p$. The spatial precondition describes the cell at that symbolic
-address. Loop execution produces $r=0,1,2,3,4$ at its five invariant boundaries;
-then the body writes 4 and returns 4. The final observation is
-\[
-\mathsf{LeastRoot}(13,4)\land p\mapsto_{\mathrm{int}}4.
-\]
-Local scalar storage is handled by the observation frame described in
-Section~\ref{sec:boundaries}. The imported relation remains a proposition in
-the verification logic. Automatic execution establishes the entry and safety
-phases, and proof completion checks the remaining functional and observation
-obligations against their original generated statements.
+\paragraph{Vary the observation}
+Bind $p$ to an aligned model address $a$ and supply one integer cell
+at $a$ holding 7. The precondition fixes $v=7$. In
+Table~\ref{tab:read} we vary just one component of the proposed
+outcome at a time. A third specification, $E_3=(r=v)\land\mathsf{emp}$,
+omits the ownership clause. Under exact ownership, $\mathsf{emp}$
+requires an empty footprint. It rejects a perfectly good read and
+admits the loss of the cell.
 
-\paragraph{Testing an intermediate specification.}
-Replacing the assertion by $\mathsf{LeastRoot}(n,r-1)$ changes the observation
-while leaving the C body and final contract intact. At that boundary the
-program still has $n=13,r=4$, so the candidate asks for
-$\mathsf{LeastRoot}(13,3)$. Instantiating its universal quantifier with $k=3$
-exposes the contradiction $13\le9$. The failed observation does not replace the reached state or alter the
-following write. Both variants therefore follow the same program computation.
+\begin{table}[t]
+\centering\small
+\caption{Behaviors admitted by three read contracts for $a\mapsto 7$.
+The rows are proposals about a declaration.}
+\label{tab:read}
+\begin{tabular}{@{}clccc@{}}
+\toprule
+Return & Final footprint & $E_1$ & $E_2$ & $E_3$\\
+\midrule
+7 & $a\mapsto 7$ & yes & yes & no\\
+8 & $a\mapsto 7$ & no & no & no\\
+7 & $a\mapsto 8$ & no & yes & no\\
+7 & $\varnothing$ & no & no & yes\\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\paragraph{Original assertions and executable reformulations.}
-The original relation ranges over all nonnegative integers even after
-$n$ and $r$ are fixed. An executable reformulation is
-\begin{equation}
-\label{eq:finite-root}
-0\le r\land n\le r^2\land
-   \bigl(r=0\lor(r-1)^2<n\bigr).
-\end{equation}
-The two formulas are equivalent over mathematical integers; the C contract
-bounds inputs to control machine arithmetic. Constructing and justifying the
-finite form is one route to a runtime oracle. \tespec{} instead retains the
-original relation as a proposition and reuses its proof library. The checked
-comparison appears in Section~\ref{sec:case-studies}.
+The third row shows why the entry binding must survive the change of
+heap. Reading $v$ afresh at exit would allow a routine that overwrote
+the cell with 8 and returned 8 to pass $E_1$ despite violating both
+promises. In $E_2$, by contrast, $w$ occurs under a local existential
+and the final cell supplies its witness.
+
+\paragraph{Vary the computation}
+Now consider the body \texttt{\{ return -*p; \}}. With the same input,
+the observed result $-7$ violates $E_1$. At the smallest signed integer
+the checker encounters a different problem. Negation attempts to
+produce a value outside the range of \texttt{int}. The safety check
+precedes the return. Even if the hardware produced a value equal to
+the input, a test comparing only the endpoints would miss this fault.
+
+\paragraph{Vary the client}
+A caller saves the initial value, invokes \texttt{read}, and asserts
+that the cell still holds the saved value. Inlining \texttt{return *p;}
+justifies that assertion. Reasoning from $E_2$ leaves the new cell value
+unconstrained. The third row of Table~\ref{tab:read} explains exactly
+what the client needs to exclude. Reporting this row as a failing
+execution of \texttt{return *p;} would implicate the wrong component.
 
 \input{figures/overview}

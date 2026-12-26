@@ -1,59 +1,49 @@
-\subsection{Joint heap and value normalization}
+\subsection{Reduction to finite constraints}
 \label{sec:normalization-algorithm}
 \label{sec:normalization}
-Symbolic execution retains values outside its current heap formula:
-return terms, saved call arguments, entry values, and pending checks.
-Normalization must preserve their relationship to the heap.
-Projecting away $r$ from $r=2\land\mathit{cell}(p,1)$ can preserve the
-existentially closed heap assertion while losing the value of a return term
-that still refers to $r$. We therefore normalize an assertion $P$ together
-with its live terms $\bar t$. Split the logical environment into immutable
-root bindings $\rho$ and auxiliary witnesses $\xi$. Their joint denotation is
+A cell $a\mapsto_T u$ occupies a range of $\mathit{sizeof}(T)$ bytes.
+The encoding checks address bounds, alignment, ownership, initialization,
+and decoding in target byte order. Separating conjunction requires
+disjoint byte ranges. For exact ownership, their union equals the
+observed domain. A permitted frame instead requires inclusion.
+The \qcp{} predicate \texttt{undef\_data\_at}
+grants ownership without promising initialization. A test that specifies
+uninitialized bytes also fixes their flags to false. This distinction survives even if a solver assigns zero to
+every unconstrained byte.
+
+\paragraph{Recovering witnesses}
+For a fixed branch, an equality can determine a witness. A cell can
+do the same once its address is known. Consider
+\[
+ \exists p,q,x.\; q=p+4\land
+       (64\mapsto_{\mathrm{ptr}}p * q\mapsto_{\mathrm{int}}x).
+\]
+Decode the pointer at 64, substitute it for $p$, compute $q$, then
+read $x$. Each substitution retains the cell's ownership, alignment,
+and initialization checks. Equality inside a disjunction determines
+a witness only within that alternative. A cycle of dependencies without
+a starting value leaves an unresolved quantifier.
+
+\paragraph{Preserving live values}
+Return terms and saved arguments can outlive the heap formula in which
+they were introduced. We normalize $P$ and the live terms $\bar t$
+together. Their joint meaning under entry binding $\rho$ is
 \[
 \obs_\rho(P,\bar t)(s,\bar v)
  =\exists\xi.\;P(s,\rho,\xi)\land
-   \bar v=\operatorname{eval}(\bar t)_{s,\rho,\xi}.
+   \bar v=\operatorname{eval}(\bar t)_{s,\rho,\xi},
 \]
-An admitted reduction from $(P,\bar t)$ to $(P',\bar t')$ preserves this
-relation pointwise for each $\rho$. Live terms include every value used by
-the continuation or a selected check; these uses must depend only on the
-preserved state, root bindings, and live values.
+where $\xi$ are auxiliary witnesses. Normalization preserves this
+relation pointwise. For instance, eliminating $x$ from
+$x=2\land p\mapsto1$ must also replace a live return term $x$ by 2.
+Preserving the existentially closed heap alone would lose this fact.
 
-\begin{lstlisting}[language={},caption={Normalize the heap and its live values together.},label={lst:normalize}]
-Normalize(Gamma, P, liveTerms, budget):
-  while budget > 0 and a reduction is admitted:
-    resolve the rule in Gamma
-    establish its guard from P
-    freshen typed witnesses
-    replace the complete equivalent expression
-    update dependent liveTerms consistently
-    simplify exposed computations
-    budget := budget - 1
-  return (P, liveTerms)
-\end{lstlisting}
-
-A guarded rule requires an equation in the selected interpretation,
-\[
-\Gamma\models g(\bar a)\Rightarrow
- \bigl(H(\bar a)\leftrightarrow\exists\bar w.\,B(\bar a,\bar w)\bigr),
-\]
-and validity of $g(\bar a)$ in the reached state. An unresolved guard retains
-the original application. Unfolding preserves every pure constraint, resource,
-alternative, and typed witness. A checked pure consequence may instead be
-exposed by $H\leftrightarrow H\land G$, retaining the spatial predicate.
-
-Fresh witnesses cannot capture live variables. Even a syntactically unused
-witness of nominal type $T$ carries an existence condition:
-\[
-(\exists w:T.\,P)\leftrightarrow
-(\mathit{inhabited}(T)\land P),\qquad w\notin\mathsf{FV}(P).
-\]
-Integer and list types have canonical witnesses; arbitrary nominal types
-retain the inhabitance obligation. Shared-base offsets and closed list
-operations can simplify while addresses remain symbolic. C bounds and
-arithmetic safety remain required checks.
-
-\texttt{DefinitionNormalization.v} proves that composing licensed reductions
-preserves this joint denotation, nonemptiness, validity, and countermodel
-queries. Rule licensing is an explicit premise. Budget exhaustion returns
-the residual expression with its meaning preserved.
+For an imported recursive definition, a constructor or an established
+guard can license unfolding. A list $[a,b,c]$ has a finite spine even
+if its elements are unknown. Reversal gives $[c,b,a]$, and a universal
+condition on indices from 0 through 2 becomes three checks. A symbolic
+length without a finite bound prevents this expansion. The finite
+checker accepts residual integer arithmetic with at most one symbolic
+factor per product and positive constant divisors. It requires all
+logical quantifiers to disappear. Budgets bound the number of branches,
+bytes, and expansions permitted for a single reduction.

@@ -19,7 +19,7 @@ python3 - "$build_dir/symexec" <<'PYCHECK'
 from pathlib import Path
 import sys
 payload = Path(sys.argv[1]).read_bytes()
-required = (b"--spec-test", b"--execution-strategy", b"copy-only/v1",
+required = (b"--spec-test-contract", b"sac-contract/v1", b"--spec-test", b"--execution-strategy", b"copy-only/v1",
             b"post-execution-witness-smt/v1", b"modular-symbolic/v1",
             b"inline-with-symbolic-contracts", b"contract-symbolic/v1",
             b"missing_read_permission", b"missing_write_permission",

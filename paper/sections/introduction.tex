@@ -1,82 +1,69 @@
 \section{Introduction}
-\label{sec:introduction}
-Fixing a program's input does not necessarily make its specification
-executable. Consider a routine that returns the least nonnegative integer
-whose square is at least 13. The result is 4, but its contract may
-characterize leastness by relating that result to \emph{every} nonnegative
-integer. The computation is finite; the resulting assertion still
-quantifies over an unbounded domain. For stateful C programs, the contract
-must also describe the memory that the routine reads, modifies, and owns.
 
-Separation logic expresses these functional and spatial requirements in
-a common language~\cite{reynolds2002separation}, as used by CN and
-VeriFast~\cite{pulte2023cn,jacobs2011verifast}. Fulminate brings executable CN contracts to
-runtime testing~\cite{banerjee2025fulminate}. Proof-oriented specifications
-also contain mathematical relations whose computational interpretation is
-less direct. Some admit a finite monitor, but discovering that monitor
-and establishing its equivalence requires additional specification work.
-A programmer can therefore write a precise contract and run a concrete
-example, yet still lack an oracle for checking it against the contract
-as written~\cite{barr2015oracle}.
+Suppose a library promises that \texttt{read(p)} returns the integer
+stored at \texttt{p} and leaves the cell intact. Here are two candidate
+postconditions, where $v$ names the initial value and $r$ the result.
+\[
+\begin{array}{ll}
+ E_1 & (r=v)\land p\mapsto v\\
+ E_2 & (r=v)\land(\exists w.\;p\mapsto w)
+\end{array}
+\]
+A correct implementation that simply returns \texttt{*p} satisfies both.
+Even an exhaustive test of that implementation would miss the difference.
+A client relying on $E_2$ can use the result but has no assurance about
+the value left in the cell.
 
-We present \tespec{}, a method for \emph{proof-based testing of
-separation-logic specifications for C}. Its central idea is to use
-execution to determine program states and proof to check the specification
-at those states. Input bindings restrict the initial domain. Symbolic
-execution in the inline strategy follows available function bodies and loop iterations, retaining
-the values and memory resources they produce. Selected annotations become
-propositions in the original verification logic. Automatic reasoning
-discharges supported obligations; remaining propositions become
-proof-assistant tasks.
+One example separates the contracts. Start with $p\mapsto 7$, return 7,
+and propose leaving 8 in the cell. The first contract rejects this
+behavior. The second admits it. A programmer can pose this question as
+soon as the interface exists. Later, when a body becomes available,
+the same programmer will want to know whether its computations are safe
+and what the contract says about the outcomes it produces.
 
-Realizing this idea requires separating an observation from the execution
-it observes. A verifier may replace a loop by its invariant or a function
-body by its summary~\cite{dardinier2023inlining}. When that annotation is itself under test, replacement
-can discard the information needed to check it.
-The inline strategy generates obligations on copies of the reached state.
-For a state assertion $P$ and a fully resolved check $Q_A$, it records
-$P\vdash Q_A$ while retaining $P$ for the continuation.
-Changing an intermediate assertion changes the question asked of the
-state; subsequent computation continues from the same state.
-Section~\ref{sec:example} illustrates this mechanism with the least-root
-routine.
+The two questions call for different evidence. A test of a declaration
+asks about membership in a relation on values and resources. A test of
+code must also establish how a particular observation arose. A false
+assertion about a state that the body cannot reach gives little help
+in debugging the code. Conversely, a test restricted to reachable states
+cannot expose all the behavior a weak contract permits.
 
-The construction preserves the relation between heap cells and their live
-values during simplification and accounts explicitly for local storage
-at observation boundaries. The oracle combines VC evidence with entry
-feasibility and execution coverage. Acceptance concerns the domain selected
-by the bindings, which may retain symbolic addresses or other unbound
-inputs. A modular strategy also supports summary-driven continuations, including
-calls without bodies. We distinguish its sampled-model feedback from
-body-execution feedback. In either case, the result records which original
-obligations were established and which executions were covered.
-Full \qcp{} verification addresses the original contract over all
-admissible inputs. These workflows share specifications and proof
-infrastructure while answering different development questions.
+Separation logic~\cite{reynolds2002separation} makes both questions
+particularly interesting for C. A test needs to account for footprint,
+aliasing, and initialization as well as values. The same logical variable
+may connect a cell before the call to a return value after it. A contract
+written for deductive verification can quantify over unbounded domains
+or depend on predicates defined in a proof assistant. Knowing a return
+value and the contents of memory still leaves a mathematical question
+to decide.
 
-Recorded case studies examine the mechanism from three directions.
-For a negating read at \texttt{INT\_MIN}, \tespec{} rejects an arithmetic
-safety obligation while the recorded Fulminate configuration exits
-successfully. For least-root and divisibility, proof completion checks
-original quantified contracts; proved finite reformulations provide
-runtime controls. Ownership examples examine how automatic spatial
-reasoning and checked refutations resolve residual obligations.
-Section~\ref{sec:case-studies} presents their sources, inputs, and evidence.
+CN and Fulminate~\cite{pulte2023cn,banerjee2025fulminate} show how to
+compile ownership contracts into runtime checks. COINS~\cite{yang2026coins}
+uses proofs to test relational specifications on input/output examples.
+We study the point at which these problems meet. How can a programmer
+test a proof-oriented contract on a proposed change of heap, then check
+the same contract at the states of a C computation?
 
-Our contributions are:
-\begin{enumerate}
-\item \textbf{Execution with copied observations.}
-We construct obligations at function, loop, and intermediate boundaries
-while retaining reached states in inline execution, and make summary-driven
-testing an explicit alternative
-(Section~\ref{sec:approach}).
-\item \textbf{A formal account of instance checking.}
-We give construction rules, oracle interfaces, and verdict judgments,
-connecting original-assertion evidence to scoped test results, supported
-by mechanized reference models (Section~\ref{sec:semantics}).
-\item \textbf{An implementation and comparative evidence.}
-We implement the method using \qcp{}'s symbolic execution and Rocq
-obligations, provide controlled case studies, and specify the broader
-evaluation and cost protocol
-(Sections~\ref{sec:case-studies} and~\ref{sec:evaluation}).
-\end{enumerate}
+We present \tespec{}, built on \qcp{}~\cite{wu2026qcp}. It represents
+test memory as typed logical resources. The caller can supply the outcome
+directly or obtain observations by following function bodies and loops.
+An alternative, modular strategy uses contracts and invariants to
+continue execution across a boundary. The choice determines what a
+counterexample says about the program. We make three contributions.
+
+\begin{itemize}
+\item We formulate declaration tests with shared entry bindings and
+separate resource descriptions at the two endpoints. By composing a
+postcondition with itself, we find two outcomes that a client can
+distinguish even before the function has a body. In body tests,
+we show how to check intermediate assertions while retaining the state
+needed by the continuation.
+\item We give a procedure for reducing finite observations to
+countermodel queries. A reference semantics relates checks on symbolic
+states to test outcomes, including the reachability condition needed
+for a failure.
+\item We measure automatic checking on 398 \qcp{} contracts and compare
+its outcomes with runtime checks on 259 pairs of CN and \qcp{}
+functions. We examine where the two tools disagree and how often
+modular reasoning leaves the finite fragment.
+\end{itemize}

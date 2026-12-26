@@ -1,9 +1,9 @@
 \InputIfFileExists{figures/figure-style.tex}{}{\input{figure-style}}
 \begin{tikzpicture}[x=1cm,y=1cm,tsText]
 % A single uninterrupted execution line, with the same store on either side.
-\node at (.35,-.6) {$p$};
+\node (ptr) at (.15,-.6) {$p$};
 \node[tsCell] (before) at (.98,-.6) {$13$};
-\draw[tsFlow] (.53,-.6)--(before.west);
+\draw[tsFlow] (ptr.east)--(before.west);
 \node[anchor=north] at (1.05,-1.0) {$n=13,\ r=4$};
 \node[tsCell] (after) at (7.8,-.6) {$4$};
 \node[anchor=north] at (7.65,-1.0) {$\mathit{ret}=4$};
@@ -11,7 +11,7 @@
 \node[tsLabel,font=\ttfamily\fontsize{8.5}{10}\selectfont] at (4.4,-.21) {*p=r; return r;};
 \coordinate (fork) at (2.2,-.6);
 \fill[tsExec] (fork) circle (2pt);
-\draw[tsCopy] (fork)--(2.2,-1.75);
+\draw[draw=tsProof,line width=.7pt,dashed] (fork)--(2.2,-1.75);
 \node[tsLabel,text=tsProof,anchor=west] at (2.3,-1.35) {observe the same state};
 % Two light assertion artifacts; copying belongs to arrows, not borders.
 \path[fill=tsValid!4,draw=tsLine,line width=.5pt]

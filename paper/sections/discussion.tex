@@ -1,38 +1,23 @@
 \section{Discussion}
 \label{sec:discussion}
-\paragraph{Choosing a test oracle.}
-Runtime checking provides immediate feedback when a contract has an executable
-interpretation. Proof-based testing extends that workflow to original
-mathematical assertions and reuses the specification's lemmas. Its cost
-therefore depends on both the execution and the proof route. The spatial read
-cases show how improving automatic discharge can remove proof work while
-preserving the execution and its obligations. Quantified contracts illustrate
-where proof completion remains useful.
 
-\paragraph{Choosing an execution strategy.}
-Inline execution is useful when the annotation under investigation should
-not determine the subsequent state. Modular execution instead exposes the
-obligations imposed by interfaces and supports calls without bodies.
-This choice changes the scope of feedback: an insufficient summary can fail
-a caller check even when the available callee happens to produce an acceptable
-value. The consistency result relates the strategies after full verification;
-it does not make prior verification a prerequisite for testing.
+\paragraph{What to test next}
+A proposed outcome is particularly useful when the available implementation
+already appears correct. A client that cannot justify a call can extract
+the disputed result or ownership change and ask whether the declaration
+admits it. Acceptance shows what the contract allows. A developer
+can then replay the same input with the body to see if the implementation
+exhibits that behavior. A single successful replay still leaves open
+what a different implementation of the same interface could do.
 
-\paragraph{Validity of the comparison.}
-The selected cases explain mechanisms and do not estimate their prevalence
-across projects. Contract pairs must agree on integer widths, ownership,
-aliasing, and logical definitions. The recorded read discrepancy concerns
-32-bit signed negation; no pointer-layout conversion is involved. General
-C comparisons additionally need matched target layouts and compiler settings.
-Candidate preconditions also affect which inputs are admitted, so expected
-behavior and input selection must be fixed independently of those candidates.
-
-\paragraph{Scope of the guarantees.}
-The Rocq development establishes reference observation semantics and the
-stated execution-tree interfaces. The implementation additionally relies on
-C-to-VC correspondence, complete successor and boundary generation, and the
-selected memory interpretation. Automatic results trust the solver encoding;
-proof certificates check their exported propositions and admitted assumptions.
-These dependencies are recorded with the evidence rather than inferred from
-a single success label. Finite instance acceptance covers its selected domain;
-full verification covers the original precondition.
+\paragraph{Validity of the measurements}
+The examples and variants share code, and the 398 bindings were used
+during development. Frequencies describe the selected tests. Input size,
+predicate family, and the number of intermediate checks vary together,
+so the decline in finite coverage in Table~\ref{tab:size} cannot be
+attributed to heap size alone. The paired study uses source review to
+align translations. Differences in library definitions, layouts, and
+treatment of undefined behavior can still affect outcomes. The runtime
+observations come from instrumented builds, including adaptations for
+older CN syntax. The comparison uses their observed results, with no
+assumption that another instrumenter or compiler would behave identically.

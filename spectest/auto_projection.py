@@ -22,15 +22,37 @@ from .auto_vc import solve_heap
 from .heap_encoding import Unsupported
 from .layout import generate_layout_source
 
+_CELL = {
+    "ptr": "PTR",
+    "int": "signed int",
+    "uint": "unsigned int",
+    "char": "signed char",
+    "uchar": "unsigned char",
+    "short": "signed short",
+    "ushort": "unsigned short",
+    "int64": "signed I64",
+    "uint64": "unsigned I64",
+}
+_STORES = "".join(
+    f' | naive_C_Rules.store_{tag} ?a ?v => idtac "{tag}";tsp_z a;tsp_z v\n'
+    f' | naive_C_Rules.undef_store_{tag} ?a => idtac "undef {tag}";tsp_z a\n'
+    for tag in _CELL
+)
+
 # Reduce the head only. Never normalize the connectives or the memory model
 # to Coq functions. Emit a prefix tree, not a pretty-printed user formula.
-_QUOTE = r"""
+_QUOTE = (
+    r"""
 Set Printing Width 1000.
 Ltac tsp_z x :=
  lazymatch x with
  | Z.add ?l ?r => idtac "add";tsp_z l;tsp_z r
  | Z.sub ?l ?r => idtac "sub";tsp_z l;tsp_z r
  | Z.mul ?l ?r => idtac "mul";tsp_z l;tsp_z r
+ | Z.modulo ?l ?r => idtac "mod";tsp_z l;tsp_z r
+ | Z.abs ?z => idtac "abs";tsp_z z
+ | CNotation.eval_addr_expr (CNotation.RE_addr_of (CNotation.LE_var ?s)) =>
+    let key := eval vm_compute in s in is_ground key; idtac "addr" key
  | _ => tryif is_var x then idtac "var" x else
     let T := type of x in unify T Z;
     let v := eval vm_compute in x in
@@ -38,9 +60,40 @@ Ltac tsp_z x :=
     | Z0 => idtac "lit" v
     | Zpos _ => is_ground v; idtac "lit" v
     | Zneg _ => is_ground v; idtac "lit" v
-    | _ => fail 0 "unsupported scalar" x
+    | _ =>
+      (* Both assumptions are retained as guards. Only the index varies
+         during specialization, so other operands may stay symbolic. *)
+      first [
+       match goal with
+       | H : Z.le ?l ?i, K : Z.le ?i ?r |- _ =>
+         is_var i; lazymatch x with context[i] => idtac end;
+         let lo := eval vm_compute in l in
+         let hi := eval vm_compute in r in
+         let ok := eval vm_compute in (andb (Z.leb lo hi) (Z.ltb (hi - lo) 128)) in
+         constr_eq ok true;
+         let t := eval pattern i in x in
+         lazymatch t with ?f _ =>
+          let rec cases a b :=
+           tryif constr_eq a b then
+             let term := eval cbv beta in (f a) in tsp_z term
+           else
+             let mid := eval vm_compute in (Z.div (a + b) 2) in
+             let next := eval vm_compute in (Z.succ mid) in
+             idtac "select"; tsp_z i; tsp_z mid; cases a mid; cases next b
+          in cases lo hi
+         end
+       end
+       | fail 0 "unsupported scalar" x ]
     end
  end.
+Ltac tsp_head t :=
+ lazymatch t with ?f ?x => tsp_head f | _ => t end.
+Ltac tsp_different a b :=
+ (* Elimination on two proof constructors need not discriminate them. *)
+ let t := type of a in let k := type of t in
+ tryif constr_eq k Prop then fail else
+ let h := tsp_head a in let k := tsp_head b in
+ is_constructor h; is_constructor k; tryif constr_eq h k then fail else idtac.
 Ltac tsp_p x :=
  lazymatch x with
  | Z.ge ?a ?b => idtac "le"; tsp_z b; tsp_z a
@@ -48,34 +101,60 @@ Ltac tsp_p x :=
  | True => idtac "eq"; idtac "lit 0"; idtac "lit 0"
  | False => idtac "neq"; idtac "lit 0"; idtac "lit 0"
  | and ?a ?b => idtac "both";tsp_p a;tsp_p b
- | @eq ?T ?a ?b => unify T Z; idtac "eq";tsp_z a;tsp_z b
+ | @eq ?T ?a ?b =>
+    tryif constr_eq a b then tsp_p True else
+    tryif tsp_different a b then tsp_p False else
+    tryif unify T Z then (idtac "eq";tsp_z a;tsp_z b) else
+    let l := eval vm_compute in a in let r := eval vm_compute in b in
+    tryif constr_eq l r then tsp_p True else
+    tryif tsp_different l r then tsp_p False else fail 0 "unsupported proposition" x
  | ~ @eq ?T ?a ?b => unify T Z; idtac "neq";tsp_z a;tsp_z b
  | Z.le ?a ?b => idtac "le";tsp_z a;tsp_z b
  | Z.lt ?a ?b => idtac "lt";tsp_z a;tsp_z b
- | _ => fail 0 "unsupported proposition" x
+ | forall i : Z, ?l <= i < ?r -> @?body i =>
+    let lo := eval vm_compute in l in
+    let hi := eval vm_compute in r in
+    let ok := eval vm_compute in (Z.leb (hi - lo) 128) in
+    tryif constr_eq ok true then
+     let rec interval a b :=
+       let more := eval vm_compute in (Z.ltb a b) in
+       lazymatch more with
+       | false => tsp_p True
+       | true =>
+          let middle := eval vm_compute in (Z.div (a + b) 2) in
+          tryif constr_eq a middle then
+            let p := eval cbv beta in (body a) in tsp_p p
+          else (idtac "both";interval a middle;interval middle b)
+       end in interval lo hi
+    else fail 0 "unsupported proposition" x
+ | _ => tryif (let p := eval red in x in constr_eq p x)
+    then fail 0 "unsupported proposition" x
+    else first [let p := eval red in x in tsp_p p | fail 0 "unsupported proposition" x]
  end.
 Ltac tsp_go x :=
  lazymatch x with
  | naive_C_Rules.sepcon ?a ?b => idtac "sep";tsp_go a;tsp_go b
  | naive_C_Rules.andp ?a ?b => idtac "andp";tsp_go a;tsp_go b
+ | naive_C_Rules.orp ?a ?b => idtac "orp";tsp_go a;tsp_go b
  | naive_C_Rules.coq_prop ?p => idtac "prop"; tsp_p p
  | naive_C_Rules.truep => idtac "prop"; tsp_p True
  | naive_C_Rules.emp => idtac "emp"
- | naive_C_Rules.store_int ?a ?v => idtac "int";tsp_z a;tsp_z v
- | naive_C_Rules.store_ptr ?a ?v => idtac "ptr";tsp_z a;tsp_z v
+"""
+    + _STORES
+    + r"""
  | @naive_C_Rules.exp ?T ?f => unify T Z; let w:=fresh "tespecE" in evar(w:Z); let y:= eval cbv beta iota zeta in (f w) in idtac "ex" w;tsp_go y
  | _ => let hd:= eval red in x in tryif constr_eq hd x then fail 0 "unsupported spatial" x else tsp_go hd
  end.
 """
+)
 
 _PREFIX = "tespec_projection_"
-_ARITH = {"add": "+", "sub": "-", "mul": "*"}
+_ARITH = {"add": "+", "sub": "-", "mul": "*", "mod": "%"}
 _TEST = {"eq": "==", "neq": "!=", "le": "<=", "lt": "<"}
-_CELL = {"ptr": "PTR", "int": "signed int"}
 _LIST = r"\b(nil|cons|app)\{Z\}"
 
 
-def _decode(lines, variables, serial, *, allow_pure=False):
+def _decode_branches(lines, variables, serial, *, allow_pure=False, addresses=None):
     """Recover the binder scopes and check all connective and operand sorts."""
     tokens = iter(lines)
     scope = dict(variables)
@@ -88,38 +167,83 @@ def _decode(lines, variables, serial, *, allow_pure=False):
                 return arg
             if op == "var" and arg in scope:
                 return scope[arg]
+            if (
+                op == "addr"
+                and addresses is not None
+                and re.fullmatch(r'"[A-Za-z_]\w*"', arg, re.ASCII)
+            ):
+                name = "tespec_addr_" + arg[1:-1]
+                addresses.add(name)
+                return name
+            if token == "abs":
+                value = read("Z")
+                require(len(value) <= 4096, "projection_expression_budget")
+                return f"({value} if {value} >= 0 else -({value}))"
+            if token == "select":
+                index, upper = read("Z"), read("Z")
+                return f"({read('Z')} if {index} <= {upper} else {read('Z')})"
             if token in _ARITH:
                 return f"({read('Z')} {_ARITH[token]} {read('Z')})"
         if sort == "Prop":
             if token == "both":
                 return f"({read('Prop')}) && ({read('Prop')})"
             if token in _TEST:
-                return f"{read('Z')} {_TEST[token]} {read('Z')}"
+                a, b = read("Z"), read("Z")
+                # A logical lvalue has no numerical allocation recorded in
+                # the frozen term. Comparing it with a supplied machine
+                # address needs a checked correspondence with the allocator.
+                if token in ("eq", "neq") and addresses:
+                    for left, right in ((a, b), (b, a)):
+                        if (
+                            left in addresses
+                            and right not in addresses
+                            and right != "0"
+                        ):
+                            raise Unsupported("unbound_address_identity:" + left)
+                return f"{a} {_TEST[token]} {b}"
         if sort == "heap":
             if token in ("andp", "sep"):
                 return product(
-                    [read(sort)], [read(sort)], "&&" if token == "andp" else "**"
-                )[0]
+                    read(sort), read(sort), "&&" if token == "andp" else "**"
+                )
+            if token == "orp":
+                branches = read(sort) + read(sort)
+                require(len(branches) <= 64, "definition_alternative_budget")
+                return branches
             if token == "prop":
-                return Branch([read("Prop")], [], [], False)
+                return [Branch([read("Prop")], [], [], False)]
             if token == "emp":
-                return Branch([], [], [], True)
+                return [Branch([], [], [], True)]
             if token in _CELL:
                 a, v = read("Z"), read("Z")
-                return Branch([], [f"store({a}, {v}, {_CELL[token]})"], [], True)
+                return [Branch([], [f"store({a}, {v}, {_CELL[token]})"], [], True)]
+            if op == "undef" and arg in _CELL:
+                cell = f"has_permission({read('Z')}, {_CELL[arg]})"
+                return [Branch([], [cell], [], True)]
             if op == "ex" and re.fullmatch(r"tespecE\d*", arg) and arg not in scope:
                 scope[arg] = _PREFIX + str(next(serial))
                 body = read(sort)
-                body.exists.append(scope.pop(arg))
+                witness = scope.pop(arg)
+                for branch in body:
+                    branch.exists.append(witness)
                 return body
         raise Unsupported("unrecognized_projection_token")
 
     try:
-        branch = read("heap")
+        branches = read("heap")
     except StopIteration as error:
         raise Unsupported("incomplete_projection") from error
-    require((branch.exact or allow_pure) and next(tokens, None) is None, "invalid_projected_assertion")
-    return branch
+    require(
+        (all(b.exact for b in branches) or allow_pure) and next(tokens, None) is None,
+        "invalid_projected_assertion",
+    )
+    return branches
+
+
+def _decode(lines, variables, serial):
+    branches = _decode_branches(lines, variables, serial)
+    require(len(branches) == 1, "ambiguous_spatial_projection")
+    return branches[0]
 
 
 def _constructors(value):

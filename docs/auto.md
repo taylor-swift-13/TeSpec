@@ -1,5 +1,9 @@
 # Auto 规约测试后端
 
+只提供声明时，用 [`query: "contract"`](contract-testing.md) 直接求解规约。此时不执行函数，也不使用 ITP。
+
+执行测试可用 `python3 -m spectest routes job.json --itp-fallback --output-dir out/fallback`。先运行 Auto，只把仍为 UNKNOWN 的可证明实例编号交给 ITP，在原始 VC 上检查。`routes.json` 中每一项的 `final_status` 给出合并结果。加 `--itp-replay-only` 可禁止生成新的证明候选。默认不启用兜底。独立对照用 `--route both`，它和兜底选项互斥。
+
 `run`、`check` 和 `run_job` 默认先运行原生执行器，再由 Auto 检查尚未解决的入口和剩余验证条件。所有作业共用一套绑定规则。
 
 ```sh

@@ -1,95 +1,61 @@
 # TeSpec ICSE manuscript
 
-**TeSpec: Proof-Based Testing of Separation-Logic Specifications for C** is the
-current manuscript in `main.tex` and `main.pdf`. The current revision is twelve
-pages including references. It develops the method before its formal guarantees
-and uses three complementary method figures:
+[Testing Separation-Logic Contracts for C Before and After Implementation](main.pdf)
+uses the IEEE conference format. [The manuscript source](main.tex) combines the
+sections under `sections/` and three vector figures. Each figure has one source
+for both the paper and the standalone PDF.
 
-| Figure | Purpose | Page | Standalone PDF |
-| --- | --- | --- | --- |
-| 1. Workflow | Independent execution strategies, original VC records, and scoped evidence | 3 | `figures/overview-standalone.pdf` |
-| 2. Copied observation | Inline shared write/return above two different functional obligations | 3 | `figures/observation-standalone.pdf` |
-| 3. Verdict flow | QCP/SMT/ITP evidence, scoped path gates, and explicit instance aggregation | 5 | `figures/result-flow-standalone.pdf` |
+## Claims and measurements
 
-The overview directs readers to the mechanism and verdict diagrams. A shared
-`figures/figure-style.tex` fixes colors, line roles, and print-size typography. All three
-figures share their vector source between the manuscript and standalone PDF.
-
-## Fulminate-centered literature review (2026-10-17)
-
-[The research report](literature/fulminate-review.md) compares 20 core primary
-sources and two supplementary works. It traces Fulminate's predecessors and
-2026 successors, identifies direct proof/testing precedents, and records
-concrete decisions for the next manuscript revision. The
-[source index](literature/fulminate-sources.json) records versions, reading
-locations, and artifact identities. This is a targeted literature study;
-third-party artifacts were not executed. The report does not change the
-current manuscript or PDF and supersedes the claim that baseline selection
-is complete in the earlier study protocol.
-
-## Argument and structure
-
-1. A fixed program input can still leave an original quantified or spatial assertion without an executable oracle.
-2. Execution produces the states to test; copied inline observations preserve the subsequent computation.
-3. Exact local frames and joint heap/value normalization preserve the meaning of the original obligation.
-4. Automatic reasoning and checked proofs produce evidence tied to the original VC; feasibility, reachability and coverage determine the scope of the verdict.
-5. Modular execution offers summary-based feedback with a distinct interpretation. Agreement under completed verification is a supporting consistency property.
-6. Recorded cases explain these mechanisms; broader benchmark comparisons remain separate study plans.
-
-### Editorial priorities
-
-The paper's central question is how to obtain trustworthy test feedback from
-original proof-oriented specifications before full verification. Organize
-new material by its role in that argument, rather than by the order of
-implementation changes or discussion requests.
-
-The method, evidence chain and limits of the verdict take priority. Present
-execution strategies as ways to construct test states, and place their
-conditional consistency result with the other formal guarantees. Do not
-repeat a supporting theorem in the abstract, contribution list, main diagram
-and discussion. The three figures respectively explain the workflow, the
-copied-observation mechanism and the evidence-to-verdict decision.
-
-A new claim must be checked for soundness, relevance to the central question,
-and fit with existing evidence before it enters the manuscript. Retain proof
-details and historical controls in supplementary material when they interrupt
-the method; do not weaken their assumptions to simplify the narrative.
-
-The first case study is the read negation mutant at INT_MIN: the recorded
-Fulminate configuration exits normally, whereas TeSpec rejects its arithmetic
-safety obligation. Least-root and divisibility demonstrate instrumentation
-support limitations and successful proof completion; they are not false-PASS
-cases. Missing read ownership is a common negative control for both tools.
+- Table I compares three declaration-only read contracts on four proposed outcomes.
+  The controlled experiment uses six initial values and checks all 72 relation
+  memberships. Exclusion is a valid decision. Whether a test passes depends on
+  the expectation supplied with that example.
+- Table II joins the [December 27 QCP runs](../benchmark/cn-qcp/auto-20261227.csv)
+  to the [archived CN observations](../benchmark/cn-qcp/cases.csv) on
+  `qcp_input_id`, retaining the 1,505 source-reviewed rows. The comparison keeps
+  runtime failures separate and counts open cases for each strategy.
+- Tables III and IV describe [December 26 execution results](../regression/qcp-398/results.csv).
+  [Rechecking the frozen obligations](../regression/qcp-398/projection.csv) changes
+  finite coverage independently of execution verdicts.
+- The [declaration study](../regression/qcp-398/contracts.csv) separates the
+  search with no binding from the search with fixed inputs. The
+  [witness pairs](../regression/qcp-398/variations.json) preserve signed zeros.
+  [Recorded observations](../regression/qcp-398/observations.json) are needed only
+  for the membership and mutation experiments. Reproduction commands appear in
+  the [QCP study](../regression/qcp-398/README.md) and [paired study](../benchmark/cn-qcp/README.md).
+- The two-heap reduction is a paper proof. The mechanized development covers
+  reference execution and observation under the stated premises.
 
 ## Build and checks
 
 ```sh
+python3 paper/scripts/audit-measurements.py
 bash paper/build.sh
 ```
 
-The build verifies the pinned case-study evidence, checks the existing archived
-comparison/proof evidence, builds all three vector figures, and compiles the manuscript
-with pdfLaTeX and BibTeX. It writes only under `paper/`. Source benchmark paths are
-read-only dependencies of the paper evidence audit.
+The first command checks the current counts, table cells, shared entries, and
+witness differences. The full build also checks the older case studies and
+theory receipts, builds three figures, and compiles the paper using pdfLaTeX
+and BibTeX or Tectonic. The evidence audit reads compacted originals from
+Git commit `16982e38ce` and requires that history. The manuscript itself can
+be built separately from the paper directory with `tectonic -X compile main.tex`.
 
-`revision-validation.json` records the latest PDF build and visual inspection.
-`citation-audit.md` records the 17-to-39 expansion of actual manuscript citations,
-primary-source checks, and section coverage; the library contains 49 entries.
-`formalization-map.md` connects the three theorems and two propositions to
-the Rocq developments and identifies the paper-level implementation interfaces.
-`tmp/pdfs/` holds ignored previews. The main text develops the method before its guarantees. Agreement for
-verified specifications is a supporting result; its expanded argument and
-the stronger trace correspondence are retained in the supplement. Historical benchmark and proof receipts remain unchanged; see the
-dated evidence sections below for exactly which checks were rerun.
+The dated studies below record the evolution of the reference model and
+the evidence for the case studies. `revision-validation.json`, `citation-audit.md`,
+and `formalization-map.md` describe the earlier proof-based testing manuscript.
+The [literature study](literature/fulminate-review.md) and
+[source index](literature/fulminate-sources.json) document the primary
+sources used in that revision.
 
-## CN/Fulminate version policy
+## October 2026 CN/Fulminate version policy
 
 All subsequent CN verification and Fulminate tests use the same latest official
 CN build, resolved at the start of each batch and frozen for that batch.
 The upstream head checked on 2026-10-17 is `b4a2f00923`; its shared build is now
 installed and passes the CN/Fulminate positive/negative installation checks.
 Full benchmark measurements on that build remain pending. Existing read evidence uses the April 2026 build;
-least-root and divisibility use the October 7 build. The manuscript labels
+least-root and divisibility use the October 7 build. The October manuscript labels
 these historical versions. See `research-protocol.md` and
 `evidence/cn-fulminate-version-policy-20261017.json` for provenance and rerun rules.
 
@@ -136,7 +102,7 @@ the 2026-10-17 revision, not this update. This update edits paper files only.
 
 ## Verified-specification agreement (2026-10-20)
 
-The main Theorem 3 now proves the intended property: when the whole program's
+In the October 20 manuscript, Theorem 3 proved the intended property: when the whole program's
 modular specification obligations are verified, arbitrary legal boundary samples
 preserve the checked assertions. Inline and modular therefore both return PASS
 when execution, coverage and sound VC decisions complete. The theorem does not

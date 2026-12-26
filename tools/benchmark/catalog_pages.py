@@ -153,8 +153,10 @@ def pages(bench, groups, pairs, cases, upstream, auto):
             f"共 {upstream['files']} 份 CN 示例，另有对应的 QCP 翻译和构造变体。"
         ),
         "",
+        "[12 月 27 日逐项重跑](cn-qcp/auto-20261227.csv)有 2,529 次符合计划，527 次 UNKNOWN，详见[版本对照](cn-qcp/README.md)。下表保留原归档。",
+        "",
         (
-            f"[本轮 Auto 对比](results/auto.md)使用 sac `{auto['executor']['sac_revision'][:8]}`，"
+            f"[归档 Auto 对比](results/auto.md)使用 sac `{auto['executor']['sac_revision'][:8]}`，"
             f"{auto['matches']:,}/{auto['executions']:,} 次符合预期，"
             f"{auto['matching_groups']}/{len(groups)} 组两种策略全部符合预期。"
         ),

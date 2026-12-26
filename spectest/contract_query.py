@@ -1,0 +1,641 @@
+"""Existential membership in a QCP relation without a C implementation."""
+
+import ast
+import json
+import re
+import subprocess
+import time
+from collections import Counter
+from typing import NamedTuple
+
+import z3
+
+from . import core, qcp_import
+from .concrete_memory import Memory
+from .contract_terms import Terms
+from .errors import JobError
+from .finite_qcp_terms import reduce_term
+from .heap_encoding import (
+    CONSTANTS,
+    Expressions,
+    Unsupported,
+    encode,
+    integer,
+    type_info,
+)
+
+
+def _var(name):
+    return z3.Int("var::" + name)
+
+
+def _range(value, layout, bits):
+    if layout["kind"] == "pointer":
+        kind = "ptr"
+    elif layout["kind"] == "basic":
+        kind = {
+            "int": "i32",
+            "unsigned_int": "u32",
+            "char": "i8",
+            "unsigned_char": "u8",
+            "short": "i16",
+            "unsigned_short": "u16",
+            "int64": "i64",
+            "uint64": "u64",
+            "bool": "bool",
+        }.get(layout["name"])
+    else:
+        raise Unsupported("unsupported_signature:" + layout["kind"])
+    ty = type_info(kind, bits)
+    return z3.And(value >= ty.lower, value <= ty.upper)
+
+
+def _snapshot(cells, layout):
+    """Fix an exact logical footprint. Omission and [] differ."""
+    if cells is None:
+        return None
+    if not isinstance(cells, list) or any(
+        not isinstance(x, dict) or "lvalue" in x for x in cells
+    ):
+        raise JobError("contract memory requires typed cells without global lvalues")
+    mem = Memory.from_binding(layout["architecture_bits"], cells)
+    names = {"int": "i32", "char": "i8", "short": "i16", "long long": "i64"}
+    names.update({"unsigned " + k: "u" + v[1:] for k, v in names.items()})
+    names["void*"] = "ptr"
+    return [
+        {"kind": "cell", "address": a, "type": names[t], "value": v}
+        for a, (t, v) in sorted(mem.cells.items())
+    ]
+
+
+class _Heap(NamedTuple):
+    owned: z3.ArrayRef
+    initialized: z3.ArrayRef
+    memory: z3.ArrayRef
+    addresses: list
+    witnesses: list
+
+    def observe(self, address):
+        # An observable byte is absent, uninitialized, or a value in 0..255.
+        return z3.If(
+            self.owned[address],
+            z3.If(self.initialized[address], self.memory[address], -1),
+            -2,
+        )
+
+
+def _state(layout, branch, observation, allowed, tag):
+    """Conjoin descriptions on the same maps and then freshen this state."""
+
+    def compile_one(item):
+        return encode({"layout": layout, "mode": "exact", "pre": [item], "post": []})
+
+    enc = compile_one(branch)
+    unknown = enc.variables.keys() - allowed
+    if unknown:
+        raise Unsupported("unbound_symbol:" + ",".join(sorted(unknown)))
+    terms = [enc.pre]
+    if observation is not None:
+        terms.append(compile_one({"spatial": observation}).pre)
+        for atom in observation:
+            if atom["value"] is None:
+                size = type_info(atom["type"], layout["architecture_bits"]).size
+                terms.extend(
+                    z3.Not(z3.Select(enc.initialized, atom["address"] + i))
+                    for i in range(size)
+                )
+    replacements = [
+        (v, z3.Const(f"{tag}::{v}", v.sort()))
+        for v in (enc.owned, enc.initialized, enc.memory, *enc.witnesses.values())
+    ]
+
+    def fresh(term):
+        return z3.substitute(term, *replacements)
+
+    return fresh(z3.And(*terms)), _Heap(
+        fresh(enc.owned),
+        fresh(enc.initialized),
+        fresh(enc.memory),
+        [fresh(a) for a in enc.pre_addresses],
+        [fresh(w) for w in enc.witnesses.values()],
+    )
+
+
+def _bytes(model, state):
+    out = []
+    for address in state.addresses:
+        i = model.eval(address, model_completion=True).as_long()
+        v = None
+        if z3.is_true(
+            model.eval(z3.Select(state.initialized, i), model_completion=True)
+        ):
+            v = model.eval(z3.Select(state.memory, i), model_completion=True).as_long()
+        out.append([i, v])
+    return sorted(out)
+
+
+def _specialize(text, numbers):
+    return re.sub(
+        r"\b[A-Za-z_]\w*\b",
+        lambda m: f"({numbers[m[0]]})" if m[0] in numbers else m[0],
+        text,
+    )
+
+
+def _type(decl):
+    ty = "".join(decl["type"].split())
+    return "list Z" if ty == "list(Z)" else ty
+
+
+def _solve(formula, output, name, budget):
+    solver = z3.Solver()
+    solver.set(timeout=budget)
+    solver.add(formula)
+    (output / (name + ".smt2")).write_text(solver.to_smt2())
+    result = solver.check()
+    if result == z3.unknown:
+        raise Unsupported("solver_unknown:" + solver.reason_unknown())
+    return solver.model() if result == z3.sat else None
+
+
+def _checked_symbol(symbol):
+    """Ensure that the term parser sees a binder rather than a literal."""
+    if (
+        not isinstance(symbol, str)
+        or not re.fullmatch(r"[a-zA-Z_]\w*", symbol, re.ASCII)
+        or symbol in CONSTANTS
+        or symbol in {"True", "False", "true", "false", "prop_true", "prop_false"}
+        or symbol.startswith(
+            (
+                "__fsm_",
+                "qcp_free_list_",
+                "qcp_bound_list_",
+                "qcp_shape_cell_",
+                "qcp_row_ptr_",
+                "tespec_auto_local_",
+            )
+        )
+    ):
+        raise Unsupported("ambiguous_symbol:" + str(symbol))
+    return symbol
+
+
+def _branch(terms, item, numbers, lists, *, entry):
+    original = qcp_import.assertion_parts(item["text"])
+    if len(original) != 1 or original[0]["local"].strip():
+        raise Unsupported("nonclosed_contract_assertion")
+    if qcp_import.existential_names(original[0]) != [
+        _checked_symbol(d["symbol"]) for d in item["exists"]
+    ]:
+        raise Unsupported("unmatched_existential_symbols")
+    for name in re.findall(r"\b(?:forall|exists) \((\w+) :", item["text"]):
+        _checked_symbol(name)
+    text = terms.lower(item, numbers, lists)
+    parts = qcp_import.assertion_parts(text)
+    if len(parts) != 1 or parts[0]["local"].strip():
+        raise Unsupported("nonclosed_contract_assertion")
+    local = {v["symbol"]: _type(v) for v in item["exists"]}
+    if any(t not in ("Z", "list Z") for t in local.values()):
+        raise Unsupported("unsupported_existential_type")
+    shapes = qcp_import.symbolic_array_lists(parts, text)
+    bound = dict(lists)
+    for name, values in shapes.items():
+        if name in local:
+            continue
+        if name not in bound:
+            raise Unsupported("unknown_array_binder:" + name)
+        if bound[name] is None:
+            if not entry:
+                raise Unsupported("list_shape_not_fixed_at_entry:" + name)
+            bound[name] = values
+        elif len(bound[name]) != len(values):
+            return None, bound
+    finite = {k: v for k, v in bound.items() if v is not None}
+    (branch,) = qcp_import.assertions(text, free_lists=finite)
+    if any(name in branch["exists"] and t != "Z" for name, t in local.items()):
+        raise Unsupported("nonfinite_local_list")
+    return branch, bound
+
+
+def _symbols(bound):
+    return {x for seq in bound.values() if seq for x in seq if x.isidentifier()}
+
+
+def _variation(paths, vary, rhs):
+    """Self-compose the exit. Share one entry and choose exits independently.
+
+    A fresh observation links the disjunctions without enumerating pairs
+    of exit branches. One existential address suffices to distinguish heaps.
+    """
+    branch, address, byte, returned = z3.Ints(
+        "probe::branch probe::address probe::byte probe::return"
+    )
+    left, right = [], []
+    for condition, initial, final, bound, i, j, result in paths:
+        variables = [
+            final.owned,
+            final.initialized,
+            final.memory,
+            *final.witnesses,
+            *map(_var, rhs),
+        ]
+        pairs = [(x, z3.Const("other::" + str(x), x.sort())) for x in variables]
+
+        def copy(term, pairs=pairs):
+            return z3.substitute(term, *pairs)
+
+        observed = []
+        if vary != "memory" and result is not None:
+            observed.append(returned == result)
+        if vary != "return":
+            observed.append(byte == final.observe(address))
+        same = z3.And(*observed)
+        first = z3.And(branch == i, condition, same)
+        second = z3.And(branch == i, copy(condition), z3.Not(copy(same)))
+        other = _Heap(
+            copy(final.owned),
+            copy(final.initialized),
+            copy(final.memory),
+            list(map(copy, final.addresses)),
+            list(map(copy, final.witnesses)),
+        )
+        left.append((first, initial, final, bound, i, j, result))
+        right.append(
+            (
+                second,
+                initial,
+                other,
+                bound,
+                i,
+                j,
+                None if result is None else copy(result),
+            )
+        )
+    return left, right
+
+
+def _witness(model, args, logic, paths):
+    def value(t):
+        return model.eval(t, model_completion=True).as_long()
+
+    for condition, initial, final, bound, i, j, result in paths:
+        if z3.is_true(model.eval(condition, model_completion=True)):
+            values = {}
+            for name, decl in logic.items():
+                sym = decl["symbol"]
+                if sym not in bound:
+                    values[name] = value(_var(sym))
+                elif bound[sym] is not None:
+                    values[name] = [value(Expressions().parse(x)) for x in bound[sym]]
+            return {
+                "args": {n: value(_var(d["symbol"])) for n, d in args.items()},
+                "values": values,
+                "require_branch": i,
+                "ensure_branch": j,
+                "initial_bytes": _bytes(model, initial),
+                "final_bytes": _bytes(model, final),
+                "return_value": value(result) if result is not None else None,
+            }
+    raise Unsupported("missing_model_branch")
+
+
+def _bind(contract, case, bits):
+    args = {v["name"]: v for v in contract["args"]}
+    logic = {v["name"]: v for v in contract["with"]}
+    if len(args) != len(contract["args"]) or len(logic) != len(contract["with"]):
+        raise Unsupported("ambiguous_binders")
+    if contract["type_parameters"] or case.types:
+        raise Unsupported("polymorphic_contract")
+    if case.externals:
+        raise JobError("externals are not part of a contract query")
+    if case.arguments.keys() - args.keys() or case.values.keys() - logic.keys():
+        raise JobError("unknown argument or With variable in binding")
+    constraints = []
+    lists = {}
+    numbers = {}
+    shared = set()
+    for decl in [*args.values(), *logic.values()]:
+        symbol = _checked_symbol(decl["symbol"])
+        name = decl["name"]
+        if symbol in shared or symbol in lists:
+            raise Unsupported("ambiguous_symbol:" + symbol)
+        param = args.get(name) is decl
+        given = case.arguments if param else case.values
+        if not param and _type(decl) == "list Z":
+            lists[symbol] = None
+            if name in given:
+                seq = given[name]
+                if not isinstance(seq, list) or not all(type(x) is int for x in seq):
+                    raise JobError("integer list expected for " + name)
+                if len(seq) > 128:
+                    raise Unsupported("list_budget")
+                lists[symbol] = list(map(str, seq))
+            continue
+        if _type(decl) != "Z":
+            raise Unsupported("unsupported_binding_type:" + decl["type"])
+        shared.add(symbol)
+        if param:
+            constraints.append(_range(_var(symbol), decl["layout"], bits))
+        if name in given:
+            if type(given[name]) is not int:
+                raise JobError("integer expected for " + name)
+            numbers[symbol] = given[name]
+            constraints.append(_var(symbol) == given[name])
+    return args, logic, constraints, shared, numbers, lists
+
+
+def decide(contract, layout, case, outcome, record, output, budget, rules):
+    """Two existential questions. Output constraints never choose the entry verdict."""
+    bits = layout["architecture_bits"]
+    if bits != 32:
+        raise Unsupported("contract_layout_requires_32_bits")
+    if any(
+        _type(d) in ("fp32", "fp64")
+        for d in contract["args"]
+        + contract["with"]
+        + [contract["return_binder"] or {"type": "Z"}]
+    ):
+        from .contract_float import decide_float
+
+        return decide_float(contract, layout, case, outcome, record, output, budget)
+    args, logic, constraints, shared, numbers, lists = _bind(contract, case, bits)
+    if not isinstance(outcome, dict) or outcome.keys() - {"return", "memory"}:
+        raise JobError("outcome accepts only return and memory")
+    void = contract["return_type"] == "void"
+    if "return" in outcome and (
+        (void and outcome["return"] is not None)
+        or (not void and type(outcome["return"]) is not int)
+    ):
+        raise JobError("outcome.return must match the declared result type")
+    before = _snapshot(case.memory, layout)
+    after = _snapshot(outcome.get("memory"), layout)
+    if not contract["require"] or not contract["ensure"]:
+        raise Unsupported("missing_assertion")
+    if len(contract["require"]) * len(contract["ensure"]) > 64:
+        raise Unsupported("branch_pair_budget")
+    starts = []
+    for i, item in enumerate(contract["require"]):
+        branch, bound = _branch(rules, item, numbers, lists, entry=True)
+        if branch is None:
+            continue
+        pre, state = _state(
+            layout, branch, before, shared | _symbols(bound), f"entry{i}"
+        )
+        starts.append((z3.And(pre, *constraints), state, bound, i))
+    entry = _solve(z3.Or([s[0] for s in starts]), output, "entry", budget)
+    record["entry"] = "SAT" if entry is not None else "UNSAT"
+    if entry is None:
+        record.update(status="INVALID_INPUT", reason="unsatisfiable_require")
+        return
+
+    record["stage"] = "relation"
+    rhs = set()
+    if not void:
+        binder = contract["return_binder"]
+        if binder:
+            symbol = _checked_symbol(binder["symbol"])
+            if binder["type"] != "Z" or symbol in shared or symbol in lists:
+                raise Unsupported("unsupported_return_binder")
+            rhs.add(symbol)
+    paths = []
+    for pre, initial, bound, i in starts:
+        allowed = shared | _symbols(bound) | rhs
+        for j, item in enumerate(contract["ensure"]):
+            branch, _ = _branch(rules, item, numbers, bound, entry=False)
+            if branch is None:
+                continue
+            post, final = _state(layout, branch, after, allowed, f"exit{i}_{j}")
+            terms = [pre, post]
+            result = None
+            if not void:
+                parser = Expressions()
+                text = _specialize(contract["result"], numbers)
+                term = reduce_term(
+                    text, {k: v for k, v in bound.items() if v is not None}
+                )
+                result = integer(parser.parse(ast.unparse(term)))
+                if parser.variables.keys() - allowed:
+                    raise Unsupported("unbound_return_symbol")
+                terms.append(_range(result, contract["return_layout"], bits))
+                if "return" in outcome:
+                    terms.append(result == outcome["return"])
+            paths.append((z3.And(*terms), initial, final, bound, i, j, result))
+    vary = record.get("vary")
+    if vary:
+        paths, alternatives = _variation(paths, vary, rhs)
+    formula = z3.Or([p[0] for p in paths])
+    if vary:
+        formula = z3.And(formula, z3.Or([p[0] for p in alternatives]))
+    model = _solve(formula, output, "relation", budget)
+    admitted = model is not None
+    record["relation"] = "ADMITTED" if admitted else "REJECTED"
+    record["status"] = "PASS" if admitted == (record["expect"] == "admit") else "FAIL"
+    record["reason"] = (
+        "expectation_matched" if record["status"] == "PASS" else "unexpected_transition"
+    )
+    if admitted:
+        record["witness"] = _witness(model, args, logic, paths)
+        if vary:
+            record["alternative"] = _witness(model, args, logic, alternatives)
+    record["stage"] = "complete"
+
+
+def _export(config, source, function, spec):
+    cmd = [
+        str(config.binary),
+        "--spec-test-preflight",
+        "--spec-test-contract",
+        "--function",
+        function,
+        "--input-file=" + str(source),
+        "--no-coq-gen",
+        "--no-exec-info",
+        "--Json-output",
+        f"--arch={config.architecture_bits}",
+        *["-I" + str(d) for d in config.include_dirs],
+    ]
+    if spec is not None:
+        cmd.extend(["--spec", spec])
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=config.binary.parent.parent,
+            capture_output=True,
+            check=False,
+            timeout=config.timeout_seconds,
+        )
+    except subprocess.TimeoutExpired:
+        raise Unsupported("contract_frontend_timeout") from None
+    if proc.returncode:
+        raise JobError(
+            "contract extraction failed: "
+            + (proc.stderr or proc.stdout).decode(errors="replace")[-560:]
+        )
+    try:
+        data = json.loads(proc.stdout)
+        contract = data["contract"]
+        if (
+            data["schema"] != "sac-spec-test-preflight/v1"
+            or data["execution"] != "NOT_RUN"
+            or data["status"] != "PARSED"
+            or contract["schema"] != "sac-contract/v1"
+            or contract["function"] != function
+            or (spec and contract["name"] != spec)
+            or contract["heap_mode"] != "exact"
+            or data["target_layout"]["architecture_bits"] != config.architecture_bits
+        ):
+            raise JobError("unexpected QCP contract receipt")
+        return data
+    except (TypeError, KeyError, ValueError) as e:
+        raise JobError("requires QCP contract preflight support") from e
+
+
+def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
+    from .auto_route import (
+        DEFAULT_ROCQ_TIMEOUT_MS,
+        DEFAULT_SMT_TIMEOUT_MS,
+        _solver_lock,
+        scoped_prelude,
+        validate_timeouts,
+    )
+
+    budget = DEFAULT_SMT_TIMEOUT_MS if smt_timeout_ms is None else smt_timeout_ms
+    validate_timeouts(
+        budget, DEFAULT_ROCQ_TIMEOUT_MS if rocq_timeout_ms is None else rocq_timeout_ms
+    )
+    source = core._resolve(base, job.get("source"), "source")
+    text, digest = core._read_source_snapshot(source)
+    function = job.get("function")
+    if not isinstance(function, str) or not core._NAME_RE.fullmatch(function):
+        raise JobError("expected a target function")
+    if job.keys() - {
+        "query",
+        "source",
+        "function",
+        "spec",
+        "binds",
+        "qcp",
+        "output_dir",
+    }:
+        raise JobError("contract queries require an annotated source and binds")
+    config = core._parse_qcp_config(job, base, source.parent)
+    if job.get("qcp", {}).keys() - {
+        "qcip_root",
+        "binary",
+        "include_dirs",
+        "timeout_seconds",
+        "architecture_bits",
+    }:
+        raise JobError("execution options do not apply to contract queries")
+    rows = job.get("binds", [{}])
+    if (
+        not isinstance(rows, list)
+        or not rows
+        or not all(isinstance(x, dict) for x in rows)
+    ):
+        raise JobError("binds must be a nonempty array of objects")
+    bindings = core._job_bind_cases(
+        {
+            **job,
+            "binds": [
+                {k: v for k, v in r.items() if k not in ("outcome", "expect", "vary")}
+                for r in rows
+            ],
+        }
+    )
+    output.mkdir(parents=True, exist_ok=True)
+    text = core.source_with_local_includes(
+        source, config.include_dirs, primary_source=text
+    )
+    cache = {}
+    results = []
+    start = time.monotonic()
+    for raw, case in zip(rows, bindings, strict=True):
+        out = output / "contracts" / case.case_id
+        out.mkdir(parents=True, exist_ok=True)
+        for name in ("entry.smt2", "relation.smt2", "frontend.json"):
+            (out / name).unlink(missing_ok=True)
+        expect = raw.get("expect", "admit")
+        outcome = raw.get("outcome", {})
+        if not isinstance(outcome, dict) or not isinstance(
+            outcome.get("memory", []), list
+        ):
+            raise JobError("outcome must be an object with optional typed memory")
+        if expect not in ("admit", "reject"):
+            raise JobError("expect must be admit or reject")
+        rec = {
+            "id": case.case_id,
+            "spec": case.spec,
+            "scope": "contract",
+            "execution": "NOT_RUN",
+            "expect": expect,
+            "stage": "frontend",
+            "status": "UNKNOWN",
+            "entry": "UNKNOWN",
+            "relation": "UNKNOWN",
+            "bind": raw,
+        }
+        if "vary" in raw:
+            if raw["vary"] not in ("memory", "return", "outcome") or "outcome" in raw:
+                raise JobError("use vary (memory, return or outcome) without outcome")
+            rec["vary"] = raw["vary"]
+        try:
+            if case.spec not in cache:
+                cache[case.spec] = _export(config, source, function, case.spec)
+            data = cache[case.spec]
+            (out / "frontend.json").write_text(json.dumps(data, indent=2) + "\n")
+            layout = {
+                k: data["target_layout"][k]
+                for k in ("architecture_bits", "byte_order", "memory_rules")
+            }
+            deps = {
+                "qcip_root": str(config.qcip_root),
+                "opaque_imports": core._source_coq_imports(text),
+            }
+            rec["stage"] = "entry"
+            with (
+                _solver_lock,
+                scoped_prelude(
+                    {"vc": deps}, set(), [{"path": str(data["contract"]), "goal": ""}]
+                ),
+            ):
+                decide(
+                    data["contract"],
+                    layout,
+                    case,
+                    outcome,
+                    rec,
+                    out,
+                    budget,
+                    Terms(
+                        data["target_layout"],
+                        deps["opaque_imports"],
+                        source,
+                        config,
+                        rec,
+                    ),
+                )
+        except (Unsupported, z3.Z3Exception, RecursionError) as e:
+            rec.update(
+                status="UNKNOWN", relation="UNKNOWN", reason=str(e) or type(e).__name__
+            )
+        results.append(rec)
+    counts = Counter(r["status"] for r in results)
+    summary = {k: counts[k] for k in ("PASS", "FAIL", "INVALID_INPUT", "UNKNOWN")}
+    summary.update(total=len(results), duration_seconds=time.monotonic() - start)
+    report = {
+        "schema": "qcp-contract-report/v1",
+        "scope": "contract",
+        "backend": "auto",
+        "function": function,
+        "source_sha256": digest,
+        "executor_sha256": core._sha256(config.binary),
+        "results": results,
+        "summary": summary,
+        "smt_timeout_ms": budget,
+        "report": str(output / "report.json"),
+    }
+    if core._sha256(source) != digest:
+        raise JobError("source changed during contract query")
+    (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    return report

@@ -1,6 +1,7 @@
 """Replay the reviewed Auto matrix and publish only complete, single-build batches."""
 
 import argparse
+import csv
 import json
 import sys
 from collections import Counter, defaultdict
@@ -152,9 +153,16 @@ def load_snapshot(names):
     packaged = index["packaged"]
     if "packaged_receipt" in index:
         archived = receipt(index["packaged_receipt"])
-        check(not archived["source_dirty"] and not archived["smt_source_dirty"]
-              and {k: archived[k] for k in installed} == packaged, INDEX)
-    if "packaged_receipt" not in index or installed["sac_revision"] == packaged["sac_revision"]:
+        check(
+            not archived["source_dirty"]
+            and not archived["smt_source_dirty"]
+            and {k: archived[k] for k in installed} == packaged,
+            INDEX,
+        )
+    if (
+        "packaged_receipt" not in index
+        or installed["sac_revision"] == packaged["sac_revision"]
+    ):
         check(packaged == installed, INDEX)
     check(
         all(
@@ -257,6 +265,25 @@ def verified_boundary(report, case):
     return {k: v for k, v in audit.items() if k != "report"}
 
 
+def checked_execution_digest(result):
+    """A rejected binding has a checked job and source, but no generated C."""
+    digest = result.get("generated_source_sha256")
+    if (
+        digest is None
+        and result["status"] == "UNKNOWN"
+        and result.get("reason") == "no_concrete_candidate"
+        and result.get("execution_completed") is False
+        and not result.get("command")
+        and result.get("scope") == "NOT_REPORTED"
+    ):
+        return None
+    check(
+        bool(digest) and sha256(Path(result["generated_source"])) == digest,
+        "missing or mismatched execution source",
+    )
+    return digest
+
+
 def read_run(folder, key, detail, build, runtime, *, previous=False):
     """Verify the selected job, including derived layout jobs, before reading its verdict."""
     (function, source, bind, expected), bits, fault = detail
@@ -332,11 +359,8 @@ def read_run(folder, key, detail, build, runtime, *, previous=False):
         "seconds": report["summary"]["duration_seconds"],
         "report_sha256": sha256(path),
         "job_sha256": sha256(job),
-        "executed_source_sha256": result["generated_source_sha256"],
+        "executed_source_sha256": checked_execution_digest(result),
     }
-    check(
-        sha256(Path(result["generated_source"])) == row["executed_source_sha256"], path
-    )
     if status == "CRASH":
         row["fault_code"] = result["reason"]
         row["fault_checked"] = matches_crash(result, result["reason"])
@@ -425,6 +449,38 @@ def publish(tasks, work, binary, previous=None, old_binary=None):
     print(json.dumps(index["summary"], indent=2))
 
 
+def snapshot(tasks, work, binary, output, previous=None, old_binary=None):
+    """Write a standalone matrix. Optionally compare only undecided inputs."""
+    build = verified_build(binary)
+    old = verified_build(old_binary) if previous else None
+    runtime, rows = set(), []
+    for i, (group, key, detail) in enumerate(tasks):
+        row = read_run(work / str(i), key, detail, build, runtime)
+        item = {
+            "group": group,
+            "qcp_input_id": routes.digest([group, *key[:2]])[:16],
+            **row,
+        }
+        if previous and row["effective_status"] == "UNKNOWN":
+            prior = read_run(
+                previous / str(i), key, detail, old, runtime, previous=True
+            )
+            item.update(
+                {
+                    "previous_" + k: prior[k]
+                    for k in ("status", "reason", "report_sha256")
+                }
+            )
+        rows.append(item)
+    fields = list(dict.fromkeys(k for r in rows for k in r if k != "boundary_check"))
+    with output.open("x", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fields, extrasaction="ignore", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    print("Executor", build, "runtime", runtime, "previous", old)
+    print(Counter((r["strategy"], r["effective_status"]) for r in rows))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -438,6 +494,12 @@ def main():
     )
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--old-binary", type=Path)
+    parser.add_argument(
+        "--snapshot",
+        type=Path,
+        help="Write a standalone CSV without replacing published results. "
+        "With --previous, compare only UNKNOWN inputs.",
+    )
     args = parser.parse_args()
     if bool(args.previous) != bool(args.old_binary):
         parser.error("--previous and --old-binary must be supplied together")
@@ -448,7 +510,7 @@ def main():
     if not args.collect:
         work.mkdir(parents=True)
         order = list(range(len(tasks)))
-        if args.previous:
+        if args.previous and not args.snapshot:
             # Start the slowest inputs first. Scheduling has no access to verdicts.
             def duration(i):
                 return read(args.previous / str(i) / "out/report.json")["summary"][
@@ -467,7 +529,12 @@ def main():
                 job.result()
                 if count % 100 == 0 or count == len(jobs):
                     print(f"Auto {count}/{len(jobs)}", flush=True)
-    publish(tasks, work, routes.BINARY, args.previous, args.old_binary)
+    if args.snapshot:
+        snapshot(
+            tasks, work, routes.BINARY, args.snapshot, args.previous, args.old_binary
+        )
+    else:
+        publish(tasks, work, routes.BINARY, args.previous, args.old_binary)
 
 
 if __name__ == "__main__":
