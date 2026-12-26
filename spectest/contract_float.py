@@ -215,7 +215,8 @@ def _value(model, v):
 
 
 def decide_float(contract, layout, case, outcome, record, output, budget):
-    from .contract_query import _range, _solve
+    from .contract_bounds import Bounds
+    from .contract_query import _bounded, _range
 
     if case.externals:
         raise JobError("externals are not part of a contract query")
@@ -261,7 +262,25 @@ def decide_float(contract, layout, case, outcome, record, output, budget):
                 guard(v, d["layout"])
     pre = [_branch(b, env) for b in contract["require"]]
     guards.append(z3.Or(pre))
-    entry = _solve(z3.And(guards), output, "entry", budget)
+    # A singleton input is a lower relation. It can certify existence, and
+    # cannot establish non-existence or uniqueness in the whole domain.
+    free = [
+        v
+        for v in env.values()
+        if z3.is_const(v) and v.decl().kind() == z3.Z3_OP_UNINTERPRETED
+    ]
+
+    def solve(formula, name):
+        seeds = []
+        if free:
+            for v0 in (0, 1):
+                restrictions = [
+                    x == (z3.FPVal(v0, x.sort()) if z3.is_fp(x) else v0) for x in free
+                ]
+                seeds.append(z3.And(formula, *restrictions))
+        return _bounded(formula, Bounds(budget), record, output, name, seeds=seeds)
+
+    entry = solve(z3.And(guards), "entry")
     record["entry"] = "SAT" if entry is not None else "UNSAT"
     if entry is None:
         record.update(status="INVALID_INPUT", reason="unsatisfiable_require")
@@ -295,7 +314,7 @@ def decide_float(contract, layout, case, outcome, record, output, budget):
             # SMT equality distinguishes the two zeros and merges NaN payloads.
             # QCP's own numeric equality remains fp.eq inside each postcondition.
             guards.extend((z3.Or(alternative), z3.Distinct(result, other)))
-    model = _solve(z3.And(guards), output, "relation", budget)
+    model = solve(z3.And(guards), "relation")
     ok = model is not None
     matched = ok == (record["expect"] == "admit")
     record.update(

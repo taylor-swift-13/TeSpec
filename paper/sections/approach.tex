@@ -44,19 +44,19 @@ The \qcp{} front end resolves the function declaration and its contract.
 We translate each assertion into a disjunction of branches. A branch
 contains pure constraints and a separating conjunction of typed resources.
 The two translations share the symbols for $\rho$. Each branch gets
-fresh variables for its local witnesses. Each endpoint gets its own
-maps for ownership, initialization, and contents. Keeping separate
-maps permits a write at an existing address. A postcondition must
-express any required relation to the old contents through its logical
-parameters. Model addresses are integers subject to the target layout.
-The solver never dereferences a host pointer.
+fresh variables for its local witnesses. Each endpoint has its own finite graph of
+address--byte pairs. Separation makes the addresses distinct. An
+observed footprint matches a graph if their sizes agree and every
+graph entry occurs in the observation. Unobserved bytes require no
+backing array. A write can change the value at an address between
+graphs. A logical parameter can require that value to stay fixed.
 
-The declaration checker currently uses a 32-bit layout. It supports
-integer and pointer arguments, integer logical parameters, finite lists
-of integers, and assertions reducible to pure constraints and typed
-cells. An array in the precondition can fix a list's length while
-leaving its elements symbolic. We limit expansion to 128 elements and
-64 pairs of branches. An unsupported branch leaves the relation open.
+We use a 32-bit target with big-endian cells. Field addresses use
+the byte offsets computed for the target. Transparent predicate
+definitions are interpreted in that layout. When unfolding needs a
+length, we specialize that length alone and leave the elements
+symbolic. Section~\ref{sec:bounds} describes how the checker accounts
+for the remaining lengths and for branches it cannot unfold.
 A satisfying assignment supplies an example with argument and logical
 values, chosen branches, and bytes at both endpoints. The test passes
 if membership agrees with the programmer's expectation, which may

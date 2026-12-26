@@ -15,27 +15,35 @@ for both the paper and the standalone PDF.
   to the [archived CN observations](../benchmark/cn-qcp/cases.csv) on
   `qcp_input_id`, retaining the 1,505 source-reviewed rows. The comparison keeps
   runtime failures separate and counts open cases for each strategy.
-- Tables III and IV describe [December 26 execution results](../regression/qcp-398/results.csv).
+- Tables III and V describe [December 26 execution results](../regression/qcp-398/results.csv).
   [Rechecking the frozen obligations](../regression/qcp-398/projection.csv) changes
   finite coverage independently of execution verdicts.
-- The [declaration study](../regression/qcp-398/contracts.csv) separates the
-  search with no binding from the search with fixed inputs. The
+- Table IV in the [declaration study](../regression/qcp-398/contracts.csv) separates the
+  search with no binding from the search with fixed inputs. The rows split
+  decisions by whether any residual guards remained. A restricted search that
+  finds a witness on an otherwise complete translation counts as complete. The
   [witness pairs](../regression/qcp-398/variations.json) preserve signed zeros.
   [Recorded observations](../regression/qcp-398/observations.json) are needed only
   for the membership and mutation experiments. Reproduction commands appear in
   the [QCP study](../regression/qcp-398/README.md) and [paired study](../benchmark/cn-qcp/README.md).
-- The two-heap reduction is a paper proof. The mechanized development covers
-  reference execution and observation under the stated premises.
+- [ContractBounds.v](theory/ContractBounds.v) proves the two directions of
+  approximation for entry, membership and two-outcome tests, including
+  partial guards, independent exit shapes and projection of observations.
+  The two-heap translation remains a paper proof. The execution development
+  covers reference execution and observation under its stated premises.
 
 ## Build and checks
 
 ```sh
 python3 paper/scripts/audit-measurements.py
+bash paper/scripts/check-contract-bounds.sh
 bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The full build also checks the older case studies and
+witness differences. The second uses Coq 8.20 to check all 30 closed
+results independently of the manuscript build. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.
+The full build also checks the older case studies and
 theory receipts, builds three figures, and compiles the paper using pdfLaTeX
 and BibTeX or Tectonic. The evidence audit reads compacted originals from
 Git commit `16982e38ce` and requires that history. The manuscript itself can

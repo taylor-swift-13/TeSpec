@@ -1,12 +1,8 @@
 \section{Evaluation}
 \label{sec:evaluation}
 
-We first test declarations alone. We then ask how often two oracles
-agree on matched programs, how much
-automation transfers to existing \qcp{} contracts, and which properties
-of a test make the finite reduction succeed. The paired study measures
-agreement with each other and the test plan. The \qcp{} study
-measures decision coverage on a development corpus.
+We measure declaration coverage, agreement with a runtime oracle,
+and the effects of replacing callees and loops by specifications.
 
 \subsection{Can proposed outcomes distinguish the contracts?}
 We tested three prototypes with the postconditions in
@@ -129,49 +125,59 @@ read or call permissions, seven leave annotation variables unbound,
 and five lack a boundary frame. The remaining seven involve callbacks,
 missing invariants or an unsupported contract return type.
 
-A failed postcondition can involve a small fraction of the footprint.
-In one test, three calls to a modeled dependency write 1 into three
-data fields. Three links remain null. The postcondition accounts for
-the twelve bytes of data but requires the rest of the heap to be empty.
-Each null link still occupies four owned bytes. Replaying the model with
-the exit addresses, initialization flags, and bytes confirmed the
-mismatch. The pointer values and the permissions to their storage play
-different roles in this counterexample.
+In one failed postcondition the body writes three integers, as
+required, and leaves three links null. Each link still occupies
+four bytes. The postcondition accounts for the integers alone, so
+twelve bytes of owned storage remain unexplained.
 
-\paragraph{Searching without a body or an input}
-We gave the checker each declaration and its logical dependencies, with
-no bindings. It found 66 pairs of distinct outcomes, excluded such a
-pair for 96 contracts, and left 236 open. Of the pairs, 35 differed
-only in the sign of zero. Floating-point comparison treats these zeros
-as equal, but a client can inspect their sign. We distinguish the two
-zeros and identify all NaN payloads. In 75 open cases an array length
-or a bound on a quantifier was unavailable.
+\subsection{How much of a declaration must we interpret?}
+\begin{table}[t]
+\centering\small
+\caption{Two outcomes at the same entry, over 398 declarations.
+Partial rows count decisions with a nonempty set of residual guards.}
+\label{tab:bounds}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Input & Reduction & Pair & At most one & Total\\
+\midrule
+None & Complete & 70 & 105 & 175\\
+ & Partial & 47 & 43 & 90\\
+ & Decided & 117 & 148 & 265\\
+\midrule
+Fixed & Complete & 65 & 176 & 241\\
+ & Partial & 16 & 16 & 32\\
+ & Decided & 81 & 192 & 273\\
+\bottomrule
+\end{tabular}
+\end{table}
+We queried the declarations alone for two outcomes, first with no
+bindings and then with the same inputs used for the body tests.
+Table~\ref{tab:bounds} separates queries whose branches all reduced
+from those with residual guards. With no bindings, a policy requiring
+complete reduction would discard 90 decisions. The two directions
+matter almost equally. Finite witnesses settled 47 of these queries,
+and the upper bound excluded a pair for 43. Of 133 open queries, 57
+had unsupported parameter types. We found 38 pairs differing only in
+the sign of a floating-point zero. Clients can inspect this sign even
+though numeric equality identifies the zeros. We collapse NaN payloads.
 
-With the fixed bindings, 206 contracts admitted at least one outcome.
-Among them, 44 admitted two different outcomes for the same entry,
-including two pairs differing only in the sign of zero. For 162 the
-outcome was unique under each satisfying entry binding. The remaining
-192 contracts stayed open, chiefly because of untranslated functions
-(60), binder types (57), and unresolved imports (42).
+\paragraph{Existence and uniqueness}
+With fixed inputs, 259 contracts admitted at least one outcome.
+Of these, 81 admitted a pair and 178 allowed at most one outcome per
+complete entry. Another 14 excluded a pair while existence remained
+open. Counting all 192 exclusions as evidence of a unique result
+would conflate these two groups.
 
-\paragraph{Testing the endpoints without the bodies}
-We submitted the 394 recorded input and output pairs to the declaration
-checker, again without using any bodies. It admitted 200 and
-rejected the same six that failed inline. The other 188 remained open.
-This measures consistency between two uses of the same front end.
-The declaration checker supports pure binary32 and binary64 constraints
-in addition to the integer and spatial fragment.
-
-We then varied one observation at a time among the 200 admitted pairs.
-Flipping the low bit of an integer result gave 82 exclusions and nine
-admissions. Flipping that bit in the lowest-addressed cell gave 51
-exclusions and nine admissions. Two contracts admitted both changes.
-For example, the sum routine promises an initialized array of the
-original length but constrains neither the elements nor the sum.
-Removing the first cell instead ruled out all 60 proposals with
-nonempty footprints. The distinction matters for clients that rely on
-values as well as storage. These changes exposed 16 contracts with
-multiple outcomes. Self-composition found all 16 and 28 others.
+\paragraph{How much does changing an observed result reveal?}
+We submitted the 394 recorded outcomes to the declaration checker.
+It admitted 252, rejected the same six that failed inline, and left
+136 open. For admitted outcomes, flipping the low bit of an integer
+result produced nine admissions, 110 exclusions, and 13 open queries.
+Flipping that bit in the lowest-addressed integer cell produced 14,
+77, and ten, respectively. Deleting the first cell produced 86
+exclusions and 15 open queries. These changes exposed 21 contracts
+permitting multiple outcomes. Self-composition found all 21 and
+60 others. It can vary several correlated values at once.
 
 \subsection{Which observations reduce to the finite fragment?}
 We repeated the check using only the finite reduction on the original
@@ -214,16 +220,21 @@ check. Ten pass and two fail. The others retain a specific obstacle
 even after the checker identifies all required goals.
 
 \paragraph{Costs and budgets}
-Both body studies used macOS on Arm64, with two seconds per SMT query and
-20 seconds for \rocq{}. We report the paired run of December 27, 2026, with a
-30-second execution limit, and the fixed-input run of December 26,
-2026. In the \qcp{} study the usual limit was
-six seconds, with larger limits for two long array computations.
-The first batch took 285 seconds inline and 831 seconds modular with
-five workers per strategy. We repeated seven pairs serially, increasing
-the execution limit to 30 seconds for three. Two modular tests then
-completed, raising the decision count from 333 to 335. One SMT timeout
-remained in the finite checks and is counted as open for that measure.
+We used macOS on Arm64, Z3 with two seconds per SMT query and
+20 seconds for \rocq{}. Declaration tests used three workers.
+We expanded up to 128 elements per list and 512 bytes per endpoint.
+Each endpoint allowed 64 reduction attempts, trying up to four
+assignments per unresolved length. Three batches including the
+controlled examples and mutations took 25.0--28.5 seconds each.
+Table~\ref{tab:bounds} gives the first run. The other runs decided
+263 and 264 unbound queries. Two searches for witnesses timed out
+intermittently. All fixed-input results agreed.
+
+Paired executions used a 30-second limit. Fixed-input executions
+usually used six seconds. With five workers per strategy, inlining
+took 285 seconds and modular tests 831. We repeated seven pairs
+serially, raising three limits to 30 seconds. Two more modular tests
+completed, bringing the total to 335.
 
 \paragraph{Replaying the same obligations}
 To isolate improvements to the translation, we held all 796 batches

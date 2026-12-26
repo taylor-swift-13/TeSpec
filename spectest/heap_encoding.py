@@ -207,12 +207,7 @@ def _eliminate_witnesses(formula, producers):
     return formula, list(producers)
 
 
-def encode(vc: dict, *, max_bytes=512, max_alternatives=64, eliminate_value_witnesses=True,
-           match_pre_witnesses=False) -> Encoding:
-    keys(vc, {'schema','layout','mode','pre','post'}, {'layout','mode','pre','post'})
-    if vc.get('schema','finite-spatial-vc/v1')!='finite-spatial-vc/v1':
-        raise Unsupported('unsupported_schema')
-    layout=vc['layout']
+def memory_profile(layout):
     keys(layout, {'architecture_bits','byte_order','memory_rules'},
          {'architecture_bits','byte_order','memory_rules'})
     bits=layout['architecture_bits']
@@ -220,6 +215,54 @@ def encode(vc: dict, *, max_bytes=512, max_alternatives=64, eliminate_value_witn
     expected={'naive_C_Rules','naive_C_Rules32'} if bits==32 else {'naive_C_Rules64'}
     if layout['memory_rules'] not in expected or layout['byte_order']!='big':
         raise Unsupported('unsupported_memory_profile')
+    return bits
+
+
+def visit_cells(atoms, bits, parse, addresses, max_bytes, cell):
+    """Unroll a typed spatial branch once for either heap representation."""
+    for atom in atoms:
+        if not isinstance(atom,dict): raise Unsupported('spatial_atom_required')
+        kind=atom.get('kind')
+        if kind=='cell':
+            keys(atom,{'kind','address','type','value'},{'address','type'})
+            cell(atom['address'],atom['type'],atom.get('value'))
+        elif kind=='array':
+            keys(atom,{'kind','address','type','values','length','start'}, {'address','type','length'})
+            n=atom['length'];start=atom.get('start',0)
+            if type(n) is not int or type(start) is not int or n<0: raise Unsupported('concrete_nonnegative_array_length_required')
+            t=type_info(atom['type'],bits)
+            if n*t.size+len(addresses)>max_bytes: raise Unsupported('byte_budget')
+            values=atom.get('values')
+            if values is not None and (not isinstance(values,list) or len(values)!=n):
+                raise Unsupported('array_length_mismatch')
+            # Base expression is validated even for an empty array.
+            parse(atom['address'])
+            for i in range(n):
+                cell(f"({atom['address']}) + {(start+i)*t.size}",atom['type'],None if values is None else values[i])
+        else: raise Unsupported(f'unsupported_spatial_predicate:{kind}')
+
+
+def typed_cell(address, typ, value, bits, parse, addresses, max_bytes, conditions):
+    """Common layout, alignment, arithmetic and resource bounds."""
+    t=type_info(typ,bits);p=parse(address)
+    if len(addresses)+t.size>max_bytes: raise Unsupported('byte_budget')
+    conditions.extend([p>=0,p+t.size-1<=2**bits-1,p%t.alignment==0])
+    v=None if value is None else parse(value)
+    if v is not None: conditions.extend([v>=t.lower,v<=t.upper])
+    return p, t, v
+
+
+def byte_at(v, size, offset):
+    return (v/(256**(size-offset-1)))%256
+
+
+def encode(vc: dict, *, max_bytes=512, max_alternatives=64, eliminate_value_witnesses=True,
+           match_pre_witnesses=False) -> Encoding:
+    keys(vc, {'schema','layout','mode','pre','post'}, {'layout','mode','pre','post'})
+    if vc.get('schema','finite-spatial-vc/v1')!='finite-spatial-vc/v1':
+        raise Unsupported('unsupported_schema')
+    layout=vc['layout']
+    bits=memory_profile(layout)
     if vc['mode'] not in ('exact','frame'): raise Unsupported('explicit_check_mode_required')
     if not isinstance(vc['pre'],list) or not isinstance(vc['post'],list):
         raise Unsupported('assertion_alternatives_required')
@@ -267,18 +310,14 @@ def encode(vc: dict, *, max_bytes=512, max_alternatives=64, eliminate_value_witn
                         define(rhs, lhs, lhs)
 
         def cell(address,typ,value):
-            t=type_info(typ,bits);p=parse(address)
-            if len(addresses)+t.size>max_bytes: raise Unsupported('byte_budget')
-            conditions.extend([p>=0,p+t.size-1<=2**bits-1,p%t.alignment==0])
-            v=None if value is None else parse(value)
-            if v is not None: conditions.extend([v>=t.lower,v<=t.upper])
+            p,t,v=typed_cell(address,typ,value,bits,parse,addresses,max_bytes,conditions)
             for offset in range(t.size):
                 addr=p+offset;addresses.append(addr)
                 b=z3.Select(M,addr)
                 # Canonical byte representatives; no constraints on unowned bytes.
                 conditions.extend([b>=0,b<256])
                 if v is not None:
-                    byte=(v/(256**(t.size-offset-1)))%256
+                    byte=byte_at(v,t.size,offset)
                     conditions.extend([z3.Select(I,addr),b==byte])
             if consequent and eliminate_value_witnesses and v is not None:
                 # A typed read determines its value, even when another
@@ -290,26 +329,7 @@ def encode(vc: dict, *, max_bytes=512, max_alternatives=64, eliminate_value_witn
                     decoded = z3.If(unsigned >= modulus//2, unsigned-modulus, unsigned) if t.lower < 0 else unsigned
                     define(v, decoded, p)
 
-        for atom in a['spatial']:
-            if not isinstance(atom,dict): raise Unsupported('spatial_atom_required')
-            kind=atom.get('kind')
-            if kind=='cell':
-                keys(atom,{'kind','address','type','value'},{'address','type'})
-                cell(atom['address'],atom['type'],atom.get('value'))
-            elif kind=='array':
-                keys(atom,{'kind','address','type','values','length','start'}, {'address','type','length'})
-                n=atom['length'];start=atom.get('start',0)
-                if type(n) is not int or type(start) is not int or n<0: raise Unsupported('concrete_nonnegative_array_length_required')
-                t=type_info(atom['type'],bits)
-                if n*t.size+len(addresses)>max_bytes: raise Unsupported('byte_budget')
-                values=atom.get('values')
-                if values is not None and (not isinstance(values,list) or len(values)!=n):
-                    raise Unsupported('array_length_mismatch')
-                # Base expression is validated even for an empty array.
-                parse(atom['address'])
-                for i in range(n):
-                    cell(f"({atom['address']}) + {(start+i)*t.size}",atom['type'],None if values is None else values[i])
-            else: raise Unsupported(f'unsupported_spatial_predicate:{kind}')
+        visit_cells(a['spatial'], bits, parse, addresses, max_bytes, cell)
         if len(addresses)>1: conditions.append(z3.Distinct(*addresses))
         if frame:
             conditions.extend(z3.Select(D,p) for p in addresses)

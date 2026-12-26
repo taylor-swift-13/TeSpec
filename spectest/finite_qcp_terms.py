@@ -48,9 +48,19 @@ def normalize_diagnostic_arithmetic(text):
     return ast.unparse(Remainder().visit(root))
 
 
-def numeral(text):
-    value=z3.simplify(integer(Expressions().parse(text)))
-    if not z3.is_int_value(value):raise Unsupported('nonconcrete_finite_bound')
+class NeedsInteger(Unsupported):
+    """Identify exactly which free symbols prevented finite elaboration."""
+
+    def __init__(self, reason, names):
+        self.names = frozenset(names)
+        super().__init__(reason)
+
+
+def numeral(text, *, reason="nonconcrete_finite_bound"):
+    expr = Expressions()
+    value = z3.simplify(integer(expr.parse(text)))
+    if not z3.is_int_value(value):
+        raise NeedsInteger(reason, expr.variables)
     return value.as_long()
 
 

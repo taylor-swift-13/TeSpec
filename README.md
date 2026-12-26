@@ -31,6 +31,9 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 这个[声明](examples/contracts/observations.c)要求返回读到的值。Auto 在没有实参和内存的情况下，找到两种返回值相同但终态内容不同的合法结果。详见[规约测试](docs/contract-testing.md)和[逐项实验](regression/qcp-398/contracts.csv)。
 
+对有递归谓词或不透明函数的规约，Auto 用已展开的部分寻找见证，用覆盖剩余分支的必要条件排除不可能的观测。两侧都不能决定时返回 `UNKNOWN`。[判定边界](docs/contract-testing.md#为什么只展开一部分也能判定) · [Rocq 证明](paper/theory/ContractBounds.v) · [398 条规约的版本对照](regression/qcp-398/README.md)
+
+
 ## 有函数体时
 
 TeSpec 先检查实例化的 Require 是否可满足，再检查安全性和 Ensure。输入可以留空、只填一部分或全部指定。只有 inline 的完整轨迹包含实测返回值和终态。

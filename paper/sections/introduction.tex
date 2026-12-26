@@ -44,26 +44,25 @@ We study the point at which these problems meet. How can a programmer
 test a proof-oriented contract on a proposed change of heap, then check
 the same contract at the states of a C computation?
 
-We present \tespec{}, built on \qcp{}~\cite{wu2026qcp}. It represents
-test memory as typed logical resources. The caller can supply the outcome
-directly or obtain observations by following function bodies and loops.
-An alternative, modular strategy uses contracts and invariants to
-continue execution across a boundary. The choice determines what a
-counterexample says about the program. We make three contributions.
+The central difficulty is deciding how much of a contract to unfold.
+Consider a recursive list predicate. To demonstrate two permitted
+outcomes it may suffice to construct a single node. To exclude a
+second result, even a thousand unsuccessful attempts leave longer
+lists unexamined. Yet if the contract fixes the result to a function
+of the input list, equality of the two results follows without inspecting
+a single node. The useful direction of approximation depends on the
+question the programmer asks.
 
+We present \tespec{}, built on \qcp{}~\cite{wu2026qcp}.
 \begin{itemize}
-\item We formulate declaration tests with shared entry bindings and
-separate resource descriptions at the two endpoints. By composing a
-postcondition with itself, we find two outcomes that a client can
-distinguish even before the function has a body. In body tests,
-we show how to check intermediate assertions while retaining the state
-needed by the continuation.
-\item We give a procedure for reducing finite observations to
-countermodel queries. A reference semantics relates checks on symbolic
-states to test outcomes, including the reachability condition needed
-for a failure.
-\item We measure automatic checking on 398 \qcp{} contracts and compare
-its outcomes with runtime checks on 259 pairs of CN and \qcp{}
-functions. We examine where the two tools disagree and how often
-modular reasoning leaves the finite fragment.
+\item We formulate a test for distinguishable outcomes of a declaration.
+Self-composition shares the full entry and lets the exits choose
+independent shapes. One address suffices to witness a difference in
+ownership, initialization, or contents.
+\item We give a two-sided reduction for these tests. It combines finite
+witnesses with necessary conditions on the unexplored cases. We prove
+when either side settles the query and when the two coincide.
+\item We connect declaration tests to inline and modular observations
+of C programs. We evaluate both forms of testing on 398 contracts and
+compare body tests with runtime checks on 259 pairs of functions.
 \end{itemize}

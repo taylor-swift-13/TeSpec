@@ -200,6 +200,127 @@ class ContractTests(unittest.TestCase):
             row["witness"]["return_value"], row["alternative"]["return_value"]
         )
 
+    def test_logical_address_domain_round_trip(self):
+        sig = "int f(int *p) /*@ Require *p == 5 Ensure __return == 5 && *p == 5 */;"
+        initial = {"args": {"p": 0}}
+        again = {**initial, "memory": [cell(5, 0)], "outcome": {"memory": [cell(5, 0)]}}
+        a, b = self.query(sig, [initial, again])
+        self.assertEqual(a["witness"], b["witness"])
+        self.assertEqual(a["witness"]["initial_bytes"][0], [0, 0])
+        for cells in (
+            [cell(5, 0), cell(5, 0)],
+            [cell(5, -4)],
+            [cell(5, 1)],
+            [cell(2**31)],
+        ):
+            with self.assertRaises(JobError):
+                self.query(sig, [{"memory": cells}])
+
+    def test_partial_dnf_keeps_both_the_witness_and_the_hole(self):
+        sig = """/*@ Extern (mystery : Z -> Assertion) */
+        int f(int x) /*@ Require emp
+        Ensure (__return == 0 && emp) || (__return == 1 && mystery(x)) */;"""
+        rows = self.query(sig, [{"outcome": {"return": i}} for i in range(3)])
+        self.assertEqual(
+            [r["relation"] for r in rows], ["ADMITTED", "UNKNOWN", "REJECTED"]
+        )
+        self.assertEqual(
+            [r["bounds"]["relation"]["decision"] for r in rows],
+            ["lower_sat", "gap", "upper_unsat"],
+        )
+
+    def test_uninterpreted_congruence_only_justifies_exclusion(self):
+        sig = """/*@ Extern (mystery : Z -> Z) */
+        int f(int x) /*@ Require emp Ensure __return == mystery(x) */;"""
+        member, pair = self.query(sig, [{"outcome": {"return": 3}}, {"vary": "return"}])
+        self.assertEqual(member["relation"], "UNKNOWN")
+        self.assertEqual(pair["relation"], "REJECTED")
+        self.assertEqual(pair["bounds"]["relation"]["decision"], "upper_unsat")
+
+    def test_no_pair_across_distinct_symbolic_entry_slices(self):
+        sig = """int f(int *p,int n) /*@ With (xs : list Z)
+        Require 0 <= n && IntArray::full(p,n,xs)
+        Ensure __return == n && IntArray::full(p,n,xs) */;"""
+        (pair,) = self.query(sig, [{"vary": "outcome"}])
+        self.assertEqual(pair["relation"], "REJECTED")
+        self.assertEqual(pair["bounds"]["relation"]["decision"], "upper_unsat")
+        self.assertTrue(pair["bounds"]["entry"]["cuts"])
+        # A value-free array shape at the same addresses can change contents.
+        sig = sig.replace("With (xs : list Z)", "").replace(
+            "full(p,n,xs)", "full_shape(p,n)"
+        )
+        (pair,) = self.query(sig, [{"vary": "memory"}])
+        self.assertEqual(pair["relation"], "ADMITTED")
+        self.assertEqual(
+            pair["witness"]["initial_bytes"], pair["alternative"]["initial_bytes"]
+        )
+        self.assertNotEqual(
+            pair["witness"]["final_bytes"], pair["alternative"]["final_bytes"]
+        )
+
+    def test_unsearched_lengths_are_not_unsatisfiable(self):
+        sig = """int f(int *p,int n) /*@ With (xs : list Z)
+        Require 0 <= n && IntArray::full(p,n,xs)
+        Ensure __return == n && IntArray::full(p,n,xs) */;"""
+        partial, fixed = self.query(
+            sig,
+            [
+                {"outcome": {"return": 16}},
+                {"args": {"n": 16}, "outcome": {"return": 16}},
+            ],
+        )
+        self.assertEqual(partial["relation"], "UNKNOWN")
+        self.assertEqual(fixed["relation"], "ADMITTED")
+
+    def test_exit_shapes_can_differ_at_the_same_entry(self):
+        (self.root / "Trail.v").write_bytes((EXAMPLES / "Trail.v").read_bytes())
+        sig = """/*@ Extern (trail : Z -> list Z -> Assertion) */
+        /*@ Import Coq Require Import Trail */
+        int f(int *p) /*@ Require emp Ensure exists (xs : list Z),
+            __return == Zlength(xs) && trail(p, xs) */;"""
+        (pair,) = self.query(sig, [{"vary": "return", "args": {"p": 4096}}])
+        self.assertEqual(pair["relation"], "ADMITTED", pair.get("reason"))
+        a, b = pair["witness"], pair["alternative"]
+        self.assertNotEqual(a["return_value"], b["return_value"])
+        for endpoint in (a, b):
+            self.assertEqual(endpoint["initial_bytes"], [])
+            self.assertEqual(len(endpoint["final_bytes"]), 4 * endpoint["return_value"])
+
+    def test_opaque_resources_never_imply_exact_ownership(self):
+        sig = """/*@ Extern (mystery : Z -> Assertion) */
+        void f(int *p) /*@ Require emp Ensure *p == 5 && mystery(p) */;"""
+        rows = self.query(
+            sig,
+            [
+                {"outcome": {"memory": []}},
+                {"outcome": {"memory": [cell(5), cell(6, 4100)]}},
+                {"vary": "memory"},
+            ],
+        )
+        self.assertEqual(
+            [r["relation"] for r in rows], ["REJECTED", "UNKNOWN", "UNKNOWN"]
+        )
+
+    def test_quotient_invariant_under_alpha_renaming(self):
+        for name in ("result", "another"):
+            sig = f"""int f(int x) /*@ Require emp Ensure exists {name},
+                __return >= x && {name} == 0 && (forall i, i + 1 > i) */;"""
+            rows = self.query(
+                sig, [{"args": {"x": 0}, "outcome": {"return": 1}}, {"vary": "return"}]
+            )
+            self.assertEqual([r["relation"] for r in rows], ["UNKNOWN", "UNKNOWN"])
+
+    def test_external_literals_need_a_known_interpretation(self):
+        for decl in (
+            "int f(int x) /*@ Require exists SHRT_MAX, SHRT_MAX == 0 Ensure __return == x */;",
+            "/*@ Extern (SHRT_MAX: Z) */ int f(int x) /*@ Require emp Ensure __return == SHRT_MAX */;",
+            "/*@ Extern (false: Prop) */ int f(int x) /*@ Require false Ensure __return == x */;",
+            "/*@ Extern (prop_false: Prop) */ int f(int x) /*@ Require prop_false Ensure __return == x */;",
+        ):
+            with self.subTest(decl=decl):
+                (r,) = self.query(decl, [{"outcome": {"return": 0}}])
+                self.assertEqual((r["status"], r["relation"]), ("UNKNOWN", "UNKNOWN"))
+
     def test_missing_predicate_has_no_decision(self):
         sig = "/*@ Extern (unseen : Z -> Assertion) */ void f(int p) /*@ Require emp Ensure unseen(p) */;"
         (row,) = self.query(sig, [{"expect": "reject"}])

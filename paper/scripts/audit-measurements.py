@@ -27,20 +27,83 @@ def declarations(body):
     assert index(data, "id").keys() == body.keys()
     observations = json.loads((QCP / "observations.json").read_bytes())
     assert set(observations) == {r["id"] for r in data if r["observed"]}
+    before = index(rows(QCP / "declaration-comparison.csv"), "id")
+    assert before.keys() == body.keys()
+    for field in (
+        "open",
+        "vary",
+        "unbound",
+        "observed",
+        "flip_return",
+        "flip_cell",
+        "drop_cell",
+    ):
+        for row in data:
+            current = row[field]
+            previous = before[row["id"],]["previous_" + field]
+            if previous != "UNKNOWN":
+                assert current == previous
+            if current in {"ADMITTED", "REJECTED"}:
+                assert row[field + "_entry"] == "SAT"
+                decision = row[field + "_decision"]
+                if row[field + "_partial"] == "1":
+                    assert decision == (
+                        "lower_sat" if current == "ADMITTED" else "upper_unsat"
+                    )
+                else:
+                    assert decision in (
+                        {"exact", "lower_sat"} if current == "ADMITTED" else {"exact"}
+                    )
+    for field, decisions in (
+        ("open", 206),
+        ("vary", 206),
+        ("unbound", 162),
+        ("observed", 206),
+    ):
+        assert (
+            sum(
+                x["previous_" + field] in {"ADMITTED", "REJECTED"}
+                for x in before.values()
+            )
+            == decisions
+        )
+    for n, yes in ((2, 115), (3, 116)):
+        key = f"unbound_repeat_{n}"
+        assert Counter(x[key] for x in before.values()) == Counter(
+            ADMITTED=yes, REJECTED=148, UNKNOWN=250 - yes
+        )
+        for x in data:
+            first = x["unbound"]
+            repeat = before[x["id"],][key]
+            assert first == repeat or "UNKNOWN" in {first, repeat}
     assert Counter((r["observed"], body[r["id"],]["inline"]) for r in data) == {
-        ("ADMITTED", "PASS"): 200,
+        ("ADMITTED", "PASS"): 252,
         ("REJECTED", "FAIL"): 6,
-        ("UNKNOWN", "PASS"): 188,
+        ("UNKNOWN", "PASS"): 136,
         ("", "UNKNOWN"): 4,
     }
-    assert Counter(r["open"] for r in data) == {"ADMITTED": 206, "UNKNOWN": 192}
+    assert Counter((r["open"], r["vary"]) for r in data) == {
+        ("ADMITTED", "ADMITTED"): 81,
+        ("ADMITTED", "REJECTED"): 178,
+        ("UNKNOWN", "REJECTED"): 14,
+        ("UNKNOWN", "UNKNOWN"): 125,
+    }
     pairs = json.loads((QCP / "variations.json").read_bytes())
-    for field, yes, no, zeros in (("vary", 44, 162, 2), ("unbound", 66, 96, 35)):
+    for field, yes, no, zeros, pos, neg in (
+        ("vary", 81, 192, 2, 16, 16),
+        ("unbound", 117, 148, 38, 47, 43),
+    ):
         assert Counter(r[field] for r in data) == {
             "ADMITTED": yes,
             "REJECTED": no,
             "UNKNOWN": 398 - yes - no,
         }
+        partial = Counter(
+            r[field]
+            for r in data
+            if r[field + "_partial"] == "1" and r[field] != "UNKNOWN"
+        )
+        assert partial == Counter(ADMITTED=pos, REJECTED=neg)
         assert set(pairs[field]) == {r["id"] for r in data if r[field] == "ADMITTED"}
         zero_pairs = 0
         for a, b in pairs[field].values():
@@ -52,15 +115,17 @@ def declarations(body):
                 zero_pairs += x == y == 0
         assert zero_pairs == zeros
     changed = set()
-    for field, yes, no in (
-        ("flip_return", 9, 82),
-        ("flip_cell", 9, 51),
-        ("drop_cell", 0, 60),
+    for field, yes, no, unknown in (
+        ("flip_return", 9, 110, 13),
+        ("flip_cell", 14, 77, 10),
+        ("drop_cell", 0, 86, 15),
     ):
         sample = [r for r in data if r["observed"] == "ADMITTED" and r[field]]
-        assert Counter(r[field] for r in sample) == Counter(ADMITTED=yes, REJECTED=no)
+        assert Counter(r[field] for r in sample) == Counter(
+            ADMITTED=yes, REJECTED=no, UNKNOWN=unknown
+        )
         changed.update(r["id"] for r in sample if r[field] == "ADMITTED")
-    assert len(changed) == 16 and changed <= pairs["vary"].keys()
+    assert len(changed) == 21 and changed <= pairs["vary"].keys()
 
 
 def projection(body):

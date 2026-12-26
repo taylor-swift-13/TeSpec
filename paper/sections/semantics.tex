@@ -49,20 +49,15 @@ this read is undefined in the C semantics, the encoding can give
 $u$ a total value since $B(u)$ still requires a readable, initialized
 cell. Induction eliminates any chain of such witnesses.
 
-A satisfying pair of heaps supplies the owned domains, flags, and
-contents to the solver. Fill unowned bytes arbitrarily. Conversely,
-restrict each model to its owned domain. Disjointness and exact footprint
-constraints partition each domain into the required cells. Decoding
-recovers the cell values and the substitutions recover the eliminated
-witnesses. The branches agree on arguments and logical entry values
-because these variables share symbols across the two encodings.
-Branch-local witnesses and the two heaps remain independent.
-Taking the disjunction over branch pairs gives the claim.
+A satisfying heap supplies a graph of owned addresses and observable
+bytes. Conversely, distinct addresses partition each model graph
+into disjoint typed cells. Reading those cells recovers the values
+and the eliminated witnesses. The two graphs share precisely the
+arguments and entry parameters. Disjoining the branch pairs proves
+the claim.
 \end{proof}
-The same argument applies to \eqref{eq:entry} with just the first
-heap. For a closed assertion at a fixed outcome, a solver can refute
-membership only after excluding every branch. For partial observations,
-satisfiability exhibits one completion.
+
+\input{sections/bounds}
 
 \subsection{Body instances}
 \begin{definition}[Specification instance]
@@ -165,84 +160,27 @@ The tree is boundary-complete when every complete embedded branch satisfies
 \end{definition}
 List equality preserves check identity, order, and repeated loop visits.
 
-\subsection{Oracle evidence and verdicts}
-For an original obligation $j$, define
-\[
-\begin{aligned}
- \phi_j&=\forall z.\,S_j(z)\Rightarrow A_j(z),\\
- C_j&=\exists z.\,S_j(z)\land\neg A_j(z).
-\end{aligned}
-\]
-$C_j$ is its classical countermodel query. A supported SMT encoding
-$B_j$ and original-model validator must satisfy
-\begin{equation}
-\label{eq:oracle-interface}
-\begin{aligned}
- C_j&\Rightarrow\exists m.\,B_j(m),\\
- \mathsf{Validate}_j(m,z)=\mathsf{true}
-   &\Rightarrow S_j(z)\land\neg A_j(z).
-\end{aligned}
-\end{equation}
-
-\begin{proposition}[Oracle soundness]
-\label{prop:oracle-soundness}
-Assuming sound solver answers and
-Equation~\eqref{eq:oracle-interface}, UNSAT establishes $\phi_j$ and
-model validation establishes $\neg\phi_j$.
-A kernel-checked proof establishes its checked polarity when its
-statement denotes the original obligation and $\Gamma$ satisfies
-its admitted dependency theory.
-\end{proposition}
-\begin{proof}
-If $C_j$ held after UNSAT, the first interface condition would produce
-a model of $B_j$, a contradiction. Validation supplies a state
-satisfying $S_j$ and violating $A_j$, contradicting $\phi_j$.
-The proof-assistant case follows from kernel soundness under the stated
-interpretation of its dependencies.
-\end{proof}
-An unvalidated SAT result leaves the goal open. A proof of $\neg\phi_j$
-can establish invalidity while leaving reachability open.
-
-Entry uses $\exists z.\,z\in\dom$. The executor checks the
-equivalent negation of entailment to false under classical logic.
-
-For a branch $\pi$, let $F_\pi$ mean actual feasibility from $\dom$,
-$K_\pi$ mean complete execution and selected checks, and $W_\pi$ mean
-that a refuted safety, observation, or return VC has a validated
-violating state reached at that check. With original VC results $v_j$,
-\[
- V(\pi)=
- \begin{cases}
-  \fail, & W_\pi,\\
-  \pass, & F_\pi\land K_\pi
-                  \land\forall j.\,v_j=\valid,\\
-  \unknown, & \text{otherwise}.
- \end{cases}
-\]
-A reachable violation takes priority over an unresolved obligation.
-Removing infeasible branches must preserve coverage.
-
-At the root, an empty domain gives an invalid input. With nonempty
-entry, a reachable violation suffices for failure. We report a safety
-fault separately from an assertion failure. Acceptance requires a
-covering tree and passing branches throughout (Fig.~\ref{fig:result-flow}).
-
-\subsection{Reference guarantees}
+\subsection{Evidence for a body test}
 \label{sec:noninterference}
-The monitored judgment
-$z\Longrightarrow_{\mathcal B}^{\tau,\omega}z'$
-records a finite trace and its observations by the following rules.
-\[
-\frac{}{z\Longrightarrow_{\mathcal B}^{[z],\,
-                  \mathsf{rec}_{\mathcal B}(z)}z}.
-\]
-\[
-\frac{z\to_c u\qquad
-      u\Longrightarrow_{\mathcal B}^{\tau,\omega}z'}
- {z\Longrightarrow_{\mathcal B}^{z::\tau,\,
-             \mathsf{rec}_{\mathcal B}(z)\cdot\omega}z'}.
-\]
+For a check $S_j\vdash A_j$, let
+$C_j=\exists z.\,S_j(z)\land\neg A_j(z)$.
+The solver receives a formula $B_j$ such that $C_j$ implies
+satisfiability of $B_j$. Hence an unsatisfiable $B_j$ establishes
+the check. To refute it, a model must yield a state satisfying $C_j$
+upon validation against the original assertion. The proof route checks
+the corresponding proposition or its negation in \rocq{} under the
+same interpretation of its dependencies.
 
+The checker first establishes nonempty entry. A reachable violation
+suffices for failure. We report safety faults separately. Acceptance
+requires conclusive evidence on every obligation of a covering tree.
+The remaining cases stay open (Fig.~\ref{fig:result-flow}).
+
+A monitor on a singleton trace $[z]$ emits
+$\mathsf{rec}_{\mathcal B}(z)$. For a program step $z\to_c u$
+followed by a monitored trace from $u$, the monitor prefixes $z$ to
+the trace and $\mathsf{rec}_{\mathcal B}(z)$ to its observation list.
+Write $\omega$ for the resulting list.
 \begin{theorem}[Erasure and lifting]
 \label{thm:erasure}
 A state sequence $\tau$ admits a monitored derivation from $z$ to $z'$
@@ -285,32 +223,18 @@ terminates. Boundary completeness identifies the discharged inventory
 with every selected observation on that execution.
 \end{proof}
 
-A confirmed violation means
-\begin{equation}
-\label{eq:violation}
- \exists z_0\in\dom,z.\;
- z_0\to_c^*z\land\mathsf{Bad}_{E,\mathcal B}(z),
-\end{equation}
-where badness is unsafety, failure of a selected observation, or failure
-of $E$ at return.
-
-\begin{proposition}[Reachable-refutation soundness]
+\begin{proposition}[Reachable refutation]
 \label{prop:reachable-refutation}
-Assume the resolution interface. A validated countermodel to a safety,
-observation, or return VC establishes Equation~\eqref{eq:violation}
-when an admitted trace reaches
-it at the corresponding check. Such evidence excludes acceptance of
-the same instance.
+Under faithful resolution, a validated countermodel establishes
+failure when a trace from $\dom$ reaches that state at the matched
+safety, observation, or return check.
 \end{proposition}
 \begin{proof}
-Validation supplies the violated predicate. Faithful resolution and
-the matched check identity transfer this violation to the original check,
-establishing badness. The trace supplies the initial state and
-reachability. Acceptance would establish safety and the same selected
-predicate at that state by Theorem~\ref{thm:acceptance}, a contradiction.
+The trace provides an admitted entry. Validation gives a violated
+predicate. Resolution transfers the violation to the selected check
+on that trace, contradicting the conclusion of
+Theorem~\ref{thm:acceptance}.
 \end{proof}
-For example, the modular client in Fig.~\ref{fig:overview} admits
-the outcome $a\mapsto8$ while the body returns with $a\mapsto7$.
 
 \input{sections/mode-correspondence}
 

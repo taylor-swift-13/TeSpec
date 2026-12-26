@@ -42,28 +42,26 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-A read routine can pass every test of a contract that allows it to
-overwrite the cell it reads. To test the contract itself, we need to ask which
-other outcomes it admits. We present \tespec{}, a tool for testing
-separation-logic contracts in \qcp{}. A declaration test supplies a
-candidate result and a description of the resources at entry and return.
-The checker evaluates the two assertions under a common binding without
-invoking the function or allocating C objects. When a body is available,
-symbolic execution can supply the observations and expose intermediate
-assertions, arithmetic faults, and violations of ownership. We give
-conditions under which checking these observations preserves the
-execution and a countermodel witnesses a failing test.
-Given only the declarations of 398 contracts, the checker found pairs
-of distinct outcomes for the same input in 66 cases. In 35 of these
-pairs the results differed only in the sign of a floating-point zero.
-With fixed input bindings it decided 206 contracts, finding 44 with
-multiple outcomes.
-On 398 contracts with fixed inputs, automatic body checking produced
-394 decisions with inlining and 335 with modular reasoning.
-In a separate study of 1,505 paired tests with CN's Fulminate,
-the inline and modular oracles decided 1,181 and 1,320 cases.
-Both disagreed with the runtime oracle on the same nine inputs.
-The nine discrepancies concern signed overflow and uninitialized storage.
+A correct implementation of a read routine can hide a contract that
+allows the routine to overwrite the cell it reads. We test what a
+separation-logic contract permits by asking for two distinguishable
+outcomes at one entry. Both outcomes share the arguments, logical
+parameters, and initial resources. Each can choose different witnesses
+and own different storage on return. Our checker, \tespec{}, derives
+two bounds on this query. A model of a finite subrelation exhibits a
+pair. An unsatisfiable overapproximation rules out every pair, even
+when some predicates resist unfolding. Neither query needs a C body
+or a concrete heap.
+Given 398 \qcp{} declarations and no inputs, \tespec{} found 117
+pairs and excluded a pair for 148 contracts. Partial reductions
+accounted for 90 of the 265 decisions. With fixed inputs it identified
+81 contracts admitting multiple outcomes. Changing a recorded return
+value or cell exposed 21 of these.
+When code is available, symbolic execution supplies observations
+and checks safety. On 1,505 tests paired with CN's Fulminate, inline
+and modular checking decided 1,181 and 1,320 tests. Both disagreed
+with the runtime oracle on the same nine inputs involving signed
+overflow or uninitialized storage.
 \end{abstract}
 \begin{IEEEkeywords}
 Specification testing, symbolic execution, separation logic, proof checking
@@ -77,15 +75,13 @@ Specification testing, symbolic execution, separation logic, proof checking
 \input{sections/discussion}
 \input{sections/related-work}
 \section{Conclusion}
-The contract of a function describes a set of outcomes. Testing a candidate
-outcome reveals what that set contains. Following a body reveals which
-outcomes the code produces and whether it obtains them safely. \tespec{}
-connects these questions through a common interpretation of the resources
-at entry and return. A weak contract can admit every result produced by
-the available body, and an apparently correct return value can hide a
-missing write or a failing safety check. The largest remaining gap in
-automatic checking occurs when modular reasoning loses the finite
-structure that an input made explicit.
+A contract can admit two outcomes even if every tested execution
+produces the same one. Sharing the entry and separating the exit
+witnesses makes the difference observable. A single pair suffices to
+show a client which guarantee is missing. Conversely, congruence can
+establish that an output is fixed while its value remains unknown.
+For a particular implementation, checking reachability and safety
+determines what the client can actually observe on that execution.
 
 \section*{Data Availability}
 The accompanying materials include the paired C and \qcp{} examples, the

@@ -1,40 +1,23 @@
 \section{What Does Each Oracle Detect?}
 \label{sec:case-studies}
 
-We examine three situations in which the final return value alone
-gives an incomplete account of the test. The first two use controlled
-changes to a read. The third compares two equivalent formulations of
-an integer relation. These studies use earlier builds than the large
-\qcp{} experiment in Section~\ref{sec:evaluation}.
-
-\subsection{An arithmetic error before the return}
+These controlled studies used earlier builds than the corpus study
+in Section~\ref{sec:evaluation}.
+\subsection{An arithmetic error before return}
 \label{sec:read-min}
-Consider again \texttt{return -*p;} under contract $E_1$.
-For a 32-bit signed integer, the input $-2^{31}$ makes the mathematical
-negation $2^{31}$ unrepresentable. C gives undefined behavior when the
-expression's result falls outside its representable range
+For \texttt{return -*p;} at $-2^{31}$, negation exceeds the signed
+32-bit range. C leaves the behavior undefined
 (C11, Section 6.5, paragraph 5~\cite{iso2011c}).
-In the instrumented run using Fulminate and GCC, the generated
-executable exits successfully with no diagnostic. \tespec{} establishes
-entry and refutes the safety obligation
-$-2^{31}\le 2^{31}\le 2^{31}-1$. With $-1,1,7$ and
-$2^{31}-1$, both tools reject the mutant. Both accept zero and the
-original body at $-2^{31}$. The discrepancy thus depends on the
-arithmetic boundary. Runtime detection of this error also depends
-on compiler and sanitizer settings.
+The Fulminate-instrumented executable built with GCC exited successfully.
+\tespec{} refuted the safety condition $-2^{31}\le 2^{31}\le 2^{31}-1$.
+Both tools rejected the mutant at $-1,1,7$ and $2^{31}-1$ and
+accepted zero. Detection at the boundary depends on the build.
 
-\subsection{An omitted postcondition resource}
-Two read variants omit the owned cell from the postcondition.
-One requires $\mathsf{emp}$ alone. The other also specifies the correct
-return value, as in $E_3$. The unmodified body retains the cell.
-Fulminate detects both defects. To isolate the cost of solving spatial
-goals, we held the executions fixed and varied the solver in a controlled
-study of 61 read tests. Without spatial SMT, 12 tests across these
-two variants remained unresolved. ITP refuted their original spatial
-obligations. With spatial SMT, all 12 received automatic countermodels
-and the remaining 49 classifications stayed unchanged. The experiment
-identifies a case where automatic reasoning can take over a task
-previously left to the proof assistant.
+\subsection{An omitted resource}
+Two read contracts omit the cell at return. Fulminate detected both
+defects. On 61 frozen read tests, enabling automatic spatial reasoning
+produced countermodels for all twelve tests previously refuted
+by interactive proofs and left the other 49 classifications unchanged.
 
 \subsection{A quantified condition after the return}
 \label{sec:root}

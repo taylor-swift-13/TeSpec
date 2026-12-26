@@ -1,0 +1,82 @@
+\subsection{Deciding a declaration from partial reductions}
+\label{sec:bounds}
+Suppose one branch returns 0 on an empty list and another returns the
+value of a recursive function on a nonempty list. The empty branch alone
+can witness a return of 0. Excluding a return of 1 requires an argument
+about the second branch as well. A binding that fixes the length to zero
+provides such an argument without unfolding the function.
+
+Write $i=(\rho,h_0)$ for a complete entry and $o=(r,h_1)$ for an outcome.
+For contracts $C$ and $C'$ write $C\preceq C'$ when, for every $i$,
+$R_C(i)$ implies $R_{C'}(i)$ and, at each such admissible entry,
+$E_C(i,o)$ implies $E_{C'}(i,o)$ for every $o$. Restricting the second
+implication to entries satisfying $R_C$ lets the checker use a length
+derived from the precondition when reducing the postcondition.
+
+\begin{theorem}[Bounds for declaration tests]
+\label{thm:bounds}
+Fix the input constraints and let $Q$ ask for an entry, an outcome
+matching a partial observation, or two distinguishable outcomes at
+one entry. If $L\preceq C\preceq U$, then
+\[
+  Q(L)\ \Longrightarrow\ Q(C)\ \Longrightarrow\ Q(U).
+\]
+A witness for $L$ survives any enlargement of $L$ within these bounds.
+Exclusion by $U$ survives any restriction of $U$ within them.
+\end{theorem}
+\begin{proof}
+For either inclusion, keep the witnessing entry. The first implication
+preserves its admissibility. Apply the second implication once for
+membership and twice for a distinguishing pair, keeping the same
+outcomes. The observation and the comparison therefore retain their
+truth values. This also proves the refinement claims.
+\end{proof}
+
+\paragraph{Which pairs to compare}
+Let $E_s(i,o)$ restrict $E$ to a shape $s$, such as a length for an
+existential list. For a finite set $S$, comparing two outcomes of
+$\bigvee_{s\in S} E_s$ requires all pairs in $S\times S$. Each copy
+chooses its own shape at the shared entry. Comparing each shape only
+with itself misses a contract that returns 0 for one choice of witness
+and 1 for another. Distributing the two disjunctions proves this
+factorization even when shapes overlap. If every permitted outcome
+at each admissible entry fits some shape in $S$, the restriction is
+exact. \rocq{} checks these results, Theorem~\ref{thm:bounds}, and the
+finite comparison of heaps. The latter needs only the union of the two
+exact footprints since every address outside it is absent from both.
+
+\paragraph{Covering the remaining cases}
+Let $K$ encode the query over retained branches. When specializing
+an integer $n$ to values in $V$ under guard $g$, the checker records
+$g\land\bigwedge_{v\in V} (n\ne v)$ for the remainder. A failed reduction
+or exhausted search budget retains the whole outstanding guard. Let
+$G$ disjoin the recorded guards and let
+$N$ express necessary conditions on the observations. Every witness
+either satisfies $K$ or uses an omitted case, so
+$K\lor(G\land N)$ bounds the query from above. For a heap described by
+$a\mapsto_{\mathtt{int}}v * P(x)$ with opaque $P$, the four known bytes
+give a lower bound on the size of the footprint. Equating its size to
+four would silently force $P$ to own nothing.
+
+\paragraph{Bounding what a client can distinguish}
+The comparison itself admits bounds. On legal exits $o,o'$ of
+one entry, let $d$ denote a difference in the selected observations.
+For $d^-\Rightarrow d\Rightarrow d^+$, the same implications hold
+after existentially quantifying the entry and both exits. For byte
+graphs, differing ownership domains suffice for $d^-$. This query
+can find a difference without decoding a single stored value.
+
+For $d^+$ choose a key $k$ such that equal keys imply equal
+observations. Then $d$ implies $k(o)\ne k(o')$. If the entry fixes
+the key, no such pair exists. In particular, an initialized array has
+a key consisting of its element type, base, length, and logical
+contents. A shape assertion omits the contents and cannot use that
+key. For a pure result $r=f(x)$, congruence of the same uninterpreted
+function in both copies rules out different results at the same $x$.
+A model with $f(0)=7$ could still contradict the definition of $f$.
+
+Only a model of $K$ establishes admission. After confirming entry,
+the checker excludes a proposal if the upper formula is unsatisfiable.
+An unresolved gap yields \unknown{}. The \rocq{} proofs cover the
+guard partition, the upper bound with either exit omitted, and
+both implications for the comparison.

@@ -91,7 +91,11 @@ def one(task):
         kind = result["id"]
         if kind in ("vary", "unbound") and result["relation"] == "ADMITTED":
             first, other = result["witness"], result["alternative"]
-            if any(first[k] != other[k] for k in ("initial_bytes", "args", "values")):
+            if any(
+                json.dumps(first[k], sort_keys=True)
+                != json.dumps(other[k], sort_keys=True)
+                for k in ("initial_bytes", "args", "values", "require_branch")
+            ):
                 raise ValueError(f"entry changed for {row['id']}")
             if all(
                 json.dumps(first[k]) == json.dumps(other[k])
@@ -104,6 +108,12 @@ def one(task):
         out = folder / "contracts" / kind
         item[kind + "_entry"] = result["entry"]
         item[kind] = result["relation"]
+        bounds = result.get("bounds", {})
+        for stage, suffix in (("entry", "_entry"), ("relation", "")):
+            report = bounds.get(stage, {})
+            key = kind + suffix
+            item[key + "_decision"] = report.get("decision", "")
+            item[key + "_partial"] = int(bool(report.get("unresolved")))
         item[kind + "_reason"] = (
             result["reason"] if result["relation"] == "UNKNOWN" else ""
         )

@@ -8,7 +8,7 @@ import ast
 import re
 import z3
 from .heap_encoding import Expressions, Unsupported, integer, type_info
-from .finite_qcp_terms import list_values, pure_terms, materialize_list_binders, normalize_diagnostic_arithmetic, reduce_term, prelude_terms
+from .finite_qcp_terms import numeral, list_values, pure_terms, materialize_list_binders, normalize_diagnostic_arithmetic, reduce_term, prelude_terms
 
 
 TYPES={'signed int':'i32','unsigned int':'u32','signed I8':'i8','unsigned I8':'u8',
@@ -89,9 +89,7 @@ def normalize_pointer_offsets(text, bits):
 
 
 def concrete(text):
-    v=z3.simplify(Expressions().parse(scalar(text)))
-    if not z3.is_int_value(v):raise Unsupported('nonconcrete_array_length')
-    return v.as_long()
+    return numeral(scalar(text), reason="nonconcrete_array_length")
 
 
 def finite_list(text,limit=512):
