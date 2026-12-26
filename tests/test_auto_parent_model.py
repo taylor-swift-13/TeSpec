@@ -152,6 +152,15 @@ class ParentModelTests(unittest.TestCase):
         arms = [a.replace(CELL, ADDRESS) for a in self.weak_arms()]
         self.assertIsNone(self.solve(arms))
 
+    def test_scoped_pointer_objects_do_not_admit_shadowing_or_recursion(self):
+        source = ("struct item { int value; };\n"
+                  "int other(void) { return other(); }\n"
+                  + SOURCE.replace("return 0;", "{ struct item *p; } return 0;"))
+        self.assertIsNotNone(self.solve(source=source))
+        self.assertIsNone(self.solve(source=source.replace("*p;", "*result;")))
+        self.assertIsNone(self.solve(source=source.replace("*p;", "p;")))
+        self.assertIsNone(self.solve(source=source.replace("return 0;", "return observe();")))
+
     def test_reachability_limits_preserve_unknown(self):
         for source in (SOURCE.replace("return 0;", "if (result) return 1; return 0;"),
                        SOURCE.replace("return 0;", "while (0) {result++;} return 0;"),

@@ -308,6 +308,38 @@ Definition obligation := forall (p x y z : Z),
         invalid = self.compile_goal(original.replace("p x y z.", "p x z y.") + program)
         self.assertNotEqual(invalid.returncode, 0)
 
+    def test_quoted_recursive_predicate_preserves_guards_and_link_values(self):
+        import z3
+
+        from spectest.auto_finite_roots import _QUOTE, _ROOT, _root
+        from tests.test_qcp_fragment import LAYOUT, check_linear
+
+        source = """
+Fixpoint chain (p:Z) (xs:list Z) : Assertion :=
+ match xs with
+ | nil => “ p = 0 ” && emp
+ | cons x rest => EX q : Z, “ p <> 0 ” &&
+       (p # Int |-> x ** (p+4) # Ptr |-> q ** chain q rest)
+ end.
+Definition closed (next:Z) := forall x:Z, x <= 7 -> 7 <= x ->
+ (64 # Int |-> x ** 68 # Ptr |-> next) |-- chain 64 (7 :: nil).
+"""
+        goals = "".join(
+            f'Goal closed {value}. Proof. unfold closed. idtac "START". '
+            'tsp_root. idtac "END". Abort.\n'
+            for value in (0, 4)
+        )
+        result = self.compile_goal(source + _QUOTE + _ROOT + goals)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        traces = result.stdout.split("START\n")[1:]
+        self.assertEqual(len(traces), 2)
+        for trace, answer in zip(traces, (z3.unsat, z3.sat)):
+            query = _root(trace.split("END\n")[0], LAYOUT)
+            check_linear(query)
+            solver = z3.Solver()
+            solver.add(query)
+            self.assertEqual(solver.check(), answer)
+
     def test_recursive_fold_and_unfold_follow_the_same_links(self):
         original = """Inductive chain := stop | link (v : Z) (tail : chain).
 Fixpoint node (p : Z) (c : chain) : Assertion :=

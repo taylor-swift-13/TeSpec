@@ -71,6 +71,10 @@ def _objects(case, function, source, bits, *, bound_parameters=False):
             require(node.decl.name not in functions, "duplicate_c_function")
             functions[node.decl.name] = node
             declared.add(node.decl.name)
+        elif isinstance(node, c_ast.Decl) and node.name is None and isinstance(node.type, c_ast.Struct):
+            # A tag declaration allocates no global object. Field locations
+            # below come only from the original, layout-bound heap formula.
+            continue
         else:
             require(isinstance(node, c_ast.Decl) and isinstance(node.type, c_ast.FuncDecl),
                     "unsupported_c_global")
@@ -87,14 +91,17 @@ def _objects(case, function, source, bits, *, bound_parameters=False):
         "FuncDef", "Decl", "FuncDecl", "ParamList", "Typename", "TypeDecl",
         "IdentifierType", "PtrDecl", "ArrayDecl", "Compound", "InitList",
         "ArrayRef", "ID", "Constant", "BinaryOp", "UnaryOp", "Assignment",
-        "FuncCall", "ExprList", "Return", "EmptyStatement", "Cast",
+        "FuncCall", "ExprList", "Return", "EmptyStatement", "Cast", "Struct", "StructRef",
     }
     calls = {}
     def object_type(node):
         if isinstance(node, c_ast.PtrDecl):
             # Aggregate pointers are not aggregate by-value objects, but their
             # pointed type still must belong to this elementary C fragment.
-            object_type(node.type)
+            if not (isinstance(node.type, c_ast.TypeDecl)
+                    and isinstance(node.type.type, c_ast.Struct)
+                    and node.type.type.name and node.type.type.decls is None):
+                object_type(node.type)
             return bits // 8, bits // 8
         if isinstance(node, c_ast.ArrayDecl):
             require(isinstance(node.dim, c_ast.Constant) and node.dim.type == "int",
@@ -126,13 +133,18 @@ def _objects(case, function, source, bits, *, bound_parameters=False):
             require(isinstance(formal, c_ast.Decl) and formal.name in case["arguments"],
                     "unbound_parameter_object")
             objects[formal.name] = object_type(formal.type)
-    for name, fn in functions.items():
+    # Check the transitive direct-call closure. Unrelated definitions
+    # cannot contribute control flow or local objects to the target.
+    work = {function}
+    while work:
+        name = work.pop()
+        fn = functions[name]
         uses = set()
         locals_ = set()
         def visit(node):
             require(type(node).__name__ in allowed, "unwitnessed_c_control_flow_or_type")
-            if isinstance(node, c_ast.Compound):
-                require(node is fn.body, "nested_c_scope")
+            if isinstance(node, c_ast.Struct):
+                require(node.name and node.decls is None, "unsupported_c_object")
             if isinstance(node, c_ast.FuncCall):
                 require(isinstance(node.name, c_ast.ID) and node.name.name in declared,
                         "unbound_or_indirect_c_call")
@@ -153,6 +165,7 @@ def _objects(case, function, source, bits, *, bound_parameters=False):
                 visit(child)
         visit(fn.body)
         calls[name] = uses & functions.keys()
+        work.update(calls[name] - calls.keys())
     pending = calls
     while pending:
         leaves = {n for n, children in pending.items() if not children}
@@ -198,6 +211,7 @@ def _texts(goal, root, layout):
 class _OriginalAssertions(_ExactAssertions):
     def __init__(self, layout, objects, addresses):
         super().__init__(layout, None)
+        self.heap_bases = set()
         self.objects = objects
         self.addresses = addresses
 
@@ -226,13 +240,21 @@ class _OriginalAssertions(_ExactAssertions):
             base, tail = addition
             scaled = re.fullmatch(r"(\d+)\s*\*\s*sizeof\(([A-Z0-9]+)\)", unparen(tail))
             sizes = {name.upper(): type_info(qcp.scalar_type(t), 32).size for name, t in TYPES.items()}
-            require(scaled and scaled[2] in sizes, "unsupported_local_offset")
-            offset = int(scaled[1]) * sizes[scaled[2]]
+            if unparen(tail).isdecimal():
+                offset = int(unparen(tail))
+            else:
+                require(scaled and scaled[2] in sizes, "unsupported_local_offset")
+                offset = int(scaled[1]) * sizes[scaled[2]]
         address = unparen(self.term(base, env, depth + 1))
         owner = next((n for symbol, n in self.addresses.values() if symbol == address), None)
         if owner is None:
-            require(address.isdecimal() and int(address) > 0, "unbound_heap_base")
-            limit = 2**32 - int(address)
+            if address.isdecimal():
+                require(int(address) > 0, "unbound_heap_base")
+                limit = 2**32 - int(address)
+            else:
+                require(address in env.values() and re.fullmatch(ID, address), "unbound_heap_base")
+                self.heap_bases.add(address)
+                limit = 2**32
         else:
             limit = self.objects[owner][0]
         return address, offset, limit
@@ -418,6 +440,7 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
                 env[name] = str(value)
         addresses = {}
         encoded = []
+        heap_bases = set()
         ir_layout = {k: layout[k] for k in ("architecture_bits", "byte_order", "memory_rules")}
         witnesses_by_name = env
         for (_, formula), bs in zip(arms, binders):
@@ -464,6 +487,7 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
             else:
                 require(all(owned == footprint(branch) for branch in post),
                         "parent_value_countermodel_requires_same_object_footprint")
+            heap_bases.update(red.heap_bases)
             encoded.append(encode({"layout": ir_layout, "mode": "exact", "pre": [pre], "post": post}))
         require(not parameters or not addresses, "private_return_address")
         require(all(native_locals.get(name) == term for term, (_, name) in addresses.items()),
@@ -476,6 +500,9 @@ def refute_original_parent(case, function, goal, root, kind, timeout_ms):
             solver.add(z3.substitute(enc.query, *subst))
             variables.update(enc.variables)
             witnesses.append((enc, subst))
+        for base in heap_bases:
+            require(not inline and base in variables, "unbound_heap_base")
+            solver.add(variables[base] > 0)
         # Choose a layout compatible with real elementary C objects. These
         # constraints narrow an EXISTENTIAL countermodel search, never the
         # premises of a positive proof or the original VC.

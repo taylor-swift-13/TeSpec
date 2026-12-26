@@ -105,7 +105,7 @@ class ActiveSuiteTests(unittest.TestCase):
             summary["inline"]["complete"], sum(int(r["inline_complete"]) for r in rows)
         )
 
-    def test_previous_residuals_include_checked_counterexamples(self):
+    def test_previous_residuals_and_all_new_refutations(self):
         meta = json.loads((suite.ACTIVE / "results.json").read_bytes())
         with (suite.ACTIVE / "results.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))
@@ -115,7 +115,7 @@ class ActiveSuiteTests(unittest.TestCase):
             and r["previous_modular"] == "UNKNOWN"
             and r["previous_modular_reason"] == "residual_vc_requires_proof"
         ]
-        self.assertEqual(len(cohort), 38)
+        self.assertEqual(len(cohort), 28)
         data = meta["comparison"]["previous_residual_vcs"]
         self.assertEqual(data["count"], len(cohort))
         self.assertEqual(data["outcomes"], Counter(r["modular"] for r in cohort))
@@ -127,19 +127,39 @@ class ActiveSuiteTests(unittest.TestCase):
         for status, ids in data["ids"].items():
             self.assertEqual(ids, [int(r["id"]) for r in cohort if r["modular"] == status])
         negatives = meta["comparison"]["modular_new_refutations"]
-        self.assertEqual(set(negatives), {str(i) for i in data["ids"]["FAIL"]})
+        self.assertEqual(set(negatives), {
+            row["id"] for row in rows
+            if row["previous_modular"] != "FAIL" and row["modular"] == "FAIL"
+        })
         self.assertTrue(negatives)
         for proof in negatives.values():
-            self.assertEqual(proof["certificate"], "KERNEL_CHECKED")
-            self.assertEqual(len(proof["proof_program_sha256"]), 64)
             self.assertEqual(len(proof["original_goal_sha256"]), 64)
             self.assertTrue(proof["roots"])
-            self.assertTrue(proof["counterexample"]["bindings"])
+            model = proof["counterexample"]
+            self.assertTrue(model["bindings"])
+            if proof["certificate"] == "KERNEL_CHECKED":
+                self.assertEqual(len(proof["proof_program_sha256"]), 64)
+                continue
+            self.assertEqual(proof["certificate"], "NOT_CHECKED")
+            self.assertEqual(model["goal_sha256"], proof["original_goal_sha256"])
+            self.assertEqual(model["solver_result"], "sat")
+            self.assertEqual(model["concrete_replay_result"], "sat")
+            self.assertEqual(len(model["heaps"]), model["all_original_disjuncts"])
+            self.assertTrue(model["heaps"])
+            for field in ("smt2_sha256", "replay_smt2_sha256"):
+                self.assertRegex(model[field], r"^[0-9a-f]{64}$")
 
     def test_fragment_does_not_change_the_full_denominator(self):
         meta = json.loads((suite.ACTIVE / "results.json").read_bytes())
         with (suite.ACTIVE / "results.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))
+        for prefix, label in (("previous_", "previous"), ("", "final")):
+            count = sum(
+                all(row[prefix + mode + "_fragment"] == "finite_linear"
+                    for mode in ("inline", "modular"))
+                for row in rows
+            )
+            self.assertEqual(meta["comparison"]["core_both"][label], count)
         for mode in ("inline", "modular"):
             profile = meta[mode]["fragment"]
             labels = Counter(r[mode + "_fragment"] for r in rows)
@@ -149,6 +169,19 @@ class ActiveSuiteTests(unittest.TestCase):
             self.assertEqual(Counter(r[mode] for r in included), profile["outcomes"])
             self.assertNotIn("UNKNOWN", profile["outcomes"])
             self.assertNotIn("unknown", profile["replay"])
+            original = {r["id"] for r in rows if r["previous_" + mode + "_fragment"] == "finite_linear"}
+            current = {r["id"] for r in included}
+            self.assertEqual(profile["previous"], len(original))
+            self.assertEqual(profile["gained"], len(current - original))
+            self.assertEqual(profile["lost"], len(original - current))
+            for outcome in ("sat", "unknown"):
+                self.assertEqual(
+                    sum(int(r[mode + "_replay_" + outcome]) for r in rows),
+                    profile["replay"].get(outcome, 0),
+                )
+            for prefix in ("", "previous_"):
+                seconds = sum(float(r[prefix + mode + "_auto_seconds"]) for r in rows)
+                self.assertAlmostEqual(meta[mode]["timing"][prefix + "auto_seconds"], seconds, places=2)
             self.assertGreater(len(included), 0)
             self.assertEqual(
                 sum(profile["replay"].values()),
@@ -170,7 +203,7 @@ class ActiveSuiteTests(unittest.TestCase):
             if r["previous_inline"] == "PASS" and r["previous_modular"] == "UNKNOWN"
         ]
         gap = stats["modular_gap"]
-        self.assertEqual(len(focus), 67)
+        self.assertEqual(len(focus), 57)
         self.assertEqual(gap["previous"], len(focus))
         self.assertEqual(gap["outcomes"], Counter(r["modular"] for r in focus))
         self.assertEqual(

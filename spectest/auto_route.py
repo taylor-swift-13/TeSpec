@@ -1,5 +1,6 @@
 """Independent automatic decisions for the same residuals presented to ITP."""
 from collections import Counter
+from contextlib import contextmanager
 from copy import deepcopy
 import hashlib
 import json
@@ -220,16 +221,22 @@ def _verified_prelude(deps, compiled_names, *, matrix=False):
     return True
 
 
-def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=3):
+@contextmanager
+def scoped_prelude(case, compiled_names, records):
     from .finite_qcp_terms import prelude_terms
 
     deps = case.get("vc", {})
-    matrix = any("Array2." in record["vc"][side] for side in ("path", "goal"))
+    matrix = any("Array2." in vc[side] for vc in records for side in ("path", "goal"))
     token = prelude_terms.set(_verified_prelude(deps, compiled_names, matrix=matrix))
     try:
-        return _solve_scoped_record(record, case, budget, compiled_names, ground_cache, finite_cases)
+        yield
     finally:
         prelude_terms.reset(token)
+
+
+def _solve_auto_record(record, case, budget, compiled_names, ground_cache=None, *, finite_cases=3):
+    with scoped_prelude(case, compiled_names, [record["vc"]]):
+        return _solve_scoped_record(record, case, budget, compiled_names, ground_cache, finite_cases)
 
 
 def _solve_scoped_record(record, case, budget, compiled_names, ground_cache, finite_cases):

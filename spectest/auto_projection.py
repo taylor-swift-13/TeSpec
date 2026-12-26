@@ -42,9 +42,13 @@ Ltac tsp_z x :=
  end.
 Ltac tsp_p x :=
  lazymatch x with
+ | Z.ge ?a ?b => idtac "le"; tsp_z b; tsp_z a
+ | Z.gt ?a ?b => idtac "lt"; tsp_z b; tsp_z a
+ | True => idtac "eq"; idtac "lit 0"; idtac "lit 0"
+ | False => idtac "neq"; idtac "lit 0"; idtac "lit 0"
  | and ?a ?b => idtac "both";tsp_p a;tsp_p b
- | @eq _ ?a ?b => idtac "eq";tsp_z a;tsp_z b
- | ~ @eq _ ?a ?b => idtac "neq";tsp_z a;tsp_z b
+ | @eq ?T ?a ?b => unify T Z; idtac "eq";tsp_z a;tsp_z b
+ | ~ @eq ?T ?a ?b => unify T Z; idtac "neq";tsp_z a;tsp_z b
  | Z.le ?a ?b => idtac "le";tsp_z a;tsp_z b
  | Z.lt ?a ?b => idtac "lt";tsp_z a;tsp_z b
  end.
@@ -53,6 +57,7 @@ Ltac tsp_go x :=
  | naive_C_Rules.sepcon ?a ?b => idtac "sep";tsp_go a;tsp_go b
  | naive_C_Rules.andp ?a ?b => idtac "andp";tsp_go a;tsp_go b
  | naive_C_Rules.coq_prop ?p => idtac "prop"; tsp_p p
+ | naive_C_Rules.truep => idtac "prop"; tsp_p True
  | naive_C_Rules.emp => idtac "emp"
  | naive_C_Rules.store_int ?a ?v => idtac "int";tsp_z a;tsp_z v
  | naive_C_Rules.store_ptr ?a ?v => idtac "ptr";tsp_z a;tsp_z v
@@ -68,7 +73,7 @@ _CELL = {"ptr": "PTR", "int": "signed int"}
 _LIST = r"\b(nil|cons|app)\{Z\}"
 
 
-def _decode(lines, variables, serial):
+def _decode(lines, variables, serial, *, allow_pure=False):
     """Recover the binder scopes and check all connective and operand sorts."""
     tokens = iter(lines)
     scope = dict(variables)
@@ -111,7 +116,7 @@ def _decode(lines, variables, serial):
         branch = read("heap")
     except StopIteration as error:
         raise Unsupported("incomplete_projection") from error
-    require(branch.exact and next(tokens, None) is None, "invalid_projected_assertion")
+    require((branch.exact or allow_pure) and next(tokens, None) is None, "invalid_projected_assertion")
     return branch
 
 
@@ -321,8 +326,7 @@ def _plan(record, case):
     return plans, calls
 
 
-def _project(case, record, seconds):
-    plans, calls = _plan(record, case)
+def frozen_goal(case, layout):
     vc = case["vc"]
     manifest = json.loads(Path(vc["manifest"]).read_bytes())
     require(
@@ -339,14 +343,14 @@ def _project(case, record, seconds):
                 "opaque_imports",
             )
         )
-        and record["layout"] == vc["target_layout"],
+        and layout == vc["target_layout"],
         "projection_manifest",
     )
     for dep in vc["coq_dependencies"]:
         if dep["module"] == "GeneratedLayout":
             require(
                 frozen_bytes(dep["staged"], dep["sha256"]).decode()
-                == generate_layout_source(record["layout"]),
+                == generate_layout_source(layout),
                 "different_generated_layout",
             )
         if dep["module"] == "LayoutAddress":
@@ -358,7 +362,13 @@ def _project(case, record, seconds):
                 ).read_bytes(),
                 "different_layout_semantics",
             )
-    raw = frozen_bytes(vc["files"]["goal"], vc["immutable_sha256"]["goal"])
+    return frozen_bytes(vc["files"]["goal"], vc["immutable_sha256"]["goal"])
+
+
+def _project(case, record, seconds):
+    plans, calls = _plan(record, case)
+    vc = case["vc"]
+    raw = frozen_goal(case, record["layout"])
     # An imported constant cannot silently become an unconstrained integer.
     # Keep the native free names fresh in the active module. Local environment
     # labels are not Gallina expressions, only their storage terms are.

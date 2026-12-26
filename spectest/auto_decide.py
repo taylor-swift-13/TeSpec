@@ -255,12 +255,28 @@ def _audited_program(tactics, lemmas, count, *, extra_names=()):
     return "".join(parts)
 
 
-def _proof_program(roots, *, structural=False, imported=""):
-    tactics = _TACTICS if structural else _COMMON_TACTICS + _ORIGINAL
-    proof = "first [solve [structural_entailment] | original]" if structural else "original"
+def proof_search(*, structural, imported, observed=False, symbolic=False):
+    """One schedule for the original obligation, regardless of the caller."""
+    steps = []
+    if observed:
+        steps.append("timeout 8 observed_return")
+    if symbolic:
+        steps.append("timeout 3 symbolic_goal")
     if imported:
-        tactics += imported
-        proof = f"first [solve [timeout 3 expand_target] | {proof}]"
+        steps.append("timeout 3 expand_target")
+    if structural:
+        steps.append("timeout 2 structural_entailment")
+    if symbolic:
+        steps.append("timeout 4 bound_post")
+    # The last recursive search can otherwise spend the entire compiler
+    # budget re-enumerating the same finite candidates on one root.
+    steps.append("timeout 3 original")
+    return "first [" + " | ".join(f"solve [{step}]" for step in steps) + "]"
+
+
+def _proof_program(roots, *, structural=False, imported=""):
+    tactics = (_TACTICS if structural else _COMMON_TACTICS + _ORIGINAL) + imported
+    proof = proof_search(structural=structural, imported=imported)
     lemmas = [
         f"Lemma checked_{index} : {root}.\nProof. unfold {root}. {proof}. Qed.\n"
         for index, root in enumerate(roots)

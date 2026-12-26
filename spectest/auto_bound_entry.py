@@ -311,12 +311,11 @@ Ltac bound_post :=
 
     tactics += observed_tactics(final, bindings, returned, _store_symbols())
     tactics += SYMBOLIC + imported
-    observed = "solve [timeout 8 observed_return] | " if check_return else ""
-    expansion = "solve [timeout 3 expand_target] | " if imported else ""
+    from .auto_decide import proof_search
+
+    proof = proof_search(structural=True, imported=imported, observed=check_return, symbolic=True)
     lemmas = [
-        f"Lemma checked_{i} : {root}.\nProof. unfold {root}. "
-        f"{facts}first [{observed}solve [timeout 3 symbolic_goal] | {expansion}"
-        "solve [structural_entailment] | solve [timeout 8 bound_post] | original]. Qed.\n"
+        f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{proof}. Qed.\n"
         for i, root in enumerate(roots)
     ]
     return _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)

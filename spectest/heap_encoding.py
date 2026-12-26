@@ -95,6 +95,8 @@ class Expressions:
                 v = integer(v)
                 if isinstance(n.op, ast.USub): return -v
                 if isinstance(n.op, ast.UAdd): return v
+            elif isinstance(n, ast.IfExp):
+                return z3.If(boolean(visit(n.test)), integer(visit(n.body)), integer(visit(n.orelse)))
             elif isinstance(n, ast.BinOp):
                 a,b = integer(visit(n.left)),integer(visit(n.right))
                 if isinstance(n.op, ast.Add): return a+b
@@ -184,6 +186,27 @@ class Encoding:
         return s.to_smt2()
 
 
+def _eliminate_witnesses(formula, producers):
+    """Resolve a dependency graph of mandatory equalities and typed reads."""
+    # Substitute only uniquely determined values. Unrooted cycles
+    # stay quantified. The original typed cells and guards remain.
+    reads = {}
+    while producers:
+        before = len(producers)
+        for witness, candidates in list(producers.items()):
+            for deps, value in candidates:
+                if deps <= reads.keys():
+                    args = [(dep, reads[dep]) for dep in deps]
+                    reads[witness] = z3.substitute(value, *args) if args else value
+                    del producers[witness]
+                    break
+        if len(producers) == before:
+            break
+    if reads:
+        formula = z3.substitute(formula, *reads.items())
+    return formula, list(producers)
+
+
 def encode(vc: dict, *, max_bytes=512, max_alternatives=64, eliminate_value_witnesses=True,
            match_pre_witnesses=False) -> Encoding:
     keys(vc, {'schema','layout','mode','pre','post'}, {'layout','mode','pre','post'})
@@ -220,7 +243,28 @@ def encode(vc: dict, *, max_bytes=512, max_alternatives=64, eliminate_value_witn
         pure=a.get('pure',[])
         if not isinstance(pure,list) or not isinstance(a['spatial'],list): raise Unsupported('assertion_lists_required')
         conditions=[boolean(expressions.parse(p,bound)) for p in pure]
-        addresses=[];value_witnesses={}
+        addresses=[]
+        producers = {w: [] for w in bound.values()} if consequent else {}
+
+        def define(witness, value, dependencies):
+            from z3.z3util import get_vars
+            deps = producers.keys() & set(get_vars(dependencies))
+            if witness not in deps:
+                producers[witness].append((deps, value))
+
+        if producers and eliminate_value_witnesses:
+            # Never pick a definition beneath a disjunction or negation.
+            pending = conditions.copy()
+            while pending:
+                fact = pending.pop()
+                if z3.is_and(fact):
+                    pending.extend(fact.children())
+                elif z3.is_eq(fact):
+                    lhs, rhs = fact.children()
+                    if lhs in producers:
+                        define(lhs, rhs, rhs)
+                    if rhs in producers:
+                        define(rhs, lhs, lhs)
 
         def cell(address,typ,value):
             t=type_info(typ,bits);p=parse(address)
@@ -237,17 +281,14 @@ def encode(vc: dict, *, max_bytes=512, max_alternatives=64, eliminate_value_witn
                     byte=(v/(256**(t.size-offset-1)))%256
                     conditions.extend([z3.Select(I,addr),b==byte])
             if consequent and eliminate_value_witnesses and v is not None:
-                # An initialized typed cell determines a UNIQUE in-range value.
-                # Eliminate only value binders whose address has no local binder;
-                # address witnesses/cyclic dependencies retain their quantifiers.
-                from z3.z3util import get_vars
-                address_vars=get_vars(p)
-                if not any(any(x.eq(y) for y in bound.values()) for x in address_vars):
-                    for name,w in bound.items():
-                        if v.eq(w) and name not in value_witnesses:
-                            unsigned=sum(z3.Select(M,p+j)*256**(t.size-j-1) for j in range(t.size))
-                            decoded=z3.If(unsigned>=2**(8*t.size-1),unsigned-2**(8*t.size),unsigned) if t.lower<0 else unsigned
-                            value_witnesses[name]=decoded
+                # A typed read determines its value, even when another
+                # existential determines its address. Keep alternative
+                # producers so one cyclic occurrence cannot mask a root.
+                if v in producers:
+                    unsigned = sum(z3.Select(M, p+j) * 256**(t.size-j-1) for j in range(t.size))
+                    modulus = 256**t.size
+                    decoded = z3.If(unsigned >= modulus//2, unsigned-modulus, unsigned) if t.lower < 0 else unsigned
+                    define(v, decoded, p)
 
         for atom in a['spatial']:
             if not isinstance(atom,dict): raise Unsupported('spatial_atom_required')
@@ -291,9 +332,7 @@ def encode(vc: dict, *, max_bytes=512, max_alternatives=64, eliminate_value_witn
             if all(z3.is_true(term) or term in left_terms for term in right_terms):
                 instance = proposed
                 witness_instance = dict(zip(names, vc['pre'][0]['exists']))
-        if value_witnesses:
-            formula=z3.substitute(formula,*[(bound[n],v) for n,v in value_witnesses.items()])
-        remaining=[w for n,w in bound.items() if n not in value_witnesses]
+        formula, remaining = _eliminate_witnesses(formula, producers)
         if consequent and remaining: formula=z3.Exists(remaining,formula)
         if not consequent: pre_addresses.extend(addresses)
         return z3.Or(formula, instance) if instance is not None else formula

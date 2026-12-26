@@ -1160,28 +1160,7 @@ def expand_part(red, m, inherited, *, single_antecedent=False):
         return re.sub(r"\b" + ID + r"\b", lambda m: substitutions.get(m[0], m[0]), text)
 
     # Keep the now-substituted binding equations in PROP; contradictions survive.
-    pure = []
-    for prop in orig:
-        rewritten = lower_native_helpers(red, subst(prop))
-        equality = re.fullmatch(r"(.+?)\s*(==|!=)\s*(.+)", rewritten)
-        if equality:
-            try:
-                left, right = (qcp.list_values(equality[i]) for i in (1, 3))
-            except Unsupported:
-                pass
-            else:
-                eq = (
-                    "False"
-                    if len(left) != len(right)
-                    else (
-                        " && ".join(
-                            "(" + x + " == " + y + ")" for x, y in zip(left, right)
-                        )
-                        or "True"
-                    )
-                )
-                rewritten = eq if equality[2] == "==" else "!(" + eq + ")"
-        pure.append(rewritten)
+    pure = [lower_native_helpers(red, subst(prop)) for prop in orig]
     branches = [Branch(pure, [], [v for v in names if v not in substitutions], True)]
     for cell in qcp.split_top(m["spatial"], ";"):
         text = lower_native_helpers(red, subst(cell))

@@ -20,7 +20,7 @@ def normalize_builtin_type_arguments(text):
     """Accept the native printer's explicit integer type argument syntax only."""
     text=re.sub(r'(?<![\w.])nil\s*\{\s*Z(?:_1)?\s*\}', 'nil(Z_1)', text)
     return re.sub(
-        r'(?<![\w.])(cons|repeat_Z|app|Zlength|Znth|replace_Znth|sublist)\s*\{\s*Z(?:_1)?\s*\}\s*\(',
+        r'(?<![\w.])(cons|repeat_Z|app|rev|Zlength|Znth|replace_Znth|sublist)\s*\{\s*Z(?:_1)?\s*\}\s*\(',
         lambda m: m[1]+'(Z_1, ', text)
 
 
@@ -107,13 +107,40 @@ def reduce_term(text,lists=None):
                     # Positional.v uses skipn lo (firstn hi xs).
                     lo, hi = (max(0, numeral(ast.unparse(a))) for a in args[1:3])
                     return ast.List(elts=seq(args[3])[:hi][lo:], ctx=ast.Load())
-                if name == "replace_Znth" and len(args) == 4:
+                if name == "rev" and len(args) == 2:
                     tag()
-                    index = numeral(ast.unparse(args[1]))
-                    values = list(seq(args[3]))
-                    if not 0 <= index < len(values):
-                        raise Unsupported('out_of_bounds_list_update')
-                    values[index] = args[2]
+                    return ast.List(elts=seq(args[1])[::-1], ctx=ast.Load())
+                if name in ("Znth", "replace_Znth") and len(args) == 4:
+                    tag()
+                    read = name == "Znth"
+                    index = args[1]
+                    values = list(seq(args[2 if read else 3]))
+                    other = args[3 if read else 2]
+                    # Both operations use Z.to_nat. A nonpositive
+                    # position selects slot zero. An oversized update
+                    # leaves the sequence unchanged.
+                    n = z3.simplify(integer(Expressions().parse(ast.unparse(index))))
+                    if z3.is_int_value(n):
+                        pos = max(0, n.as_long())
+                        if read:
+                            return values[pos] if pos < len(values) else other
+                        if pos < len(values):
+                            values[pos] = other
+                    else:
+                        # A row can have a different length on each arm.
+                        # Let the shared finite partitioner split its index.
+                        if any(isinstance(v, ast.List) for v in [*values, other]):
+                            raise Unsupported("nonconcrete_finite_bound")
+                        if len(values) > 128:
+                            raise Unsupported("symbolic_index_budget")
+                        for pos in reversed(range(len(values))):
+                            test = ast.Compare(index, [ast.LtE() if pos == 0 else ast.Eq()], [ast.Constant(pos)])
+                            if read:
+                                other = ast.IfExp(test, values[pos], other)
+                            else:
+                                values[pos] = ast.IfExp(test, other, values[pos])
+                        if read:
+                            return other
                     return ast.List(elts=values, ctx=ast.Load())
                 if name == "zeros" and len(args) == 1:
                     n = max(0, numeral(ast.unparse(args[0])))
@@ -144,6 +171,19 @@ def reduce_term(text,lists=None):
                 tag();index=numeral(ast.unparse(args[1]));values=seq(args[2])
                 return values[index] if 0<=index<len(values) else args[3]
             raise Unsupported('unsupported_finite_function:'+name)
+
+        def visit_Compare(self, node):
+            node = self.generic_visit(node)
+            if len(node.ops) == 1 and isinstance(node.ops[0], (ast.Eq, ast.NotEq)):
+                a, b = node.left, node.comparators[0]
+                if isinstance(a, ast.List) and isinstance(b, ast.List):
+                    if len(a.elts) != len(b.elts) or not a.elts:
+                        result = ast.Constant(len(a.elts) == len(b.elts))
+                    else:
+                        pairs = [ast.Compare(x, [ast.Eq()], [y]) for x, y in zip(a.elts, b.elts)]
+                        result = pairs[0] if len(pairs) == 1 else ast.BoolOp(ast.And(), pairs)
+                    return ast.UnaryOp(ast.Not(), result) if isinstance(node.ops[0], ast.NotEq) else result
+            return node
 
         def visit_Subscript(self,node):
             node=self.generic_visit(node)

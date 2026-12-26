@@ -73,7 +73,7 @@ class ClosureTests(unittest.TestCase):
             )
             code = imported_tactics(manifest, raw, {"goal": "needle(9)"})
             self.assertIn("eapply Library.relevant", code)
-            self.assertIn("use_step Library.next'", code)
+            self.assertIn("eapply Library.next'", code)
             self.assertNotIn("Hidden.", code)
             self.assertNotIn("unrelated", code)
             proof.write_text("Lemma replacement : True.")

@@ -37,12 +37,12 @@ Ltac rewrite_lengths :=
  | H : Zlength ?xs = Zlength ?ys |- context[Zlength ?xs] =>
     is_var xs; is_ground ys; progress rewrite H; clear H
  end.
-Ltac use_imports := first [ assumption | reflexivity | lia | IMPORTS | fail ].
+INDUCTION_RULES
 Ltac finish_leaf :=
  first [
         solve [repeat split; repeat rewrite tespec_empty_interval by lia;
                first [assumption|lia|reflexivity|constructor]] |
-        solve [use_imports] | solve [split_index; first [reflexivity|lia|vm_compute; easy]]].
+        solve [imported_step] | solve [split_index; first [reflexivity|lia|vm_compute; easy]]].
 Ltac expand_simple :=
  try left; intros; normalize_context;
  try solve [lazymatch goal with
@@ -87,8 +87,7 @@ def _module_index(data):
         )
         if match:
             name, statement = match.groups()
-            conclusion = statement.split("->")[-1].split(",")[-1]
-            lemmas.append((name, statement, symbols(statement), symbols(conclusion)))
+            lemmas.append((name, statement, symbols(statement)))
     return dependencies, tuple(lemmas)
 
 
@@ -107,7 +106,6 @@ def imported_tactics(manifest, raw, vc):
             r"\b([a-zA-Z_]\w*)\s*[(]", vc.get("path", "") + " " + vc.get("goal", "")
         )
     )
-    candidates = []
     steps = []
     for dep in manifest["coq_dependencies"] + manifest["runtime_dependencies"]:
         module = dep["module"]
@@ -119,20 +117,10 @@ def imported_tactics(manifest, raw, vc):
         visible = set(names)
         for name in names & dependencies.keys():
             visible.update(dependencies[name])
-        for name, statement, symbols, conclusion in lemmas:
+        for name, statement, symbols in lemmas:
             qualified = module + "." + name
             if symbols & visible:
                 steps.append((qualified, statement))
-            if conclusion & names:
-                candidates.append(qualified)
-    choices = " | ".join(
-        "solve [eapply "
-        + n
-        + "; rewrite_lengths; first [assumption|reflexivity|lia|easy]]"
-        for n in list(dict.fromkeys(candidates))[:28]
-    )
-    return (
-        _TACTICS.replace("IMPORTS", choices or "fail")
-        + induction_tactics(steps, names)
-        + "Ltac expand_target := first [solve [timeout 2 induction_step] | expand_simple].\n"
+    return _TACTICS.replace("INDUCTION_RULES", induction_tactics(steps, names)) + (
+        "Ltac expand_target := first [solve [timeout 2 induction_step] | expand_simple].\n"
     )

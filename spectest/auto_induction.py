@@ -72,8 +72,8 @@ Ltac simple_step :=
        | solve [apply store_ptr_undef_store_ptr | apply store_int_undef_store_int]].
 (* Instantiate hidden parameters before arithmetic, so that e.g. the
    predecessor witness of a relation comes from an actual hypothesis. *)
-Ltac use_step rule :=
- eapply rule;
+Ltac step_premises :=
+ rewrite_lengths;
  try solve [match goal with |- ?n <= Zlength _ => is_evar n; apply Z.le_refl end];
  try solve [eassumption]; try solve [apply Z.le_refl]; simple_step.
 Ltac imported_step :=
@@ -161,7 +161,7 @@ def induction_tactics(lemmas, names):
             if "nil" in statement and "NULL" in statement:
                 null.append(f"sep_apply ({name} 0 xs eq_refl)")
         else:
-            pure.append(f"solve [use_step {name}]")
+            pure.append(f"solve [eapply {name}; step_premises]")
 
     def choices(arms):
         return "first [" + " | ".join([*arms[:28], "fail"]) + "]"
