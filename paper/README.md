@@ -32,16 +32,28 @@ for both the paper and the standalone PDF.
   The two-heap translation remains a paper proof. The execution development
   covers reference execution and observation under its stated premises.
 
+- [PredicateAnalysis.v](theory/PredicateAnalysis.v) models positive clauses,
+  their least fixed point, resource transfer, shared-rank inversion,
+  functional dependence and selection of an observable coordinate.
+  Its hypotheses refer to the interpreted clauses. The source parser and
+  SMT encoding lie outside the mechanization.
+- [The ablation harness](scripts/ablate-predicates.py) removes both the
+  derived spatial summaries and the pure relation analysis by default.
+  With `--only-spatial` it removes the spatial analysis alone. The
+  [comparison](../regression/qcp-398/declaration-comparison.csv) records
+  the verdict for each declaration under both interventions.
+
 ## Build and checks
 
 ```sh
 python3 paper/scripts/audit-measurements.py
 bash paper/scripts/check-contract-bounds.sh
+bash paper/scripts/check-predicate-analysis.sh
 bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to check all 30 closed
+witness differences. The next two use Coq 8.20 to check 30 and 37 closed
 results independently of the manuscript build. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.
 The full build also checks the older case studies and
 theory receipts, builds three figures, and compiles the paper using pdfLaTeX

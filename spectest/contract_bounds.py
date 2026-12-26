@@ -18,7 +18,8 @@ from .heap_encoding import Expressions, Unsupported, boolean
 class NeedsLength(Unsupported):
     """A local, existential sequence needs a constructor depth."""
 
-    def __init__(self, key):
+    def __init__(self, key, maximum=None):
+        self.maximum = maximum
         self.key = key
         super().__init__("unbounded_local_shape:" + str(key))
 
@@ -101,9 +102,18 @@ class Bounds:
                 if exc.key in current.lengths:
                     self.omit(region, exc)
                     continue
-                self.omit(region, exc)
-                self.cuts.append({"local_sequence": exc.key, "lengths": [0, 1, 2, 3]})
-                for n in reversed(range(4)):
+                complete = exc.maximum is not None and exc.maximum <= 3
+                if not complete:
+                    self.omit(region, exc)
+                sizes = list(range(exc.maximum + 1 if complete else 4))
+                self.cuts.append(
+                    {
+                        "local_sequence": exc.key,
+                        "lengths": sizes,
+                        "exhaustive": complete,
+                    }
+                )
+                for n in reversed(sizes):
                     child = Slice(
                         current.numbers, current.lists, current.lengths | {exc.key: n}
                     )

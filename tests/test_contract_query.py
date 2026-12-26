@@ -164,6 +164,15 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(a["witness"]["values"]["l"], [1, 3])
         self.assertEqual(b["entry"], "UNSAT")
 
+    def test_return_projection_preserves_void_and_memory_only_cases(self):
+        sig = "void f(int *p) /*@ Require emp Ensure (*p == 1 || *p == 2) */;"
+        value, both = self.query(sig, [{"vary": "return"}, {"vary": "outcome"}])
+        self.assertEqual(value["relation"], "REJECTED")
+        self.assertEqual(both["relation"], "ADMITTED")
+        self.assertNotEqual(
+            both["witness"]["final_bytes"], both["alternative"]["final_bytes"]
+        )
+
     def test_variation_compares_only_observable_bytes_at_the_same_entry(self):
         cases = [{"vary": v} for v in ("return", "memory", "outcome")]
         for name in ("read", "lost", "weak"):
@@ -320,6 +329,52 @@ class ContractTests(unittest.TestCase):
             with self.subTest(decl=decl):
                 (r,) = self.query(decl, [{"outcome": {"return": 0}}])
                 self.assertEqual((r["status"], r["relation"]), ("UNKNOWN", "UNKNOWN"))
+
+    def test_invert_unbounded_structural_shape_and_resource_guards(self):
+        explicit = [cell(3 + i, 4096 + 4 * i) for i in range(7)]
+        a, b, c = self.query(
+            EXAMPLES / "trail.c",
+            [
+                {"memory": explicit, "outcome": {"return": 7, "memory": explicit}},
+                {"vary": "outcome"},
+                {
+                    "outcome": {
+                        "return": 7,
+                        "memory": [cell(None, 4096 + 4 * i) for i in range(7)],
+                    }
+                },
+            ],
+            "size",
+        )
+        self.assertEqual(a["relation"], "ADMITTED")
+        self.assertEqual(a["inferred_lengths"][0]["length"], 7)
+        self.assertEqual(a["witness"]["values"]["xs"], list(range(3, 10)))
+        self.assertEqual(b["relation"], "REJECTED")
+        self.assertTrue(b["predicate_invariants"]["trail"]["functional"])
+        self.assertEqual(c["relation"], "REJECTED")
+        self.assertEqual(c["bounds"]["relation"]["decision"], "upper_unsat")
+
+    def test_shared_global_objects_do_not_become_local_existentials(self):
+        sig = """int src; int dest;
+        void f(int delta) /*@ Require src >= 0 && dest >= 0 && emp
+        Ensure src == src@pre && dest == src@pre + delta && emp */;"""
+        a, b = self.query(sig, [{}, {"vary": "memory"}])
+        self.assertEqual(a["relation"], "ADMITTED")
+        objects = a["witness"]["globals"]
+        self.assertEqual(set(objects), {"src", "dest"})
+        self.assertNotEqual(objects["src"], objects["dest"])
+        self.assertEqual(b["relation"], "REJECTED")
+
+    def test_opaque_complements_and_overlapping_alternatives(self):
+        prefix = "/*@ Extern (P : Z -> Prop) */ int f(int x) /*@ Require emp Ensure "
+        for second, expected in (
+            ("!(P(x))", "REJECTED"),
+            ("P(x)", "UNKNOWN"),
+            ("!(P(x + 1))", "UNKNOWN"),
+        ):
+            sig = prefix + f"(__return == 0 && P(x)) || (__return == 1 && {second}) */;"
+            (r,) = self.query(sig, [{"vary": "return"}])
+            self.assertEqual(r["relation"], expected)
 
     def test_missing_predicate_has_no_decision(self):
         sig = "/*@ Extern (unseen : Z -> Assertion) */ void f(int p) /*@ Require emp Ensure unseen(p) */;"

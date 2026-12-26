@@ -55,10 +55,10 @@ def declarations(body):
                         {"exact", "lower_sat"} if current == "ADMITTED" else {"exact"}
                     )
     for field, decisions in (
-        ("open", 206),
-        ("vary", 206),
-        ("unbound", 162),
-        ("observed", 206),
+        ("open", 259),
+        ("vary", 273),
+        ("unbound", 265),
+        ("observed", 258),
     ):
         assert (
             sum(
@@ -67,31 +67,66 @@ def declarations(body):
             )
             == decisions
         )
-    for n, yes in ((2, 115), (3, 116)):
-        key = f"unbound_repeat_{n}"
-        assert Counter(x[key] for x in before.values()) == Counter(
-            ADMITTED=yes, REJECTED=148, UNKNOWN=250 - yes
-        )
-        for x in data:
-            first = x["unbound"]
-            repeat = before[x["id"],][key]
-            assert first == repeat or "UNKNOWN" in {first, repeat}
+    for key in ("unbound_repeat_2", "unbound_repeat_3", "without_spatial"):
+        assert all(r["unbound"] == before[r["id"],][key] for r in data)
+    for comparison, found, excluded in (
+        ("previous_unbound", 20, 30),
+        ("without_summaries", 6, 11),
+    ):
+        assert Counter((before[r["id"],][comparison], r["unbound"]) for r in data) == {
+            ("ADMITTED", "ADMITTED"): 137 - found,
+            ("REJECTED", "REJECTED"): 178 - excluded,
+            ("UNKNOWN", "REJECTED"): excluded,
+            ("UNKNOWN", "ADMITTED"): found,
+            ("UNKNOWN", "UNKNOWN"): 83,
+        }
+    assert Counter(
+        (r["previous_unbound"], r["without_summaries"]) for r in before.values()
+    ) == {
+        ("ADMITTED", "ADMITTED"): 117,
+        ("REJECTED", "REJECTED"): 148,
+        ("UNKNOWN", "ADMITTED"): 14,
+        ("UNKNOWN", "REJECTED"): 19,
+        ("UNKNOWN", "UNKNOWN"): 100,
+    }
+    reasons = Counter(
+        r["unbound_reason"].split(":", 1)[0] for r in data if r["unbound"] == "UNKNOWN"
+    )
+    assert reasons == {
+        "unsupported_binding_type": 47,
+        "nonconcrete_finite_bound": 10,
+        "nonconcrete_array_length": 7,
+        "polymorphic_contract": 5,
+        "unsupported_finite_function": 3,
+        "unsupported_assertion_format": 3,
+        "unsupported_signature": 2,
+        "unsupported_proof_declaration": 2,
+        "nonfinite_list": 2,
+        "finite_term_syntax": 1,
+        "definition_context": 1,
+    }
+    differences = [
+        (before[r["id"],]["without_spatial_drop_cell"], r["drop_cell"])
+        for r in data
+        if r["drop_cell"] != before[r["id"],]["without_spatial_drop_cell"]
+    ]
+    assert differences == [("UNKNOWN", "REJECTED")] * 2
     assert Counter((r["observed"], body[r["id"],]["inline"]) for r in data) == {
-        ("ADMITTED", "PASS"): 252,
+        ("ADMITTED", "PASS"): 281,
         ("REJECTED", "FAIL"): 6,
-        ("UNKNOWN", "PASS"): 136,
+        ("UNKNOWN", "PASS"): 107,
         ("", "UNKNOWN"): 4,
     }
     assert Counter((r["open"], r["vary"]) for r in data) == {
-        ("ADMITTED", "ADMITTED"): 81,
-        ("ADMITTED", "REJECTED"): 178,
-        ("UNKNOWN", "REJECTED"): 14,
-        ("UNKNOWN", "UNKNOWN"): 125,
+        ("ADMITTED", "ADMITTED"): 95,
+        ("ADMITTED", "REJECTED"): 193,
+        ("UNKNOWN", "REJECTED"): 29,
+        ("UNKNOWN", "UNKNOWN"): 81,
     }
     pairs = json.loads((QCP / "variations.json").read_bytes())
     for field, yes, no, zeros, pos, neg in (
-        ("vary", 81, 192, 2, 16, 16),
-        ("unbound", 117, 148, 38, 47, 43),
+        ("vary", 95, 222, 2, 16, 31),
+        ("unbound", 137, 178, 41, 64, 66),
     ):
         assert Counter(r[field] for r in data) == {
             "ADMITTED": yes,
@@ -109,6 +144,7 @@ def declarations(body):
         for a, b in pairs[field].values():
             for k in ("args", "values", "initial_bytes", "require_branch"):
                 assert json.dumps(a[k]) == json.dumps(b[k])
+            assert a.get("globals") == b.get("globals")
             if a["final_bytes"] == b["final_bytes"]:
                 x, y = a["return_value"], b["return_value"]
                 assert json.dumps(x) != json.dumps(y)
@@ -116,16 +152,16 @@ def declarations(body):
         assert zero_pairs == zeros
     changed = set()
     for field, yes, no, unknown in (
-        ("flip_return", 9, 110, 13),
-        ("flip_cell", 14, 77, 10),
-        ("drop_cell", 0, 86, 15),
+        ("flip_return", 15, 116, 15),
+        ("flip_cell", 14, 106, 10),
+        ("drop_cell", 0, 117, 13),
     ):
         sample = [r for r in data if r["observed"] == "ADMITTED" and r[field]]
         assert Counter(r[field] for r in sample) == Counter(
             ADMITTED=yes, REJECTED=no, UNKNOWN=unknown
         )
         changed.update(r["id"] for r in sample if r[field] == "ADMITTED")
-    assert len(changed) == 21 and changed <= pairs["vary"].keys()
+    assert len(changed) == 27 and changed <= pairs["vary"].keys()
 
 
 def projection(body):

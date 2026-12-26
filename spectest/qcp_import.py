@@ -390,7 +390,7 @@ def _explicit_cells(atoms):
                        address=f"({atom['address']}) + {i * stride}")
 
 
-def assertions(text,*,local_symbols=None,free_lists=None):
+def assertions(text,*,local_symbols=None,free_lists=None,reduce_pure=pure_terms):
     result=[]
     for m in assertion_parts(text):
         if m['local'].strip() and local_symbols is None:
@@ -424,7 +424,7 @@ def assertions(text,*,local_symbols=None,free_lists=None):
             if indices and ('Znth' in p or '[' in p) and not re.search(r'\b(?:forall|exists)\b', p):
                 p = re.sub(r'\b[A-Za-z_]\w*\b', lambda v: indices.get(v[0], v[0]), p)
             p={'prop_false':'False','prop_true':'True'}.get(p,p)
-            pure.extend(pure_terms(p,lists))
+            pure.extend(reduce_pure(p,lists))
         for name,(value,_) in local_bindings(m).items():
             if name not in local_symbols:
                 raise Unsupported('unchecked_local_binding:'+name)

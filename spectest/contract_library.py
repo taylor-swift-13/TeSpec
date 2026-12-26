@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import replace
+from functools import lru_cache
 from hashlib import sha256
 
 from . import auto_definitions as defs
@@ -93,6 +94,30 @@ def _prepare(commands, imports, layout, config, record):
     return elaborate_library(text, check_address_aliases=True)
 
 
+@lru_cache(maxsize=32)
+def _declared_names(raw):
+    # A conservative index, never authority for a definition's meaning.
+    # Extra hits (e.g. in comments) only disable unqualified lookup.
+    return frozenset(
+        re.findall(
+            r"\b(?:Definition|Fixpoint|Inductive|Record|Parameter|Variable|Axiom|Lemma|Theorem)\s+([A-Za-z_][\w']*)",
+            raw.decode(),
+        )
+    )
+
+
+def check_prelude_scope(names, modules, config):
+    """Prevent either consumer from using a definition hidden by a library."""
+    if not names:
+        return
+    for module in modules:
+        path = core._runtime_coq_module(module, config.qcip_root)
+        if path:
+            collision = names.intersection(_declared_names(path.read_bytes()))
+            if collision:
+                raise Unsupported("ambiguous_prelude_symbol:" + min(collision))
+
+
 def load_reduction(modules, source, config, record, layout, *, pure=False):
     """Resolve imports in declaration order and keep non-exported names private."""
     definitions = {}
@@ -169,6 +194,9 @@ def load_reduction(modules, source, config, record, layout, *, pure=False):
                         public.update(symbols)
                 command = command.replace("Require Export ", "Require Import ")
             context.append(command)
+        check_prelude_scope(
+            {n for group in imports.values() for n in group}, prelude, config
+        )
         if pure:
             from .contract_pure import prepare_pure
 
@@ -211,6 +239,7 @@ def load_reduction(modules, source, config, record, layout, *, pure=False):
         for module in modules:
             if not standard(module):
                 visible.update(load(module))
+        check_prelude_scope(visible, set(modules) & standard_modules, config)
     except (core.JobError, OSError, UnicodeError, ValueError) as error:
         if isinstance(error, Unsupported):
             raise
@@ -241,12 +270,12 @@ class ContractReduction(defs.Reduction):
         finally:
             self.list_notation = current
 
-    def sequence(self, name, size=None):
+    def sequence(self, name, size=None, maximum=None):
         if size is None:
             key = f"local:{self.position}:{name}"
             self.position += 1
             if key not in self.lengths:
-                raise NeedsLength(key)
+                raise NeedsLength(key, maximum)
             size = self.lengths[key]
         defs.require(type(size) is int and 0 <= size <= 128, "list_budget")
         return tuple(self.fresh() for _ in range(size))
@@ -329,9 +358,13 @@ class ContractReduction(defs.Reduction):
             return
         for lhs, rhs in ((left, right), (right, left)):
             unknown = [x for x in lhs if isinstance(x, str)]
-            if len(unknown) == 1 and all(type(x) is int for x in rhs):
+            if unknown and all(type(x) is int for x in rhs):
                 fixed = sum(x for x in lhs if type(x) is int)
-                yield unknown[0], max(0, sum(rhs) - fixed)
+                # Lengths are nonnegative. A partition of a fixed length
+                # bounds every summand, including repeated occurrences.
+                total = max(0, sum(rhs) - fixed)
+                limit = total // unknown.count(unknown[0])
+                yield unknown[0], (limit if len(set(unknown)) == 1 else None), limit
 
     def formula(self, text, env, depth, lists=frozenset()):
         if not lists:
@@ -345,12 +378,79 @@ class ContractReduction(defs.Reduction):
             except Unsupported as error:
                 if str(error) != "unknown_entry_list_spine":
                     raise
-            name, size = next(
-                self._sizes(text, scoped, pending, depth), (min(pending), None)
+            name, size, maximum = next(
+                self._sizes(text, scoped, pending, depth), (min(pending), None, None)
             )
-            scoped[name] = self.sequence(name, size)
+            scoped[name] = self.sequence(name, size, maximum)
             witnesses.extend(scoped[name])
         branches = super().formula(text, scoped, depth)
         for branch in branches:
             branch.exists.extend(witnesses)
         return branches
+
+
+def closed_integer(symbol, modules, source, config, record):
+    """Singleton interval from a direct Z literal or a qualified alias chain."""
+    from .predicate_imports import _commands as vernacular
+
+    if not re.fullmatch(r"[A-Za-z_]\w*", symbol):
+        return None
+    chain = {}
+
+    def candidates(name, hosts):
+        for module in dict.fromkeys(hosts):
+            provider = _provider(module, source, config)
+            if not provider or not provider[1]:
+                raise Unsupported("unresolved_constant_module")
+            path = provider[1]
+            raw = path.read_bytes()
+            if name.encode() not in raw:
+                continue
+            prefix = []
+            for text in vernacular(raw):
+                cmd = " ".join(text.split())
+                if re.match(
+                    rf"(?:Local |Global |Program )?(?:Definition|Fixpoint|Parameter|Variable|Axiom|Lemma|Theorem|Notation|Inductive) {name}(?![\w'])",
+                    cmd,
+                ):
+                    defs.require(
+                        not any(
+                            re.search(
+                                r"^(?:Section|Module|Delimit Scope|Number Notation|Numeral Notation)\b",
+                                t,
+                            )
+                            for t in prefix
+                        ),
+                        "unverified_integer_context",
+                    )
+                    match = re.fullmatch(
+                        rf"Definition {name}\s*:\s*Z\s*:=\s*(-?\d+|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)",
+                        cmd,
+                    )
+                    defs.require(match, "unsupported_integer_definition")
+                    chain[module] = sha256(raw).hexdigest()
+                    yield match[1], tuple(prefix)
+                prefix.append(cmd)
+
+    try:
+        name = symbol
+        hosts = modules
+        for _ in range(8):
+            ((term, prefix),) = candidates(name, hosts)
+            if re.fullmatch(r"-?\d+", term):
+                value = int(term)
+                record.setdefault("integer_definitions", {})[symbol] = {
+                    "modules": chain,
+                    "value": value,
+                }
+                return value
+            path, name = term.rsplit(".", 1)
+            hosts = [
+                m
+                for m in core._coq_required_modules(".\n".join(prefix) + ".")
+                if m == path or m.endswith("." + path)
+            ]
+            if len(hosts) != 1:
+                return None
+    except (core.JobError, Unsupported, OSError, ValueError):
+        return None

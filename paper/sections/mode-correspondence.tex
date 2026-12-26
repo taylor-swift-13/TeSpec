@@ -1,14 +1,10 @@
 \subsection{Consistency with verified specifications}
 \label{sec:mode-correspondence}
-Suppose a modular verification establishes assertion $A_\ell$ at each
-program point $\ell$ and covers all selected observations.
-At a call, it establishes the continuation for every state satisfying
-the relational postcondition with its frame. Assume that the test and
-the proof use the same $\Gamma$, including external specifications.
-For each recorded obligation $e$, require the generated source
-$S_e$ to imply the proof's assertion $A_{\ell_e}$ at the corresponding
-point. The target $Q_e$ must be the selected assertion there.
-
+Let a modular proof under the same $\Gamma$ establish $A_\ell$ at
+each program point and verify every selected check. It must justify
+the continuation for all framed contract outcomes. Require each
+generated source $S_e$ to imply $A_{\ell_e}$ at the matching point,
+with the selected assertion as target $Q_e$.
 \begin{theorem}[Consistency]
 \label{thm:mode-correspondence}
 Under these assumptions, the original obligations are valid for both
@@ -24,6 +20,3 @@ obligation, compose $S_e\Rightarrow A_{\ell_e}$ with the verified
 $A_{\ell_e}\Rightarrow Q_e$. The entry and coverage conditions now
 give the result.
 \end{proof}
-The source condition is stronger than validity at one reachable
-state. It rules out a test that accidentally introduces values the
-original proof excluded.

@@ -1,10 +1,7 @@
 \section{Instance Semantics and Guarantees}
 \label{sec:semantics}
-A declaration test has two endpoints and no intervening trace.
-A body test has a trace and may encounter the same assertion several
-times. We first give the reduction argument common to both, then
-specify the extra evidence that turns decisions on assertions into
-a verdict on an execution.
+We first give the reduction argument for a declaration, then specify
+how an execution supplies observations.
 \subsection{Semantic objects}
 A C configuration $\sigma=\langle\ell,\nu,h,\kappa\rangle$ contains its
 control location, variable environment, owned heap, and call stack.
@@ -92,23 +89,15 @@ frames, and user-owned resources. Acceptance uses the forward direction and
 refutation uses the reverse direction.
 
 \subsection{Candidate execution and observation rules}
-A symbolic node $N=\langle\chi,P,\bar t,U,\Omega\rangle$ contains its
-control and invocation context, an assertion, live terms, pending
-checks, and the sequence of recorded obligations. Using the joint
-denotation from Section~\ref{sec:normalization}, it represents
+A node $N=\langle\chi,P,\bar t,U,\Omega\rangle$ records a control
+and call context, assertion, live terms, pending checks and past
+obligations. Its state set is
 \[
-\begin{split}
- S_N=\{(\sigma,\rho,\bar v)\mid {}&\sigma\sim\chi\ \land\ {}\\
-             &\obs_\rho(P,\bar t)(\sigma,\bar v)\},
-\end{split}
+ S_N=\{(\sigma,\rho,\bar v)\mid\sigma\sim\chi\land
+ \obs_\rho(P,\bar t)(\sigma,\bar v)\},
 \]
-where $\sigma\sim\chi$ fixes the represented control location and call
-context. Thus normalization may change auxiliary witnesses while preserving
-that context, root bindings, and live values.
-
-At an execution node with no pending checks, the transfer function
-produces children $N_1,\ldots,N_k$. They inherit the records and add
-the observations selected at each new boundary.
+where $\sim$ matches contexts. When $U$ is empty, a program step
+produces children $N_i$ inheriting $\Omega$ and scheduling new checks.
 Safety, progress, and successor coverage require
 \begin{equation}
 \label{eq:coverage}
@@ -123,22 +112,11 @@ where $\mathsf{Post}_c(S)=\{z'\mid\exists z\in S.\,z\to_c z'\}$.
 Unresolved guards retain each successor not proved infeasible.
 Coverage permits overapproximation.
 
-At an observation, create the record
-$e=(\alpha,S_N,Q_\alpha)$, whose proposition is
-$\phi_e\equiv\forall z\in S_N.\,Q_\alpha(z)$.
-We append $e$ using the rule
-\begin{equation}
-\label{eq:observe}
-\frac{U=\alpha::U'\qquad Q_\alpha=\mathsf{Resolve}_{\Gamma}(N,\alpha)}
- {N\ \overset{\mathrm{obs}}{\Longrightarrow}\
-  N[U\gets U',\ \Omega\gets\Omega\mathbin{\cdot}[e]]}.
-\end{equation}
-This rule changes neither $P$ nor $\bar t$ and applies regardless of
-whether $\phi_e$ holds.
-
-A normalization step may change $(P,\bar t)$ while preserving
-its joint denotation for each $\rho$. It follows that $S_N$ is
-unchanged. A well-founded rank decreases on each administrative step
+For a pending $\alpha$, append $e=(\alpha,S_N,Q_\alpha)$, representing
+$\forall z\in S_N.\,Q_\alpha(z)$, and remove $\alpha$ from $U$.
+The observed state set stays unchanged regardless of the check's
+truth. Normalization preserves $S_N$ by joint denotation.
+A well-founded rank decreases on each administrative step
 between program transitions. Exhausting a bound creates an
 \textsc{Unfinished} leaf. A \textsc{Done} node has no pending observations
 and must establish safety, finality, $E$, and absence of outgoing
@@ -176,11 +154,8 @@ suffices for failure. We report safety faults separately. Acceptance
 requires conclusive evidence on every obligation of a covering tree.
 The remaining cases stay open (Fig.~\ref{fig:result-flow}).
 
-A monitor on a singleton trace $[z]$ emits
-$\mathsf{rec}_{\mathcal B}(z)$. For a program step $z\to_c u$
-followed by a monitored trace from $u$, the monitor prefixes $z$ to
-the trace and $\mathsf{rec}_{\mathcal B}(z)$ to its observation list.
-Write $\omega$ for the resulting list.
+A monitor emits $\mathsf{rec}_{\mathcal B}(z)$ at each visited $z$,
+concatenating the records into $\omega$.
 \begin{theorem}[Erasure and lifting]
 \label{thm:erasure}
 A state sequence $\tau$ admits a monitored derivation from $z$ to $z'$
@@ -189,16 +164,13 @@ Every such derivation has
 $\omega=\mathsf{Observe}_{\mathcal B}(\tau)$.
 \end{theorem}
 \begin{proof}
-Induction on a program trace constructs a monitored derivation using
-the singleton and step rules. Conversely, induction on a monitored
-derivation retains exactly its program-step premises.
-The same induction establishes the observation-list equation.
-No rule tests an observation's truth.
+Induction on a trace inserts the records. Induction on a monitored
+derivation erases them and establishes the list equation, since no
+step tests an observation's truth.
 \end{proof}
-The theorem applies to inline observations. For modular execution,
-$\to_c$ includes contract and invariant transitions. In that setting,
-termination of the transition tree means completion of the symbolic
-test, leaving termination of a summarized body as a separate question.
+In modular mode, $\to_c$ includes summary transitions. A finite tree
+then establishes completion of the test and says nothing about
+termination of a summarized body.
 
 \label{sec:verdicts}
 \begin{theorem}[Nonvacuous instance acceptance]
@@ -210,17 +182,13 @@ If a finite boundary-complete tree without unfinished leaves receives
 terminates safely, satisfies $E$, and satisfies every selected observation.
 \end{theorem}
 \begin{proof}
-Entry SAT supplies nonemptiness. Induct on tree height for a represented
-state. Terminal obligations establish the \textsc{Done} case.
-At an execution node, progress excludes stuck nonfinal states and
-coverage places every successor in a child subtree.
-Normalization and observation preserve the joint state set.
-An observation establishes the recorded predicate by oracle soundness. Faithful
-resolution transfers that result to the original annotation.
-Each program step descends the finite tree, so an execution cannot have
-more program steps than its height. Every maximal execution therefore
-terminates. Boundary completeness identifies the discharged inventory
-with every selected observation on that execution.
+Entry SAT supplies nonemptiness. Induct on tree height. Terminal
+obligations establish the result at a leaf. Elsewhere, progress
+excludes stuck states and coverage places each successor in a subtree.
+Administrative steps preserve the represented states. Oracle soundness
+and faithful resolution establish the recorded assertions. Tree height
+bounds execution length, and boundary completeness accounts for every
+selected observation.
 \end{proof}
 
 \begin{proposition}[Reachable refutation]

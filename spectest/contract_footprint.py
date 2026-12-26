@@ -94,7 +94,7 @@ class Footprint(NamedTuple):
         return z3.And(terms)
 
 
-def compile_state(layout, branch, observation, allowed, tag):
+def compile_state(layout, branch, observation, allowed, tag, *, resolve=None):
     bits = memory_profile(layout)
     expr = Expressions()
     names = branch["exists"]
@@ -132,8 +132,11 @@ def compile_state(layout, branch, observation, allowed, tag):
 
     visit_cells(branch["spatial"], bits, parse, heap.addresses, MAX_BYTES, cell)
     unknown = expr.variables.keys() - allowed
-    if unknown:
-        raise Unsupported("unbound_symbol:" + ",".join(sorted(unknown)))
+    for symbol in sorted(unknown):
+        value = resolve(symbol) if resolve is not None else None
+        if value is None:
+            raise Unsupported("unbound_symbol:" + ",".join(sorted(unknown)))
+        conditions.append(expr.variables[symbol] == value)
     starts = heap.addresses[::unit]
     if len(starts) > 1:
         conditions.append(z3.Distinct(*starts))

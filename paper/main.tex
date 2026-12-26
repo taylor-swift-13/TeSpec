@@ -47,16 +47,16 @@ allows the routine to overwrite the cell it reads. We test what a
 separation-logic contract permits by asking for two distinguishable
 outcomes at one entry. Both outcomes share the arguments, logical
 parameters, and initial resources. Each can choose different witnesses
-and own different storage on return. Our checker, \tespec{}, derives
-two bounds on this query. A model of a finite subrelation exhibits a
-pair. An unsatisfiable overapproximation rules out every pair, even
-when some predicates resist unfolding. Neither query needs a C body
-or a concrete heap.
-Given 398 \qcp{} declarations and no inputs, \tespec{} found 117
-pairs and excluded a pair for 148 contracts. Partial reductions
-accounted for 90 of the 265 decisions. With fixed inputs it identified
-81 contracts admitting multiple outcomes. Changing a recorded return
-value or cell exposed 21 of these.
+and own different storage on return. Our checker, \tespec{}, looks for pairs
+in finite unfoldings. It infers shape constraints, byte counts and
+functional dependencies from predicate definitions to reason about
+all unfoldings. A dependency can rule out different answers without
+computing either one.
+Given 398 \qcp{} declarations without implementations, bindings or
+heaps, \tespec{} exhibited a pair for 137 and excluded a pair for
+178. It settled 130 of these 315 queries despite incomplete unfolding.
+With fixed inputs it found 95 contracts admitting multiple outcomes.
+Changing individual recorded values exposed 27 of these.
 When code is available, symbolic execution supplies observations
 and checks safety. On 1,505 tests paired with CN's Fulminate, inline
 and modular checking decided 1,181 and 1,320 tests. Both disagreed
@@ -77,9 +77,10 @@ Specification testing, symbolic execution, separation logic, proof checking
 \section{Conclusion}
 A contract can admit two outcomes even if every tested execution
 produces the same one. Sharing the entry and separating the exit
-witnesses makes the difference observable. A single pair suffices to
-show a client which guarantee is missing. Conversely, congruence can
-establish that an output is fixed while its value remains unknown.
+witnesses makes the difference observable. A pair shows which guarantee a client
+cannot rely on. In the other direction, one constructor step can
+explain why a result is fixed. Resource equations bound the shape
+of a witness, while dependencies relate witnesses of arbitrary size.
 For a particular implementation, checking reachability and safety
 determines what the client can actually observe on that execution.
 

@@ -120,32 +120,21 @@ hide the cell it omits.
 
 \subsection{Accounting for the entire assertion}
 \label{sec:evidence}
-A single check can produce several verification conditions (VCs). We match each generated
-entry or path obligation to its original proposition and collect the
-remaining spatial entailments separately. For example, a check may
-produce a pure condition $P$ on a path and an additional interface
-requirement $P\Rightarrow A$ where $A$ describes ownership. When the
-interface requires both, $P\land(P\Rightarrow A)$ reduces to $P\land A$.
-A solver that saw only the path could prove $P$ and miss the entire
-spatial question. Conversely, without the separate requirement for $P$,
-replacing the implication by $A$ would strengthen the test.
-
-The finite checker submits the queries after it accounts for every
-required proposition. A conjunction of obligations can be refuted by
-one failed conjunct. A disjunction of independently closed propositions
-requires countermodels to \emph{all} disjuncts, each in its own
-environment. Existential alternatives within one assertion instead
-range over the same observed heap.
+A check may generate a pure path condition $P$ and a separate
+ownership obligation $P\Rightarrow A$. Together these require
+$P\land A$. Dropping the ownership obligation loses $A$, while
+replacing the implication alone by $A$ would strengthen the check.
+We therefore recover the original proposition for each verification
+condition (VC), including residual spatial goals. Refuting a conjunction
+takes one failed conjunct. Refuting a disjunction of closed propositions
+requires a countermodel for each, possibly in different environments.
+Existential alternatives within one assertion share the observed heap.
 
 \paragraph{Proof obligations outside the fragment}
-Auto combines \qcp{} entailment, SMT, and reduction of original
-propositions in \rocq{}. A second pass measures which tests admit
-a complete reduction to the finite fragment. An unresolved query
-in this pass leaves the original decision intact. For residual
-propositions, interactive theorem proving (ITP) can supply a proof
-or refutation in the original logic. The kernel checks the statement,
-including its dependencies. A proof of a spatial lemma settles that
-lemma. To decide the test we also need evidence for the entry, the
-observed behavior, and the other required checks.
+Auto combines \qcp{} entailment, SMT and reduction in \rocq{}.
+We measure complete finite reduction separately. Interactive theorem
+proving (ITP) can settle residual propositions in the original logic.
+The kernel checks each statement with its dependencies. A test still
+requires evidence for entry, execution and every selected check.
 
 \input{figures/result-flow}

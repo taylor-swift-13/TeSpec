@@ -140,44 +140,57 @@ Partial rows count decisions with a nonempty set of residual guards.}
 \toprule
 Input & Reduction & Pair & At most one & Total\\
 \midrule
-None & Complete & 70 & 105 & 175\\
- & Partial & 47 & 43 & 90\\
- & Decided & 117 & 148 & 265\\
+None & Complete & 73 & 112 & 185\\
+ & Partial & 64 & 66 & 130\\
+ & Decided & 137 & 178 & 315\\
 \midrule
-Fixed & Complete & 65 & 176 & 241\\
- & Partial & 16 & 16 & 32\\
- & Decided & 81 & 192 & 273\\
+Fixed & Complete & 79 & 191 & 270\\
+ & Partial & 16 & 31 & 47\\
+ & Decided & 95 & 222 & 317\\
 \bottomrule
 \end{tabular}
 \end{table}
-We queried the declarations alone for two outcomes, first with no
-bindings and then with the same inputs used for the body tests.
-Table~\ref{tab:bounds} separates queries whose branches all reduced
-from those with residual guards. With no bindings, a policy requiring
-complete reduction would discard 90 decisions. The two directions
-matter almost equally. Finite witnesses settled 47 of these queries,
-and the upper bound excluded a pair for 43. Of 133 open queries, 57
-had unsupported parameter types. We found 38 pairs differing only in
-the sign of a floating-point zero. Clients can inspect this sign even
-though numeric equality identifies the zeros. We collapse NaN payloads.
+We asked each declaration for two outcomes without supplying a body,
+input or heap. Table~\ref{tab:bounds} separates the 185 decisions
+with complete reduction from the 130 with residual guards.
+Of 83 open queries, 47 had unsupported parameter types and 17
+required symbolic bounds or array lengths beyond the reduction.
+In 41 pairs the only difference was the sign of a floating-point
+zero. We distinguish these zeros and collapse NaN payloads.
+
+\paragraph{Contribution of predicate analysis}
+Disabling predicate summaries and their finite fold evaluation
+reduced decisions from 315 to 298, with the same constructor search
+and solver budgets. The lost decisions comprised six pairs and
+eleven exclusions. Retaining the pure analysis alone recovered all
+17. Spatial summaries affected a different question. After removing
+a cell from an observed outcome, the footprint bound ruled out two
+more proposals than the pure analysis alone.
+
+The difference is visible in the sorting contracts. A permutation
+in nondecreasing order fixes the sequence of values. For an array
+at a fixed base that sequence determines the final bytes. For a
+linked representation, the contract also chooses where to put the
+nodes. One witness pair used the same singleton input $[0]$ and
+returned different head addresses. The resource equation still
+applies. Each node owns eight bytes, so removing a four-byte cell
+from a recorded 24-byte heap leaves 20 bytes, a size impossible at
+\emph{any} depth.
 
 \paragraph{Existence and uniqueness}
-With fixed inputs, 259 contracts admitted at least one outcome.
-Of these, 81 admitted a pair and 178 allowed at most one outcome per
-complete entry. Another 14 excluded a pair while existence remained
-open. Counting all 192 exclusions as evidence of a unique result
-would conflate these two groups.
+With fixed inputs, 288 contracts admitted an outcome. Of these,
+95 admitted a pair and 193 allowed at most one outcome per complete
+entry. Another 29 excluded a pair while existence remained open.
 
-\paragraph{How much does changing an observed result reveal?}
-We submitted the 394 recorded outcomes to the declaration checker.
-It admitted 252, rejected the same six that failed inline, and left
-136 open. For admitted outcomes, flipping the low bit of an integer
-result produced nine admissions, 110 exclusions, and 13 open queries.
-Flipping that bit in the lowest-addressed integer cell produced 14,
-77, and ten, respectively. Deleting the first cell produced 86
-exclusions and 15 open queries. These changes exposed 21 contracts
-permitting multiple outcomes. Self-composition found all 21 and
-60 others. It can vary several correlated values at once.
+\paragraph{Changing an observed result}
+Of 394 recorded outcomes, the checker admitted 281, rejected the
+six that failed inline, and left 107 open. On admitted outcomes,
+flipping the low bit of an integer return produced 15 admissions,
+116 exclusions and 15 open queries. Flipping that bit in the
+lowest-addressed integer cell produced 14, 106 and ten, respectively.
+Deleting the first cell gave 117 exclusions and 13 open queries.
+These changes exposed 27 contracts permitting multiple outcomes.
+Self-composition found all 27 and 68 others.
 
 \subsection{Which observations reduce to the finite fragment?}
 We repeated the check using only the finite reduction on the original
@@ -225,10 +238,9 @@ We used macOS on Arm64, Z3 with two seconds per SMT query and
 We expanded up to 128 elements per list and 512 bytes per endpoint.
 Each endpoint allowed 64 reduction attempts, trying up to four
 assignments per unresolved length. Three batches including the
-controlled examples and mutations took 25.0--28.5 seconds each.
-Table~\ref{tab:bounds} gives the first run. The other runs decided
-263 and 264 unbound queries. Two searches for witnesses timed out
-intermittently. All fixed-input results agreed.
+controlled examples and mutations took 23.4--26.4 seconds each.
+All three runs agreed on every verdict. Fresh solver instances
+reproduced 2,723 satisfiable and 823 unsatisfiable queries.
 
 Paired executions used a 30-second limit. Fixed-input executions
 usually used six seconds. With five workers per strategy, inlining

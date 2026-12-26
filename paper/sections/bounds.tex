@@ -58,25 +58,59 @@ $a\mapsto_{\mathtt{int}}v * P(x)$ with opaque $P$, the four known bytes
 give a lower bound on the size of the footprint. Equating its size to
 four would silently force $P$ to own nothing.
 
-\paragraph{Bounding what a client can distinguish}
-The comparison itself admits bounds. On legal exits $o,o'$ of
-one entry, let $d$ denote a difference in the selected observations.
-For $d^-\Rightarrow d\Rightarrow d^+$, the same implications hold
-after existentially quantifying the entry and both exits. For byte
-graphs, differing ownership domains suffice for $d^-$. This query
-can find a difference without decoding a single stored value.
+\paragraph{Inferring the necessary conditions}
+Treat a ground predicate instance, including its owned heap, as a
+fact $x$. A clause $c(x,D)$ fixes the local cells and guards and
+lists the recursive calls $D$. Its one-step operator is
+\[
+ F(X)=\{x\mid\exists D.\ c(x,D)\land D\subseteq X\}.
+\]
+We interpret a recursive definition as $\mu F$. Abstract
+interpretation~\cite{cousot1977abstract} lets us combine facts about
+one unfolding with dependencies between two unfoldings.
 
-For $d^+$ choose a key $k$ such that equal keys imply equal
-observations. Then $d$ implies $k(o)\ne k(o')$. If the entry fixes
-the key, no such pair exists. In particular, an initialized array has
-a key consisting of its element type, base, length, and logical
-contents. A shape assertion omits the contents and cannot use that
-key. For a pure result $r=f(x)$, congruence of the same uninterpreted
-function in both copies rules out different results at the same $x$.
-A model with $f(0)=7$ could still contradict the definition of $f$.
+\begin{proposition}[Constructor summaries]
+A property $P$ closed under every clause holds of $\mu F$.
+Suppose also that for any two clauses with equal input keys, one
+can align their children by key, and agreement on the children's
+observations implies agreement at the roots. The key then determines
+the observation on $\mu F$.
+\end{proposition}
+\begin{proof}
+Induct on a derivation of the first fact. Closure proves the unary
+claim. For the binary claim, invert the other derivation, align the
+children, and apply the induction hypotheses to the matched pairs.
+The local agreement condition gives the result at the root.
+\end{proof}
+
+\paragraph{Shape and resources}
+The checker opens each constructor once. It projects guards onto
+scalar parameters, retaining the distinction between zero and
+positive depth. Separation adds the counts of owned and initialized
+bytes. If every base clause owns $b$ bytes and every step adds $k$
+bytes to one recursive call on the immediate suffix, closure gives
+$B(n)=b+kn$ at depth $n$. An exact observation of $m$ bytes then
+determines $n$ when $k>0$, or rules out that shape if $m-b$ is
+negative or indivisible by $k$. With several calls on the suffix,
+following one child gives a lower bound using the minimum local
+cost. A step that can stop early drops the slope to zero and may
+lower the intercept.
+
+\paragraph{Dependencies between exits}
+A cell's width can be fixed while its address varies. The checker
+assigns a heap key only when equal parameters fix the constructor,
+local addresses, values and recursive arguments. An unconstrained
+existential link breaks this test. For pure relations, equality
+propagates through function applications and through the determined
+positions of other relations. For example, a multiset fixes its
+ordered enumeration. Two such enumerations have the same least
+element, and deleting one copy preserves multiset equality. This
+dependency can rule out different results even when neither
+enumeration is available. A shared uninterpreted function encodes
+each dependency in $N$.
 
 Only a model of $K$ establishes admission. After confirming entry,
 the checker excludes a proposal if the upper formula is unsatisfiable.
-An unresolved gap yields \unknown{}. The \rocq{} proofs cover the
-guard partition, the upper bound with either exit omitted, and
-both implications for the comparison.
+An unresolved gap yields \unknown{}. The \rocq{} development checks
+closure, resource bounds, functional dependence, the guard partition
+and both implications for the comparison.

@@ -1,12 +1,15 @@
 """Adapters from typed QCP contract diagnostics to Auto's finite terms."""
 
+import itertools
 import re
 
 from . import auto_definitions as defs
 from . import qcp_import
-from .contract_library import checked_layout, load_reduction
+from .contract_dependencies import branch_dependencies, infer_dependencies
+from .contract_invariants import Invariants
+from .contract_library import checked_layout, closed_integer, load_reduction
 from .contract_pure import lower_pure
-from .finite_qcp_terms import normalize_builtin_type_arguments, numeral
+from .finite_qcp_terms import normalize_builtin_type_arguments, numeral, pure_terms
 from .heap_encoding import Unsupported
 
 
@@ -119,6 +122,71 @@ class Terms:
         self.context = (modules, source, config, record)
         self.red = None
         self.lengths = {}
+        self.invariants = Invariants(self)
+        self._rules = None
+        self._integers = {}
+
+    def integer(self, name):
+        if name not in self._integers:
+            self._integers[name] = closed_integer(name, *self.context)
+        return self._integers[name]
+
+    def dependencies(self, facts):
+        if not facts:
+            return []
+        if self._rules is None:
+            self._rules = infer_dependencies(*self.context)
+        result = branch_dependencies(facts, self.context[-1])
+        for fact in facts:
+            try:
+                name, args = qcp_import.call(fact)
+            except Unsupported:
+                continue
+            for inputs, output in self._rules.get(name, ()):
+                if set(inputs) | {output} == set(range(len(args))):
+                    result.append(
+                        (
+                            (name, inputs, output),
+                            tuple(args[j] for j in inputs),
+                            args[output],
+                        )
+                    )
+        return result
+
+    def pure(self, text, lists):
+        """Exact finite images of verified folds, including multiplicities."""
+        try:
+            return pure_terms(text, lists)
+        except Unsupported as error:
+            if not str(error).startswith("unsupported_finite_function:"):
+                raise
+            failure = error
+        name, args = qcp_import.call(text)
+        self.dependencies([text])
+        info = self.context[-1].get("functional_dependencies", {})
+        direction = info.get("order", {}).get(name)
+        if direction and len(args) == 1:
+            xs = qcp_import.list_values(args[0], lists)
+            return [f"({x}) {direction} ({y})" for x, y in itertools.pairwise(xs)]
+        if name in info.get("multiset", ()) and len(args) == 2:
+            xs, ys = [qcp_import.list_values(arg, lists) for arg in args]
+            if len(xs) != len(ys):
+                return ["False"]
+            if len(xs) > 32:
+                raise Unsupported("multiplicity_budget")
+
+            def count(v, seq):
+                return " + ".join(f"(1 if ({w}) == ({v}) else 0)" for w in seq)
+
+            return [
+                f"({count(v, xs)}) == ({count(v, ys)})" for v in dict.fromkeys(xs + ys)
+            ]
+        raise failure
+
+    def library(self):
+        if self.red is None:
+            self.red = load_reduction(*self.context, self.layout)
+        return self.red
 
     def lower(self, item, numbers, lists):
         if "&(" in item["text"]:
@@ -154,9 +222,7 @@ class Terms:
             n not in ("store", "has_permission") and "." not in n for n in names
         ):
             return text
-        if self.red is None:
-            self.red = load_reduction(*self.context, self.layout)
-        red = self.red.branch(self.lengths)
+        red = self.library().branch(self.lengths)
         if "tespec_auto_local_" in text:
             raise Unsupported("generated_binder_collision")
         if red.list_notation:

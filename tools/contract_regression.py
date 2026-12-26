@@ -97,6 +97,8 @@ def one(task):
                 for k in ("initial_bytes", "args", "values", "require_branch")
             ):
                 raise ValueError(f"entry changed for {row['id']}")
+            if first.get("globals") != other.get("globals"):
+                raise ValueError(f"global addresses changed for {row['id']}")
             if all(
                 json.dumps(first[k]) == json.dumps(other[k])
                 for k in ("return_value", "final_bytes")
@@ -106,6 +108,24 @@ def one(task):
                 json.dumps([first, other], indent=2) + "\n"
             )
         out = folder / "contracts" / kind
+        if kind == "unbound":
+            info = result.get("functional_dependencies", {})
+            item["unbound_folds"] = len(result.get("predicate_invariants", {}))
+            item["unbound_dependencies"] = len(info.get("rules", ())) + len(
+                info.get("order", {})
+            )
+            item["unbound_constructor_shapes"] = result.get(
+                "constructor_cover", {}
+            ).get("shapes", 0)
+            item["unbound_global_objects"] = (
+                len(
+                    json.loads((out / "frontend.json").read_bytes())["contract"].get(
+                        "globals", []
+                    )
+                )
+                if (out / "frontend.json").is_file()
+                else 0
+            )
         item[kind + "_entry"] = result["entry"]
         item[kind] = result["relation"]
         bounds = result.get("bounds", {})

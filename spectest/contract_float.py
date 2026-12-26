@@ -125,6 +125,8 @@ def _term(text, env):
                 arg = z3.simplify(visit(node.args[0]))
                 if z3.is_int_value(arg):
                     return _literal(str(arg.as_long()), _SORTS[name[5:]]())
+                if z3.is_int(arg):
+                    return z3.fpRealToFP(z3.RNE(), z3.ToReal(arg), _SORTS[name[5:]]())
             ty, _, op = name.partition("_")
             if ty in _SORTS:
                 terms = [visit(arg) for arg in node.args]
@@ -273,9 +275,18 @@ def decide_float(contract, layout, case, outcome, record, output, budget):
     def solve(formula, name):
         seeds = []
         if free:
-            for v0 in (0, 1):
+            # A one-coordinate perturbation can witness distinctions
+            # invisible on the diagonal (including signed zero).
+            basis = [[0] * len(free), [1] * len(free)]
+            if len(free) > 1:
+                basis.extend(
+                    [int(i == j) for i in range(len(free))]
+                    for j in range(min(len(free), 4))
+                )
+            for point in basis:
                 restrictions = [
-                    x == (z3.FPVal(v0, x.sort()) if z3.is_fp(x) else v0) for x in free
+                    x == (z3.FPVal(v0, x.sort()) if z3.is_fp(x) else v0)
+                    for x, v0 in zip(free, point, strict=True)
                 ]
                 seeds.append(z3.And(formula, *restrictions))
         return _bounded(formula, Bounds(budget), record, output, name, seeds=seeds)

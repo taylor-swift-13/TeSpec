@@ -174,7 +174,7 @@ def _branch(terms, item, numbers, lists, *, entry):
         elif len(bound[name]) != len(values):
             return None, bound
     finite = {k: v for k, v in bound.items() if v is not None}
-    (branch,) = qcp_import.assertions(text, free_lists=finite)
+    (branch,) = qcp_import.assertions(text, free_lists=finite, reduce_pure=terms.pure)
     if any(name in branch["exists"] and t != "Z" for name, t in local.items()):
         raise Unsupported("nonfinite_local_list")
     return branch, bound
@@ -196,6 +196,7 @@ def _variation(paths, vary, rhs):
     # The domain is a projection of the byte graph. A difference there
     # already separates outcomes, without decoding any stored value.
     domain_only = z3.Bool("probe::domain_only")
+    scalar_only = z3.Bool("probe::scalar_only")
     left, right = [], []
     for condition, initial, final, bound, i, j, result in paths:
         variables = [*final.witnesses, *map(_var, rhs)]
@@ -213,7 +214,11 @@ def _variation(paths, vary, rhs):
                 byte
                 == z3.If(domain_only, z3.If(present, 0, ABSENT), final.observe(address))
             )
-        same = z3.And(*observed)
+        # Every coordinate of a product observation is itself an
+        # observation. Existentially selecting one preserves disequality.
+        same = (
+            z3.If(scalar_only, *observed) if len(observed) == 2 else z3.And(*observed)
+        )
         first = z3.And(branch == i[0], condition, same)
         second = z3.And(branch == i[0], copy(condition), z3.Not(copy(same)))
         other = final.renamed(copy)
@@ -229,7 +234,7 @@ def _variation(paths, vary, rhs):
                 None if result is None else copy(result),
             )
         )
-    return left, right, domain_only
+    return left, right, domain_only, scalar_only
 
 
 def _witness(model, args, logic, paths):
@@ -299,12 +304,44 @@ def _bind(contract, case, bits):
                 raise JobError("integer expected for " + name)
             numbers[symbol] = given[name]
             constraints.append(_var(symbol) == given[name])
+    # A global address is a shared resource parameter, never a fresh
+    # existential at each exit. Its provenance is the frontend object ID.
+    objects = []
+    for obj in contract.get("globals", ()):
+        symbol = _checked_symbol(obj["symbol"])
+        size, align = obj["size"], obj["alignment"]
+        if (
+            symbol in shared
+            or symbol in lists
+            or type(size) is not int
+            or type(align) is not int
+            or min(size, align) <= 0
+        ):
+            raise Unsupported("invalid_global_object")
+        shared.add(symbol)
+        p = _var(symbol)
+        constraints.extend([p >= 0, p + size <= 2**bits, p % align == 0])
+        constraints.extend(z3.Or(p + size <= q, q + m <= p) for q, m in objects)
+        objects.append((p, size))
     return args, logic, constraints, shared, numbers, lists
 
 
 def _bounded(lower, covering, record, output, name, *, necessary=None, seeds=()):
     """Solve only polarities justified by inclusion. Preserve both SMT queries."""
     report = record.setdefault("bounds", {})[name] = covering.describe()
+    # The abstract transformer is necessary even for the retained cases.
+    # Exclude the entire comparison before expanding costly byte arithmetic.
+    upper_test = None
+    if covering.gaps and necessary is not None:
+        upper_test = necessary()
+        solver = z3.Solver()
+        solver.set(timeout=min(covering.budget, 100))
+        solver.add(upper_test)
+        if solver.check() == z3.unsat:
+            report["decision"] = "upper_unsat"
+            report["projection"] = "necessary"
+            (output / (name + ".smt2")).write_text(solver.to_smt2())
+            return None
     # Try small subrelations first. Only a model can terminate this phase.
     # Take its time out of the original SMT budget.
     started = time.monotonic()
@@ -332,8 +369,8 @@ def _bounded(lower, covering, record, output, name, *, necessary=None, seeds=())
         # Any actual witness either has a retained exact branch (a pair
         # of retained branches for vary) or visits an omitted region.
         missing = covering.remainder()
-        if necessary is not None:
-            missing = z3.And(missing, necessary())
+        if upper_test is not None:
+            missing = z3.And(missing, upper_test)
         upper = z3.Or(lower, missing)
         if _solve(upper, output, name + ".upper", covering.budget) is not None:
             report["decision"] = "gap"
@@ -358,6 +395,10 @@ def _compile(rules, item, context, *, entry):
 def _entries(items, query, rules, layout, before, shared, constraints, initial):
     starts = []
     for i, item in enumerate(items):
+        shapes = rules.invariants.shape_from_observation(item, initial.lists, before)
+        if shapes is None:
+            continue
+        start = Slice(initial.numbers, shapes)
         guard = z3.And(*constraints, scalar_guard(item, shared))
 
         def compile_one(ctx, item=item):
@@ -370,13 +411,14 @@ def _entries(items, query, rules, layout, before, shared, constraints, initial):
                 before,
                 shared | _symbols(bound),
                 f"entry{query.attempts}",
+                resolve=rules.integer,
             )
             if z3.is_false(pre):
                 return None
             return z3.And(pre, *constraints, _fixed(ctx)), state, bound
 
         for ctx, (pre, state, bound) in query.expand(
-            compile_one, item, shared, initial, guard, allow_lists=True
+            compile_one, item, shared, start, guard, allow_lists=True
         ):
             starts.append((pre, state, Slice(ctx.numbers, bound), i))
     return starts
@@ -394,7 +436,12 @@ def _exits(contract, query, rules, layout, after, shared, rhs, starts, outcome):
                 if branch is None:
                     return None
                 post, final = compile_state(
-                    layout, branch, after, allowed, f"exit{query.attempts}"
+                    layout,
+                    branch,
+                    after,
+                    allowed,
+                    f"exit{query.attempts}",
+                    resolve=rules.integer,
                 )
                 if z3.is_false(post):
                     return None
@@ -446,6 +493,23 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
         from .contract_float import decide_float
 
         return decide_float(contract, layout, case, outcome, record, output, budget)
+    original = contract
+    decode = None
+    if (
+        any(_type(d) not in {"Z", "list Z"} for d in contract["with"])
+        and not contract["type_parameters"]
+    ):
+        from .contract_constructors import build_instances
+
+        try:
+            (specialized,) = build_instances(
+                contract, case, *rules.context[:3], rules.layout, record
+            )
+        except Unsupported as e:
+            record["constructor_error"] = str(e)
+        else:
+            contract, case, decode = specialized
+            _validate_names(contract)
     args, logic, constraints, shared, numbers, lists = _bind(contract, case, bits)
     if not isinstance(outcome, dict) or outcome.keys() - {"return", "memory"}:
         raise JobError("outcome accepts only return and memory")
@@ -462,6 +526,9 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
     if len(contract["require"]) * len(contract["ensure"]) > 64:
         raise Unsupported("branch_pair_budget")
     domain = Bounds(budget)
+    complete = record.get("constructor_cover", {}).get("complete", True)
+    if not complete:
+        domain.omit(z3.BoolVal(True), "incomplete_constructor_cover")
     starts = _entries(
         contract["require"],
         domain,
@@ -502,12 +569,51 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
     vary = record.get("vary")
     paths.sort(key=lambda p: len(p[1].addresses) + len(p[2].addresses))
     if vary:
-        paths, alternatives, domain_only = _variation(paths, vary, rhs)
+        paths, alternatives, domain_only, scalar_only = _variation(paths, vary, rhs)
     formula = z3.Or([p[0] for p in paths])
     if vary:
         formula = z3.And(formula, z3.Or([p[0] for p in alternatives]))
     seeds = []
     if vary and vary != "return" and any(p[2].addresses for p in paths):
+        if vary == "outcome" and not void:
+            # Lower-bound query on the return projection. Specializing
+            # the selector drops byte reads but keeps both exit formulas.
+            def scalar(paths):
+                return z3.simplify(
+                    z3.substitute(
+                        z3.Or([p[0] for p in paths[:4]]),
+                        (scalar_only, z3.BoolVal(True)),
+                    )
+                )
+
+            seeds.append(z3.And(scalar_only, scalar(paths), scalar(alternatives)))
+        # Choose one observable coordinate inside the same shape before
+        # asking for arbitrary witness pairs. A failed probe proves nothing.
+        for left, right in zip(paths, alternatives, strict=True):
+            a, b = left[2], right[2]
+            if not a.addresses or not a.witnesses:
+                continue
+            seeds.append(
+                z3.And(
+                    left[0],
+                    right[0],
+                    z3.Not(domain_only),
+                    z3.Int("probe::address") == a.addresses[-1],
+                    *[v == 0 for v in a.witnesses],
+                    *[v == 1 for v in b.witnesses],
+                )
+            )
+            # Domain variation within one shape avoids the disjunction
+            # over unrelated choices of the shared entry.
+            break
+        seen = set()
+        for left, right in zip(paths, alternatives, strict=True):
+            if not left[2].addresses or len(left[2].addresses) in seen:
+                continue
+            seen.add(len(left[2].addresses))
+            seeds.append(z3.And(left[0], right[0], domain_only))
+            if len(seen) == 3:
+                break
         seeds.append(z3.And(domain_only, formula))
     if len(paths) > 1:
         for k in (1, 3, 8):
@@ -517,6 +623,16 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
             if vary:
                 piece = z3.And(piece, z3.Or([p[0] for p in alternatives[:k]]))
             seeds.append(piece)
+
+    def necessary():
+        if complete:
+            return Quotient(shared, lists, rules).necessary(
+                contract, vary, outcome, after
+            )
+        # Never constrain a missing constructor using a specialized postcondition.
+        symbols = {x["symbol"] for x in original["args"] + original["with"]}
+        return Quotient(symbols, {}, rules).necessary(original, vary, outcome, after)
+
     model = _bounded(
         formula,
         relation,
@@ -524,9 +640,7 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
         output,
         "relation",
         seeds=seeds,
-        necessary=lambda: Quotient(shared, lists).necessary(
-            contract, vary, outcome, after
-        ),
+        necessary=necessary,
     )
     admitted = model is not None
     record["relation"] = "ADMITTED" if admitted else "REJECTED"
@@ -538,6 +652,20 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
         record["witness"] = _witness(model, args, logic, paths)
         if vary:
             record["alternative"] = _witness(model, args, logic, alternatives)
+        if contract.get("globals"):
+            locations = {
+                x["name"]: model.eval(
+                    _var(x["symbol"]), model_completion=True
+                ).as_long()
+                for x in contract["globals"]
+            }
+            for key in ("witness", "alternative"):
+                if key in record:
+                    record[key]["globals"] = locations
+        if decode is not None:
+            for key in ("witness", "alternative"):
+                if key in record:
+                    record[key] = decode(record[key])
     record["stage"] = "complete"
 
 

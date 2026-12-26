@@ -9,6 +9,7 @@ Only UNSAT in this quotient is informative.
 """
 
 import ast
+import operator
 import re
 
 import z3
@@ -18,7 +19,9 @@ from .heap_encoding import CONSTANTS, Unsupported, type_info
 
 
 class Quotient:
-    def __init__(self, shared, lists):
+    def __init__(self, shared, lists, rules=None):
+        self.rules = rules
+        self.lists = lists
         self.functions = {}
         self.shared = {key: z3.Int("var::" + key) for key in shared}
         self.shared.update({key: z3.Int("sequence::" + key) for key in lists})
@@ -75,7 +78,33 @@ class Quotient:
         except (ValueError, SyntaxError, RecursionError) as exc:
             raise Unsupported("unsupported_abstract_syntax") from exc
 
-    def atom(self, text, env):
+    def length(self, symbol):
+        return self.apply(("application", "Zlength__typed__Z"), symbol)
+
+    def proposition(self, fact, env):
+        # A rigid predicate denotes one truth value per argument tuple.
+        # Only an entire top-level literal may contribute a constraint.
+        negated = fact.startswith("!") and not fact.startswith("!=")
+        root = self.parse(fact[1:] if negated else fact)
+        if isinstance(root, ast.Compare) and len(root.ops) == 1 and not negated:
+            op = {
+                ast.Eq: operator.eq,
+                ast.NotEq: operator.ne,
+                ast.Lt: operator.lt,
+                ast.LtE: operator.le,
+                ast.Gt: operator.gt,
+                ast.GtE: operator.ge,
+            }.get(type(root.ops[0]))
+            if op:
+                return op(
+                    self.term(root.left, env), self.term(root.comparators[0], env)
+                )
+        if isinstance(root, ast.Call):
+            value = self.term(root, env)
+            return value == int(not negated)
+        raise Unsupported("unsupported_abstract_literal")
+
+    def atom(self, text, env, constraints):
         """Return a sufficient key for equality of the owned bytes and their count."""
         name, args = qcp.call(text)
         if name in {"store", "has_permission"} and len(args) == (
@@ -85,6 +114,7 @@ class Quotient:
             operands = args[:-1]
             tag = (name, args[-1])
             deterministic = name == "store"
+            initialized = size if deterministic else 0
         else:
             module, _, op = name.partition(".")
             if module not in qcp.ARRAYS or (op, len(args)) not in {
@@ -96,7 +126,20 @@ class Quotient:
                 ("undef_seg", 3),
                 ("missing_i", 5),
             }:
-                return None, None
+                summary = self.rules and self.rules.invariants.find(name)
+                if not summary or summary.arity != len(args):
+                    return None, None, 0, 0
+                values = [self.term(self.parse(t), env) for t in args]
+                length = 0
+                if summary.parameter is not None:
+                    length = self.length(values[summary.parameter])
+                constraints.append(summary.constraints(values, length))
+                intercept, slope = summary.lower
+                lower = intercept + slope * length
+                key = (
+                    self.apply(("definition", name), *values) if summary.rigid else None
+                )
+                return key, lower if summary.affine else None, lower, lower
             size = None
             try:
                 if "full" in op:
@@ -114,17 +157,23 @@ class Quotient:
             operands = args
             deterministic = op in {"full", "seg", "missing_i"}
             tag = name
+            initialized = size if size is not None and not op.startswith("undef") else 0
         if deterministic:
             try:
-                return self.apply(
-                    ("resource", tag),
-                    *(self.term(self.parse(t), env) for t in operands),
-                ), size
+                return (
+                    self.apply(
+                        ("resource", tag),
+                        *(self.term(self.parse(t), env) for t in operands),
+                    ),
+                    size,
+                    (size if size is not None else 0),
+                    initialized,
+                )
             except Unsupported:
                 pass
-        return None, size
+        return None, size, (size if size is not None else 0), initialized
 
-    def branch(self, item, label, binder, result, value, heap, count):
+    def branch(self, item, label, binder, result, value, heap, count, initialized):
         (part,) = qcp.assertion_parts(item["text"])
         locals_ = qcp.existential_names(part)
         if part["local"].strip() or locals_ != [d["symbol"] for d in item["exists"]]:
@@ -141,40 +190,49 @@ class Quotient:
                 constraints.append(value == self.term(self.parse(result), env))
             except Unsupported:
                 pass
-        for fact in qcp.split_top(part["pure"], ";"):
+        facts = qcp.split_top(part["pure"], ";")
+        for fact in facts:
             try:
-                root = self.parse(fact)
-                if (
-                    isinstance(root, ast.Compare)
-                    and len(root.ops) == 1
-                    and isinstance(root.ops[0], ast.Eq)
-                ):
-                    constraints.append(
-                        self.term(root.left, env) == self.term(root.comparators[0], env)
-                    )
+                constraints.append(self.proposition(fact.strip(), env))
             except Unsupported:
                 continue
+        if self.rules is not None:
+            for tag, inputs, output in self.rules.dependencies(facts):
+                try:
+                    args = [self.term(self.parse(t), env) for t in inputs]
+                    constraints.append(
+                        self.term(self.parse(output), env)
+                        == self.apply(("dependency", tag), *args)
+                    )
+                except Unsupported:
+                    continue
         cells = []
         for text in qcp.split_top(part["spatial"], ";"):
             try:
-                cells.append(self.atom(text, env))
+                cells.append(self.atom(text, env, constraints))
             except Unsupported:
-                cells.append((None, None))
+                cells.append((None, None, 0, 0))
         # Forgetting a spatial conjunct must preserve the possibility of
         # extra ownership. In particular, an opaque predicate is never emp.
-        if all(k is not None for k, _ in cells):
-            constraints.append(heap == self.apply("sep", *(k for k, _ in cells)))
-        known = sum(n for _, n in cells if n is not None)
-        if all(n is not None for _, n in cells):
-            constraints.append(count == known)
-        else:
-            constraints.append(count >= known)
+        if all(c[0] is not None for c in cells):
+            constraints.append(heap == self.apply("sep", *(c[0] for c in cells)))
+        lower = sum(c[2] for c in cells)
+        constraints.append(
+            count == lower if all(c[1] is not None for c in cells) else count >= lower
+        )
+        constraints.append(initialized >= sum(c[3] for c in cells))
         return z3.And(constraints)
 
     def necessary(self, contract, vary, outcome, after):
-        outputs, conditions = [], []
+        outputs = []
+        conditions = [
+            self.length(self.shared[n]) == len(xs)
+            for n, xs in self.lists.items()
+            if xs is not None
+        ]
         for copy in range(2 if vary else 1):
             value, heap, count = z3.Ints(f"o{copy}::ret o{copy}::heap o{copy}::bytes")
+            initialized = z3.Int(f"o{copy}::initialized")
             outputs.append((value, heap))
             branches = []
             for j, item in enumerate(contract["ensure"]):
@@ -188,6 +246,7 @@ class Quotient:
                             value,
                             heap,
                             count,
+                            initialized,
                         )
                     )
                 except (Unsupported, ValueError, RecursionError):
@@ -197,6 +256,7 @@ class Quotient:
                 conditions.append(value == outcome["return"])
             if after is not None:
                 conditions.append(count == len(after))
+                conditions.append(initialized == sum(v >= 0 for v in after.values()))
         if vary:
             (a, x), (b, y) = outputs
             conditions.append(

@@ -97,8 +97,13 @@ class FloatContractTests(unittest.TestCase):
         self.assertEqual(
             self.query(c, {"x": 16777217})["witness"]["return_value"], 16777216
         )
-        with self.assertRaises(Unsupported):
-            self.query(c)
+        symbolic = self.query(c, vary="return")
+        self.assertEqual(symbolic["relation"], "ADMITTED")
+        self.assertEqual(symbolic["witness"]["args"]["x"], 0)
+        self.assertNotEqual(
+            math.copysign(1, symbolic["witness"]["return_value"]),
+            math.copysign(1, symbolic["alternative"]["return_value"]),
+        )
         c = contract("retval == fp32_neg(y)", require="x == y")
         c["with"] = [{"name": "y", "symbol": "y", "type": "fp32"}]
         self.assertEqual(self.query(c, {"x": 2.5})["witness"]["values"]["y"], 2.5)
