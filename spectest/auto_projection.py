@@ -38,6 +38,7 @@ Ltac tsp_z x :=
     | Z0 => idtac "lit" v
     | Zpos _ => is_ground v; idtac "lit" v
     | Zneg _ => is_ground v; idtac "lit" v
+    | _ => fail 0 "unsupported scalar" x
     end
  end.
 Ltac tsp_p x :=
@@ -51,6 +52,7 @@ Ltac tsp_p x :=
  | ~ @eq ?T ?a ?b => unify T Z; idtac "neq";tsp_z a;tsp_z b
  | Z.le ?a ?b => idtac "le";tsp_z a;tsp_z b
  | Z.lt ?a ?b => idtac "lt";tsp_z a;tsp_z b
+ | _ => fail 0 "unsupported proposition" x
  end.
 Ltac tsp_go x :=
  lazymatch x with
@@ -62,7 +64,7 @@ Ltac tsp_go x :=
  | naive_C_Rules.store_int ?a ?v => idtac "int";tsp_z a;tsp_z v
  | naive_C_Rules.store_ptr ?a ?v => idtac "ptr";tsp_z a;tsp_z v
  | @naive_C_Rules.exp ?T ?f => unify T Z; let w:=fresh "tespecE" in evar(w:Z); let y:= eval cbv beta iota zeta in (f w) in idtac "ex" w;tsp_go y
- | _ => let hd:= eval red in x in tryif constr_eq hd x then fail else tsp_go hd
+ | _ => let hd:= eval red in x in tryif constr_eq hd x then fail 0 "unsupported spatial" x else tsp_go hd
  end.
 """
 

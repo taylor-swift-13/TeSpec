@@ -76,6 +76,8 @@ inline 可独立打开任一项或同时打开两项，检查保留当前执行�
 
 `run`、`check` 和 Python 的 `run_job` 默认使用[完整 Auto 后端](docs/auto.md)。Auto 对未决目标统一尝试定义展开、有限堆求解和原始目标的内核检查。仅需原生基线时加 `--backend native`。
 
+Auto 报告的 `results[i].support` 给出每组绑定的[核心支持范围和具体原因](docs/auto.md#自动判定的核心范围)。`status` 表示执行判定，`support.status` 区分完整支持、语言限制、证据缺失和资源超限。
+
 
 `python3 -m spectest routes job.json --output-dir out/test` 默认只对原生未决输入运行 Auto。双路线评测显式加 `--route both`，Auto 和 ITP 依次处理同一份原生执行的剩余义务。只重放已有证明可用 `--route itp --itp-replay-only`。各路线的结果和成本保存在输出目录的 `routes.json`。[独立路线与统计口径](docs/auto.md#auto-与-itp-的独立对照)
 

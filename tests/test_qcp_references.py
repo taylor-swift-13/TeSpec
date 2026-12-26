@@ -131,8 +131,10 @@ class ActiveSuiteTests(unittest.TestCase):
             row["id"] for row in rows
             if row["previous_modular"] != "FAIL" and row["modular"] == "FAIL"
         })
-        self.assertTrue(negatives)
-        for proof in negatives.values():
+        models = meta["comparison"]["modular_replayed_models"]
+        self.assertTrue(models)
+        self.assertLessEqual(set(models), {r["id"] for r in rows if r["modular"] == "FAIL"})
+        for proof in (models | negatives).values():
             self.assertEqual(len(proof["original_goal_sha256"]), 64)
             self.assertTrue(proof["roots"])
             model = proof["counterexample"]
@@ -168,7 +170,9 @@ class ActiveSuiteTests(unittest.TestCase):
             included = [r for r in rows if r[mode + "_fragment"] == "finite_linear"]
             self.assertEqual(Counter(r[mode] for r in included), profile["outcomes"])
             self.assertNotIn("UNKNOWN", profile["outcomes"])
-            self.assertNotIn("unknown", profile["replay"])
+            for r in included:
+                if int(r[mode + "_replay_unknown"]):
+                    self.assertIn(r[mode + "_support"], {"RESOURCE_LIMIT", "INCOMPLETE"})
             original = {r["id"] for r in rows if r["previous_" + mode + "_fragment"] == "finite_linear"}
             current = {r["id"] for r in included}
             self.assertEqual(profile["previous"], len(original))
@@ -192,6 +196,48 @@ class ActiveSuiteTests(unittest.TestCase):
                     int(row[mode + "_replayed_vcs"]) > 0,
                     row[mode + "_fragment"] == "finite_linear",
                 )
+
+    def test_formal_support_includes_all_native_spatial_obligations(self):
+        summary = json.loads((suite.ACTIVE / "results.json").read_bytes())
+        with (suite.ACTIVE / "results.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        for mode in ("inline", "modular"):
+            section = summary[mode]["support"]
+            original = [r for r in rows if r["previous_" + mode + "_fragment"] == "unmapped_interface"]
+            cohort = section["previous_unmapped"]
+            self.assertEqual(cohort["count"], len(original))
+            self.assertEqual(cohort["mapped"], len(original))
+            self.assertEqual(cohort["support"], Counter(r[mode + "_support"] for r in original))
+            self.assertEqual(section["final"], Counter(r[mode + "_support"] for r in rows))
+            self.assertEqual(section["reasons"], Counter(r[mode + "_support_reason"] for r in rows))
+            self.assertEqual(set(section["spatial_evidence"]), {
+                r["id"] for r in rows if int(r[mode + "_spatial_roots"])
+            })
+            for name in ("spatial_roots", "spatial_wrappers", "spatial_queries", "path_queries"):
+                self.assertEqual(section[name], sum(int(r[mode + "_" + name]) for r in rows))
+            for row in rows:
+                status = row[mode + "_support"]
+                self.assertIn(status, {"SUPPORTED", "UNSUPPORTED", "INCOMPLETE", "RESOURCE_LIMIT"})
+                self.assertTrue(row[mode + "_support_reason"])
+                self.assertTrue(row[mode + "_support_stage"])
+                if status == "SUPPORTED":
+                    self.assertEqual(row[mode + "_fragment"], "finite_linear")
+                    self.assertEqual(row[mode + "_replay_unknown"], "0")
+                self.assertEqual(int(row[mode + "_replayed_vcs"]),
+                                 int(row[mode + "_spatial_queries"]) + int(row[mode + "_path_queries"]))
+                if row in original:
+                    record = section["spatial_evidence"][row["id"]]
+                    self.assertTrue(record["spatial"])
+                    self.assertEqual(len(record["results"]), int(row[mode + "_spatial_queries"]))
+                    self.assertEqual(len({s["root"] for s in record["spatial"]}),
+                                     int(row[mode + "_spatial_roots"]))
+                    for item in record["spatial"]:
+                        if "pure" in item:
+                            self.assertEqual(item["pure"], item["root"] + "_pure")
+                            self.assertEqual(item["target"], item["root"] + "_aux")
+                            self.assertGreaterEqual(item["pure_vc"], 0)
+                        else:
+                            self.assertEqual(item["target"], item["root"])
 
     def test_modular_gap_and_evidence_follow_the_same_rows(self):
         folder = suite.ACTIVE

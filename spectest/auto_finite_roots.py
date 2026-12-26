@@ -108,7 +108,7 @@ def _root(text, layout):
     )
 
 
-def finite_roots(case, seconds=12):
+def finite_roots(case, seconds=12, *, groups=None):
     """Return one counterexample formula per VC, including every owned root."""
     vc = case["vc"]
     target = case["target_layout"]
@@ -118,14 +118,13 @@ def finite_roots(case, seconds=12):
         layout["memory_rules"] == "naive_C_Rules" and not vc.get("opaque_imports"),
         "unsupported_projection_environment",
     )
-    groups = [item["proof_roots"] for item in case["vc_results"]]
+    if groups is None:
+        groups = [item["proof_roots"] for item in case["vc_results"]]
     names = [name for group in groups for name in group]
+    require(names and all(groups) and len(names) == len(set(names)), "invalid_root_groups")
     require(
-        len(raw) <= 131072
-        and 0 < len(names) <= 64
-        and all(groups)
-        and len(names) == len(set(names)),
-        "projection_budget",
+        len(raw) <= 131072 and len(names) <= 64,
+        f"projection_budget:goal_bytes={len(raw)}/131072 roots={len(names)}/64",
     )
     program = [_QUOTE, _ROOT]
     for i, name in enumerate(names):

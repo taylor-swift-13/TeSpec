@@ -619,6 +619,11 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
                 info.pop("decision_goals", None)
                 info.update(status=case["status"], error=str(error))
             info["wall_seconds"] = time.monotonic() - tick
+        # Classify every batch, including native successes with no residuals.
+        # Scope membership and query replay are independent of the verdict.
+        from .auto_support import assess
+        with _solver_lock:
+            case["support"] = assess(case, timeout_ms, min(12, rocq_timeout_ms / 1000))
         admitted = report["vc_policy"].get("binding") != "concrete-entry" or admitted_instance(case)
         task = decision_itp_task(case, report["function"]) if admitted else None
         info["itp_required"] = task is not None
@@ -634,6 +639,8 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
         **native_report.get("summary", {}), "total": len(report["results"]),
         **{s: counts[s] for s in CASE_STATUSES}, "attempted": len(selected),
         "duration_seconds": time.monotonic() - started,
+        "support": dict(Counter(c["support"]["status"] for c in report["results"])),
+        "support_seconds": sum(c["support"]["wall_seconds"] for c in report["results"]),
     }
     (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     return report
