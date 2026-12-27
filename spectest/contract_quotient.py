@@ -117,7 +117,15 @@ class Quotient:
             initialized = size if deterministic else 0
         else:
             module, _, op = name.partition(".")
-            if module not in qcp.ARRAYS or (op, len(args)) not in {
+            stride = self.rules.invariants.array_stride(name) if self.rules else None
+            if self.rules and name in self.rules.invariants.structural:
+                relation = self.rules.invariants.structural[name]
+                values = [self.term(self.parse(t), env) for t in args]
+                return relation.project(self, name, values, constraints)
+            if (module not in qcp.ARRAYS and stride is None) or (
+                op,
+                len(args),
+            ) not in {
                 ("full", 3),
                 ("full_shape", 2),
                 ("undef_full", 2),
@@ -151,7 +159,12 @@ class Quotient:
                     )
                     if i == 2:
                         length -= 1
-                size = type_info(qcp.ARRAYS[module], 32).size * length
+                width = (
+                    stride
+                    if stride is not None
+                    else type_info(qcp.ARRAYS[module], 32).size
+                )
+                size = width * length
             except Unsupported:
                 pass
             operands = args

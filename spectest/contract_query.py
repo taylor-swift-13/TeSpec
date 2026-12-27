@@ -72,6 +72,51 @@ def _snapshot(cells, layout):
     return snapshot_bytes(atoms, layout["architecture_bits"])
 
 
+def _entry_cells(cells, contract, layout, constraints):
+    """An lvalue on an input cell also fixes the address of its global."""
+    if not isinstance(cells, list):
+        return cells
+    result = []
+    objects = {obj["name"]: obj for obj in contract.get("globals", ())}
+    records = {r["id"]: r for r in layout.get("aggregates", ())}
+    for cell in cells:
+        if not isinstance(cell, dict) or "lvalue" not in cell:
+            result.append(cell)
+            continue
+        path = cell["lvalue"]
+        if not isinstance(path, str) or type(cell.get("address")) is not int:
+            raise JobError("invalid global lvalue binding")
+        name, *fields = path.split(".")
+        if name not in objects:
+            raise Unsupported("unresolved_global_lvalue:" + name)
+        obj = objects[name]
+        typ = obj["layout"]
+        offset = 0
+        for field in fields:
+            if typ["kind"] not in {"struct", "union"} or typ["id"] not in records:
+                raise Unsupported("unresolved_global_path:" + path)
+            matches = [
+                f
+                for f in records[typ["id"]]["fields"]
+                if f["name"] == field and f["computational"]
+            ]
+            if len(matches) != 1:
+                raise Unsupported("unresolved_global_field:" + path)
+            offset += matches[0]["offset"]
+            typ = matches[0]["type"]
+        if typ["kind"] == "pointer":
+            ctype = "void*"
+        elif typ["kind"] == "basic":
+            ctype = typ["name"].replace("int64", "long long").replace("_", " ")
+        else:
+            raise Unsupported("nonscalar_global_lvalue:" + path)
+        if ctype != cell.get("type"):
+            raise JobError("lvalue cell type differs from the declared type")
+        constraints.append(_var(obj["symbol"]) + offset == cell["address"])
+        result.append({k: v for k, v in cell.items() if k != "lvalue"})
+    return result
+
+
 def _specialize(text, numbers):
     return re.sub(
         r"\b[A-Za-z_]\w*\b",
@@ -430,6 +475,14 @@ def _exits(contract, query, rules, layout, after, shared, rhs, starts, outcome):
         bound = context.lists
         allowed = shared | _symbols(bound) | rhs
         for j, item in enumerate(contract["ensure"]):
+            # Both sides already constrain the same immutable entry tag.
+            # Never prune on an independently chosen postcondition witness.
+            if (
+                "entry_shape" in item
+                and "entry_shape" in contract["require"][i]
+                and item["entry_shape"] != contract["require"][i]["entry_shape"]
+            ):
+                continue
 
             def compile_one(ctx, item=item, bound=bound, allowed=allowed, pre=pre):
                 branch, _ = _compile(rules, item, ctx, entry=False)
@@ -495,20 +548,35 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
         return decide_float(contract, layout, case, outcome, record, output, budget)
     original = contract
     decode = None
-    if (
-        any(_type(d) not in {"Z", "list Z"} for d in contract["with"])
-        and not contract["type_parameters"]
-    ):
-        from .contract_constructors import build_instances
+    if not contract["type_parameters"]:
+        from . import contract_constructors, contract_products
 
-        try:
-            (specialized,) = build_instances(
-                contract, case, *rules.context[:3], rules.layout, record
-            )
-        except Unsupported as e:
-            record["constructor_error"] = str(e)
-        else:
-            contract, case, decode = specialized
+        ctx = (*rules.context[:3], rules.layout, record)
+        structured = any(_type(d) not in {"Z", "list Z"} for d in contract["with"])
+        # A product may appear as an intermediate term even with a
+        # scalar signature. Only try it when the source imports definitions.
+        nested = any(
+            re.search(r"\w+\s*\(\s*\w+\s*\(", x["text"]) for x in contract["require"]
+        )
+        if structured:
+            try:
+                (specialized,) = contract_constructors.build_instances(
+                    contract, case, *ctx, invariants=rules.invariants
+                )
+            except Unsupported as error:
+                record["constructor_error"] = str(error)
+            else:
+                contract, case, decode = specialized
+        if decode is None and (structured or (nested and ctx[0])):
+            try:
+                (specialized,) = contract_products.build_instances(contract, case, *ctx)
+            except Unsupported as error:
+                if structured:
+                    record["product_error"] = str(error)
+            else:
+                contract, case, decode = specialized
+                record.pop("constructor_error", None)
+        if decode is not None:
             _validate_names(contract)
     args, logic, constraints, shared, numbers, lists = _bind(contract, case, bits)
     if not isinstance(outcome, dict) or outcome.keys() - {"return", "memory"}:
@@ -519,7 +587,9 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
         or (not void and type(outcome["return"]) is not int)
     ):
         raise JobError("outcome.return must match the declared result type")
-    before = _snapshot(case.memory, layout)
+    before = _snapshot(
+        _entry_cells(case.memory, contract, rules.layout, constraints), layout
+    )
     after = _snapshot(outcome.get("memory"), layout)
     if not contract["require"] or not contract["ensure"]:
         raise Unsupported("missing_assertion")
@@ -567,7 +637,19 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
         contract, relation, rules, layout, after, shared, rhs, starts, outcome
     )
     vary = record.get("vary")
-    paths.sort(key=lambda p: len(p[1].addresses) + len(p[2].addresses))
+    # Rank the search using the entry model we already paid for. Keep the
+    # full disjunction: a later shape may be the only one admitting a pair.
+    preferred = next(
+        (
+            i
+            for i, (pre, *_) in enumerate(starts)
+            if z3.is_true(entry.eval(pre, model_completion=True))
+        ),
+        None,
+    )
+    paths.sort(
+        key=lambda p: (p[4][0] != preferred, len(p[1].addresses) + len(p[2].addresses))
+    )
     if vary:
         paths, alternatives, domain_only, scalar_only = _variation(paths, vary, rhs)
     formula = z3.Or([p[0] for p in paths])

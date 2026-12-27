@@ -55,10 +55,10 @@ def declarations(body):
                         {"exact", "lower_sat"} if current == "ADMITTED" else {"exact"}
                     )
     for field, decisions in (
-        ("open", 259),
-        ("vary", 273),
-        ("unbound", 265),
-        ("observed", 258),
+        ("open", 288),
+        ("vary", 317),
+        ("unbound", 315),
+        ("observed", 287),
     ):
         assert (
             sum(
@@ -67,37 +67,67 @@ def declarations(body):
             )
             == decisions
         )
-    for key in ("unbound_repeat_2", "unbound_repeat_3", "without_spatial"):
+    for key in ("unbound_repeat_2", "unbound_repeat_3", "without_relations"):
         assert all(r["unbound"] == before[r["id"],][key] for r in data)
     for comparison, found, excluded in (
-        ("previous_unbound", 20, 30),
-        ("without_summaries", 6, 11),
+        ("previous_unbound", 14, 5),
+        ("without_summaries", 6, 14),
+        ("without_spatial", 0, 3),
+        ("without_inductive", 0, 3),
     ):
-        assert Counter((before[r["id"],][comparison], r["unbound"]) for r in data) == {
-            ("ADMITTED", "ADMITTED"): 137 - found,
-            ("REJECTED", "REJECTED"): 178 - excluded,
-            ("UNKNOWN", "REJECTED"): excluded,
-            ("UNKNOWN", "ADMITTED"): found,
-            ("UNKNOWN", "UNKNOWN"): 83,
-        }
+        assert Counter(
+            (before[r["id"],][comparison], r["unbound"]) for r in data
+        ) == +Counter(
+            {
+                ("ADMITTED", "ADMITTED"): 151 - found,
+                ("REJECTED", "REJECTED"): 183 - excluded,
+                ("UNKNOWN", "REJECTED"): excluded,
+                ("UNKNOWN", "ADMITTED"): found,
+                ("UNKNOWN", "UNKNOWN"): 64,
+            }
+        )
+    target = [
+        r
+        for r in data
+        if before[r["id"],]["previous_unbound_reason"].startswith(
+            "unsupported_binding_type:"
+        )
+    ]
+    assert Counter(r["unbound"] for r in target) == Counter(
+        ADMITTED=14, REJECTED=4, UNKNOWN=29
+    )
     assert Counter(
-        (r["previous_unbound"], r["without_summaries"]) for r in before.values()
+        r["unbound_reason"].split(":")[0] for r in target if r["unbound"] == "UNKNOWN"
+    ) == {"incomplete_constructor_cover": 4, "unsupported_binding_type": 25}
+    assert Counter(
+        r["unbound_obstacle"].split(":")[0]
+        for r in data
+        if r["unbound_reason"].startswith("unsupported_binding_type:")
     ) == {
-        ("ADMITTED", "ADMITTED"): 117,
-        ("REJECTED", "REJECTED"): 148,
-        ("UNKNOWN", "ADMITTED"): 14,
-        ("UNKNOWN", "REJECTED"): 19,
-        ("UNKNOWN", "UNKNOWN"): 100,
+        "higher_order_binding": 9,
+        "function_valued_alias": 6,
+        "nonfirstorder_product_witness": 3,
+        "unresolved_product_operator": 5,
+        "unsupported_product_resource": 1,
+        "unsupported_binding_type": 1,
     }
+    for row in data:
+        assert bool(row["unbound_obstacle"]) == (row["unbound"] == "UNKNOWN")
+        if row["unbound"] != before[row["id"],]["without_inductive"]:
+            assert (
+                int(row["unbound_product_arrays"]) > 0
+                and row["unbound_relations"] == "0"
+            )
     reasons = Counter(
         r["unbound_reason"].split(":", 1)[0] for r in data if r["unbound"] == "UNKNOWN"
     )
     assert reasons == {
-        "unsupported_binding_type": 47,
+        "unsupported_binding_type": 25,
+        "incomplete_constructor_cover": 5,
         "nonconcrete_finite_bound": 10,
-        "nonconcrete_array_length": 7,
+        "nonconcrete_array_length": 6,
         "polymorphic_contract": 5,
-        "unsupported_finite_function": 3,
+        "unsupported_finite_function": 2,
         "unsupported_assertion_format": 3,
         "unsupported_signature": 2,
         "unsupported_proof_declaration": 2,
@@ -105,28 +135,31 @@ def declarations(body):
         "finite_term_syntax": 1,
         "definition_context": 1,
     }
-    differences = [
-        (before[r["id"],]["without_spatial_drop_cell"], r["drop_cell"])
-        for r in data
-        if r["drop_cell"] != before[r["id"],]["without_spatial_drop_cell"]
-    ]
-    assert differences == [("UNKNOWN", "REJECTED")] * 2
+    for method, count in (("spatial", 8), ("inductive", 6), ("relations", 0)):
+        key = "without_" + method + "_drop_cell"
+        differences = [
+            (before[r["id"],][key], r["drop_cell"])
+            for r in data
+            if r["drop_cell"] != before[r["id"],][key]
+        ]
+        assert differences == [("UNKNOWN", "REJECTED")] * count
     assert Counter((r["observed"], body[r["id"],]["inline"]) for r in data) == {
-        ("ADMITTED", "PASS"): 281,
+        ("ADMITTED", "PASS"): 301,
         ("REJECTED", "FAIL"): 6,
-        ("UNKNOWN", "PASS"): 107,
+        ("UNKNOWN", "PASS"): 87,
         ("", "UNKNOWN"): 4,
     }
     assert Counter((r["open"], r["vary"]) for r in data) == {
-        ("ADMITTED", "ADMITTED"): 95,
-        ("ADMITTED", "REJECTED"): 193,
-        ("UNKNOWN", "REJECTED"): 29,
-        ("UNKNOWN", "UNKNOWN"): 81,
+        ("ADMITTED", "ADMITTED"): 99,
+        ("ADMITTED", "UNKNOWN"): 5,
+        ("ADMITTED", "REJECTED"): 204,
+        ("UNKNOWN", "REJECTED"): 30,
+        ("UNKNOWN", "UNKNOWN"): 60,
     }
     pairs = json.loads((QCP / "variations.json").read_bytes())
     for field, yes, no, zeros, pos, neg in (
-        ("vary", 95, 222, 2, 16, 31),
-        ("unbound", 137, 178, 41, 64, 66),
+        ("vary", 99, 234, 2, 17, 36),
+        ("unbound", 151, 183, 41, 78, 71),
     ):
         assert Counter(r[field] for r in data) == {
             "ADMITTED": yes,
@@ -152,9 +185,9 @@ def declarations(body):
         assert zero_pairs == zeros
     changed = set()
     for field, yes, no, unknown in (
-        ("flip_return", 15, 116, 15),
-        ("flip_cell", 14, 106, 10),
-        ("drop_cell", 0, 117, 13),
+        ("flip_return", 15, 120, 19),
+        ("flip_cell", 14, 116, 20),
+        ("drop_cell", 0, 134, 16),
     ):
         sample = [r for r in data if r["observed"] == "ADMITTED" and r[field]]
         assert Counter(r[field] for r in sample) == Counter(

@@ -37,11 +37,18 @@ for both the paper and the standalone PDF.
   functional dependence and selection of an observable coordinate.
   Its hypotheses refer to the interpreted clauses. The source parser and
   SMT encoding lie outside the mechanization.
+- [InductiveRelations.v](theory/InductiveRelations.v) checks the greatest
+  closed subfamily, typed mutual induction, additive cost equations,
+  propagated lower bounds, agreement of two derivations and coverage
+  of a pair when either search stops. Its structural rules align calls
+  with the fields of a constructor in order.
 - [The ablation harness](scripts/ablate-predicates.py) removes both the
   derived spatial summaries and the pure relation analysis by default.
-  With `--only-spatial` it removes the spatial analysis alone. The
+  With `--only-spatial` it removes the spatial analysis alone.
+  `--only-inductive` removes the joint summaries and array layouts, while
+  `--only-relations` retains the array layouts. The
   [comparison](../regression/qcp-398/declaration-comparison.csv) records
-  the verdict for each declaration under both interventions.
+  the verdict for each declaration under all four interventions.
 
 ## Build and checks
 
@@ -49,11 +56,12 @@ for both the paper and the standalone PDF.
 python3 paper/scripts/audit-measurements.py
 bash paper/scripts/check-contract-bounds.sh
 bash paper/scripts/check-predicate-analysis.sh
+bash paper/scripts/check-inductive-relations.sh
 bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The next two use Coq 8.20 to check 30 and 37 closed
+witness differences. The next three use Coq 8.20 to check 30, 37 and 38 closed
 results independently of the manuscript build. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.
 The full build also checks the older case studies and
 theory receipts, builds three figures, and compiles the paper using pdfLaTeX

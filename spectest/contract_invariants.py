@@ -229,6 +229,15 @@ class Invariants:
     def __init__(self, rules):
         self.rules = rules
         self.cache = {}
+        self.structural = {}
+
+    def array_stride(self, name):
+        return self.rules.context[-1].get("product_arrays", {}).get(name)
+
+    def interpret(self, red, record):
+        from .contract_relations import analyze
+
+        self.structural = analyze(red, record)
 
     def find(self, name):
         if name in self.cache:

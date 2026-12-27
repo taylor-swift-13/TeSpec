@@ -8,53 +8,71 @@
 
 [声明逐题结果](contracts.csv) · [前版与重复实验](declaration-comparison.csv) · [成对见证](variations.json) · [历史入口和出口观测](observations.json) · [冻结 VC 前后对照](projection.csv) · [判定方法](../../docs/contract-testing.md)
 
-以下测试只用 Auto。前端读取规约和布局，不执行函数体，不载入外部函数实现。每行是一种独立查询。[上版结果](https://github.com/taylor-swift-13/TeSpec/blob/0767fae167db6bdc9dcdae31298964601407eebe/regression/qcp-398/contracts.csv)按原编号、源文件、目标函数和规约名对齐。四项查询和三项扰动的已有判定全部保留。
+以下实验只用 Auto 读取规约、定义和布局，不执行函数体，也不载入外部函数实现。[上版结果](https://github.com/taylor-swift-13/TeSpec/blob/6ef36215e03e61d632041705b48f244207e9b5e6/regression/qcp-398/contracts.csv)按原编号、来源、函数和规约名对齐。四项查询和三项扰动的已有判定全部保留。
 
 | 查询 | 分母 | 上版已判定 | 本版已判定 | 有解 | 排除 | UNKNOWN |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| unbound，不给输入，寻找同一入口的两个输出 | 398 | 265 | 315 | 137 | 178 | 83 |
-| open，固定输入，寻找至少一个输出 | 398 | 259 | 288 | 288 | 0 | 110 |
-| vary，固定输入，寻找同一入口的两个输出 | 398 | 273 | 317 | 95 | 222 | 81 |
-| observed，给出历史输入输出，判断是否允许 | 394 | 258 | 287 | 281 | 6 | 107 |
+| unbound，无输入，寻找同一入口的两个输出 | 398 | 315 | 334 | 151 | 183 | 64 |
+| open，固定输入，寻找至少一个输出 | 398 | 288 | 308 | 308 | 0 | 90 |
+| vary，固定输入，寻找同一入口的两个输出 | 398 | 317 | 333 | 99 | 234 | 65 |
+| observed，给出历史输入输出，判断是否允许 | 394 | 287 | 307 | 301 | 6 | 87 |
 
-### 哪些结论需要完整展开
+### 无输入下的增量
 
-unbound 由 66.6% 提高到 79.1%。原来 133 条 UNKNOWN 中，20 条给出了同一入口的两个不同结果，30 条排除了这种可能。按 `*_partial` 统计，185 条在完整翻译下得出结论，另有 64 条从精确子关系取得见证，66 条由必要条件排除。vary 对应为 270、16、31 条。完整翻译也能先在子关系上找到见证，不能仅凭 `lower_sat` 判断是否还有未覆盖区域。
+unbound 的判定率从 79.1% 提高到 83.9%。新增的 19 条中，14 条找到了同一入口的两个不同输出，5 条排除了这种可能。按 `*_partial` 统计，185 条在完整翻译下得出结论，另有 78 条从精确子关系取得见证，71 条由必要条件排除。vary 对应为 280、17、36 条。完整翻译也可先在子关系上找到见证，`lower_sat` 本身不能说明是否还有未覆盖区域。
 
-在 288 条 open 有解的规约中，95 条找到同一入口的两个结果，193 条在每个完整入口至多允许一个结果。另有 29 条只能排除成对结果，尚未证明存在性。unbound 和 vary 各有 41 和 2 对见证只在浮点零的符号上不同。多种结果可能符合接口设计。
+按 `previous_unbound_reason` 筛出的 47 条绑定类型问题中，14 条找到一对，4 条排除一对，4 条进入了不完整的构造子搜索，25 条仍在绑定阶段停止。其余一条新增排除来自原先未能求值的纯函数。详见逐题结果中的 `unbound_reason` 和 `unbound_obstacle`。前者保留入口或关系查询的原始诊断，后者补充构造子和积类型求值报告中的具体障碍。
+
+| 64 条 UNKNOWN 的首个原因 | 数量 | 进一步诊断 |
+| --- | ---: | --- |
+| 逻辑绑定无法归约 | 25 | 直接函数类型 9，函数别名 6，非一阶见证 3，未解析运算 5，数组资源 1，fp128 1 |
+| 量词界或数组长度未具体化 | 16 | 有限范围 10，数组长度 6 |
+| 构造子未完全覆盖 | 5 | 存在见证、分支或关系仍未覆盖 |
+| 多态规约 | 5 | 未实例化的类型参数 |
+| 其他 | 13 | 断言格式 3，签名、证明命令、有限函数和非有限列表各 2，项语法、定义上下文各 1 |
 
 ### 同版消融
 
-保持构造子、全局对象、原语解释、求解预算和搜索策略一致。[对照表](declaration-comparison.csv)中的 `without_summaries` 同时关闭空间摘要、纯关系依赖和由它们识别的有限折叠求值，`without_spatial` 只关闭空间摘要。两列均为 unbound。
+固定构造子搜索、原语解释、全局对象和求解预算。下表各列均为 unbound。[对照表](declaration-comparison.csv)还记录了删除单元实验的空间分析消融。
 
-| 配置 | 找到一对 | 排除一对 | UNKNOWN | 判定 |
+| 关闭的分析 | 找到一对 | 排除一对 | UNKNOWN | 判定 |
 | --- | ---: | ---: | ---: | ---: |
-| 关闭两类分析 | 131 | 167 | 100 | 298 |
-| 保留纯关系分析 | 137 | 178 | 83 | 315 |
-| 全部开启 | 137 | 178 | 83 | 315 |
+| 空间摘要、纯依赖及其有限折叠求值 | 145 | 169 | 84 | 314 |
+| 全部空间摘要 | 151 | 180 | 67 | 331 |
+| 新增归纳关系和积类型数组摘要 | 151 | 180 | 67 | 331 |
+| 仅新增归纳关系摘要 | 151 | 183 | 64 | 334 |
+| 无 | 151 | 183 | 64 | 334 |
 
-纯关系分析恢复 6 对见证和 11 条排除。其余 33 条增量在关闭两类分析时已出现。空间分析在本组无输入查询中没有额外改变判定。对有观测的删除单元实验，空间分析额外排除 2 条，详见 `without_spatial_drop_cell`。逐题表的 `unbound_folds` 和 `unbound_dependencies` 记录可用摘要数，不能据此反推因果贡献。
+恢复纯关系分析增加 6 对见证和 11 条排除。经核对的积类型数组布局增加 3 条排除。仅移除多类型归纳关系摘要时，整组无输入判定不变。[独立的互递归测试](../../tests/test_contract_relations.py)检查了跨定义推导、局部存在变量打破依赖和不完整展开下的排除。逐题表的 `unbound_relations`、`unbound_product_arrays`、`unbound_folds`、`unbound_dependencies` 记录摘要数量。删除单元实验中，空间分析合计多排除 8 条，其中 6 条依赖积类型数组的布局。
 
-### 未决与历史观测
+### 固定输入与历史观测
 
-unbound 剩余 83 条按首个诊断分组。47 条的逻辑绑定类型暂不支持，10 条的量词或区间界未具体化，7 条缺数组长度，5 条含多态参数。其余为纯函数 3、断言格式 3、签名 2、证明命令 2、非有限列表 2、项语法 1、定义上下文 1。详细原因见 `unbound_reason`。这轮无超时。
+在 308 条 open 有解的规约中，99 条找到两个结果，204 条在每个完整入口至多允许一个结果，5 条的唯一性仍未决。另有 30 条只能排除成对结果，尚未证明存在性。unbound 和 vary 各有 41 和 2 对见证只在浮点零的符号上不同。多种结果可能符合接口设计。
 
-observed 只使用 394 次完整 inline 轨迹，其余 4 条留空。6 次排除对应原来的 6 次 inline FAIL。在 281 条已接受的历史观测上，每次只改一个量。翻转整数返回值最低位得到 15 条有解、116 条排除、15 条未决。翻转最低地址整数单元最低位得到 14、106、10 条。删除第一个单元得到 0、117、13 条。扰动共发现 27 条允许不同输出的规约，均包含在 vary 找到的 95 条中。
+observed 使用 394 次完整 inline 轨迹，另 4 条留空。6 次排除与原来的 6 次 inline FAIL 逐项对应。在 301 条已接受的历史观测上，每次只改一个量。翻转整数返回值最低位得到 15 条有解、120 条排除、19 条未决。翻转最低地址整数单元最低位得到 14、116、20 条。删除第一个单元得到 0、134、16 条。扰动共发现 27 条允许不同输出的规约，均包含在 vary 找到的 99 条中。
 
 ### 重现
 
 ```sh
-python3 tools/contract_regression.py .spectest/reads --prototypes-only
-python3 tools/contract_regression.py .spectest/contracts --examples ../sac_c_parser/examples --jobs 3
+mkdir -p .spectest
+git show 6ef36215e03e61d632041705b48f244207e9b5e6:regression/qcp-398/contracts.csv > .spectest/previous.csv
+for run in first second third; do
+  python3 tools/contract_regression.py ".spectest/$run" --examples ../sac_c_parser/examples --jobs 3
+done
 python3 paper/scripts/ablate-predicates.py .spectest/without --examples ../sac_c_parser/examples --jobs 3
-python3 paper/scripts/ablate-predicates.py .spectest/without-spatial --only-spatial --examples ../sac_c_parser/examples --jobs 3
-python3 paper/scripts/replay-declarations.py .spectest/contracts
+for mode in spatial inductive relations; do
+  python3 paper/scripts/ablate-predicates.py ".spectest/without-$mode" "--only-$mode" --examples ../sac_c_parser/examples --jobs 3
+done
+python3 paper/scripts/compare-declarations.py .spectest/previous.csv .spectest/first .spectest/second .spectest/third \
+  --without-summaries .spectest/without --without-spatial .spectest/without-spatial \
+  --without-inductive .spectest/without-inductive --without-relations .spectest/without-relations > .spectest/comparison.csv
+python3 paper/scripts/replay-declarations.py .spectest/first
 python3 paper/scripts/audit-measurements.py
 ```
 
-首条命令运行 72 个无函数体的受控示例。后三个实验还读取 398 条源文件、固定绑定和历史观测，输出逐题报告、SMT 查询和统计。可用 `--binary` 和 `--runtime` 指定配套构建。unbound 作业仅给出查询类型。最后两条分别以新求解器核对已判定查询及文件哈希、核对归档数据。
+每批运行 72 个无函数体的受控示例，以及 398 条声明和适用的观测扰动。unbound 作业只指定查询类型。可用 `--binary` 和 `--runtime` 指定配套构建。最后两条命令分别用新求解器核对首轮的查询及文件哈希、核对仓库中的归档统计。
 
-使用 macOS Arm64、配套执行器 `57953ea5`、Z3 4.13.3，每次主 SMT 查询预算 2 秒。三轮全批耗时 26.36、23.42、23.74 秒，上版为 25.03、28.43、28.50 秒。归档采用首轮。三轮逐项判定一致。含受控例子的 3,546 份已判定查询重放得到 2,723 个 SAT 和 823 个 UNSAT。重放检查求解结果的一致性。构造子推理规则另有 [Rocq 证明](../../paper/theory/PredicateAnalysis.v)。
+macOS Arm64、配套执行器 `57953ea5`、Z3 4.13.3，每次主 SMT 查询预算 2 秒。三轮全批耗时 33.61、35.49、39.81 秒，上版为 26.36、23.42、23.74 秒。归档采用首轮。三轮逐项判定一致。含受控例子的 3,797 份已判定查询重放得到 2,925 个 SAT 和 872 个 UNSAT。重放检查同一编码的求解结果。[Rocq 证明](../../paper/theory/InductiveRelations.v)检查类型化子句和局部语义前提下的归纳推理规则。
 
 ### 冻结的执行 VC
 

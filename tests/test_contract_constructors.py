@@ -159,12 +159,17 @@ Definition after (p: Z) (s: window) : Assertion := store_int p (hi s).
         result = self.check(RECURSIVE, contract, memory=[cell(33)], outcome={})
         self.assertFalse(result["constructor_cover"]["complete"])
         self.assertEqual(result["witness"]["values"]["s"], one)
-        # A search limited to one recursive layer cannot refute a two-cell entry.
+        two = [cell(33), {**cell(5), "address": 4100}]
+        self.assertEqual(
+            self.check(RECURSIVE, contract, memory=two, outcome={})["relation"],
+            "ADMITTED",
+        )
+        # An unvisited height cannot refute a three-cell entry.
         with self.assertRaisesRegex(Unsupported, "incomplete_constructor_cover"):
             self.check(
                 RECURSIVE,
                 contract,
-                memory=[cell(33), {**cell(5), "address": 4100}],
+                memory=[*two, {**cell(9), "address": 4104}],
                 outcome={},
             )
         deep = {"ctor": "digit", "args": [5, one]}

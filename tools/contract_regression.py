@@ -74,6 +74,26 @@ def variants(binding):
             }
 
 
+def obstacle(result):
+    """Preserve the original binding error separately from the transfer failure."""
+    if result["relation"] != "UNKNOWN":
+        return ""
+    reason = result["reason"]
+    if reason.startswith("unsupported_binding_type:"):
+        typed = result.get("constructor_error", "")
+        product = result.get("product_error", "").removeprefix(
+            "unsupported_product_context:"
+        )
+        if typed.startswith(("function_valued_alias:", "higher_order_binding:")):
+            return typed
+        if product and product != "ambiguous_or_missing_product_signature":
+            return product
+    if reason == "incomplete_constructor_cover":
+        gaps = result.get("constructor_cover", {}).get("unresolved", ())
+        return gaps[-1] if gaps else "uncovered_constructor_shapes"
+    return reason
+
+
 def one(task):
     row, job, reference, observation, root = task
     folder = root / row["id"]
@@ -109,6 +129,9 @@ def one(task):
             )
         out = folder / "contracts" / kind
         if kind == "unbound":
+            item["unbound_relations"] = len(result.get("inductive_relations", {}))
+            item["unbound_product_arrays"] = len(result.get("product_arrays", {}))
+            item["unbound_obstacle"] = obstacle(result)
             info = result.get("functional_dependencies", {})
             item["unbound_folds"] = len(result.get("predicate_invariants", {}))
             item["unbound_dependencies"] = len(info.get("rules", ())) + len(

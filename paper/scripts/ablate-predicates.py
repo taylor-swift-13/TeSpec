@@ -1,6 +1,6 @@
 """Repeat the declaration experiment without derived predicate summaries.
 
-Replace only the two abstract transfer interfaces. Keep the constructor
+Replace selected abstract transfer interfaces. Keep the constructor
 compiler, global symbols, primitive SMT theories, search and budgets fixed.
 The harness is loaded by every worker under both spawn and fork.
 """
@@ -17,15 +17,35 @@ from spectest.contract_terms import Terms
 from tools.contract_regression import main
 
 
-class NoSpatialSummaries(Invariants):
+class NoRelations(Invariants):
+    def interpret(self, red, record):
+        pass
+
+
+class NoInductive(NoRelations):
+    def array_stride(self, name):
+        return None
+
+
+class NoSpatialSummaries(NoInductive):
     def find(self, name):
         return None
 
 
-class WithoutSpatial(Terms):
+class WithoutRelations(Terms):
+    analysis = NoRelations
+
     def __init__(self, *args):
         super().__init__(*args)
-        self.invariants = NoSpatialSummaries(self)
+        self.invariants = self.analysis(self)
+
+
+class WithoutInductive(WithoutRelations):
+    analysis = NoInductive
+
+
+class WithoutSpatial(WithoutRelations):
+    analysis = NoSpatialSummaries
 
 
 class WithoutSummaries(WithoutSpatial):
@@ -35,13 +55,17 @@ class WithoutSummaries(WithoutSpatial):
 
 
 if __name__ in {"__main__", "__mp_main__"}:
-    if "--only-spatial" in sys.argv:
-        sys.argv.remove("--only-spatial")
-        os.environ["TESPEC_ABLATE_ONLY_SPATIAL"] = "1"
-    contract_query.Terms = (
-        WithoutSpatial
-        if os.environ.get("TESPEC_ABLATE_ONLY_SPATIAL") == "1"
-        else WithoutSummaries
+    targets = {
+        "--only-relations": WithoutRelations,
+        "--only-spatial": WithoutSpatial,
+        "--only-inductive": WithoutInductive,
+    }
+    for flag in targets:
+        if flag in sys.argv:
+            sys.argv.remove(flag)
+            os.environ["TESPEC_ABLATE"] = flag
+    contract_query.Terms = targets.get(
+        os.environ.get("TESPEC_ABLATE"), WithoutSummaries
     )
 if __name__ == "__main__":
     main()

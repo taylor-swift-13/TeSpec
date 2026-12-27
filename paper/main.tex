@@ -49,13 +49,12 @@ outcomes at one entry. Both outcomes share the arguments, logical
 parameters, and initial resources. Each can choose different witnesses
 and own different storage on return. Our checker, \tespec{}, looks for pairs
 in finite unfoldings. It infers shape constraints, byte counts and
-functional dependencies from predicate definitions to reason about
-all unfoldings. A dependency can rule out different answers without
+functional dependencies across mutually recursive definitions. A dependency can rule out different answers without
 computing either one.
 Given 398 \qcp{} declarations without implementations, bindings or
-heaps, \tespec{} exhibited a pair for 137 and excluded a pair for
-178. It settled 130 of these 315 queries despite incomplete unfolding.
-With fixed inputs it found 95 contracts admitting multiple outcomes.
+heaps, \tespec{} exhibited a pair for 151 and excluded a pair for
+183. It settled 149 of these 334 queries despite incomplete unfolding.
+With fixed inputs it found 99 contracts admitting multiple outcomes.
 Changing individual recorded values exposed 27 of these.
 When code is available, symbolic execution supplies observations
 and checks safety. On 1,505 tests paired with CN's Fulminate, inline
@@ -77,12 +76,10 @@ Specification testing, symbolic execution, separation logic, proof checking
 \section{Conclusion}
 A contract can admit two outcomes even if every tested execution
 produces the same one. Sharing the entry and separating the exit
-witnesses makes the difference observable. A pair shows which guarantee a client
-cannot rely on. In the other direction, one constructor step can
-explain why a result is fixed. Resource equations bound the shape
-of a witness, while dependencies relate witnesses of arbitrary size.
-For a particular implementation, checking reachability and safety
-determines what the client can actually observe on that execution.
+witnesses makes the difference observable. The same constructor clauses
+that produce examples also yield resource equations and dependencies.
+These can exclude a second outcome across all finite shapes. An
+execution test then asks which outcomes the implementation reaches.
 
 \section*{Data Availability}
 The accompanying materials include the paired C and \qcp{} examples, the

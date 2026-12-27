@@ -12,16 +12,13 @@ import re
 from dataclasses import replace
 
 from . import auto_definitions as defs
-from . import core
 from . import qcp_import as qcp
 from .auto_definitions import ID, require
-from .auto_parent_evidence import _PARENT_RUNTIME
 from .auto_projection import _CELL
+from .contract_inductive import environment
 from .contract_library import checked_layout
-from .errors import JobError
 from .finite_qcp_terms import numeral, prelude_terms, reduce_term
 from .heap_encoding import Unsupported
-from .predicate_imports import _commands, _provider
 
 _PREFIX = "tespec_ctor_"
 _TAG = _PREFIX + "tag"
@@ -167,147 +164,81 @@ def _literal(xs):
     )
 
 
-def _objects(commands):
-    """Read a first-order sum-of-products signature in declaration order."""
-    types, definitions, selectors = {}, {}, {}
-    reserved = (
-        set(defs.RESERVED)
-        | {"NULL", "addr", "Assertion"}
-        | {"store_" + x for x in _CELL}
-    )
-    visible = set()
-
-    def claim(name):
+def _patterns(d, types):
+    """Check coverage once, before opening any constructor or projecting a guard."""
+    m = re.fullmatch(rf"match ({ID}) with\s*\|?\s*(.*) end", d.body)
+    if not m:
+        return None
+    sort = dict(d.args).get(m[1])
+    require(sort in types, "unknown_pattern_sort")
+    choices = {}
+    for alt in re.split(r"\s*\|\s*(?!->)", m[2].replace("|->", "⇢")):
+        pat, sep, body = alt.partition("=>")
+        fields = pat.split()
         require(
-            name not in reserved and name not in visible,
-            "shadowed_constructor_name:" + name,
+            sep and fields and fields[0] not in choices, "ambiguous_constructor_match"
         )
-        visible.add(name)
+        variables = fields[1:]
+        bound = [x for x in variables if x != "_"]
+        require(
+            fields[0] in types[sort]
+            and len(variables) == len(types[sort][fields[0]])
+            and len(bound) == len(set(bound))
+            and all(
+                re.fullmatch(ID, x)
+                and x not in dict(d.args)
+                and x not in defs.RESERVED | d.visible | {"NULL", "addr"}
+                for x in bound
+            ),
+            "shadowed_constructor_pattern",
+        )
+        choices[fields[0]] = variables, body.strip().replace("⇢", "|->")
+    require(choices.keys() == types[sort].keys(), "partial_constructor_match")
+    return m[1], sort, choices
 
-    for cmd in commands:
-        if re.fullmatch(r"(?:From [\w.]+ )?Require Import [\w. ]+", cmd):
-            required = set(core._coq_required_modules(cmd + "."))
-            require(
-                not visible
-                and required
-                and required <= defs.PRELUDE | {"Coq.Init.Datatypes"},
-                "unknown_constructor_import",
-            )
-            continue
-        if re.fullmatch(
-            r"(?:Import|Export) (?:naive_C_Rules|ListNotations|SetsNotation)|Local Open Scope (?:Z_scope|sac|sets|string|list)",
-            cmd,
-        ):
-            require(not visible, "late_constructor_import")
-            continue
-        if match := re.fullmatch(
-            rf"Inductive ({ID})\s*:\s*(?:Type|Set)\s*:=\s*\|?\s*(.+)", cmd
-        ):
-            ty = match[1]
-            claim(ty)
-            types[ty] = {}
-            for alternative in match[2].split("|"):
-                ctor, sep, decl = alternative.strip().partition(":")
-                ctor = ctor.strip()
-                require(re.fullmatch(ID, ctor), "constructor_not_first_order")
-                claim(ctor)
-                fields = [t.strip() for t in decl.split("->")] if sep else [ty]
-                require(
-                    fields.pop() == ty and all(t == "Z" or t in types for t in fields),
-                    "unsupported_constructor_field",
-                )
-                types[ty][ctor] = fields
-            continue
-        if match := re.fullmatch(
-            rf"Record ({ID})\s*:\s*(?:Type|Set)\s*:=\s*({ID})\s*\{{(.+)\}}", cmd
-        ):
-            ty, ctor, fields = match.groups()
-            claim(ty)
-            claim(ctor)
-            kinds = []
-            for f in fields.rstrip(" ;").split(";"):
-                key, _, kind = map(str.strip, f.partition(":"))
-                require(
-                    re.fullmatch(ID, key) and (kind == "Z" or kind in types),
-                    "unsupported_record_projection",
-                )
-                claim(key)
-                selectors[key] = (ctor, len(kinds))
-                kinds.append(kind)
-            types[ty] = {ctor: kinds}
-            continue
-        m = re.fullmatch(
-            rf"(Definition|Fixpoint) ({ID})\s*((?:\([^()]*\)\s*)+):\s*Assertion\s*:=\s*(.+)",
-            cmd,
-        )
-        require(m, "unsupported_constructor_context:" + cmd[:40])
-        claim(m[2])
-        args = []
-        for header in re.findall(r"\(([^()]*)\)", m[3]):
-            names, _, kind = header.partition(":")
-            kind = kind.strip()
-            require(
-                kind in types or kind in {"Z", "addr"},
-                "unsupported_constructor_parameter",
-            )
-            for name in names.split():
-                require(
-                    re.fullmatch(ID, name) and name not in visible | reserved,
-                    "shadowed_constructor_parameter",
-                )
-                args.append((name, "Z" if kind == "addr" else kind))
-        require(len(dict(args)) == len(args), "duplicate_constructor_parameter")
-        definitions[m[2]] = defs.Definition(
-            tuple(args), "Assertion", m[4], True, m[1] == "Fixpoint", frozenset(visible)
-        )
-    return types, definitions, selectors
+
+def _normalize(d):
+    """Alpha-rename primed locals before using the common assertion reducer."""
+    body = d.body
+    require("tespec_prime_" not in body and "⇢" not in body, "pattern_name_collision")
+    body = re.sub(
+        r"\b([a-zA-Z_]\w*)('+)", lambda m: f"tespec_prime_{len(m[2])}_{m[1]}", body
+    )
+    # Untyped EX binders are checked again at each use as scalar addresses.
+    body = re.sub(r"\bEX\s+([\w ]+?)\s*,", r"EX \1: Z,", body)
+    body = re.sub(r"(?<=:)\s*addr\b", " Z", body)
+    return replace(d, body=body)
 
 
 class _Reducer(defs.Reduction):
     def __init__(self, modules, source, config, layout, record):
-        self.types = {}
-        self.selectors = {}
-        definitions = {}
-        if modules:
-            require(len(modules) == 1, "ambiguous_constructor_context")
-            try:
-                provider = _provider(modules[0], source, config)
-                require(provider and provider[1], "missing_constructor_module")
-                name, path, _ = provider
-                digest = core._sha256(path)
-                commands = _commands(defs.frozen_bytes(path, digest))
-            except JobError as e:
-                raise Unsupported("constructor_context:" + str(e)) from e
-            base = config.qcip_root / "SeparationLogic/SeparationLogic"
-            for file, d in _PARENT_RUNTIME.items():
-                defs.frozen_bytes(base / file, d)
-            code = [" ".join(c.split()) for c in commands]
-            for cmd in code:
-                if cmd.startswith(("From ", "Require Import ")):
-                    for dep in core._coq_required_modules(cmd + "."):
-                        standard = core._runtime_coq_module(dep, config.qcip_root)
-                        actual = core._resolve_source_coq_module(
-                            dep, source, config.qcip_root
-                        )
-                        require(
-                            not actual or actual == standard,
-                            "shadowed_constructor_prelude",
-                        )
-                        if not standard:
-                            require(
-                                not any(
-                                    directory.joinpath(*dep.split("."))
-                                    .with_suffix(".v")
-                                    .exists()
-                                    for directory in config.include_dirs
-                                ),
-                                "shadowed_constructor_prelude",
-                            )
-            self.types, definitions, self.selectors = _objects(code)
-            if any("&(" in d.body for d in definitions.values()):
-                checked_layout(layout, record)
-            record.setdefault("definitions", {})[name] = digest
-        super().__init__(definitions, layout, set(definitions))
+        context = environment(modules, source, config, record)
+        self.types = context.types
+        self.selectors = context.selectors
+        self.aliases = context.aliases
+        self.context = context
+        self.config = config
+        self.record = record
+        self._folds = None
+        self.observe_call = None
+        definitions = {n: _normalize(d) for n, d in context.definitions.items()}
+        if any("&(" in d.body for d in definitions.values()):
+            checked_layout(layout, record)
+        super().__init__(definitions, layout, set(definitions) & context.exported)
+
+    @property
+    def folds(self):
+        if self._folds is None:
+            from .contract_folds import Folds, comparison_evidence
+
+            env = self.context
+            self._folds = Folds(
+                env.pure,
+                env.signatures,
+                sections=env.sections,
+                comparisons=comparison_evidence(env.commands, self.config),
+            )
+        return self._folds
 
     def fresh(self):
         self.serial += 1
@@ -330,12 +261,30 @@ class _Reducer(defs.Reduction):
             )
             arg = value["args"][index]
             return str(arg) if type(arg) is int else arg
+        if parts and parts[0] in self.context.pure and self.folds.has(parts[0]):
+            value = self.folds.apply(
+                parts[0], [self.term(x, env, depth + 1) for x in parts[1:]]
+            )
+            return str(value) if type(value) is int else value
         return super().term(text, env, depth)
+
+    def prop(self, t, env, depth):
+        between = re.fullmatch(
+            r"([^<>]+)\s*<=\s*([^<>]+)\s*<=\s*([^<>]+)", defs.unparen(t)
+        )
+        if between:
+            a, b, c = between.groups()
+            return super().prop(f"({a} <= {b}) /\\ ({b} <= {c})", env, depth)
+        return super().prop(t, env, depth)
 
     def _apply(self, name, values, spatial, depth):
         self.budget(depth)
         d = self.defs[name]
         require(spatial and len(values) == len(d.args), "invalid_predicate_application")
+        if self.observe_call:
+            call = self.observe_call(name, values)
+            if call is not None:
+                return [defs.Branch([], [call], [], True)]
         env = {}
         for (arg, kind), v in zip(d.args, values, strict=True):
             require(
@@ -346,40 +295,24 @@ class _Reducer(defs.Reduction):
             env[arg] = v
         body = d.body
         self.used.add(name)
-        if m := re.fullmatch(rf"match ({ID}) with\s*\|?\s*(.*) end", body):
-            v = env.get(m[1])
-            require(isinstance(v, dict), "unmatched_constructor")
-            choices = {}
-            for alt in re.split(r"\s+\|\s+(?!->)", m[2]):
-                pat, sep, arm = alt.partition("=>")
-                fields = pat.split()
-                require(
-                    sep and fields and fields[0] not in choices,
-                    "ambiguous_constructor_match",
-                )
-                choices[fields[0]] = (fields[1:], arm.strip())
-            require(
-                choices.keys() == self.types[dict(d.args)[m[1]]].keys(),
-                "partial_constructor_match",
+        pattern = _patterns(d, self.types)
+        if pattern:
+            var, _, choices = pattern
+            value = env[var]
+            variables, body = choices[value["ctor"]]
+            env.update(
+                (k, v)
+                for k, v in zip(variables, value["args"], strict=True)
+                if k != "_"
             )
-            variables, body = choices[v["ctor"]]
-            require(
-                len(variables) == len(v["args"])
-                and len(set(variables)) == len(variables)
-                and all(
-                    re.fullmatch(ID, x)
-                    and x not in env
-                    and x not in defs.RESERVED | d.visible | {"NULL", "addr", "_"}
-                    for x in variables
-                ),
-                "shadowed_constructor_pattern",
-            )
-            env.update(zip(variables, v["args"], strict=True))
-        return self.formula(re.sub(r"(?<=:)\s*addr\b", " Z", body), env, depth + 1)
+        return self.formula(body, env, depth + 1)
 
     def formula(self, text, env, depth, lists=frozenset()):
-        if text.strip().startswith("store_"):
-            parts = defs._application_parts(text.strip())
+        t = defs.unparen(text)
+        if t.startswith("store_") and not any(
+            defs.split_operator(t, op) for op in ("**", "&&", "||")
+        ):
+            parts = defs._application_parts(t)
             if len(parts) == 3 and parts[0].removeprefix("store_") in _CELL:
                 p, v = (self.term(x, env, depth + 1) for x in parts[1:])
                 typ = _CELL[parts[0].removeprefix("store_")]
@@ -391,62 +324,159 @@ class _Reducer(defs.Reduction):
         return super().formula(text, env, depth, lists)
 
 
-def _cases(ty, given, red, leaves, info, stack=()):
-    """Choose tags recursively, retaining all scalar leaves symbolically."""
-    require(len(stack) < 32, "constructor_depth_budget")
-    if ty == "Z":
-        if given is None:
-            return [_new_leaf(leaves)]
-        require(type(given) is int, "invalid_constructor_integer")
-        return [given]
-    require(ty in red.types, "unsupported_binding_type:" + ty)
-    if given is not None:
-        require(
-            isinstance(given, dict)
-            and given.keys() == {"ctor", "args"}
-            and isinstance(given["ctor"], str)
-            and given["ctor"] in red.types[ty]
-            and isinstance(given["args"], list)
-            and None not in given["args"],
-            "invalid_constructor_binding",
-        )
-    result = []
-    for name, kinds in red.types[ty].items():
-        if given is not None and given["ctor"] != name:
+def _skeletons(types, root, info):
+    """Least finite approximants of a regular tree grammar.
+
+    Tags are scheduled by height, then round-robin across constructors.
+    Saturation is required for completeness. Integer slots are instantiated
+    only after choosing a whole tree, so identical subtrees do not alias.
+    """
+    seen = set()
+    work = [root]
+    while work:
+        sort = work.pop()
+        if sort in seen or sort == "Z":
             continue
-        if given is None and ty in stack and ty in kinds:
-            info["complete"] = False
-            continue
-        args = given["args"] if given is not None else [None] * len(kinds)
-        require(len(args) == len(kinds), "invalid_constructor_arity")
-        choices = [
-            _cases(t, v, red, leaves, info, stack + (ty,))
-            for t, v in zip(kinds, args, strict=True)
-        ]
-        for fields in itertools.product(*choices):
-            if len(result) >= _LIMIT:
+        require(sort in types, "unsupported_binding_type:" + sort)
+        seen.add(sort)
+        work.extend(t for fields in types[sort].values() for t in fields)
+    current = {s: [] for s in seen}
+    current["Z"] = [None]
+    for level in range(1 + max(3, len(seen) + 1)):
+        following = {"Z": [None]}
+        for sort in sorted(seen):
+            result = following[sort] = current[sort].copy()
+            choices = [
+                itertools.product(*(current[t] for t in fields))
+                for fields in types[sort].values()
+            ]
+            if len(result) == _LIMIT:
                 info["complete"] = False
-                return result
-            result.append({"ctor": name, "args": list(fields)})
-    return result
+                continue
+            for row in itertools.zip_longest(*choices):
+                for tag, fields in zip(types[sort], row, strict=True):
+                    if fields is None or (tag, fields) in result:
+                        continue
+                    if len(result) == _LIMIT:
+                        info["complete"] = False
+                        break
+                    result.append((tag, fields))
+                if len(result) == _LIMIT:
+                    # Exhaustion exactly at the budget may still be complete.
+                    if any(next(it, None) is not None for it in choices):
+                        info["complete"] = False
+                    break
+        if following == current:
+            return current[root]
+        if len(current[root]) >= _LIMIT or (
+            level >= max(3, len(seen)) and current[root]
+        ):
+            break
+        current = following
+    info["complete"] = False
+    return current[root]
 
 
-def _arm(item, tag, values, red, numbers):
+def _cases(ty, given, red, leaves, info):
+    """Materialize a typed value, checking every supplied field recursively."""
+    count = 0
+
+    def instantiate(sort, term, depth):
+        nonlocal count
+        count += 1
+        require(depth <= 32 and count <= 2048, "constructor_depth_budget")
+        if sort == "Z":
+            if given is None:
+                return _new_leaf(leaves)
+            require(type(term) is int, "invalid_constructor_integer")
+            return term
+        if given is None:
+            name, values = term
+        else:
+            require(
+                isinstance(term, dict)
+                and term.keys() == {"ctor", "args"}
+                and isinstance(term["ctor"], str)
+                and isinstance(term["args"], list),
+                "invalid_constructor_binding",
+            )
+            name, values = term["ctor"], term["args"]
+        require(name in red.types.get(sort, {}), "constructor_sort_mismatch")
+        fields = red.types[sort][name]
+        require(len(values) == len(fields), "invalid_constructor_arity")
+        return {
+            "ctor": name,
+            "args": [
+                instantiate(t, x, depth + 1)
+                for t, x in zip(fields, values, strict=True)
+            ],
+        }
+
+    if given is not None:
+        return [instantiate(ty, given, 0)]
+    return [instantiate(ty, x, 0) for x in _skeletons(red.types, ty, info)]
+
+
+def _compute(text, values, red):
+    """Evaluate source-defined applications, preserving scalar expressions."""
+    t = defs.unparen(text.strip())
+    if t in values:
+        return values[t]
+    if re.fullmatch(r"-?\d+", t):
+        return int(t)
+    call = re.fullmatch(rf"({ID}'*)\s*\((.*)\)", t)
+    if (
+        call
+        and call[1] in red.context.exported
+        and call[1] in red.context.pure
+        and red.folds.has(call[1])
+    ):
+        return red.folds.apply(
+            call[1], [_compute(a, values, red) for a in qcp.split_top(call[2])]
+        )
+    return qcp.scalar(t)
+
+
+def _predicate(fact, values, red):
+    if not red.context.pure:
+        return fact
+    pair = defs.split_operator(fact, "==")
+    if pair and any(re.match(rf"{ID}'*\s*\(", t.strip()) for t in pair):
+        a, b = [_compute(t, values, red) for t in pair]
+        require(all(type(v) in (str, int) for v in [a, b]), "nonscalar_fold_equality")
+        return f"({a}) == ({b})"
+    m = re.fullmatch(rf"({ID}'*)\s*\((.*)\)", fact)
+    if m and m[1] in red.context.pure:
+        value = _compute(fact, values, red)
+        require(type(value) in (bool, str), "nonpropositional_fold")
+        if isinstance(value, bool):
+            return "0 == 0" if value else "0 == 1"
+        return str(value)
+    return fact
+
+
+def _arm(item, tag, values, red, numbers, fixed):
+    if red.types and any(d["type"] != "Z" for d in item["exists"]):
+        from .contract_locals import simplify
+
+        red.record["constructor_cover"]["complete"] = False
+        item, values = simplify(item, values, red, fixed)
     part = _part(item)
     names = qcp.existential_names(part)
     require(
         names == [v["symbol"] for v in item["exists"]]
         and not part["local"].strip()
-        and not set(names) & (values.keys() | numbers.keys()),
+        and not set(names) & (values.keys() | numbers.keys() | fixed.keys()),
         "shadowed_constructor_witness",
     )
     subst = {k: _literal(v) for k, v in values.items() if isinstance(v, list)}
     pure = [f"{_TAG} == {tag}"]
+    inputs = values | fixed
     for fact in qcp.split_top(part["pure"], ";"):
         pure.extend(
             _forall(fact, numbers | subst)
             if fact.startswith("forall ")
-            else [_rewrite(fact, subst)]
+            else [_rewrite(_predicate(fact, inputs, red), subst)]
         )
     products = [defs.Branch(pure, [], names, True)]
     for atom in qcp.split_top(part["spatial"], ";"):
@@ -455,7 +485,8 @@ def _arm(item, tag, values, red, numbers):
             for b in products:
                 b.cells.append(_rewrite(atom, subst))
             continue
-        args = [values[a] if a in values else qcp.scalar(a) for a in args]
+        args = [_compute(a, inputs, red) for a in args]
+        args = [str(v) if type(v) is int else v for v in args]
         products = defs.product(products, red.apply(fn, args, True, 1), "**")
     for b in products:
         text = defs.write_branch(b)
@@ -464,10 +495,17 @@ def _arm(item, tag, values, red, numbers):
             "unreduced_constructor",
         )
         extra = [_z(k) for k in b.exists if k not in names]
-        yield {**item, "text": text, "exists": item["exists"] + extra}
+        yield {
+            **item,
+            "text": text,
+            "entry_shape": tag,
+            "exists": item["exists"] + extra,
+        }
 
 
-def build_instances(contract, case, modules, source, config, layout, record):
+def build_instances(
+    contract, case, modules, source, config, layout, record, *, invariants=None
+):
     """Compile sum tags into shared bindings. Return at most one disjunction.
 
     The caller retains an unrestricted residual whenever complete is false.
@@ -494,8 +532,12 @@ def build_instances(contract, case, modules, source, config, layout, record):
         and len({d["name"] for d in contract["with"]}) == len(contract["with"]),
         "ambiguous_constructor_binding",
     )
+    for d in decls:
+        require("->" not in d["type"], "higher_order_binding:" + d["type"])
     info = {"complete": True}
     red = _Reducer(modules, source, config, layout, record)
+    if invariants is not None:
+        invariants.interpret(red, record)
     choices = []
     leaves = []
     args = case.arguments.copy()
@@ -507,6 +549,7 @@ def build_instances(contract, case, modules, source, config, layout, record):
             name not in logic or logic[name] is not None, "invalid_constructor_binding"
         )
         given = logic.pop(name, None)
+        require(ty not in red.context.function_sorts, "function_valued_alias:" + ty)
         if ty.startswith("list("):
             xs = _sequence(ty, given, leaves, contract, d["symbol"], info)
             choices.append([xs])
@@ -523,6 +566,30 @@ def build_instances(contract, case, modules, source, config, layout, record):
                                     args.setdefault(arg["name"], len(xs))
         else:
             choices.append(_cases(ty, given, red, leaves, info))
+    fixed = {
+        d["symbol"]: given[d["name"]]
+        for declarations, given in [(contract["args"], args), (contract["with"], logic)]
+        for d in declarations
+        if d["name"] in given
+    }
+    # A demanded sequence used by a constructor fold may have a statically
+    # known length. A zero vector is one restriction, never a complete type.
+    for decl in contract["with"]:
+        if "".join(decl["type"].split()) != "list(Z)" or decl["name"] in logic:
+            continue
+        for item in contract["require"]:
+            for text in qcp.split_top(_part(item)["spatial"], ";"):
+                op, xs = qcp.call(text)
+                if (
+                    op.endswith(".full")
+                    and op.split(".")[0] in qcp.ARRAYS
+                    and len(xs) == 3
+                    and xs[2] == decl["symbol"]
+                    and xs[1].isdigit()
+                    and int(xs[1]) <= 128
+                ):
+                    logic[decl["name"]] = fixed[decl["symbol"]] = [0] * int(xs[1])
+                    info["complete"] = False
     numbers = {
         d["symbol"]: f"({args[d['name']]})"
         for d in contract["args"]
@@ -530,23 +597,51 @@ def build_instances(contract, case, modules, source, config, layout, record):
     }
     origins = {"require": [], "ensure": []}
     output = {"require": [], "ensure": []}
+    record["constructor_cover"] = info
     templates = {}
     for tag, chosen in enumerate(itertools.product(*choices)):
         if tag >= _LIMIT:
             info["complete"] = False
             break
         assigned = {d["symbol"]: v for d, v in zip(decls, chosen, strict=True)}
-        new = {"require": [], "ensure": []}
-        try:
+
+        def compile_clauses(inputs, bindings, tag=tag):
+            new = {"require": [], "ensure": []}
             for side, branches in new.items():
                 for i, item in enumerate(contract[side]):
                     branches.extend(
-                        (i, v) for v in _arm(item, tag, assigned, red, numbers)
+                        (i, v) for v in _arm(item, tag, inputs, red, numbers, bindings)
                     )
+            return new
+
+        try:
+            new = compile_clauses(assigned, fixed)
         except Unsupported as error:
             info["complete"] = False
             info.setdefault("unresolved", []).append(str(error))
-            continue
+            # Specialize only the primitive inputs of an open comparison.
+            # Equations on the Require arm ensure the displayed witness
+            # and the evaluated fold describe the very same input.
+            if str(error) != "open_comparison":
+                continue
+            anchors = {
+                d["symbol"]: 1
+                for d in contract["args"]
+                if d["symbol"] not in fixed and d["layout"]["kind"] == "basic"
+            }
+            anchors.update({d["symbol"]: 0 for d in leaves})
+            try:
+                concrete = {k: _value(v, anchors) for k, v in assigned.items()}
+                new = compile_clauses(concrete, fixed | anchors)
+                for _, entry in new["require"]:
+                    entry["text"] = entry["text"].replace(
+                        "PROP[",
+                        "PROP[" + "".join(f"{k} == {v}; " for k, v in anchors.items()),
+                        1,
+                    )
+            except Unsupported as err:
+                info["unresolved"].append(str(err))
+                continue
         templates[tag] = {d["name"]: v for d, v in zip(decls, chosen, strict=True)}
         for side, branches in new.items():
             for i, branch in branches:
@@ -555,7 +650,6 @@ def build_instances(contract, case, modules, source, config, layout, record):
     require(templates, (info.get("unresolved") or ["no_constructor_instance"])[0])
     info["shapes"] = len(templates)
     info["leaves"] = len(leaves)
-    record["constructor_cover"] = info
     if red.used:
         record["expanded"] = sorted(red.used)
     output["with"] = (
