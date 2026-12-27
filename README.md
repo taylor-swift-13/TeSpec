@@ -31,6 +31,8 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 这个[声明](examples/contracts/observations.c)要求返回读到的值。Auto 在没有实参和内存的情况下，找到两种返回值相同但终态内容不同的合法结果。详见[规约测试](docs/contract-testing.md)和[逐项实验](regression/qcp-398/contracts.csv)。
 
+[缺陷复核](regression/qcp-398/review/README.md)中，398 条声明有 163 条允许两个输出。6 条声明接受与题面矛盾的返回值，另有 4 条浮点恒等规约在 NaN 输入上无合法出口。[逐条判断依据](regression/qcp-398/review/pairs.csv) · [源断言到判定核心的证明](paper/theory/QCPNames.v)
+
 对有递归谓词或不透明函数的规约，Auto 用已展开的部分寻找见证，用覆盖剩余分支的必要条件排除不可能的观测。两侧都不能决定时返回 `UNKNOWN`。[判定边界](docs/contract-testing.md#为什么只展开一部分也能判定) · [递归谓词分析](docs/contract-testing.md#从递归定义推导必要条件) · [判定证明](paper/theory/ContractBounds.v) · [归纳规则证明](paper/theory/PredicateAnalysis.v) · [多类型归纳关系证明](paper/theory/InductiveRelations.v) · [符号约束证明](paper/theory/SymbolicConstraints.v) · [可判定核心](docs/contract-testing.md#可判定范围) · [准入与判定证明](paper/theory/DecisionCore.v) · [398 条规约的版本对照](regression/qcp-398/README.md)
 
 

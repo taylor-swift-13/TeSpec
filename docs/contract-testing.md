@@ -148,7 +148,14 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 [DecisionCore.v](../paper/theory/DecisionCore.v) 把有限路径查询编译成仿射不等式的布尔组合。在否定号向下分配后，含 n 个语法节点的公式至多产生 2ⁿ 个合取分支。未翻译项在准入时拒绝。[AffineDecision.v](../paper/theory/AffineDecision.v) 对每个合取给出可执行的整数判定器。将整数向量写成 `x=e+2y`，每个低位 e 取 0 或 1。对每行 `a·x≤b`，下一状态的右端为 `⌊(b-a·e)/2⌋`。它的绝对值受初始 `max(|b|,Σ|aᵢ|)` 约束。各行状态数之积给出有限路径上界，末列每个坐标取 0 或 −1。去掉重复状态不影响可达性，因此无须为整数变量指定搜索区间。
 
-`classify_spec` 给出核心外、入口无解、找到见证和排除见证四种结果的充要条件。证明从已分配共享坐标、出口局部坐标和观测位置的路径开始。QCP 前端、归约器和 SMT 实现仍由测试核对。Auto 对准入路径使用整数 SMT，优先尝试能直接提供见证的投影，失败后提交完整公式。有限预算下仍可能超时并返回 UNKNOWN。
+`classify_spec` 给出核心外、入口无解、找到见证和排除见证四种结果的充要条件。Auto 对准入路径使用整数 SMT，优先尝试能直接提供见证的投影，失败后提交完整公式。有限预算下仍可能超时并返回 UNKNOWN。
+
+### 从命名断言到路径
+
+- [名字解析](../paper/theory/QCPNames.v)把参数、With 和局部量映射到最近的声明位置。找不到名字时拒绝翻译。对命名整数项、纯条件和存储操作数，`named_guard` 证明按名求值与编译后的守卫等价。`named_pair_correct` 把空堆标量规约的双返回查询接到判定结果。
+- [作用域与路径](../paper/theory/QCPTranslation.v)用不同的槽位类型区分参数、逻辑值和断言局部量。入口共享，两份出口分别分配存在变量，返回值位于各自出口的首槽。由源赋值构造整数向量，反向按区间读回。分支编号保留观测身份。`translation_correct` 双向连接源查询与路径可满足性。
+- [精确堆](../paper/theory/QCPSpatial.v)将空堆、分离合取、定宽大端存储和未指定内容的权限解释为部分地址映射。对齐商和字节是新鲜见证。`source_exact` 证明它们可引入和消去，`comparison_exact` 区分地址缺失、未初始化和已初始化字节。[组合实例](../paper/theory/QCPInstantiation.v)连接三种查询和判定器。
+- 证明从有限断言语法树开始。源码扫描、外部 QCP 解析器、递归定义的具体导入与展开、Python 降低过程和 SMT 实现仍需另行核对。[语料复核](../regression/qcp-398/review/README.md)对 39 份原始标量声明生成 78 个守卫等价证明与 39 个判定定理实例。其余声明不计入这项证明覆盖。
 
 ### 实现限制
 

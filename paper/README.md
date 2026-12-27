@@ -30,7 +30,7 @@ for both the paper and the standalone PDF.
 - [ContractBounds.v](theory/ContractBounds.v) proves the two directions of
   approximation for entry, membership and two-outcome tests, including
   partial guards, independent exit shapes and projection of observations.
-  The two-heap translation remains a paper proof. The execution development
+  The execution development
   covers reference execution and observation under its stated premises.
 
 - [PredicateAnalysis.v](theory/PredicateAnalysis.v) models positive clauses,
@@ -56,8 +56,18 @@ for both the paper and the standalone PDF.
   proves termination, soundness and completeness. `classify_spec` covers
   unsupported paths, infeasible entries, witnesses and exclusions.
   The executable reference procedure uses the signed search. Auto uses
-  SMT for the same arithmetic fragment with a time limit. The proof starts
-  at the path representation, after coordinate allocation and lowering.
+  SMT for the same arithmetic fragment with a time limit.
+- [QCPNames.v](theory/QCPNames.v) relates named satisfaction to indexed
+  guards and proves a scalar pair theorem. [QCPTranslation.v](theory/QCPTranslation.v)
+  translates scoped finite alternatives into paths. [QCPSpatial.v](theory/QCPSpatial.v)
+  proves allocation and erasure of byte witnesses for typed stores, permissions
+  and separating conjunction, including exact observations of two heaps.
+  [QCPInstantiation.v](theory/QCPInstantiation.v) instantiates the translation.
+  Text parsing, the implementation of unfolding, and SMT solving remain
+  outside the checked compiler.
+- [QCPFloatDomain.v](theory/QCPFloatDomain.v) proves the precise domain
+  of numeric identity using QCP's FloatLib. The [review](../regression/qcp-398/review/README.md)
+  separates pair classification from results for other inputs.
 - [DecisionExamples.v](theory/DecisionExamples.v) executes 19 examples
   including identical guards with distinct observations, unbounded
   coordinates, negative division and empty exit sets.
@@ -80,9 +90,13 @@ bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to compile the six modules once,
-run the examples, replay the proofs with `coqchk`, and check that all 214
-results are closed. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.
+witness differences. The second uses Coq 8.20 to build ten modules,
+run the examples and check 316 closed results. Passing a declaration
+batch directory as its argument also checks 78 guard equivalences
+and 39 instances of the scalar theorem generated from both source and
+exported syntax. Use `bash paper/scripts/check-float-domain.sh /path/to/qcip`
+with a compatible QCIP build for the five additional FloatLib results.
+The scripts run `coqchk` and check the output of `Print Assumptions`. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.
 The full build also checks the older case studies and
 theory receipts, builds three figures, and compiles the paper using pdfLaTeX
 and BibTeX or Tectonic. The evidence audit reads compacted originals from

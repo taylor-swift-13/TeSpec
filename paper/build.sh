@@ -2,6 +2,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 python3 scripts/audit-measurements.py
+python3 scripts/audit-review.py
 python3 scripts/audit-case-studies.py
 python3 scripts/audit-strategy-correspondence.py
 python3 scripts/audit-verified-specification-testing.py

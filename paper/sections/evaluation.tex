@@ -1,23 +1,13 @@
 \section{Evaluation}
 \label{sec:evaluation}
 
-We measure declaration coverage, agreement with a runtime oracle,
-and the effects of replacing callees and loops by specifications.
-
 \subsection{Can proposed outcomes distinguish the contracts?}
-We tested three prototypes with the postconditions in
-Table~\ref{tab:read}. For each we supplied an integer cell at model
-address 4096 containing $v\in\{-2^{31},-1,0,1,7,2^{31}-1\}$.
-We left both $p$ and the logical parameter $v$ for the solver to
-recover. For each input we used the four proposals in the table,
-replacing 7 by $v$ and 8 by $v+1$ (or $v-1$ at the upper bound).
-
-All 72 membership decisions agreed with Table~\ref{tab:read}. $E_1$ admitted only the
-six ordinary reads. $E_2$ also admitted the six changed cells.
-$E_3$ admitted only the six empty footprints. No contract admitted an
-incorrect return with an unchanged cell. Thus an experiment varying
-only return values would have missed the difference between $E_1$
-and $E_2$ on every input. Each query used the declaration alone.
+For each prototype in Table~\ref{tab:read}, we supplied a cell at
+4096 containing $v\in\{-2^{31},-1,0,1,7,2^{31}-1\}$, leaving
+$p$ and $v$ to infer. We replaced 7 and 8 in the four proposals by
+$v$ and $v+1$ (or $v-1$ at the upper bound). All 72 decisions
+agreed with the table. Varying the return alone would have missed
+the difference between $E_1$ and $E_2$ on every input.
 
 \subsection{How often do runtime and logical tests agree?}
 \label{sec:comparison}
@@ -70,25 +60,15 @@ Either & Total & 1,095 & 372 & 38 & 1,505\\
 
 Table~\ref{tab:paired} shows agreement on 1,172 of 1,181 inline
 decisions and 1,311 of 1,320 modular decisions. Both strategies left
-150 inputs open because the argument was a structure passed by value,
-and 29 because the entry heap could not be established. Inlining also
-needed concrete effects for 88 external calls. Modular reasoning
-could use a contract in their place. All 29 faults matched the planned
-diagnostics. The nine disagreements come from five function pairs.
+150 inputs open for structures passed by value and 29 for missing
+entry heaps. Inlining also needed concrete effects for 88 external
+calls. All 29 faults matched the planned diagnostics.
 
-\begin{itemize}
-\item Four inputs overflow signed arithmetic in absolute value, addition,
-or negation. Section~\ref{sec:read-min} describes the negation case.
-\item Three inputs to an increment routine supply uninitialized
-storage. The body reads the old value to compute its successor.
-\item Two tests of a zeroing routine supply uninitialized storage and
-require an initialized zero at exit. The mutant has an empty body.
-Its entry grants write permission but the missing write leaves the
-initialization obligation unsatisfied.
-\end{itemize}
-All nine produced successful runtime exits. The last five cases show
-why separating ownership from initialization matters even when the
-numeric contents of the test storage appear harmless.
+The nine disagreements span five function pairs. Four inputs
+overflow signed arithmetic (Section~\ref{sec:read-min}). Three
+increments read uninitialized storage. Two calls grant write
+permission but the empty body of a zeroing routine never initializes
+the cell. All nine instrumented executions reported success.
 
 \subsection{How many existing contracts can Auto decide?}
 The body-test corpus contains 224 contracts from C verifier examples
@@ -160,27 +140,27 @@ without inputs. In 41 pairs only the
 sign of zero differed. We collapse NaN payloads. Of 44 open
 queries, 15 involved function-valued inputs.
 
+\paragraph{Checks against source annotations}
+For 39 pure integer declarations we read the annotations
+and the exported branches. \rocq{} checked the equivalence of all
+78 pairs of guards under arbitrary valuations. A separate integer query
+reproduced 13 pairs and 26 exclusions. It found no legal input
+without an output in these declarations.
+
 \paragraph{Contribution of predicate analysis}
-Rechecking small models settled nine pairs and made two
-exclusions possible by establishing entry. Removing the rule for
-ordered intervals and recursive splits lost five exclusions.
-Removing array layouts lost four. One contract needed both.
-
-Disabling spatial summaries, pure dependencies and their fold
-evaluations left 324 decisions. Removing only the summaries of
-mutually recursive predicates changed no verdict. Spatial summaries
-excluded eight more cell deletions, six through array layouts.
-
-An ordered permutation fixes the bytes of an integer array at
-a given base. For a linked representation of $[0]$, we found two
-different head addresses. The size equation still applies. With
-eight bytes per node, deleting four bytes from a 24-byte heap
-leaves an impossible size at any depth.
+Without spatial summaries and pure dependencies, 324 queries
+were decided. Rechecking small models settled nine pairs and
+enabled two exclusions by establishing entry. Removing ordered
+intervals lost five exclusions, removing array layouts lost four,
+and one needed both. An ordered permutation fixes the bytes of an
+integer array at a given base. A linked representation of $[0]$
+admitted two heads. At eight bytes per node a 20-byte heap remains
+impossible at any depth.
 
 \paragraph{Existence and uniqueness}
 With fixed inputs, 325 contracts admitted an outcome. Of these,
 105 admitted a pair, 212 allowed at most one outcome per complete
-entry and eight left uniqueness open. A further 30 excluded a pair
+entry and eight left uniqueness open. Another 30 excluded a pair
 while existence remained open.
 
 \paragraph{Changing an observed result}
@@ -193,10 +173,50 @@ Deleting the first cell gave 153 exclusions and 13 open queries.
 These changes exposed 27 contracts permitting multiple outcomes.
 Self-composition found all 27 and 78 others.
 
+\subsection{Which differences expose specification errors?}
+We reviewed the 163 pairs against available task descriptions,
+examples and client requirements. Repeating the experiment preserved all
+398 verdicts but changed 100 witness pairs. We resubmitted both
+outputs of every pair from both runs, fixing the arguments, logical
+values and byte maps. Of 652 proposals, 645 passed. Seven remained open because
+the interface cannot bind NaN payloads. We count declarations, including
+copies of the same exercise.
+
+We classified a missing result constraint as a defect when it
+admitted an answer contradicting a documented requirement. Six
+declarations met this criterion. A dictionary test must
+return false on an empty input. Its contract admits both 0 and 1.
+A second task asks how many bucket loads empty a grid of wells.
+The first example specifies six loads, but the contract admits
+seven as well. The original pair used an empty grid outside the
+stated task domain. We therefore replayed the documented examples
+on nonempty grids in both layouts. Across the two tasks, all 24
+expected answers and all 24 alternatives obtained by flipping one
+bit passed. Changing only the owned footprint failed in every case.
+
+Of the remaining pairs, 60 fit the stated relation, including 41
+signed zeros and six choices of B\'ezout coefficients. Another 39
+varied representations of abstract data. In 46 the assertion
+covered only a limited property such as shape. Twelve needed an
+unstated client requirement. For example, requiring in-place
+sorting eliminated seven of eight outcomes across four declarations.
+
+\paragraph{An empty output set behind a valid pair}
+We also tested whether a legal call can return normally.
+For each of 91 floating-point parameters in 55 declarations we
+tried both zeros, both infinities and NaN, setting other arguments
+to positive zero. Of 455 probes, 285 failed the precondition and
+166 admitted an output. Four identity declarations admitted NaN
+but no return. Using the comparison in \qcp{}'s floating-point
+library, we proved in \rocq{} for both precisions that
+$\exists r.\,\mathsf{eq}(r,x)$ holds exactly when $x$ is
+not NaN. The same comparison permits both signs of zero.
+Thus the pair itself is legitimate. The missing case concerns
+a different input.
+
 \subsection{Which observations reduce to the finite fragment?}
-We applied the finite reduction to the original obligations.
-Table~\ref{tab:size} groups the 394 confirmed inputs by their
-initial number of typed cells.
+Table~\ref{tab:size} groups the 394 confirmed inputs by initial
+number of typed cells.
 
 \begin{table}[t]
 \centering\small
@@ -214,22 +234,14 @@ Cells & Inputs & Inline & Modular\\
 \end{tabular}
 \end{table}
 
-The gap between Auto and the finite checker is largest on
-nonempty heaps. Across the 92 largest inputs, Auto decides 57 modular
-tests. None admits a complete finite reduction. The first obstacles
-are unsupported binder types in 29 tests, loading original goals in
-22, incomplete execution in 14, and extraction budgets in 12.
-Fifteen more require operations outside the translator's language.
-This distribution points to two distinct obstacles. Some instances
-lose finite shape information at a boundary. Others never reach the
-solver because of a missing definition or a budget limit.
+Auto decided 57 of the 92 largest modular tests. None reduced
+completely. The first obstacles were binder types (29), loading
+goals (22), incomplete execution (14), extraction limits (12)
+and unsupported operations (15).
 
-Accounting for original goals matters independently of solver power.
 In 107 modular tests, path diagnostics alone omitted 281 spatial
-obligations, including 12 combinations of pure and spatial goals.
-Recovering the entire set allowed 12 tests to complete the finite
-check. Ten pass and two fail. The others retain a specific obstacle
-even after the checker identifies all required goals.
+obligations. Recovering the full set allowed twelve more finite
+checks to finish, ten positive and two negative.
 
 \paragraph{Costs and budgets}
 On macOS Arm64 we allowed two seconds per SMT query and
@@ -238,8 +250,9 @@ On macOS Arm64 we allowed two seconds per SMT query and
 per unknown length. For residual constraints we also tried small
 integer models and sequences of length at most eight. We reused
 entry checks and exit formulas across observations of one binding.
-With three workers, three declaration batches including controls
-and mutations took 23.7--25.7 seconds and agreed on every verdict.
+With three workers, three batches including controls and mutations
+took 23.7--25.7 seconds. The review run took 31.5 seconds and
+preserved all 2,225 declaration verdicts.
 Fresh solvers reproduced 3,002 satisfiable and 907 unsatisfiable
 queries.
 
@@ -250,15 +263,11 @@ serially, raising three limits to 30 seconds. Two more modular tests
 completed, bringing the total to 335.
 
 \paragraph{Replaying the same obligations}
-To isolate improvements to the translation, we held all 796 batches
-of obligations fixed. We extended the translator to preserve local
-address identities across alternatives, handle additional typed
-cells, and expand bounded integer indices. The resulting
-finite checks completed on 249 inline and 193 modular batches on the
-first attempt. Repeating 19 and 18 timed-out batches serially raised
-the counts to 259 and 203. All previous completions were retained.
-Only one of the 92 larger modular tests now reduced completely.
-In two modular tests, a satisfiable countermodel query refuted an
-abstract obligation while the execution result remained open.
+Holding 796 batches fixed, we added local address identities
+across alternatives, typed cells and bounded indices. Finite checks
+finished on 249 inline and 193 modular batches. Serial retries on
+19 and 18 timeouts raised those counts to 259 and 203. In two
+modular tests a countermodel refuted an abstract obligation
+while the execution remained open.
 These examples illustrate the reachability condition of
 Proposition~\ref{prop:reachable-refutation}.

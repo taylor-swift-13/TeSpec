@@ -5,13 +5,22 @@ here=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
 work=$(mktemp -d "${TMPDIR:-/tmp}/tespec-decision-core.XXXXXXXX")
 trap 'rm -rf "$work"' 0
 trap 'exit 1' HUP INT TERM
+if [ "$#" -eq 1 ]; then
+    python3 "$here/review-source.py" "$1" "$work"
+    cmp "$work/scalar.csv" "$here/../../regression/qcp-398/review/scalar.csv"
+fi
 cd "$work"
-modules="ContractBounds PredicateAnalysis InductiveRelations SymbolicConstraints AffineDecision DecisionCore"
+modules="ContractBounds PredicateAnalysis InductiveRelations SymbolicConstraints AffineDecision DecisionCore QCPTranslation QCPSpatial QCPInstantiation QCPNames"
 for m in $modules DecisionExamples; do
     cp "$here/../theory/$m.v" .
     coqc -q "$m.v" >"$m.log" || { cat "$m.log" >&2; exit 1; }
 done
-coqchk -silent $modules
+if [ -f SourceExamples.v ]; then
+    coqc -q SourceExamples.v
+    coqchk -silent $modules SourceExamples
+else
+    coqchk -silent $modules
+fi
 echo "Require $modules." > Audit.v
 for m in $modules; do
     awk -v module="$m" '
@@ -23,7 +32,13 @@ for m in $modules; do
     ' "$m.v" >> Audit.v
 done
 count=$(grep -c '^Print Assumptions ' Audit.v)
-test "$count" -eq 214 || { echo "Expected 214 theorem names, got $count" >&2; exit 1; }
+test "$count" -eq 316 || { echo "Expected 316 theorem names, got $count" >&2; exit 1; }
+if [ -f SourceExamples.v ]; then
+    echo 'Require SourceExamples.' >> Audit.v
+    awk '$1 == "Example" {print "Print Assumptions SourceExamples." $2 "."}' SourceExamples.v >> Audit.v
+    count=$(grep -c '^Print Assumptions ' Audit.v)
+    test "$count" -eq 433 || exit 1
+fi
 coqc -q Audit.v > audit.log || { cat audit.log >&2; exit 1; }
 awk -v count="$count" '
     $0 != "Closed under the global context" {print; bad=1}

@@ -27,32 +27,40 @@ $(A*B)(h)$ requires $h=h_1\uplus h_2$ with disjoint components satisfying
 $A$ and $B$~\cite{reynolds2002separation}.
 
 
-\begin{proposition}[Reduction of a pair of observations]
+\begin{proposition}[Translation of finite branches]
 \label{prop:pair}
-Consider a contract whose two assertions reduce to finite disjunctions
-of branches with linear integer constraints and typed cells. Suppose
-the reductions preserve the joint denotation, the cells use a common
-layout, and every eliminated witness is determined by a required
-equality or a typed read from a determined address. Then the joint
-encoding is satisfiable exactly when an extension of the supplied
-bindings satisfies \eqref{eq:admit}.
+Consider finite alternatives of affine guards, local integer
+witnesses and separating conjunctions of fixed-width stores or
+permissions. Fix the layout and resolve all names. A satisfying
+assignment to the compiled paths exists exactly when the source
+admits the requested entry, observation or pair.
 \end{proposition}
 \begin{proof}
-Fix a branch for each assertion. An eliminating substitution for
-$x$ uses a term $u$ independent of $x$ such that branch satisfaction
-implies $x=u$. Hence $\exists x.\,B(x)$ is equivalent to $B(u)$.
-For a read, $u$ decodes the bytes at the determined address. Even if
-this read is undefined in the C semantics, the encoding can give
-$u$ a total value since $B(u)$ still requires a readable, initialized
-cell. Induction eliminates any chain of such witnesses.
+Resolve a name to its nearest binder. Induction on the environment
+shows that reading the resulting slot gives the value of the name.
+Concatenate argument, logical and entry-local values with two
+disjoint vectors of exit locals. Projection recovers each component.
+Conversely, any integer vector supplies these valuations. Structural
+induction now preserves terms and guards.
 
-A satisfying heap supplies a graph of owned addresses and observable
-bytes. Conversely, distinct addresses partition each model graph
-into disjoint typed cells. Reading those cells recovers the values
-and the eliminated witnesses. The two graphs share precisely the
-arguments and entry parameters. Disjoining the branch pairs proves
-the claim.
+For a store of width $w$ at $p$, allocate a fresh alignment quotient
+and $w$ byte witnesses. For initialized storage their weighted sum encodes the value
+in big-endian order modulo $256^w$. A permission also allows uninitialized bytes.
+Given a source heap, division and the bytes in the heap supply
+these witnesses. Conversely the bounds, alignment and byte equations
+reconstruct a typed block. At a separating conjunction require
+distinct addresses across blocks. Restricting the graph to each
+operand recovers disjoint heaps whose union is the original heap.
+
+Membership compares the selected graph with the observation.
+Two graphs differ exactly when a binding occurs in only one.
+Indexing alternatives preserves their observations even when
+guards coincide. Select the entry once and the exits independently.
 \end{proof}
+\rocq{} checks name resolution for guards and store operands,
+allocation and erasure of byte witnesses, and compilation of scoped
+alternatives. The source syntax starts after parsing. Recursive
+unfolding needs the separate bounds below.
 
 \input{sections/bounds}
 

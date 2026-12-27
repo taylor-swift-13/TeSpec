@@ -1,22 +1,17 @@
 \section{Discussion}
 \label{sec:discussion}
 
-\paragraph{Which differences matter?}
-A contract for an abstract data type can deliberately hide the
-arrangement of its nodes. Two representations of one value may
-differ at a byte that a client never reads. A client concerned only
-with the result can project the comparison onto the return value.
-Conversely, a client retaining a pointer can care about a write
-that leaves the result unchanged.
+\paragraph{Client requirements}
+An upper bound for three integers need not equal one of them.
+Three declarations named \texttt{max3} leave this choice open.
+Without an independent requirement for the exact maximum, we
+count them among the twelve unresolved cases.
 
 \paragraph{Validity of the measurements}
-The examples and variants share code, and the 398 bindings were used
-during development. Frequencies describe the selected tests. Input size,
-predicate family, and the number of intermediate checks vary together,
-so the decline in finite coverage in Table~\ref{tab:size} cannot be
-attributed to heap size alone. The paired study uses source review to
-align translations. Differences in library definitions, layouts, and
-treatment of undefined behavior can still affect outcomes. The runtime
-observations come from instrumented builds, including adaptations for
-older CN syntax. The comparison uses their observed results, with no
-assumption that another instrumenter or compiler would behave identically.
+The corpus includes related exercises used in development.
+The ten affected declarations represent three recurring problems.
+Review judgments concern the exhibited differences. The five
+floating-point probes per parameter can miss interactions between
+parameters. Heap size covaries with predicate family and number of
+checks. In the paired study, library definitions, layout and
+adaptations of older CN syntax may affect agreement.

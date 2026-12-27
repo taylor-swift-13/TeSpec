@@ -50,13 +50,14 @@ parameters, and initial resources. Each can choose different witnesses
 and own different storage on return. Our checker, \tespec{}, looks for pairs
 in finite unfoldings. It projects both exits onto a shared system
 of shape constraints, byte counts and functional dependencies.
-A syntactic test identifies finite paths with an integer
-decision procedure verified in \rocq{}.
+For finite affine branches we verify the translation and an
+integer decision procedure in \rocq{}.
 Given 398 \qcp{} declarations without implementations, bindings or
 heaps, \tespec{} exhibited a pair for 163 and excluded a pair for
 191. It settled 168 of these 354 queries despite incomplete unfolding.
-With fixed inputs it found 105 contracts admitting multiple outcomes.
-Changing individual recorded values exposed 27 of these.
+Six declarations admit results that contradict documented examples.
+In four others the two results differ only in the sign of zero,
+yet a NaN input leaves no legal result.
 When code is available, symbolic execution supplies observations
 and checks safety. On 1,505 tests paired with CN's Fulminate, inline
 and modular checking decided 1,181 and 1,320 tests. Both disagreed
@@ -77,9 +78,10 @@ Specification testing, symbolic execution, separation logic, proof checking
 \section{Conclusion}
 One implementation can hide a choice its contract leaves open.
 Sharing the entry and separating the exits exposes that choice.
-Across 398 declarations, finite witnesses exhibited 163 such
-choices and the checker ruled out 191. Resource equations and
-dependencies let the test go beyond the shapes it unfolds.
+A second test asks whether each legal input has an output.
+The same floating-point contract illustrates why both questions
+matter. Numeric equality allows both signs of zero and excludes
+every answer at NaN.
 
 \section*{Data Availability}
 The materials include the paired examples, fixed inputs, individual

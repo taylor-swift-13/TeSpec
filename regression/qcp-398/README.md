@@ -4,6 +4,12 @@
 
 每个原编号对应一个源文件、目标函数、原规约和一份固定输入。具名规约按原名称选择。224 条来自外部 sac 示例，174 条来自 [QCIP 示例](../../runtime/qcip/QCP_examples/)。原编号 359、360、361 的目标函数只有声明，已从现行清单移除。回归集与 [CN–QCP 主实验](../../benchmark/cn-qcp/README.md)分开统计。
 
+## 2026-12-27 规约缺陷复核
+
+[复核报告与复现步骤](review/README.md) · [163 条逐项判断](review/pairs.csv) · [16 条算法规约的数学复核](algorithms.md)
+
+冻结下述版本重跑，2,225 个判定全部一致。独立题面样例定位 6 条缺少返回要求的声明。浮点边界测试定位 4 条允许 NaN 输入却无合法出口的恒等规约。两项合计 10 条，涉及 3 类问题。零的符号、系数选择和抽象数据的表示差异单列。
+
 ## 2026-12-27 声明测试与原始 VC 重放
 
 [声明逐题结果](contracts.csv) · [前版与重复实验](declaration-comparison.csv) · [成对见证](variations.json) · [历史入口和出口观测](observations.json) · [冻结 VC 前后对照](projection.csv) · [判定方法](../../docs/contract-testing.md)
