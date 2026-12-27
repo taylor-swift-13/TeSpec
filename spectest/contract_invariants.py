@@ -12,7 +12,8 @@ import z3
 
 from . import auto_definitions as defs
 from . import qcp_import as qcp
-from .heap_encoding import Expressions, Unsupported, boolean, type_info
+from .contract_quotient import guards
+from .heap_encoding import Unsupported, type_info
 
 
 @dataclass(frozen=True)
@@ -94,16 +95,7 @@ class Summary:
         def arm(clauses):
             alternatives = []
             for clause in clauses:
-                parts = []
-                for fact in clause.guard:
-                    parser = Expressions()
-                    try:
-                        term = boolean(parser.parse(fact, env))
-                        if not parser.variables:
-                            parts.append(term)
-                    except Unsupported:
-                        pass
-                alternatives.append(z3.And(parts))
+                alternatives.append(z3.And(list(guards(clause.guard, env))))
             return z3.Or(alternatives)
 
         if self.parameter is None:

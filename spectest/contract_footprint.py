@@ -80,6 +80,17 @@ class Footprint(NamedTuple):
         # With separation, equal cardinality and inclusion imply equality.
         if len(self.addresses) != len(observed):
             return z3.BoolVal(False)
+        # Two dense blocks of equal size can match only at equal bases.
+        if len(observed) >= 8:
+            first = min(observed)
+            base = self.addresses[0]
+            if max(observed) == first + len(observed) - 1 and all(
+                z3.eq(a, z3.simplify(base + i)) for i, a in enumerate(self.addresses)
+            ):
+                return z3.And(
+                    base == first,
+                    *(v == observed[first + i] for i, v in enumerate(self.values)),
+                )
         lookup = None
         terms = []
         for a, v in zip(self.addresses, self.values, strict=True):

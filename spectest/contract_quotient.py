@@ -1,7 +1,7 @@
 """A necessary relation on observable exits, independent of unfolding depth.
 
-Keep equality and functional congruence. Encode the finitely many values of a
-putative witness by integer identifiers (actual integers retain their values).
+Share linear resource and shape equations with functional congruence.
+Encode the finitely many values of a putative witness by integer identifiers (actual integers retain their values).
 An uninterpreted function describes each rigid operator, including each
 exact, value-carrying resource constructor. No injectivity, inversion,
 disjointness or existence is assumed. Unknown resources have no such key.
@@ -14,8 +14,53 @@ import re
 
 import z3
 
+from . import auto_definitions as defs
 from . import qcp_import as qcp
-from .heap_encoding import CONSTANTS, Unsupported, type_info
+from .heap_encoding import CONSTANTS, Expressions, Unsupported, boolean, type_info
+
+
+def _linear(term):
+    """Only ground integer arithmetic and congruence survive guard projection."""
+    if not z3.is_app(term) or not (z3.is_int(term) or z3.is_bool(term)):
+        return False
+    kind = term.decl().kind()
+    if kind == z3.Z3_OP_MUL:
+        if sum(not z3.is_int_value(x) for x in term.children()) > 1:
+            return False
+    elif kind not in {
+        z3.Z3_OP_UNINTERPRETED,
+        z3.Z3_OP_ANUM,
+        z3.Z3_OP_TRUE,
+        z3.Z3_OP_FALSE,
+        z3.Z3_OP_ADD,
+        z3.Z3_OP_SUB,
+        z3.Z3_OP_UMINUS,
+        z3.Z3_OP_ITE,
+        z3.Z3_OP_AND,
+        z3.Z3_OP_OR,
+        z3.Z3_OP_NOT,
+        z3.Z3_OP_IMPLIES,
+        z3.Z3_OP_EQ,
+        z3.Z3_OP_DISTINCT,
+        z3.Z3_OP_LE,
+        z3.Z3_OP_LT,
+        z3.Z3_OP_GE,
+        z3.Z3_OP_GT,
+    }:
+        return False
+    return all(_linear(x) for x in term.children())
+
+
+def guards(facts, env):
+    """Forget an unsupported conjunct as a whole, including its polarity."""
+    for fact in facts:
+        parser = Expressions()
+        try:
+            term = boolean(parser.parse(fact, env))
+            if not parser.variables and _linear(term):
+                yield term
+        except Unsupported:
+            continue
 
 
 class Quotient:
@@ -50,11 +95,23 @@ class Quotient:
         if isinstance(node, ast.UnaryOp) and isinstance(
             node.op, (ast.USub, ast.UAdd, ast.Invert)
         ):
-            return self.apply(("unary", type(node.op)), sub(node.operand))
+            value = sub(node.operand)
+            if isinstance(node.op, ast.USub):
+                return -value
+            if isinstance(node.op, ast.UAdd):
+                return value
+            return self.apply(("unary", type(node.op)), value)
         if isinstance(node, ast.BinOp):
-            return self.apply(
-                ("binary", type(node.op)), sub(node.left), sub(node.right)
-            )
+            x, y = sub(node.left), sub(node.right)
+            if isinstance(node.op, ast.Add):
+                return x + y
+            if isinstance(node.op, ast.Sub):
+                return x - y
+            if isinstance(node.op, ast.Mult) and (
+                z3.is_int_value(x) or z3.is_int_value(y)
+            ):
+                return x * y
+            return self.apply(("binary", type(node.op)), x, y)
         if isinstance(node, ast.Subscript):
             return self.apply("index", sub(node.value), sub(node.slice))
         if isinstance(node, ast.Call) and not node.keywords:
@@ -84,6 +141,13 @@ class Quotient:
     def proposition(self, fact, env):
         # A rigid predicate denotes one truth value per argument tuple.
         # Only an entire top-level literal may contribute a constraint.
+        implication = defs.split_operator(fact, " -> ")
+        if implication:
+            left, right = implication
+            return z3.Implies(
+                self.proposition(defs.unparen(left), env),
+                self.proposition(defs.unparen(right), env),
+            )
         negated = fact.startswith("!") and not fact.startswith("!=")
         root = self.parse(fact[1:] if negated else fact)
         if isinstance(root, ast.Compare) and len(root.ops) == 1 and not negated:
@@ -101,7 +165,7 @@ class Quotient:
                 )
         if isinstance(root, ast.Call):
             value = self.term(root, env)
-            return value == int(not negated)
+            return value != 1 if negated else value == 1
         raise Unsupported("unsupported_abstract_literal")
 
     def atom(self, text, env, constraints):
@@ -165,6 +229,13 @@ class Quotient:
                     else type_info(qcp.ARRAYS[module], 32).size
                 )
                 size = width * length
+                constraints.append(length >= 0)
+                if op in {"full", "seg"} and module in qcp.ARRAYS:
+                    try:
+                        seq = self.term(self.parse(args[-1]), env)
+                        constraints.append(self.length(seq) == length)
+                    except Unsupported:
+                        pass
             except Unsupported:
                 pass
             operands = args
@@ -209,7 +280,7 @@ class Quotient:
                 constraints.append(self.proposition(fact.strip(), env))
             except Unsupported:
                 continue
-        if self.rules is not None:
+        if self.rules is not None and not label.startswith("entry"):
             for tag, inputs, output in self.rules.dependencies(facts):
                 try:
                     args = [self.term(self.parse(t), env) for t in inputs]
@@ -219,9 +290,34 @@ class Quotient:
                     )
                 except Unsupported:
                     continue
+            info = self.rules.context[-1].get("functional_dependencies", {})
+            for a, b in info.get("disjoint", ()):
+                for fact in facts:
+                    pair = defs.split_operator(fact, " -> ")
+                    if not pair:
+                        continue
+                    try:
+                        name, args = qcp.call(defs.unparen(pair[1]))
+                        if name not in (a, b) or {a, b} & env.keys():
+                            continue
+                        values = [self.term(self.parse(x), env) for x in args]
+                        constraints.append(
+                            z3.Or(
+                                self.apply(("application", a), *values) != 1,
+                                self.apply(("application", b), *values) != 1,
+                            )
+                        )
+                    except Unsupported:
+                        continue
         cells = []
         for text in qcp.split_top(part["spatial"], ";"):
             try:
+                if "&(" in text and self.rules:
+                    from .contract_library import checked_layout
+                    from .contract_terms import _fields
+
+                    checked_layout(self.rules.layout, self.rules.context[-1])
+                    text = _fields(text, self.rules.layout)
                 cells.append(self.atom(text, env, constraints))
             except Unsupported:
                 cells.append((None, None, 0, 0))
@@ -233,16 +329,45 @@ class Quotient:
         constraints.append(
             count == lower if all(c[1] is not None for c in cells) else count >= lower
         )
-        constraints.append(initialized >= sum(c[3] for c in cells))
+        constraints.extend(
+            [initialized >= sum(c[3] for c in cells), initialized <= count]
+        )
         return z3.And(constraints)
 
-    def necessary(self, contract, vary, outcome, after):
+    def entry(self, item, before=None, label="entry"):
+        """One admissible input, in the same algebra as every exit."""
+        count, init = z3.Ints(label + "::bytes " + label + "::initialized")
+        cond = self.branch(
+            item, label, None, None, None, z3.Int(label + "::heap"), count, init
+        )
+        if before is not None:
+            cond = z3.And(
+                cond, count == len(before), init == sum(v >= 0 for v in before.values())
+            )
+        return cond
+
+    def necessary(self, contract, vary, outcome, after, *, before=None, assumptions=()):
         outputs = []
         conditions = [
             self.length(self.shared[n]) == len(xs)
             for n, xs in self.lists.items()
             if xs is not None
         ]
+        conditions.extend(assumptions)
+        entries = []
+        require = contract.get("require", [])
+        if self.rules is not None:
+            self.rules.entry_facts = []
+        for i, item in enumerate(require):
+            try:
+                entries.append(self.entry(item, before, "entry" + str(i)))
+                if self.rules is not None and len(require) == 1 and not item["exists"]:
+                    (part,) = qcp.assertion_parts(item["text"])
+                    self.rules.entry_facts = qcp.split_top(part["pure"], ";")
+            except (Unsupported, ValueError, RecursionError):
+                entries.append(z3.BoolVal(True))
+        if entries:
+            conditions.append(z3.Or(entries))
         for copy in range(2 if vary else 1):
             value, heap, count = z3.Ints(f"o{copy}::ret o{copy}::heap o{copy}::bytes")
             initialized = z3.Int(f"o{copy}::initialized")
@@ -280,4 +405,11 @@ class Quotient:
                     x != y if vary != "return" else False,
                 )
             )
+        if self.rules is not None and hasattr(self.rules, "context"):
+            self.rules.context[-1]["symbolic_constraints"] = {
+                "entries": len(entries),
+                "outputs": len(outputs),
+                "operators": len(self.functions),
+                "shared": len(self.shared),
+            }
         return z3.And(conditions)

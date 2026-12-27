@@ -12,7 +12,8 @@ import z3
 
 from . import qcp_import as qcp
 from .auto_definitions import require
-from .heap_encoding import Expressions, Unsupported, boolean, type_info
+from .contract_quotient import guards
+from .heap_encoding import Unsupported, type_info
 
 
 @dataclass(frozen=True)
@@ -99,14 +100,7 @@ class Relation:
                     if row.children
                     else size == row.width,
                 ]
-                for fact in row.guard:
-                    parser = Expressions()
-                    try:
-                        guard = boolean(parser.parse(fact, env))
-                    except Unsupported:
-                        continue
-                    if not parser.variables:
-                        facts.append(guard)
+                facts.extend(guards(row.guard, env))
                 alternatives.append(z3.And(facts))
         constraints.append(z3.Or(alternatives))
         key = quotient.apply(("definition", name), *args) if self.rigid else None

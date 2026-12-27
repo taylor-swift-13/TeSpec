@@ -132,6 +132,13 @@ def one(task):
             item["unbound_relations"] = len(result.get("inductive_relations", {}))
             item["unbound_product_arrays"] = len(result.get("product_arrays", {}))
             item["unbound_obstacle"] = obstacle(result)
+            item["unbound_ground_checks"] = result.get("finite_models", {}).get(
+                "checked", 0
+            )
+            item["unbound_order_keys"] = len(result.get("ordered_dependencies", ()))
+            item["unbound_operators"] = result.get("symbolic_constraints", {}).get(
+                "operators", 0
+            )
             info = result.get("functional_dependencies", {})
             item["unbound_folds"] = len(result.get("predicate_invariants", {}))
             item["unbound_dependencies"] = len(info.get("rules", ())) + len(

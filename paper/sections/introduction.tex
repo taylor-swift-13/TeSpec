@@ -14,19 +14,15 @@ Even an exhaustive test of that implementation would miss the difference.
 A client relying on $E_2$ can use the result but has no assurance about
 the value left in the cell.
 
-One example separates the contracts. Start with $p\mapsto 7$, return 7,
-and propose leaving 8 in the cell. The first contract rejects this
-behavior. The second admits it. A programmer can pose this question as
-soon as the interface exists. Later, when a body becomes available,
-the same programmer will want to know whether its computations are safe
-and what the contract says about the outcomes it produces.
+Start with $p\mapsto 7$, return 7, and propose leaving 8 in the
+cell. The first contract rejects this behavior. The second admits
+it. We can run this test as soon as the interface exists.
 
-The two questions call for different evidence. A test of a declaration
-asks about membership in a relation on values and resources. A test of
-code must also establish how a particular observation arose. A false
-assertion about a state that the body cannot reach gives little help
-in debugging the code. Conversely, a test restricted to reachable states
-cannot expose all the behavior a weak contract permits.
+A declaration test asks whether a relation on values and resources
+admits the proposal. A test of code must also establish how the
+observation arose. A failed assertion at an unreachable state
+gives little help in debugging. Yet restricting tests to reachable
+states can hide a weak contract.
 
 Separation logic~\cite{reynolds2002separation} makes both questions
 particularly interesting for C. A test needs to account for footprint,
@@ -61,7 +57,8 @@ independent shapes. One address suffices to witness a difference in
 ownership, initialization, or contents.
 \item We use the same constructor clauses to build finite witnesses and
 to infer shape, resource and dependency constraints across mutually
-recursive predicates. We prove when they exclude every pair.
+recursive predicates. We show how to eliminate the shared functions
+and when the resulting constraints decide the query.
 \item We connect declaration tests to inline and modular observations
 of C programs. We evaluate both forms of testing on 398 contracts and
 compare body tests with runtime checks on 259 pairs of functions.

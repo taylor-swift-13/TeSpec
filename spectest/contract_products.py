@@ -136,6 +136,7 @@ def _visible(commands):
 
 class Products:
     def __init__(self):
+        self.permutation_scopes = set()
         self.types = {}
         self.pairs = set()
         self.selectors = {}
@@ -149,6 +150,11 @@ class Products:
     def declare(self, commands, scope="", *, records_only=False):
         integers = False
         for c in _visible(commands):
+            if "Require Import " in c and set(core._coq_required_modules(c + ".")) & {
+                "Permutation",
+                "Coq.Sorting.Permutation",
+            }:
+                self.permutation_scopes.add(scope)
             if records_only and not c.startswith("Record "):
                 continue
             if c.startswith("Module "):
@@ -530,8 +536,11 @@ class Products:
                 m and m[1] not in env and m[1] not in _PRIMITIVES,
                 "nonfirstorder_product_witness",
             )
+            # Try witnesses of a guarded index without inferring a negative
+            # answer on exhaustion. Retain the list case for structural folds.
+            witnesses = range(8) if re.match(rf".+? <= {m[1]} <", m[2]) else ([],)
             require(
-                self.eval(m[2], env | {m[1]: []}, scope) is True,
+                any(self.eval(m[2], env | {m[1]: x}, scope) is True for x in witnesses),
                 "unresolved_product_existential",
             )
             return True
@@ -559,6 +568,18 @@ class Products:
                 if connective == "/\\" and not left:
                     return False
                 return sub(" ".join(parts[i + 1 :])) is True
+        if parts[:1] == ["~"]:
+            answer = sub(" ".join(parts[1:]))
+            require(type(answer) is bool, "non_boolean_negation")
+            return not answer
+        if parts[:1] == ["@Permutation"] and len(parts) == 4:
+            require(
+                scope in self.permutation_scopes
+                and self.aliases.get(parts[1], parts[1]) in self.types,
+                "unverified_product_permutation",
+            )
+            left, right = (_list(sub(x)) for x in parts[2:])
+            return Counter(self.identity(left)) == Counter(self.identity(right))
         tests = [i for i, p in enumerate(parts) if p in _CMP]
         if tests:
             require(
@@ -810,6 +831,11 @@ def _term(lib, text, env):
             if node.id in {"INT_MAX", "INT_MIN", "UINT_MAX"}:
                 return CONSTANTS[node.id]
             return env[node.id] if node.id in env else lib.apply(node.id, [])
+        if isinstance(node, ast.Subscript):
+            seq = _list(evaluate(node.value))
+            i = _integer(evaluate(node.slice))
+            require(0 <= i < len(seq), "assignment_index")
+            return seq[i]
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
             return -_integer(evaluate(node.operand))
         op = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul}
@@ -948,36 +974,54 @@ def _exits(lib, contract, env, info):
         if ty.startswith("list("):
             typed.setdefault(ty, env[d["symbol"]])
     local = {}
+    numeric = set()
     for d in item["exists"]:
         ty = "".join(d["type"].split())
         name = d["symbol"]
         require(
-            ty in typed
+            (ty in typed or ty == "Z")
             and name not in env
             and name != result
             and name not in _PRIMITIVES,
             "unresolved_product_local:" + name,
         )
-        _unique(local, name, typed[ty])
-    returns = [None]
+        if ty == "Z":
+            numeric.add(name)
+            _unique(local, name, None)
+        else:
+            _unique(local, name, typed[ty])
     if result:
         require(
             contract["return_binder"] and result == contract["return_binder"]["symbol"],
             "unbound_product_return",
         )
-        returns = range(min(8, 1 + max(map(len, local.values()))))
+    # Enumerate all coordinates of a single restricted output together.
+    # Only retain conjunctions satisfying the original postcondition.
+    indices = range(min(8, 1 + max((len(xs) for xs in typed.values()), default=1)))
+    axes = {}
+    for name, xs in local.items():
+        if name in numeric:
+            axes[name] = indices
+        elif numeric and 1 < len(xs) <= 5:
+            axes[name] = list(
+                map(list, itertools.islice(itertools.permutations(xs), 8))
+            )
+        else:
+            axes[name] = [xs]
+    if result:
+        axes[result] = indices
     outputs = []
-    for r in returns:
-        trial = env | local
-        if r is not None:
-            trial[result] = r
+    for row in itertools.islice(itertools.product(*axes.values()), 128):
+        trial = env | dict(zip(axes, row, strict=True))
         try:
             specialized = _specialize(lib, item, trial, result, locals_=local)
         except Unsupported as exc:
             info.setdefault("unresolved", []).append(str(exc))
             continue
-        if specialized != _BOTTOM:
+        if specialized != _BOTTOM and specialized not in outputs:
             outputs.append(specialized)
+            if len(outputs) >= 8:
+                break
     require(outputs, "no_product_exit_instance")
     return outputs
 
@@ -1008,6 +1052,14 @@ def _scalars(contract, case):
                 *(z3.And(x >= 0, x < len(active)) for x in active),
                 *(x == 0 for x in sym.values() if x not in active),
             ]
+        )
+    if any(d["type"] == "Z" for d in contract["ensure"][0].get("exists", [])):
+        choices.insert(
+            0,
+            [
+                z3.Or([x == 2 for x in sym.values()]),
+                *[z3.And(x >= 0, x <= 2) for x in sym.values()],
+            ],
         )
     choices.extend([[x == 0 for x in sym.values()], []])
     require(

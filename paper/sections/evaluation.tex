@@ -140,56 +140,55 @@ Partial rows count decisions with a nonempty set of residual guards.}
 \toprule
 Input & Reduction & Pair & At most one & Total\\
 \midrule
-None & Complete & 73 & 112 & 185\\
- & Partial & 78 & 71 & 149\\
- & Decided & 151 & 183 & 334\\
+None & Complete & 73 & 113 & 186\\
+ & Partial & 90 & 78 & 168\\
+ & Decided & 163 & 191 & 354\\
 \midrule
-Fixed & Complete & 82 & 198 & 280\\
- & Partial & 17 & 36 & 53\\
- & Decided & 99 & 234 & 333\\
+Fixed & Complete & 82 & 199 & 281\\
+ & Partial & 23 & 43 & 66\\
+ & Decided & 105 & 242 & 347\\
 \bottomrule
 \end{tabular}
 \end{table}
-Without a body, input or heap, 185 decisions used a complete
-reduction and 149 had residual guards (Table~\ref{tab:bounds}).
-Of 64 open queries, 15 involved function-valued inputs and 16
-required symbolic bounds or lengths beyond the reduction.
+Without a body, input or heap, 186 decisions used a complete
+reduction and 168 had residual guards (Table~\ref{tab:bounds}).
+Of the 44 open queries, 15 involved function-valued inputs,
+ten other unsupported bindings and five polymorphic contracts.
 In 41 pairs the only difference was the sign of a floating-point
 zero. We distinguish these zeros and collapse NaN payloads.
 
 \paragraph{Contribution of predicate analysis}
-With constructor search and budgets fixed, disabling spatial
-summaries, pure dependencies and their fold evaluation left 314
-decisions. Restoring pure analysis recovered six pairs and eleven
-exclusions. Element layouts for arrays of records ruled out three
-more pairs. Removing only the summaries of mutually recursive
-predicates changed no verdict. On the cell deletion tests, spatial
-summaries ruled out eight additional proposals, six through array
-layouts.
+Rechecking small models settled nine pairs and made two
+exclusions possible by establishing entry. Removing the rule for
+ordered intervals and recursive splits lost five exclusions.
+Removing array layouts lost four. One contract needed both.
 
-Sorting illustrates the distinction. An ordered permutation
-fixes all bytes in an integer array at a given base. A linked
-representation leaves the addresses open. One witness pair used the same singleton input $[0]$ and
-returned different head addresses. The resource equation still
-applies. Each node owns eight bytes, so removing a four-byte cell
-from a recorded 24-byte heap leaves 20 bytes, a size impossible at
-\emph{any} depth.
+Disabling spatial summaries, pure dependencies and their fold
+evaluations left 324 decisions. Removing only the summaries of
+mutually recursive predicates changed no verdict. Spatial summaries
+excluded eight more cell deletions, six through array layouts.
+
+An ordered permutation fixes the bytes of an integer array at
+a given base. For a linked representation of $[0]$, we found two
+different head addresses. The size equation still applies. With
+eight bytes per node, deleting four bytes from a 24-byte heap
+leaves an impossible size at any depth.
 
 \paragraph{Existence and uniqueness}
-With fixed inputs, 308 contracts admitted an outcome. Of these,
-99 admitted a pair, 204 allowed at most one outcome per complete
-entry and five left uniqueness open. A further 30 excluded a pair
+With fixed inputs, 325 contracts admitted an outcome. Of these,
+105 admitted a pair, 212 allowed at most one outcome per complete
+entry and eight left uniqueness open. A further 30 excluded a pair
 while existence remained open.
 
 \paragraph{Changing an observed result}
-Of 394 recorded outcomes, the checker admitted 301, rejected the
-six that failed inline, and left 87 open. On admitted outcomes,
+Of 394 recorded outcomes, the checker admitted 317, rejected the
+six that failed inline, and left 71 open. On admitted outcomes,
 flipping the low bit of an integer return produced 15 admissions,
-120 exclusions and 19 open queries. Flipping that bit in the
-lowest-addressed integer cell produced 14, 116 and 20, respectively.
-Deleting the first cell gave 134 exclusions and 16 open queries.
+125 exclusions and 26 open queries. Flipping that bit in the
+lowest-addressed integer cell produced 14, 119 and 33, respectively.
+Deleting the first cell gave 153 exclusions and 13 open queries.
 These changes exposed 27 contracts permitting multiple outcomes.
-Self-composition found all 27 and 72 others.
+Self-composition found all 27 and 78 others.
 
 \subsection{Which observations reduce to the finite fragment?}
 We repeated the check using only the finite reduction on the original
@@ -232,14 +231,16 @@ check. Ten pass and two fail. The others retain a specific obstacle
 even after the checker identifies all required goals.
 
 \paragraph{Costs and budgets}
-We used macOS on Arm64, Z3 with two seconds per SMT query and
-20 seconds for \rocq{}. Declaration tests used three workers.
-We expanded up to 128 elements per list and 512 bytes per endpoint.
-Each endpoint allowed 64 reduction attempts, trying up to four
-assignments per unresolved length. Three batches including the
-controlled examples and mutations took 33.6--39.8 seconds each.
-All three runs agreed on every verdict. Fresh solver instances
-reproduced 2,925 satisfiable and 872 unsatisfiable queries.
+On macOS Arm64 we allowed two seconds per SMT query and
+20 seconds for \rocq{}. Each endpoint allowed 512 bytes,
+128 elements per list and 64 reductions with up to four choices
+per unknown length. For residual constraints we also tried small
+integer models and sequences of length at most eight. We reused
+entry checks and exit formulas across observations of one binding.
+With three workers, three declaration batches including controls
+and mutations took 31.9--33.5 seconds and agreed on every verdict.
+Fresh solvers reproduced 3,002 satisfiable and 907 unsatisfiable
+queries.
 
 Paired executions used a 30-second limit. Fixed-input executions
 usually used six seconds. With five workers per strategy, inlining

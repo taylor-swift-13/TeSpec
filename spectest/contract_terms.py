@@ -116,7 +116,44 @@ def _local_lists(red, item, part, lists):
     return result, finite
 
 
+def _shape_equalities(text, part, item, lists):
+    """A concrete spine fixes the extent existential of a full resource.
+
+    Retain the implied equality so shared scalar occurrences, including
+    any stores of the length itself, still constrain the same witness.
+    """
+    local = {d["symbol"] for d in item.get("exists", []) if d["type"] == "Z"}
+    if not local or not lists:
+        return text
+    atoms = qcp_import.split_top(part["spatial"], ";")
+    extra = []
+    for i, t in enumerate(atoms):
+        op, args = qcp_import.call(t)
+        if (
+            op in {k + ".full" for k in qcp_import.ARRAYS}
+            and len(args) == 3
+            and args[1] in local
+            and lists.get(args[2]) is not None
+        ):
+            length = len(lists[args[2]])
+            extra.append(f"{args[1]} == {length}")
+            atoms[i] = f"{op}({args[0]}, {length}, {args[2]})"
+    if not extra:
+        return text
+    pure = qcp_import.split_top(part["pure"], ";") + extra
+    return (
+        text[: part.start("pure")]
+        + "; ".join(pure)
+        + text[part.end("pure") : part.start("spatial")]
+        + "; ".join(atoms)
+        + text[part.end("spatial") :]
+    )
+
+
 class Terms:
+    ground_models = True
+    order_dependencies = True
+
     def __init__(self, layout, modules, source, config, record):
         self.layout = layout
         self.context = (modules, source, config, record)
@@ -125,6 +162,7 @@ class Terms:
         self.invariants = Invariants(self)
         self._rules = None
         self._integers = {}
+        self.entry_facts = []
 
     def integer(self, name):
         if name not in self._integers:
@@ -151,10 +189,26 @@ class Terms:
                             args[output],
                         )
                     )
+        if self.order_dependencies and len(facts) > 1 and self.context[0]:
+            from .contract_order import order_keys
+
+            result.extend(order_keys(self, facts))
         return result
 
     def pure(self, text, lists):
         """Exact finite images of verified folds, including multiplicities."""
+        if "sum(" in text and self.context[0]:
+            self.dependencies([text])
+            info = self.context[-1].get("functional_dependencies", {})
+            if info.get("integer_sum"):
+
+                def expand(m):
+                    xs = lists.get(m[1])
+                    if xs is None:
+                        return m[0]
+                    return "(" + " + ".join(["0"] + [f"({x})" for x in xs]) + ")"
+
+                text = re.sub(r"(?<![\w.])sum\((\w+)\)", expand, text)
         try:
             return pure_terms(text, lists)
         except Unsupported as error:
@@ -221,7 +275,7 @@ class Terms:
         if not any(
             n not in ("store", "has_permission") and "." not in n for n in names
         ):
-            return text
+            return _shape_equalities(text, part, item, lists)
         red = self.library().branch(self.lengths)
         if "tespec_auto_local_" in text:
             raise Unsupported("generated_binder_collision")

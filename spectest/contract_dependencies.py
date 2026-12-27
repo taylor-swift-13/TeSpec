@@ -344,14 +344,55 @@ def _step(rel, helpers):
                 helpers[rel.name, j] = reverse
 
 
+def _dual(rel):
+    """A witness with a comparison contradicts its universal strict dual."""
+    head = re.fullmatch(r"(exists|forall) ([\w ]+), (.+)", rel.body)
+    if not head:
+        return
+    existential = head[1] == "exists"
+    fields = head[2].split()
+    if not fields or set(fields) & set(rel.args) or len(set(fields)) != len(fields):
+        return
+    parts = defs.split_operator(head[3], " /\\ " if existential else " -> ")
+    if not parts:
+        return
+    guard, comparison = parts
+    args = _application_parts(guard)
+    if (
+        not args
+        or not re.fullmatch(_ID, args[0])
+        or any(not re.fullmatch(r"\w+|\([\w ]+\)", a) for a in args[1:])
+    ):
+        return
+    cmp = re.fullmatch(r"(\w+) (<=|<|>|>=) (\w+)", comparison)
+    if not cmp:
+        return
+    a, op, b = cmp.groups()
+    if op in {">", ">="}:
+        a, b, op = b, a, _ORDER[op]
+    if not existential:
+        a, b, op = b, a, ("<" if op == "<=" else "<=")
+    return (
+        tuple(rel.args),
+        tuple(rel.types),
+        tuple(fields),
+        guard,
+        a,
+        op,
+        b,
+    ), existential
+
+
 def _interpret(commands, info, known):
     helpers = {}
     local = {}
     scope = None
+    duals = {}
     for command, prelude in commands:
         # A new import can change the resolution of an unqualified helper.
         # Keep facts about its declaration but stop composing through it.
         if prelude != scope:
+            duals.clear()
             helpers.clear()
             local.clear()
             scope = prelude
@@ -373,6 +414,13 @@ def _interpret(commands, info, known):
             continue
         if set(rel.args) & known.keys() or rel.name in rel.args:
             continue
+        if dual := _dual(rel):
+            key, polarity = dual
+            if (key, not polarity) in duals:
+                info.setdefault("disjoint", []).append(
+                    [duals[key, not polarity], rel.name]
+                )
+            duals[key, polarity] = rel.name
         for (inputs, i), rule in _infer(rel, local, prelude):
             local.setdefault(rel.name, []).append((inputs, i))
             known[rel.name] = local[rel.name]
@@ -429,7 +477,10 @@ def infer_dependencies(modules, source, config, record):
                         else:
                             _prelude(name, source, config, receipts)
                         if name == "AUXLib.ListLib":
-                            defs.require(not declared, "late_dependency_prelude")
+                            defs.require(
+                                not declared or name in prelude,
+                                "late_dependency_prelude",
+                            )
                         prelude.add(name)
                 elif tag == "name":
                     defs.require(
@@ -468,6 +519,8 @@ def infer_dependencies(modules, source, config, record):
     except (core.JobError, ValueError, OSError, RecursionError) as exc:
         record["dependency_error"] = str(exc)
         return {}
+    if "sum" not in seen and "AUXLib.ListLib" in info["definitions"]:
+        info["integer_sum"] = True
     record["functional_dependencies"] = info
     return known
 

@@ -1,128 +1,143 @@
 \subsection{Deciding a declaration from partial reductions}
 \label{sec:bounds}
-Write $i=(\rho,h_0)$ for a complete entry and $o=(r,h_1)$ for an outcome.
-For contracts $C$ and $C'$ write $C\preceq C'$ when, for every $i$,
-$R_C(i)$ implies $R_{C'}(i)$ and, at each such admissible entry,
-$E_C(i,o)$ implies $E_{C'}(i,o)$ for every $o$. Restricting the second
-implication to entries satisfying $R_C$ lets the checker use a length
-derived from the precondition when reducing the postcondition.
+Write $i=(\rho,h_0)$ for a complete entry and $o=(r,h_1)$ for an
+outcome. Write $C\preceq C'$ if $R_C(i)$ implies $R_{C'}(i)$ and,
+whenever $R_C(i)$ holds, $E_C(i,o)$ implies $E_{C'}(i,o)$ for every
+$o$. The entry premise lets us use a length derived from the
+precondition to reduce the postcondition.
 
 \begin{theorem}[Bounds for declaration tests]
 \label{thm:bounds}
-Fix the input constraints and let $Q$ ask for an entry, an outcome
+Fix the input constraints. Let $Q$ ask for an entry, an outcome
 matching a partial observation, or two distinguishable outcomes at
 one entry. If $L\preceq C\preceq U$, then
 \[
   Q(L)\ \Longrightarrow\ Q(C)\ \Longrightarrow\ Q(U).
 \]
-A witness for $L$ survives any enlargement of $L$ within these bounds.
-Exclusion by $U$ survives any restriction of $U$ within them.
 \end{theorem}
 \begin{proof}
-For either inclusion, keep the witnessing entry. The first implication
-preserves its admissibility. Apply the second implication once for
-membership and twice for a distinguishing pair, keeping the same
-outcomes. The observation and the comparison therefore retain their
-truth values. This also proves the refinement claims.
+For each inclusion, keep the witnessing entry. The definition
+preserves its admissibility. Apply the exit implication once for
+membership and twice for a pair. Keeping the outcomes preserves
+both the observation and the comparison.
 \end{proof}
 
 \paragraph{Which pairs to compare}
-Let $E_s(i,o)$ restrict $E$ to a shape $s$, such as a length for an
+Let $E_s(i,o)$ restrict $E$ to a shape $s$, such as the length of an
 existential list. For a finite set $S$, comparing two outcomes of
-$\bigvee_{s\in S} E_s$ requires all pairs in $S\times S$. Each copy
-chooses its own shape at the shared entry. Comparing each shape only
-with itself misses a contract that returns 0 for one choice of witness
-and 1 for another. Distributing the two disjunctions proves this
-factorization even when shapes overlap. If every permitted outcome
-at each admissible entry fits some shape in $S$, the restriction is
-exact. \rocq{} checks these results, Theorem~\ref{thm:bounds}, and the
-finite comparison of heaps. The latter needs only the union of the two
-exact footprints since every address outside it is absent from both.
+$\bigvee_{s\in S}E_s$ distributes over $S\times S$. Comparing only
+equal shapes would miss a contract that returns 0 for an empty
+witness and 1 for a nonempty one. This reduction is exact if $S$
+covers all outcomes at each admissible entry. The heap comparison
+only needs the union of the two footprints because all other
+addresses are absent from both.
 
-\paragraph{Covering the remaining cases}
-Let $K$ encode the query over retained branches. When specializing
-an integer $n$ to values in $V$ under guard $g$, the checker records
-$g\land\bigwedge_{v\in V} (n\ne v)$ for the remainder. A failed reduction
-or exhausted search budget retains the whole outstanding guard. Let
-$G$ disjoin the recorded guards and let
-$N$ express necessary conditions on the observations. Every witness
-either satisfies $K$ or uses an omitted case, so
-$K\lor(G\land N)$ bounds the query from above. For a heap described by
-$a\mapsto_{\mathtt{int}}v * P(x)$ with opaque $P$, the four known bytes
-give a lower bound on the size of the footprint. Equating its size to
-four would silently force $P$ to own nothing.
+\paragraph{Covering omitted cases}
+Let $K$ encode the query on retained branches. When specializing
+$n$ to values in $V$ under guard $g$, the checker records
+$g\land\bigwedge_{v\in V}(n\ne v)$ for the remainder. A failed
+reduction retains the whole outstanding guard. Let $G$ disjoin
+these guards, including omissions on either side of a comparison.
+If every witness projects to a solution of a necessary condition
+$N$, then $K\lor(G\land N)$ bounds the query from above. For $N$
+we use the original clauses, so a length chosen in $K$ never
+constrains an omitted branch.
 
-\paragraph{Inferring the necessary conditions}
-Treat a ground predicate instance, including its owned heap, as a
-fact $x$. A clause $c(x,D)$ fixes the local cells and guards and
-lists the recursive calls $D$. Its one-step operator is
+\paragraph{One unfolding per constructor}
+A ground fact includes a predicate, its arguments and its owned
+heap. A clause $c(x,J)$ establishes fact $x$ from local guards,
+stores and a list of calls $J$. The semantics of mutually recursive
+predicates is the least fixed point of
 \[
- F(X)=\{x\mid\exists D.\ c(x,D)\land D\subseteq X\}.
+ F(X)=\{x\mid\exists J.\ c(x,J)\land\forall y\in J.\ y\in X\}.
 \]
-We interpret a recursive definition as $\mu F$. Abstract
-interpretation~\cite{cousot1977abstract} lets us combine facts about
-one unfolding with dependencies between two unfoldings.
+For each constructor of the structural argument, we open the
+clause with fresh fields and suspend calls on direct subterms.
+The same rows support finite evaluation by substitution and
+abstract interpretation~\cite{cousot1977abstract} by induction.
 
 \begin{proposition}[Constructor summaries]
-A property $P$ closed under every clause holds of $\mu F$.
-Suppose also that for any two clauses with equal input keys, one
-can align their children by key, and agreement on the children's
-observations implies agreement at the roots. The key then determines
-the observation on $\mu F$.
+A property closed under every clause holds on $\mu F$. Suppose
+that, under this property, any two clauses with equal input keys
+have children that align by key, and agreement on corresponding
+child observations implies agreement at the roots. Then the key
+determines the observation on $\mu F$.
 \end{proposition}
 \begin{proof}
 Induct on a derivation of the first fact. Closure proves the unary
-claim. For the binary claim, invert the other derivation, align the
-children, and apply the induction hypotheses to the matched pairs.
-The local agreement condition gives the result at the root.
+claim. Invert the second derivation and align the children. The
+induction hypotheses give agreement for each matched pair, hence
+at the roots.
 \end{proof}
 
-\paragraph{One table for mutually recursive definitions}
-Index facts by a predicate $p$ and the sort of its structural
-argument. For each constructor $c$ of that sort, interpret the
-clause once with fresh scalar fields. Suspend calls on structural
-fields. Each resulting row records the scalar guard, local stores
-and a list $D$ of calls, including the field and actual arguments
-at each call site. Instantiating the fields resumes evaluation
-for a finite witness. Projecting the same row onto the shared tag
-and scalar parameters gives necessary conditions for both exits.
+We start with predicates passing the local test on every row and
+delete any predicate that calls one outside the set. Each strict
+round deletes at least one predicate and preserves every closed
+subfamily. The survivors form the greatest such family.
 
-For a proposed property, start with the predicates whose rows pass
-its local test. Repeatedly delete a predicate if any row calls a
-predicate outside the set. This computes the greatest closed
-subfamily in at most as many rounds as there are predicates.
-Indeed, every closed subfamily survives each round, and every
-strict round deletes a predicate. Cycles can survive together.
-
-\paragraph{Resource equations}
-Let $w_c$ be one if $c$ has structural fields and zero otherwise.
-The rank $r(t)$ sums these weights over the term. Suppose every
-structural field contributes exactly one call, and separation gives
-each row a local cost of $a$ bytes. Solve for a common nonnegative
-rate $k$ and offsets $b_p$ in each connected component satisfying
+\paragraph{Joint constraints}
+Let $u$ collect the shared entry variables and $v,w$ the two
+independent exit tuples. For a distinguishing pair we seek a
+solution of
 \[
- b_p+k w_c=a+\sum_{q\in D} b_q .
+ N=\widehat D(u)\land\widehat E(u,v)\land\widehat E(u,w)
+   \land\widehat\Delta(v,w).
 \]
-The sum counts call sites. Substituting the children's costs proves
-by induction that $p(t)$ owns $b_p+k r(t)$ bytes. For example, if
-leaves own four bytes and a binary fork adds four, the fork equation
-gives $4+k=4+2\cdot4$. A 20-byte observation thus requires two
-forks. Without an exact equation, start all lower bounds at zero
-and replace each by the minimum, over its rows, of the local cost
-plus the previous bounds for the calls. Each round preserves validity.
+Here the hats denote necessary constraints, and $\widehat\Delta$
+requires a difference in the selected return or heap identifiers.
+To project a concrete witness, keep integers unchanged and give
+distinct structured values of each sort distinct integer identifiers.
+Only finitely many occur. Each structural argument has a shared
+constructor tag and rank $d$, the number of nonleaf constructors.
+For example, an integer array with contents $s$ and length $n$
+contributes $|s|=n$, $n\geq 0$ and $4n$ owned bytes in the same
+formula.
 
-\paragraph{Dependencies between exits}
-A free link can change an address while preserving the byte count.
-We therefore check heap keys separately. For a fixed constructor,
-equal input keys must determine the local stores and the keys of
-corresponding calls. Closure propagates a failed check back to all
-callers. For pure relations, dependencies compose through
-applications. For example, a multiset fixes its ordered enumeration since both lists
-start with a minimum and deleting it preserves multiset equality. A shared function in $N$ represents each determined
-observation, even when neither exit can compute it.
+For a recursive predicate $p$, suppose each structural field
+contributes one call. Let $w_c$ be zero at a leaf and one otherwise.
+For rows with local costs $a$, solve the equations
+\[
+ b_p+k w_c=a+\sum_{q\in J} b_q
+\]
+over nonnegative integers, with one rate $k$ per connected
+component. The sum counts call sites. Substitution of child costs
+gives $b_p+kd$ bytes by induction. If leaves and binary forks
+each own four bytes, $4+k=4+2\cdot4$. A 20-byte observation
+therefore fixes $d=2$. For an opaque remainder, known stores
+contribute only a lower bound.
 
-Only a model of $K$ establishes admission. After confirming entry,
-the checker excludes a proposal if the upper formula is unsatisfiable.
-An unresolved gap yields \unknown{}. For typed clauses with the stated
-local premises, \rocq{} checks elimination, resource transfer, key
-agreement and coverage of pairs across a search cutoff.
+A free link can change an address while preserving the count.
+We assign a heap key only when equal inputs fix local stores and
+child keys. Pure relations can also supply keys. Suppose two
+permutations of one input leave positions outside an interval
+unchanged. Cancel their common prefix and suffix. If both interiors
+are ordered at every pair of positions, each first element precedes
+the other unless they agree. Antisymmetry forces equality. Removing
+one copy and repeating proves equality of the entire sequences.
+
+\paragraph{Eliminating functions}
+The entry and both exits share the interpretation of each function.
+For every occurrence $f(\bar x_j)$ introduce a result $z_j$ and
+require $\bar x_j=\bar x_k\Rightarrow z_j=z_k$ for every pair of
+occurrences of $f$. Any interpretation satisfies these constraints.
+Conversely, any consistent finite table extends to a function by
+assigning an arbitrary default elsewhere. This construction gives one
+model of $N$ for every concrete pair, including when a result
+depends on a function that the checker cannot evaluate.
+
+\paragraph{Decision boundary}
+With finitely many branches, linear integer guards and constant
+resource coefficients, elimination leaves quantifier-free linear
+integer arithmetic. Unsatisfiability excludes a pair once entry
+has been established. For admission we use projected lengths to
+instantiate finite candidates and recheck the original guards,
+typed stores and observation. A failed replay leaves the case open.
+
+In this fragment the query is decidable when projection covers
+every witness and every satisfying assignment lifts to one. For
+finite integer intervals, \rocq{} checks a decision procedure that enumerates
+each branch's Cartesian product and tests the joint constraints.
+It also checks projection under the local clause premises, table
+extension and interval uniqueness. For unbounded coordinates the
+decision result assumes a complete solver for the projected formula.
+If neither replay nor exclusion succeeds, \tespec{} reports \unknown{}.

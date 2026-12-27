@@ -14,7 +14,7 @@ QUERIES = (
     "flip_cell",
     "drop_cell",
 )
-ABLATIONS = ("summaries", "spatial", "inductive", "relations")
+ABLATIONS = ("summaries", "spatial", "inductive", "relations", "ground", "order")
 
 
 def rows(path):

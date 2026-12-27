@@ -1,11 +1,14 @@
 """Existential membership in a QCP relation without a C implementation."""
 
 import ast
+import copy
 import json
 import re
 import subprocess
+import tempfile
 import time
 from collections import Counter
+from pathlib import Path
 
 import z3
 
@@ -532,6 +535,16 @@ def _exits(contract, query, rules, layout, after, shared, rhs, starts, outcome):
 
 
 def decide(contract, layout, case, outcome, record, output, budget, rules):
+    try:
+        _decide(contract, layout, case, outcome, record, output, budget, rules)
+    except Unsupported:
+        if not _retry(contract, layout, case, outcome, record, output, budget, rules):
+            raise
+
+
+def _decide(
+    contract, layout, case, outcome, record, output, budget, rules, *, envelope=None
+):
     """Two existential questions. Output constraints never choose the entry verdict."""
     _validate_names(contract)
     bits = layout["architecture_bits"]
@@ -546,9 +559,9 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
         from .contract_float import decide_float
 
         return decide_float(contract, layout, case, outcome, record, output, budget)
-    original = contract
+    original = contract if envelope is None else envelope
     decode = None
-    if not contract["type_parameters"]:
+    if envelope is None and not contract["type_parameters"]:
         from . import contract_constructors, contract_products
 
         ctx = (*rules.context[:3], rules.layout, record)
@@ -595,29 +608,61 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
         raise Unsupported("missing_assertion")
     if len(contract["require"]) * len(contract["ensure"]) > 64:
         raise Unsupported("branch_pair_budget")
-    domain = Bounds(budget)
+    # Share identical entries of one frontend export. Exit witnesses,
+    # additional observations and solver states remain query-local.
+    memo = getattr(rules, "entries", None)
+    templates = {}
+    key = None
+    if memo is not None and decode is None:
+        key = (
+            case.spec,
+            json.dumps(
+                [case.arguments, case.values, case.types, case.memory], sort_keys=True
+            ),
+        )
+    if key is not None and key in memo:
+        starts, domain, entry, proof, metadata, templates = memo[key]
+        record.update(copy.deepcopy(metadata))
+        (output / "entry.smt2").write_bytes(proof)
+        record["bounds"]["entry"]["reused"] = True
+    else:
+        previous = set(record)
+        domain = Bounds(budget)
+        complete = record.get("constructor_cover", {}).get("complete", True)
+        if not complete:
+            domain.omit(z3.BoolVal(True), "incomplete_constructor_cover")
+        starts = _entries(
+            contract["require"],
+            domain,
+            rules,
+            layout,
+            before,
+            shared,
+            constraints,
+            Slice(numbers, lists),
+        )
+        starts.sort(key=lambda s: len(s[1].addresses))
+        entry = _bounded(
+            z3.Or([s[0] for s in starts]),
+            domain,
+            record,
+            output,
+            "entry",
+            seeds=[s[0] for s in starts[:2]] if len(starts) > 1 else (),
+        )
+        if key is not None and entry is not None and len(memo) < 8:
+            metadata = {
+                k: copy.deepcopy(v) for k, v in record.items() if k not in previous
+            }
+            memo[key] = (
+                starts,
+                domain,
+                entry,
+                (output / "entry.smt2").read_bytes(),
+                metadata,
+                templates,
+            )
     complete = record.get("constructor_cover", {}).get("complete", True)
-    if not complete:
-        domain.omit(z3.BoolVal(True), "incomplete_constructor_cover")
-    starts = _entries(
-        contract["require"],
-        domain,
-        rules,
-        layout,
-        before,
-        shared,
-        constraints,
-        Slice(numbers, lists),
-    )
-    starts.sort(key=lambda s: len(s[1].addresses))
-    entry = _bounded(
-        z3.Or([s[0] for s in starts]),
-        domain,
-        record,
-        output,
-        "entry",
-        seeds=[s[0] for s in starts[:2]] if len(starts) > 1 else (),
-    )
     record["entry"] = "SAT" if entry is not None else "UNSAT"
     if entry is None:
         record.update(status="INVALID_INPUT", reason="unsatisfiable_require")
@@ -633,9 +678,47 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
                 raise Unsupported("unsupported_return_binder")
             rhs.add(symbol)
     relation = Bounds(budget, gaps=list(domain.gaps), reasons=list(domain.reasons))
-    paths = _exits(
-        contract, relation, rules, layout, after, shared, rhs, starts, outcome
-    )
+    if templates:
+        # Cache the existential formula, never its witnesses or a verdict.
+        # Intersect with this observation only after reusing the template.
+        base, paths0, evidence = templates["exits"]
+        record.update(copy.deepcopy(evidence))
+        relation = copy.copy(base)
+        paths = []
+        for path in paths0:
+            condition, _, final, *_ = path
+            tests = []
+            if after is not None:
+                tests.append(z3.simplify(final.match(after)))
+            if not void and "return" in outcome:
+                tests.append(path[-1] == outcome["return"])
+            if not any(z3.is_false(t) for t in tests):
+                paths.append(
+                    (z3.And(condition, *tests) if tests else condition, *path[1:])
+                )
+    else:
+        paths = _exits(
+            contract, relation, rules, layout, after, shared, rhs, starts, outcome
+        )
+        if not outcome and key is not None and key in memo:
+            evidence = {
+                k: copy.deepcopy(v)
+                for k, v in record.items()
+                if k
+                in {
+                    "definitions",
+                    "definition_context",
+                    "expanded",
+                    "integer_definitions",
+                    "functional_dependencies",
+                    "address_interpretation",
+                    "pure_context_error",
+                    "dependency_error",
+                    "ordered_dependencies",
+                    "predicate_invariants",
+                }
+            }
+            templates["exits"] = copy.copy(relation), tuple(paths), evidence
     vary = record.get("vary")
     # Rank the search using the entry model we already paid for. Keep the
     # full disjunction: a later shape may be the only one admitting a pair.
@@ -709,11 +792,14 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
     def necessary():
         if complete:
             return Quotient(shared, lists, rules).necessary(
-                contract, vary, outcome, after
+                contract, vary, outcome, after, before=before, assumptions=constraints
             )
         # Never constrain a missing constructor using a specialized postcondition.
         symbols = {x["symbol"] for x in original["args"] + original["with"]}
-        return Quotient(symbols, {}, rules).necessary(original, vary, outcome, after)
+        symbols.update(x["symbol"] for x in original.get("globals", ()))
+        return Quotient(symbols, {}, rules).necessary(
+            original, vary, outcome, after, before=before
+        )
 
     model = _bounded(
         formula,
@@ -749,6 +835,59 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
                 if key in record:
                     record[key] = decode(record[key])
     record["stage"] = "complete"
+
+
+def _retry(contract, layout, case, outcome, record, output, budget, rules):
+    """Only a replayed lower model or exclusion on the original can decide."""
+    if not any(v.get("decision") == "gap" for v in record.get("bounds", {}).values()):
+        return False
+    if contract.get("globals") or not rules.ground_models:
+        return False
+    from .contract_instances import images
+
+    try:
+        before = _snapshot(case.memory, layout)
+        for image, sample in images(contract, case, rules, record, before, outcome):
+            trial = {k: v for k, v in record.items() if k != "bounds"}
+            trial.update(stage="entry", constructor_cover={"complete": False})
+            new = type(rules)(rules.layout, *rules.context[:3], trial)
+            # An unsuccessful refinement must not overwrite a previous
+            # entry certificate or leave a stale lower query behind.
+            with tempfile.TemporaryDirectory(dir=output) as scratch:
+                folder = Path(scratch)
+                try:
+                    _decide(
+                        image,
+                        layout,
+                        sample,
+                        outcome,
+                        trial,
+                        folder,
+                        budget,
+                        new,
+                        envelope=contract,
+                    )
+                except Unsupported as exc:
+                    record["finite_models"]["gap"] = str(exc)
+                    continue
+                if trial.get("relation") not in {"ADMITTED", "REJECTED"}:
+                    continue
+                for name in ("entry", "relation"):
+                    for suffix in ("lower", "upper"):
+                        path = output / f"{name}.{suffix}.smt2"
+                        if not (folder / path.name).exists():
+                            path.unlink(missing_ok=True)
+                for path in folder.glob("*.smt2"):
+                    path.replace(output / path.name)
+            for k in ("witness", "alternative"):
+                if k in trial:
+                    trial[k]["ensure_branch"] = 0
+            record.update(trial)
+            return True
+    except (Unsupported, KeyError, IndexError, RecursionError) as exc:
+        if "finite_models" in record:
+            record["finite_models"]["limit"] = str(exc)
+    return False
 
 
 def _export(config, source, function, spec):
@@ -859,6 +998,7 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         source, config.include_dirs, primary_source=text
     )
     cache = {}
+    entries = {}
     results = []
     start = time.monotonic()
     for raw, case in zip(rows, bindings, strict=True):
@@ -918,22 +1058,11 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
                     {"vc": deps}, set(), [{"path": str(data["contract"]), "goal": ""}]
                 ),
             ):
-                decide(
-                    data["contract"],
-                    layout,
-                    case,
-                    outcome,
-                    rec,
-                    out,
-                    budget,
-                    Terms(
-                        data["target_layout"],
-                        deps["opaque_imports"],
-                        source,
-                        config,
-                        rec,
-                    ),
+                rules = Terms(
+                    data["target_layout"], deps["opaque_imports"], source, config, rec
                 )
+                rules.entries = entries
+                decide(data["contract"], layout, case, outcome, rec, out, budget, rules)
         except (Unsupported, z3.Z3Exception, RecursionError) as e:
             rec.update(
                 status="UNKNOWN", relation="UNKNOWN", reason=str(e) or type(e).__name__

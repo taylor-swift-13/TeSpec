@@ -32,6 +32,14 @@ class NoSpatialSummaries(NoInductive):
         return None
 
 
+class WithoutGround(Terms):
+    ground_models = False
+
+
+class WithoutOrder(Terms):
+    order_dependencies = False
+
+
 class WithoutRelations(Terms):
     analysis = NoRelations
 
@@ -56,6 +64,8 @@ class WithoutSummaries(WithoutSpatial):
 
 if __name__ in {"__main__", "__mp_main__"}:
     targets = {
+        "--only-ground": WithoutGround,
+        "--only-order": WithoutOrder,
         "--only-relations": WithoutRelations,
         "--only-spatial": WithoutSpatial,
         "--only-inductive": WithoutInductive,
