@@ -22,6 +22,7 @@ from . import core
 from . import qcp_import as qcp
 from .auto_definitions import ID, require
 from .contract_bounds import scalar_guard
+from .contract_branch import parse_branch
 from .contract_inductive import _prelude, parse_signature
 from .contract_library import checked_layout
 from .errors import JobError
@@ -878,19 +879,12 @@ _BOTTOM = {"exists": [], "text": "PROP[0 == 1]\nLOCAL[]\nSEP[]\n"}
 
 
 def _specialize(lib, item, env, result, *, locals_=()):
-    parts = qcp.assertion_parts(item["text"])
-    require(
-        len(parts) == 1
-        and [d["symbol"] for d in item.get("exists", ())]
-        == list(locals_)
-        == qcp.existential_names(parts[0])
-        and not parts[0]["local"].strip(),
-        "open_product_branch",
-    )
-    part = parts[0]
+    part = parse_branch(item["text"], "open_product_branch")
+    part.check_binders(item.get("exists", ()), "open_product_branch")
+    require(part.names == tuple(locals_), "open_product_branch")
     pure = [f"{result} == {env[result]}"] if result and result in env else []
     cells = []
-    for fact in qcp.split_top(part["pure"], ";"):
+    for fact in part.facts:
         if (
             result
             and result not in env
@@ -902,8 +896,7 @@ def _specialize(lib, item, env, result, *, locals_=()):
             require(type(value) is bool, "non_proposition_in_product")
             if not value:
                 return _BOTTOM
-    for atom in qcp.split_top(part["spatial"], ";"):
-        name, args = qcp.call(atom)
+    for _, name, args in part.calls():
         require(
             args and not set(env).intersection(re.findall(ID, args[0])),
             "unresolved_product_address",
@@ -1085,15 +1078,14 @@ def _values(lib, contract, case, env):
             env[d["symbol"]] = values[d["name"]] = _integer(
                 case.values.get(d["name"], 0)
             )
-    part = qcp.assertion_parts(inp["text"])[0]
+    part = parse_branch(inp["text"], "open_product_branch")
     lengths = {}
-    for fact in qcp.split_top(part["pure"], ";"):
+    for fact in part.facts:
         if (m := re.fullmatch(rf"Zlength\{{{ID}\}}\(({ID})\) == ({ID})", fact)) and m[
             2
         ] in env:
             lengths[m[1]] = env[m[2]]
-    for atom in qcp.split_top(part["spatial"], ";"):
-        name, params = qcp.call(atom)
+    for _, name, params in part.calls():
         if name.endswith(".full") and len(params) == 3:
             lengths[params[2]] = _integer(_term(lib, params[1], env))
     widths = set()

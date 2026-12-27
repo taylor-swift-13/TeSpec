@@ -1,12 +1,9 @@
 \section{From Observations to Obligations}
 \label{sec:approach}
 
-Figure~\ref{fig:overview} distinguishes three sources of observations.
-The same contract can take part in all three. The distinction that matters
-to the solver is the quantifier on the proposed outcome. A declaration
-admits an example if \emph{some} completion satisfies both assertions.
-To pass a body test, \emph{every} selected observation must satisfy its
-assertion in the appropriate execution model.
+A declaration admits a proposal if \emph{some} completion satisfies
+both assertions. A body must meet its obligations at \emph{every}
+selected observation (Fig.~\ref{fig:overview}).
 
 \subsection{A pair of heaps for a declaration}
 \label{sec:declarations}
@@ -25,42 +22,27 @@ D(\rho,h_0)&\equiv B_0(\rho,h_0)\land R(\rho,h_0),\nonumber\\
  &\qquad{}\land B_1(r,h_1)\land E(\rho,r,h_1).\label{eq:admit}
 \end{align}
 If \eqref{eq:entry} is false, the input itself is inadmissible.
-After a positive entry check, an unsatisfiable \eqref{eq:admit} excludes
-the proposed behavior. Leaving the outcome entirely open asks whether
-the relation has a solution for some allowed input. For a negative
-example, exclusion is the expected result.
+Otherwise, \eqref{eq:admit} tests the proposal. Leaving $B_1$
+unconstrained asks whether any outcome is possible.
 
-\paragraph{The role of $D$ in the second query}
-Suppose the caller specifies the old cell but omits $v$. The first
-query proves an input exists. Discarding $D$ would allow the solver
-to choose $v=8$ at exit. Keeping only the model returned by the first
-query can also be wrong. If both $v$ and the old footprint are open,
-a model with $v=7$ would spuriously exclude a proposal to return 8 with
-$a\mapsto8$. The solver needs \emph{all} compatible choices at entry,
-even for a single proposed result.
+\paragraph{Keeping the entry symbolic}
+Dropping $D$ from \eqref{eq:admit} would let the solver change the
+initial $v=7$ to 8. Fixing the first entry model would also be wrong.
+With $v$ and $h_0$ open, choosing $v=7$ could spuriously exclude a
+return of 8 with $a\mapsto8$.
 
 \paragraph{Constructing the constraints}
-The \qcp{} front end resolves the function declaration and its contract.
-We translate each assertion into a disjunction of branches. A branch
-contains pure constraints and a separating conjunction of typed resources.
-The two translations share the symbols for $\rho$. Each branch gets
-fresh variables for its local witnesses. Each endpoint has its own finite graph of
-address--byte pairs. Separation makes the addresses distinct. An
-observed footprint matches a graph if their sizes agree and every
-graph entry occurs in the observation. Unobserved bytes require no
-backing array. A write can change the value at an address between
-graphs. A logical parameter can require that value to stay fixed.
+The \qcp{} front end resolves the declaration. We translate each
+assertion to a disjunction of branches with shared $\rho$ and fresh
+local witnesses. Each branch pairs a guard with a graph of owned
+bytes at distinct addresses. An observed footprint matches if sizes
+agree and every graph entry occurs in the observation.
 
-We use a 32-bit target with big-endian cells. Field addresses use
-the byte offsets computed for the target. Transparent predicate
-definitions are interpreted in that layout. When unfolding needs a
-length, we specialize that length alone and leave the elements
-symbolic. Section~\ref{sec:bounds} describes how the checker accounts
-for the remaining lengths and for branches it cannot unfold.
-A satisfying assignment supplies an example with argument and logical
-values, chosen branches, and bytes at both endpoints. The test passes
-if membership agrees with the programmer's expectation, which may
-require either admission or exclusion.
+We use a 32-bit big-endian layout and target field offsets.
+When unfolding needs a length, we specialize it while leaving
+elements symbolic. Section~\ref{sec:bounds} accounts for omitted
+lengths. A model gives the arguments, logical values, branches and
+bytes at both endpoints.
 
 For $E_1$ and the proposal $r=7,h_1=[a\mapsto8]$, the pure part
 after reading the two cells includes
@@ -75,16 +57,12 @@ For $o=(r,h)$, write $E_\rho(o)=E(\rho,r,h)$. We ask whether
 \[
  D(\rho,h_0)\land E_\rho(o)\land E_\rho(o')\land o\ne o'
 \]
-has a solution. Both copies share the entire entry. Each has its own
-return value, heap, and local witnesses. They can select different
-postcondition branches. Return values can be compared directly.
-To distinguish heaps we choose one address $a$. An observation at $a$
-is absent, uninitialized, or a byte between 0 and 255. Two finite heaps
-differ exactly when some address gives different observations. Comparing
-the backing arrays directly could instead report a difference in storage
-owned by neither outcome. A model supplies both outcomes. Exclusion
-establishes at most one outcome per binding, so we check existence
-separately.
+has a solution. Both copies share the entry and independently
+choose a return value, a heap and local witnesses. A single address
+distinguishes unequal heaps. Its observation is absence, an
+uninitialized byte or a value in $[0,255]$. The solver can try
+return or ownership differences first. Each suffices for a pair.
+Excluding a pair establishes at most one outcome per entry.
 
 \subsection{Observing a function body}
 \label{sec:boundaries}

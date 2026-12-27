@@ -20,8 +20,9 @@ for both the paper and the standalone PDF.
   finite coverage independently of execution verdicts.
 - Table IV in the [declaration study](../regression/qcp-398/contracts.csv) separates the
   search with no binding from the search with fixed inputs. The rows split
-  decisions by whether any residual guards remained. A restricted search that
-  finds a witness on an otherwise complete translation counts as complete. The
+  decisions into the integer core, other complete reductions and partial
+  reductions. The columns ending in `_core` give the admission decision before
+  the entry and outcome checks. A zero has a corresponding reason. The
   [witness pairs](../regression/qcp-398/variations.json) preserve signed zeros.
   [Recorded observations](../regression/qcp-398/observations.json) are needed only
   for the membership and mutation experiments. Reproduction commands appear in
@@ -46,8 +47,20 @@ for both the paper and the standalone PDF.
   guards, resource equations and dependencies at a common entry. It proves
   projection and exclusion, elimination of finite function applications,
   uniqueness of ordered intervals and the correctness of a finite search
-  under coverage and realizability. The symbolic version takes a complete
-  decision procedure for the projected constraints as a parameter.
+  under coverage and realizability.
+- [AffineDecision.v](theory/AffineDecision.v) proves a finite search for
+  affine conjunctions over unbounded signed integers. The search reads
+  low-order bits and removes cycles in the graph of residual right sides.
+- [DecisionCore.v](theory/DecisionCore.v) checks the syntax of guarded
+  paths, compiles Boolean combinations into finite disjunctions, and
+  proves termination, soundness and completeness. `classify_spec` covers
+  unsupported paths, infeasible entries, witnesses and exclusions.
+  The executable reference procedure uses the signed search. Auto uses
+  SMT for the same arithmetic fragment with a time limit. The proof starts
+  at the path representation, after coordinate allocation and lowering.
+- [DecisionExamples.v](theory/DecisionExamples.v) executes 19 examples
+  including identical guards with distinct observations, unbounded
+  coordinates, negative division and empty exit sets.
 - [The ablation harness](scripts/ablate-predicates.py) removes both the
   derived spatial summaries and the pure relation analysis by default.
   With `--only-spatial` it removes the spatial analysis alone.
@@ -62,16 +75,14 @@ for both the paper and the standalone PDF.
 
 ```sh
 python3 paper/scripts/audit-measurements.py
-bash paper/scripts/check-contract-bounds.sh
-bash paper/scripts/check-predicate-analysis.sh
-bash paper/scripts/check-inductive-relations.sh
-bash paper/scripts/check-symbolic-constraints.sh
+bash paper/scripts/check-decision-core.sh
 bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The next four use Coq 8.20 to check 30, 37, 38 and 35 closed
-results independently of the manuscript build. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.
+witness differences. The second uses Coq 8.20 to compile the six modules once,
+run the examples, replay the proofs with `coqchk`, and check that all 214
+results are closed. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.
 The full build also checks the older case studies and
 theory receipts, builds three figures, and compiles the paper using pdfLaTeX
 and BibTeX or Tectonic. The evidence audit reads compacted originals from

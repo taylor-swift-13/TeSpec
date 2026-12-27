@@ -12,6 +12,7 @@ import z3
 
 from . import auto_definitions as defs
 from . import qcp_import as qcp
+from .contract_branch import parse_branch
 from .contract_quotient import guards
 from .heap_encoding import Unsupported, type_info
 
@@ -253,11 +254,10 @@ class Invariants:
         if observation is None:
             return sequences
         try:
-            (part,) = qcp.assertion_parts(item["text"])
-            local = set(qcp.existential_names(part))
+            part = parse_branch(item["text"], closed=False)
+            local = set(part.names)
             fixed, rates = 0, {}
-            for text in qcp.split_top(part["spatial"], ";"):
-                name, args = qcp.call(text)
+            for _, name, args in part.calls():
                 if name in ("store", "has_permission"):
                     fixed += type_info(qcp.scalar_type(args[-1]), 32).size
                     continue

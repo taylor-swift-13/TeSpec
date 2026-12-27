@@ -156,6 +156,9 @@ def one(task):
                 if (out / "frontend.json").is_file()
                 else 0
             )
+        eligibility = result["core"]
+        item[kind + "_core"] = int(eligibility["eligible"])
+        item[kind + "_core_reason"] = eligibility["reason"] or ""
         item[kind + "_entry"] = result["entry"]
         item[kind] = result["relation"]
         bounds = result.get("bounds", {})

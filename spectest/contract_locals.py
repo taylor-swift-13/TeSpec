@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from . import auto_definitions as defs
 from . import qcp_import as qcp
 from .auto_definitions import ID, require
+from .contract_branch import checked_branch
 from .contract_folds import Folds, _match
 from .contract_inductive import parse_signature
 
@@ -185,15 +186,10 @@ def _nil_predicate(fn, args, empty, red):
 
 
 def simplify(item, values, red, fixed):
-    parts = qcp.assertion_parts(item["text"])
+    part = checked_branch(item, "unsupported_local_clause", "shadowed_local")
+    names = part.names
     require(
-        len(parts) == 1 and not parts[0]["local"].strip(), "unsupported_local_clause"
-    )
-    part = parts[0]
-    names = qcp.existential_names(part)
-    require(
-        names == [d["symbol"] for d in item["exists"]]
-        and len(set(names)) == len(names)
+        len(set(names)) == len(names)
         and not set(names)
         & (values.keys() | fixed.keys() | red.context.names | defs.RESERVED),
         "shadowed_local",
@@ -204,7 +200,7 @@ def simplify(item, values, red, fixed):
     empty = {x: t for x, t in local.items() if values[x] == []}
     folds = _LocalFolds(red)
     pure, spatial = [], []
-    for fact in qcp.split_top(part["pure"], ";"):
+    for fact in part.facts:
         env = values | fixed
         m = re.fullmatch(rf"forall \(({ID}) : ({ID})\),\s*(.+)", fact)
         if m:
@@ -222,8 +218,7 @@ def simplify(item, values, red, fixed):
             pure.extend(_equal(*[_evaluate(x, env, red, folds) for x in pair]))
         else:
             pure.append(fact)
-    for text in qcp.split_top(part["spatial"], ";"):
-        fn, args = qcp.call(text)
+    for text, fn, args in part.calls():
         if fn in red.defs and any(a in empty for a in args):
             pure.extend(_nil_predicate(fn, args, empty, red))
         else:

@@ -320,13 +320,6 @@ Section System.
       rewrite <- eliminate_functions. split; [exact cover|].
       intros [a [A S]]. now apply (@replay a).
     Qed.
-
-    Theorem symbolic_decision :
-      {exists a, admit a /\ check a = true} + {~ exists a, admit a /\ check a = true} ->
-      {Q} + {~ Q}.
-    Proof.
-      intros [H|H]; [left; now apply exact_symbolic|right; intro E; apply H; now apply exact_symbolic].
-    Qed.
   End Decision.
 
   Definition find_model (domain : list assignment) := find check domain.

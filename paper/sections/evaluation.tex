@@ -134,28 +134,31 @@ twelve bytes of owned storage remain unexplained.
 \begin{table}[t]
 \centering\small
 \caption{Two outcomes at the same entry, over 398 declarations.
-Partial rows count decisions with a nonempty set of residual guards.}
+Core denotes syntactic admission before solving. Partial denotes a nonempty residual.}
 \label{tab:bounds}
 \begin{tabular}{@{}llrrr@{}}
 \toprule
-Input & Reduction & Pair & At most one & Total\\
+Input & Fragment & Pair & At most one & Total\\
 \midrule
-None & Complete & 73 & 113 & 186\\
+None & Core & 20 & 71 & 91\\
+ & Other complete & 53 & 42 & 95\\
  & Partial & 90 & 78 & 168\\
  & Decided & 163 & 191 & 354\\
 \midrule
-Fixed & Complete & 82 & 199 & 281\\
+Fixed & Core & 68 & 127 & 195\\
+ & Other complete & 14 & 72 & 86\\
  & Partial & 23 & 43 & 66\\
  & Decided & 105 & 242 & 347\\
 \bottomrule
 \end{tabular}
 \end{table}
-Without a body, input or heap, 186 decisions used a complete
-reduction and 168 had residual guards (Table~\ref{tab:bounds}).
-Of the 44 open queries, 15 involved function-valued inputs,
-ten other unsupported bindings and five polymorphic contracts.
-In 41 pairs the only difference was the sign of a floating-point
-zero. We distinguish these zeros and collapse NaN payloads.
+The syntax check placed 91 queries in the integer core without
+inputs and 195 with fixed inputs (Table~\ref{tab:bounds}).
+All finished within budget. Outside the core, 86 floating-point
+contracts and nine with nonlinear products also reduced completely
+without inputs. In 41 pairs only the
+sign of zero differed. We collapse NaN payloads. Of 44 open
+queries, 15 involved function-valued inputs.
 
 \paragraph{Contribution of predicate analysis}
 Rechecking small models settled nine pairs and made two
@@ -191,11 +194,9 @@ These changes exposed 27 contracts permitting multiple outcomes.
 Self-composition found all 27 and 78 others.
 
 \subsection{Which observations reduce to the finite fragment?}
-We repeated the check using only the finite reduction on the original
-obligations. Table~\ref{tab:size} partitions the 394 confirmed inputs
-by the number of initial cells. A cell is a typed entry in the model.
-This count measures one property of a test, independently of the size
-of its execution or its proof obligations.
+We applied the finite reduction to the original obligations.
+Table~\ref{tab:size} groups the 394 confirmed inputs by their
+initial number of typed cells.
 
 \begin{table}[t]
 \centering\small
@@ -238,7 +239,7 @@ per unknown length. For residual constraints we also tried small
 integer models and sequences of length at most eight. We reused
 entry checks and exit formulas across observations of one binding.
 With three workers, three declaration batches including controls
-and mutations took 31.9--33.5 seconds and agreed on every verdict.
+and mutations took 23.7--25.7 seconds and agreed on every verdict.
 Fresh solvers reproduced 3,002 satisfiable and 907 unsatisfiable
 queries.
 

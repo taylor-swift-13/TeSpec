@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import z3
 
-from . import qcp_import as qcp
+from .contract_branch import parse_branch
 from .finite_qcp_terms import NeedsInteger
 from .heap_encoding import Expressions, Unsupported, boolean
 
@@ -27,9 +27,9 @@ class NeedsLength(Unsupported):
 def scalar_guard(item, shared):
     """Necessary facts only. Never conjoin facts from different DNF arms."""
     try:
-        (part,) = qcp.assertion_parts(item["text"])
-        free = shared - set(qcp.existential_names(part))
-        facts = qcp.split_top(part["pure"], ";")
+        part = parse_branch(item["text"], closed=False)
+        free = shared - set(part.names)
+        facts = part.facts
     except (Unsupported, ValueError):
         return z3.BoolVal(True)
     terms = []

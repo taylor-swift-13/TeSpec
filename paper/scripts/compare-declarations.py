@@ -44,6 +44,8 @@ def main():
     output = []
     for key, first in batches[0].items():
         for run in batches[1:]:
+            if any(first[q + "_core"] != run[key][q + "_core"] for q in QUERIES):
+                raise ValueError(f"Core eligibility changed between runs for {key}")
             if any(first[q] != run[key][q] for q in QUERIES if q != "unbound"):
                 raise ValueError(f"Fixed-input verdicts differ for {key}")
         output.append(

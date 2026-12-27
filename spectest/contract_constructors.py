@@ -15,6 +15,7 @@ from . import auto_definitions as defs
 from . import qcp_import as qcp
 from .auto_definitions import ID, require
 from .auto_projection import _CELL
+from .contract_branch import parse_branch
 from .contract_inductive import environment
 from .contract_library import checked_layout
 from .finite_qcp_terms import numeral, prelude_terms, reduce_term
@@ -26,9 +27,7 @@ _LIMIT = 8
 
 
 def _part(item):
-    arms = qcp.assertion_parts(item["text"])
-    require(len(arms) == 1, "nonclosed_constructor_assertion")
-    return arms[0]
+    return parse_branch(item["text"], "nonclosed_constructor_assertion", closed=False)
 
 
 def _rewrite(text, bindings):
@@ -111,8 +110,7 @@ def _product_shape(contract, name):
     shapes = set()
     for item in contract["require"]:
         part = _part(item)
-        for cell in qcp.split_top(part["spatial"], ";"):
-            fn, args = qcp.call(cell)
+        for _, fn, args in part.calls():
             if (
                 fn.endswith("Array2.full")
                 and not fn.endswith("PtrArray2.full")
@@ -462,25 +460,23 @@ def _arm(item, tag, values, red, numbers, fixed):
         red.record["constructor_cover"]["complete"] = False
         item, values = simplify(item, values, red, fixed)
     part = _part(item)
-    names = qcp.existential_names(part)
+    part.check_binders(item["exists"], "shadowed_constructor_witness")
+    names = list(part.names)
     require(
-        names == [v["symbol"] for v in item["exists"]]
-        and not part["local"].strip()
-        and not set(names) & (values.keys() | numbers.keys() | fixed.keys()),
+        not set(names) & (values.keys() | numbers.keys() | fixed.keys()),
         "shadowed_constructor_witness",
     )
     subst = {k: _literal(v) for k, v in values.items() if isinstance(v, list)}
     pure = [f"{_TAG} == {tag}"]
     inputs = values | fixed
-    for fact in qcp.split_top(part["pure"], ";"):
+    for fact in part.facts:
         pure.extend(
             _forall(fact, numbers | subst)
             if fact.startswith("forall ")
             else [_rewrite(_predicate(fact, inputs, red), subst)]
         )
     products = [defs.Branch(pure, [], names, True)]
-    for atom in qcp.split_top(part["spatial"], ";"):
-        fn, args = qcp.call(atom)
+    for atom, fn, args in part.calls():
         if fn not in red.defs:
             for b in products:
                 b.cells.append(_rewrite(atom, subst))
@@ -559,7 +555,7 @@ def build_instances(
                 eq = rf"Zlength\{{[^{{}}]+\}}\({re.escape(d['symbol'])}\) == ({ID})"
                 for item in contract["require"]:
                     part = _part(item)
-                    for fact in qcp.split_top(part["pure"], ";"):
+                    for fact in part.facts:
                         if match := re.fullmatch(eq, fact.strip()):
                             for arg in contract["args"]:
                                 if arg["symbol"] == match[1] and arg["type"] == "Z":
@@ -578,8 +574,7 @@ def build_instances(
         if "".join(decl["type"].split()) != "list(Z)" or decl["name"] in logic:
             continue
         for item in contract["require"]:
-            for text in qcp.split_top(_part(item)["spatial"], ";"):
-                op, xs = qcp.call(text)
+            for _, op, xs in _part(item).calls():
                 if (
                     op.endswith(".full")
                     and op.split(".")[0] in qcp.ARRAYS

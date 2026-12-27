@@ -14,7 +14,10 @@ import z3
 
 from . import core, qcp_import
 from .contract_bounds import Bounds, Slice, scalar_guard
-from .contract_footprint import ABSENT, compile_state, snapshot_bytes
+from .contract_branch import checked_branch, parse_branch
+from .contract_footprint import compile_state, snapshot_bytes
+from .contract_ir import Entry, Plan, compare, union, witness
+from .contract_ir import Path as ExitPath
 from .contract_quotient import Quotient
 from .contract_terms import Terms
 from .errors import JobError
@@ -133,8 +136,8 @@ def _type(decl):
     return "list Z" if ty == "list(Z)" else ty
 
 
-def _solve(formula, output, name, budget):
-    solver = z3.Solver()
+def _solve(formula, output, name, budget, *, core=False):
+    solver = z3.SolverFor("QF_LIA") if core else z3.Solver()
     solver.set(timeout=budget)
     solver.add(formula)
     (output / (name + ".smt2")).write_text(solver.to_smt2())
@@ -194,21 +197,13 @@ def _validate_names(contract):
 
 
 def _branch(terms, item, numbers, lists, *, entry):
-    original = qcp_import.assertion_parts(item["text"])
-    if len(original) != 1 or original[0]["local"].strip():
-        raise Unsupported("nonclosed_contract_assertion")
-    if qcp_import.existential_names(original[0]) != [
-        d["symbol"] for d in item["exists"]
-    ]:
-        raise Unsupported("unmatched_existential_symbols")
+    checked_branch(item)
     text = terms.lower(item, numbers, lists)
-    parts = qcp_import.assertion_parts(text)
-    if len(parts) != 1 or parts[0]["local"].strip():
-        raise Unsupported("nonclosed_contract_assertion")
+    part = parse_branch(text)
     local = {v["symbol"]: _type(v) for v in item["exists"]}
     if any(t not in ("Z", "list Z") for t in local.values()):
         raise Unsupported("unsupported_existential_type")
-    shapes = qcp_import.symbolic_array_lists(parts, text)
+    shapes = qcp_import.symbolic_array_lists([part.match], text)
     bound = dict(lists)
     for name, values in shapes.items():
         if name in local:
@@ -230,84 +225,6 @@ def _branch(terms, item, numbers, lists, *, entry):
 
 def _symbols(bound):
     return {x for seq in bound.values() if seq for x in seq if x.isidentifier()}
-
-
-def _variation(paths, vary, rhs):
-    """Self-compose the exit. Share one entry and choose exits independently.
-
-    A fresh observation links the disjunctions without enumerating pairs
-    of exit branches. One existential address suffices to distinguish heaps.
-    """
-    branch, address, byte, returned = z3.Ints(
-        "probe::branch probe::address probe::byte probe::return"
-    )
-    # The domain is a projection of the byte graph. A difference there
-    # already separates outcomes, without decoding any stored value.
-    domain_only = z3.Bool("probe::domain_only")
-    scalar_only = z3.Bool("probe::scalar_only")
-    left, right = [], []
-    for condition, initial, final, bound, i, j, result in paths:
-        variables = [*final.witnesses, *map(_var, rhs)]
-        pairs = [(x, z3.Const("other::" + str(x), x.sort())) for x in variables]
-
-        def copy(term, pairs=pairs):
-            return z3.substitute(term, *pairs) if pairs else term
-
-        observed = []
-        if vary != "memory" and result is not None:
-            observed.append(returned == result)
-        if vary != "return":
-            present = z3.Or([address == a for a in final.addresses])
-            observed.append(
-                byte
-                == z3.If(domain_only, z3.If(present, 0, ABSENT), final.observe(address))
-            )
-        # Every coordinate of a product observation is itself an
-        # observation. Existentially selecting one preserves disequality.
-        same = (
-            z3.If(scalar_only, *observed) if len(observed) == 2 else z3.And(*observed)
-        )
-        first = z3.And(branch == i[0], condition, same)
-        second = z3.And(branch == i[0], copy(condition), z3.Not(copy(same)))
-        other = final.renamed(copy)
-        left.append((first, initial, final, bound, i, j, result))
-        right.append(
-            (
-                second,
-                initial,
-                other,
-                bound,
-                i,
-                j,
-                None if result is None else copy(result),
-            )
-        )
-    return left, right, domain_only, scalar_only
-
-
-def _witness(model, args, logic, paths):
-    def value(t):
-        return model.eval(t, model_completion=True).as_long()
-
-    for condition, initial, final, bound, i, j, result in paths:
-        if z3.is_true(model.eval(condition, model_completion=True)):
-            values = {}
-            for name, decl in logic.items():
-                sym = decl["symbol"]
-                if sym not in bound:
-                    values[name] = value(_var(sym))
-                elif bound[sym] is not None:
-                    values[name] = [value(Expressions().parse(x)) for x in bound[sym]]
-            return {
-                "args": {n: value(_var(d["symbol"])) for n, d in args.items()},
-                "values": values,
-                "require_branch": i[1],
-                "ensure_branch": j,
-                "initial_bytes": initial.read(model),
-                "final_bytes": final.read(model),
-                "return_value": value(result) if result is not None else None,
-            }
-    raise Unsupported("missing_model_branch")
 
 
 def _bind(contract, case, bits):
@@ -405,11 +322,17 @@ def _bounded(lower, covering, record, output, name, *, necessary=None, seeds=())
             report["restricted"] = True
             (output / (name + ".smt2")).write_text(solver.to_smt2())
             return solver.model()
-    covering.budget = max(1, covering.budget - int(1000 * (time.monotonic() - started)))
+    budget = max(1, covering.budget - int(1000 * (time.monotonic() - started)))
     if not covering.gaps:
         report["decision"] = "exact"
-        return _solve(lower, output, name, covering.budget)
-    model = _solve(lower, output, name + ".lower", covering.budget)
+        return _solve(
+            lower,
+            output,
+            name,
+            budget,
+            core=record.get("core", {}).get("eligible", False),
+        )
+    model = _solve(lower, output, name + ".lower", budget)
     if model is not None:
         report["decision"] = "lower_sat"
         chosen = "lower"
@@ -420,7 +343,7 @@ def _bounded(lower, covering, record, output, name, *, necessary=None, seeds=())
         if upper_test is not None:
             missing = z3.And(missing, upper_test)
         upper = z3.Or(lower, missing)
-        if _solve(upper, output, name + ".upper", covering.budget) is not None:
+        if _solve(upper, output, name + ".upper", budget) is not None:
             report["decision"] = "gap"
             raise Unsupported(covering.reasons[0])
         report["decision"] = "upper_unsat"
@@ -468,13 +391,14 @@ def _entries(items, query, rules, layout, before, shared, constraints, initial):
         for ctx, (pre, state, bound) in query.expand(
             compile_one, item, shared, start, guard, allow_lists=True
         ):
-            starts.append((pre, state, Slice(ctx.numbers, bound), i))
+            starts.append(Entry(pre, state, Slice(ctx.numbers, bound), i, len(starts)))
     return starts
 
 
-def _exits(contract, query, rules, layout, after, shared, rhs, starts, outcome):
+def _exits(contract, query, rules, layout, shared, rhs, starts):
     paths = []
-    for identity, (pre, initial, context, i) in enumerate(starts):
+    for start in starts:
+        context, i = start.context, start.branch
         bound = context.lists
         allowed = shared | _symbols(bound) | rhs
         for j, item in enumerate(contract["ensure"]):
@@ -487,14 +411,16 @@ def _exits(contract, query, rules, layout, after, shared, rhs, starts, outcome):
             ):
                 continue
 
-            def compile_one(ctx, item=item, bound=bound, allowed=allowed, pre=pre):
+            def compile_one(
+                ctx, item=item, bound=bound, allowed=allowed, pre=start.guard
+            ):
                 branch, _ = _compile(rules, item, ctx, entry=False)
                 if branch is None:
                     return None
                 post, final = compile_state(
                     layout,
                     branch,
-                    after,
+                    None,
                     allowed,
                     f"exit{query.attempts}",
                     resolve=rules.integer,
@@ -519,25 +445,22 @@ def _exits(contract, query, rules, layout, after, shared, rhs, starts, outcome):
                             layout["architecture_bits"],
                         )
                     )
-                    if "return" in outcome:
-                        terms.append(result == outcome["return"])
                 return z3.And(*terms), final, result
 
             for _, (condition, final, result) in query.expand(
-                compile_one, item, shared, context, pre, allow_lists=False
+                compile_one, item, shared, context, start.guard, allow_lists=False
             ):
                 # A disjunct may have multiple specializations. Pair only
                 # witnesses with the very same specialized entry heap.
-                paths.append(
-                    (condition, initial, final, bound, (identity, i), j, result)
-                )
+                paths.append(ExitPath(condition, start, final, j, result))
     return paths
 
 
 def decide(contract, layout, case, outcome, record, output, budget, rules):
     try:
         _decide(contract, layout, case, outcome, record, output, budget, rules)
-    except Unsupported:
+    except Unsupported as exc:
+        record.setdefault("core", {"eligible": False, "reason": str(exc)})
         if not _retry(contract, layout, case, outcome, record, output, budget, rules):
             raise
 
@@ -558,6 +481,7 @@ def _decide(
     ):
         from .contract_float import decide_float
 
+        record["core"] = {"eligible": False, "reason": "floating_point"}
         return decide_float(contract, layout, case, outcome, record, output, budget)
     original = contract if envelope is None else envelope
     decode = None
@@ -608,10 +532,16 @@ def _decide(
         raise Unsupported("missing_assertion")
     if len(contract["require"]) * len(contract["ensure"]) > 64:
         raise Unsupported("branch_pair_budget")
-    # Share identical entries of one frontend export. Exit witnesses,
-    # additional observations and solver states remain query-local.
+    rhs = set()
+    if not void and (binder := contract["return_binder"]):
+        symbol = _checked_symbol(binder["symbol"])
+        if binder["type"] != "Z" or symbol in shared or symbol in lists:
+            raise Unsupported("unsupported_return_binder")
+        rhs.add(symbol)
+
+    # Cache only immutable unobserved paths for one export and binding.
+    # No output or expected verdict participates in admission.
     memo = getattr(rules, "entries", None)
-    templates = {}
     key = None
     if memo is not None and decode is None:
         key = (
@@ -620,15 +550,15 @@ def _decide(
                 [case.arguments, case.values, case.types, case.memory], sort_keys=True
             ),
         )
+    complete = record.get("constructor_cover", {}).get("complete", True)
     if key is not None and key in memo:
-        starts, domain, entry, proof, metadata, templates = memo[key]
+        plan, entry, proof, metadata = memo[key]
         record.update(copy.deepcopy(metadata))
         (output / "entry.smt2").write_bytes(proof)
         record["bounds"]["entry"]["reused"] = True
     else:
         previous = set(record)
         domain = Bounds(budget)
-        complete = record.get("constructor_cover", {}).get("complete", True)
         if not complete:
             domain.omit(z3.BoolVal(True), "incomplete_constructor_cover")
         starts = _entries(
@@ -641,153 +571,47 @@ def _decide(
             constraints,
             Slice(numbers, lists),
         )
-        starts.sort(key=lambda s: len(s[1].addresses))
+        starts.sort(key=lambda s: len(s.heap.addresses))
+        relation = Bounds(budget, gaps=list(domain.gaps), reasons=list(domain.reasons))
+        paths = _exits(contract, relation, rules, layout, shared, rhs, starts)
+        plan = Plan.build(starts, paths, relation)
+        record["core"] = plan.admission
         entry = _bounded(
-            z3.Or([s[0] for s in starts]),
+            union(starts),
             domain,
             record,
             output,
             "entry",
-            seeds=[s[0] for s in starts[:2]] if len(starts) > 1 else (),
+            seeds=[s.guard for s in starts[:2]] if len(starts) > 1 else (),
         )
         if key is not None and entry is not None and len(memo) < 8:
             metadata = {
                 k: copy.deepcopy(v) for k, v in record.items() if k not in previous
             }
-            memo[key] = (
-                starts,
-                domain,
-                entry,
-                (output / "entry.smt2").read_bytes(),
-                metadata,
-                templates,
-            )
-    complete = record.get("constructor_cover", {}).get("complete", True)
+            memo[key] = plan, entry, (output / "entry.smt2").read_bytes(), metadata
     record["entry"] = "SAT" if entry is not None else "UNSAT"
     if entry is None:
         record.update(status="INVALID_INPUT", reason="unsatisfiable_require")
         return
 
     record["stage"] = "relation"
-    rhs = set()
-    if not void:
-        binder = contract["return_binder"]
-        if binder:
-            symbol = _checked_symbol(binder["symbol"])
-            if binder["type"] != "Z" or symbol in shared or symbol in lists:
-                raise Unsupported("unsupported_return_binder")
-            rhs.add(symbol)
-    relation = Bounds(budget, gaps=list(domain.gaps), reasons=list(domain.reasons))
-    if templates:
-        # Cache the existential formula, never its witnesses or a verdict.
-        # Intersect with this observation only after reusing the template.
-        base, paths0, evidence = templates["exits"]
-        record.update(copy.deepcopy(evidence))
-        relation = copy.copy(base)
-        paths = []
-        for path in paths0:
-            condition, _, final, *_ = path
-            tests = []
-            if after is not None:
-                tests.append(z3.simplify(final.match(after)))
-            if not void and "return" in outcome:
-                tests.append(path[-1] == outcome["return"])
-            if not any(z3.is_false(t) for t in tests):
-                paths.append(
-                    (z3.And(condition, *tests) if tests else condition, *path[1:])
-                )
-    else:
-        paths = _exits(
-            contract, relation, rules, layout, after, shared, rhs, starts, outcome
-        )
-        if not outcome and key is not None and key in memo:
-            evidence = {
-                k: copy.deepcopy(v)
-                for k, v in record.items()
-                if k
-                in {
-                    "definitions",
-                    "definition_context",
-                    "expanded",
-                    "integer_definitions",
-                    "functional_dependencies",
-                    "address_interpretation",
-                    "pure_context_error",
-                    "dependency_error",
-                    "ordered_dependencies",
-                    "predicate_invariants",
-                }
-            }
-            templates["exits"] = copy.copy(relation), tuple(paths), evidence
     vary = record.get("vary")
-    # Rank the search using the entry model we already paid for. Keep the
-    # full disjunction: a later shape may be the only one admitting a pair.
+    paths = [p.observe(after, outcome) for p in plan.paths]
     preferred = next(
         (
-            i
-            for i, (pre, *_) in enumerate(starts)
-            if z3.is_true(entry.eval(pre, model_completion=True))
+            s.identity
+            for s in plan.entries
+            if z3.is_true(entry.eval(s.guard, model_completion=True))
         ),
         None,
     )
-    paths.sort(
-        key=lambda p: (p[4][0] != preferred, len(p[1].addresses) + len(p[2].addresses))
-    )
+    paths.sort(key=lambda p: (p.entry.identity != preferred, len(p.heap.addresses)))
+    seeds = ()
     if vary:
-        paths, alternatives, domain_only, scalar_only = _variation(paths, vary, rhs)
-    formula = z3.Or([p[0] for p in paths])
-    if vary:
-        formula = z3.And(formula, z3.Or([p[0] for p in alternatives]))
-    seeds = []
-    if vary and vary != "return" and any(p[2].addresses for p in paths):
-        if vary == "outcome" and not void:
-            # Lower-bound query on the return projection. Specializing
-            # the selector drops byte reads but keeps both exit formulas.
-            def scalar(paths):
-                return z3.simplify(
-                    z3.substitute(
-                        z3.Or([p[0] for p in paths[:4]]),
-                        (scalar_only, z3.BoolVal(True)),
-                    )
-                )
-
-            seeds.append(z3.And(scalar_only, scalar(paths), scalar(alternatives)))
-        # Choose one observable coordinate inside the same shape before
-        # asking for arbitrary witness pairs. A failed probe proves nothing.
-        for left, right in zip(paths, alternatives, strict=True):
-            a, b = left[2], right[2]
-            if not a.addresses or not a.witnesses:
-                continue
-            seeds.append(
-                z3.And(
-                    left[0],
-                    right[0],
-                    z3.Not(domain_only),
-                    z3.Int("probe::address") == a.addresses[-1],
-                    *[v == 0 for v in a.witnesses],
-                    *[v == 1 for v in b.witnesses],
-                )
-            )
-            # Domain variation within one shape avoids the disjunction
-            # over unrelated choices of the shared entry.
-            break
-        seen = set()
-        for left, right in zip(paths, alternatives, strict=True):
-            if not left[2].addresses or len(left[2].addresses) in seen:
-                continue
-            seen.add(len(left[2].addresses))
-            seeds.append(z3.And(left[0], right[0], domain_only))
-            if len(seen) == 3:
-                break
-        seeds.append(z3.And(domain_only, formula))
-    if len(paths) > 1:
-        for k in (1, 3, 8):
-            if k >= len(paths):
-                break
-            piece = z3.Or([p[0] for p in paths[:k]])
-            if vary:
-                piece = z3.And(piece, z3.Or([p[0] for p in alternatives[:k]]))
-            seeds.append(piece)
+        paths, alternatives, seeds = compare(paths, vary, list(map(_var, rhs)))
+        formula = z3.And(union(paths), union(alternatives))
+    else:
+        formula = union(paths)
 
     def necessary():
         if complete:
@@ -801,14 +625,16 @@ def _decide(
             original, vary, outcome, after, before=before
         )
 
+    if not vary and len(paths) > 1:
+        seeds = (p.guard for p in paths[:2])
     model = _bounded(
         formula,
-        relation,
+        plan.relation,
         record,
         output,
         "relation",
-        seeds=seeds,
         necessary=necessary,
+        seeds=seeds,
     )
     admitted = model is not None
     record["relation"] = "ADMITTED" if admitted else "REJECTED"
@@ -817,9 +643,9 @@ def _decide(
         "expectation_matched" if record["status"] == "PASS" else "unexpected_transition"
     )
     if admitted:
-        record["witness"] = _witness(model, args, logic, paths)
+        record["witness"] = witness(model, args, logic, paths)
         if vary:
-            record["alternative"] = _witness(model, args, logic, alternatives)
+            record["alternative"] = witness(model, args, logic, alternatives)
         if contract.get("globals"):
             locations = {
                 x["name"]: model.eval(
@@ -882,6 +708,7 @@ def _retry(contract, layout, case, outcome, record, output, budget, rules):
             for k in ("witness", "alternative"):
                 if k in trial:
                     trial[k]["ensure_branch"] = 0
+            trial["core"] = record["core"]
             record.update(trial)
             return True
     except (Unsupported, KeyError, IndexError, RecursionError) as exc:
@@ -1067,6 +894,8 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             rec.update(
                 status="UNKNOWN", relation="UNKNOWN", reason=str(e) or type(e).__name__
             )
+        if "core" not in rec:
+            rec["core"] = {"eligible": False, "reason": rec["reason"]}
         results.append(rec)
     counts = Counter(r["status"] for r in results)
     summary = {k: counts[k] for k in ("PASS", "FAIL", "INVALID_INPUT", "UNKNOWN")}

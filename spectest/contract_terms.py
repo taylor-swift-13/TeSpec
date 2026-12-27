@@ -5,6 +5,7 @@ import re
 
 from . import auto_definitions as defs
 from . import qcp_import
+from .contract_branch import parse_branch
 from .contract_dependencies import branch_dependencies, infer_dependencies
 from .contract_invariants import Invariants
 from .contract_library import checked_layout, closed_integer, load_reduction
@@ -52,16 +53,15 @@ def _fields(text, layout):
 
 def _reversals(part, lists):
     """Normalize verified list operations before and after local specialization."""
-    if "rev{Z}" not in part[0]:
+    if "rev{Z}" not in part.match[0]:
         return part
 
     def reverse(match):
         values = lists.get(match[1])
         return match[0] if values is None else defs.native_list(values[::-1])
 
-    text = re.sub(r"(?<![\w.])rev\{Z\}\(\s*(\w+)\s*\)", reverse, part[0])
-    (result,) = qcp_import.assertion_parts(text)
-    return result
+    text = re.sub(r"(?<![\w.])rev\{Z\}\(\s*(\w+)\s*\)", reverse, part.match[0])
+    return parse_branch(text)
 
 
 def _local_lists(red, item, part, lists):
@@ -78,14 +78,14 @@ def _local_lists(red, item, part, lists):
     }
     if not pending:
         return part, lists
-    names = qcp_import.existential_names(part)
+    names = list(part.names)
     defs.require(
         pending <= set(names) and not pending.intersection(lists),
         "shadowed_list_binder",
     )
     finite = {k: v for k, v in lists.items() if v is not None}
     equations = []
-    for fact in qcp_import.split_top(part["pure"], ";"):
+    for fact in part.facts:
         pair = defs.split_operator(normalize_builtin_type_arguments(fact), "==")
         if pair:
             equations.extend((pair, pair[::-1]))
@@ -111,9 +111,8 @@ def _local_lists(red, item, part, lists):
         fresh.extend(finite[name])
     new_names = names + fresh
     header = ("EX " + " ".join(new_names) + " \n") if new_names else ""
-    text = header + part[0][part.end("ex") :]
-    (result,) = qcp_import.assertion_parts(text)
-    return result, finite
+    text = header + part.match[0][part.match.end("ex") :]
+    return parse_branch(text), finite
 
 
 def _shape_equalities(text, part, item, lists):
@@ -125,10 +124,9 @@ def _shape_equalities(text, part, item, lists):
     local = {d["symbol"] for d in item.get("exists", []) if d["type"] == "Z"}
     if not local or not lists:
         return text
-    atoms = qcp_import.split_top(part["spatial"], ";")
+    atoms = list(part.atoms)
     extra = []
-    for i, t in enumerate(atoms):
-        op, args = qcp_import.call(t)
+    for i, (_, op, args) in enumerate(part.calls()):
         if (
             op in {k + ".full" for k in qcp_import.ARRAYS}
             and len(args) == 3
@@ -140,13 +138,13 @@ def _shape_equalities(text, part, item, lists):
             atoms[i] = f"{op}({args[0]}, {length}, {args[2]})"
     if not extra:
         return text
-    pure = qcp_import.split_top(part["pure"], ";") + extra
+    pure = [*part.facts, *extra]
     return (
-        text[: part.start("pure")]
+        text[: part.match.start("pure")]
         + "; ".join(pure)
-        + text[part.end("pure") : part.start("spatial")]
+        + text[part.match.end("pure") : part.match.start("spatial")]
         + "; ".join(atoms)
-        + text[part.end("spatial") :]
+        + text[part.match.end("spatial") :]
     )
 
 
@@ -256,22 +254,16 @@ class Terms:
             lambda m: f"({numbers[m[0]]})" if m[0] in numbers else m[0],
             text,
         )
-        (part,) = qcp_import.assertion_parts(text)
-        if "forall " in part["pure"]:
-            guards = [
-                g
-                for prop in qcp_import.split_top(part["pure"], ";")
-                for g in _guards(prop)
-            ]
+        part = parse_branch(text)
+        if "forall " in part.match["pure"]:
+            guards = [g for prop in part.facts for g in _guards(prop)]
             text = (
-                text[: part.start("pure")]
+                text[: part.match.start("pure")]
                 + "; ".join(guards)
-                + text[part.end("pure") :]
+                + text[part.match.end("pure") :]
             )
-            (part,) = qcp_import.assertion_parts(text)
-        names = [
-            qcp_import.call(t)[0] for t in qcp_import.split_top(part["spatial"], ";")
-        ]
+            part = parse_branch(text)
+        names = [name for _, name, _ in part.calls()]
         if not any(
             n not in ("store", "has_permission") and "." not in n for n in names
         ):
@@ -285,7 +277,7 @@ class Terms:
         if red.list_notation:
             part = _reversals(part, lists)
         subst = {k: defs.native_list(v) for k, v in lists.items() if v is not None}
-        expanded, _ = defs.expand_part(red, part, subst)
+        expanded, _ = defs.expand_part(red, part.match, subst)
         record = self.context[-1]
         record["expanded"] = sorted(set(record.get("expanded", ())) | red.used)
         return expanded

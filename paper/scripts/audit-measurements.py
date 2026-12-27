@@ -41,8 +41,15 @@ def declarations(body):
         for row in data:
             current = row[field]
             previous = before[row["id"],]["previous_" + field]
-            if previous != "UNKNOWN":
-                assert current == previous
+            assert current == previous
+            core, why = row[field + "_core"], row[field + "_core_reason"]
+            if not current:
+                assert not core and not why
+                continue
+            assert core in {"0", "1"} and bool(why) == (core == "0")
+            if core == "1":
+                assert current in {"ADMITTED", "REJECTED"}
+                assert row[field + "_partial"] == row[field + "_entry_partial"] == "0"
             if current in {"ADMITTED", "REJECTED"}:
                 assert row[field + "_entry"] == "SAT"
                 decision = row[field + "_decision"]
@@ -54,23 +61,26 @@ def declarations(body):
                     assert decision in (
                         {"exact", "lower_sat"} if current == "ADMITTED" else {"exact"}
                     )
-    for field, decisions in (
-        ("open", 308),
-        ("vary", 333),
-        ("unbound", 334),
-        ("observed", 307),
+    for field, found, excluded in (
+        ("open", 195, 0),
+        ("vary", 68, 127),
+        ("unbound", 20, 71),
+        ("observed", 189, 6),
+        ("flip_return", 15, 107),
+        ("flip_cell", 9, 123),
+        ("drop_cell", 0, 132),
     ):
-        assert (
-            sum(
-                x["previous_" + field] in {"ADMITTED", "REJECTED"}
-                for x in before.values()
-            )
-            == decisions
+        assert Counter(r[field] for r in data if r[field + "_core"] == "1") == +Counter(
+            ADMITTED=found, REJECTED=excluded
         )
+    assert Counter(
+        r["unbound_core_reason"]
+        for r in data
+        if r["unbound_partial"] == "0" and r["unbound"] != "UNKNOWN"
+    ) == {"": 91, "floating_point": 86, "nonlinear_product": 9}
     for key in ("unbound_repeat_2", "unbound_repeat_3", "without_relations"):
         assert all(r["unbound"] == before[r["id"],][key] for r in data)
     for comparison, found, excluded in (
-        ("previous_unbound", 12, 8),
         ("without_summaries", 8, 22),
         ("without_spatial", 0, 4),
         ("without_inductive", 0, 4),
@@ -87,19 +97,6 @@ def declarations(body):
                 ("UNKNOWN", "ADMITTED"): found,
                 ("UNKNOWN", "UNKNOWN"): 44,
             }
-        )
-    for reason, found, excluded, residual in (
-        ("nonconcrete_finite_bound", 8, 2, 0),
-        ("nonconcrete_array_length", 3, 3, 0),
-        ("incomplete_constructor_cover", 1, 3, 1),
-    ):
-        target = [
-            r
-            for r in data
-            if before[r["id"],]["previous_unbound_reason"].split(":")[0] == reason
-        ]
-        assert Counter(r["unbound"] for r in target) == +Counter(
-            ADMITTED=found, REJECTED=excluded, UNKNOWN=residual
         )
     assert Counter(
         r["unbound_obstacle"].split(":")[0]

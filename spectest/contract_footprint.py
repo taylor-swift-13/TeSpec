@@ -152,5 +152,5 @@ def compile_state(layout, branch, observation, allowed, tag, *, resolve=None):
     if len(starts) > 1:
         conditions.append(z3.Distinct(*starts))
     if observation is not None:
-        conditions.append(heap.match(observation))
+        conditions.append(z3.simplify(heap.match(observation), blast_select_store=True))
     return z3.simplify(z3.And(conditions)), heap

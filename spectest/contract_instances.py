@@ -13,6 +13,7 @@ import z3
 from . import auto_definitions as defs
 from . import qcp_import as qcp
 from .auto_definitions import require
+from .contract_branch import checked_branch
 from .contract_ground import Ground
 from .contract_products import _term
 from .contract_quotient import Quotient
@@ -48,7 +49,7 @@ class Evaluator:
         return value
 
     def accepts(self, part, env):
-        for fact in qcp.split_top(part["pure"], ";"):
+        for fact in part.facts:
             try:
                 if fact.startswith("forall "):
                     m = re.match(r"forall \((\w+) : Z\)", fact)
@@ -97,21 +98,9 @@ def _palette(n, env):
             yield list(key)
 
 
-def _part(item):
-    parts = qcp.assertion_parts(item["text"])
-    require(len(parts) == 1 and not parts[0]["local"].strip(), "open_assignment")
-    p = parts[0]
-    require(
-        qcp.existential_names(p) == [d["symbol"] for d in item["exists"]],
-        "assignment_binders",
-    )
-    return p
-
-
 def _extents(lib, p, env):
     lengths = {}
-    for cell in qcp.split_top(p["spatial"], ";"):
-        op, args = qcp.call(cell)
+    for _, op, args in p.calls():
         module, _, kind = op.partition(".")
         require(
             module in qcp.ARRAYS and kind in {"full", "seg", "undef_full", "undef_seg"},
@@ -123,7 +112,7 @@ def _extents(lib, p, env):
                 n -= _term(lib, args[1], env)
             require(type(n) is int and 0 <= n <= 8, "assignment_extent")
             lengths[args[-1]] = n
-    for f in qcp.split_top(p["pure"], ";"):
+    for f in p.facts:
         if m := re.fullmatch(r"Zlength\{Z\}\((\w+)\) == (.+)", f):
             n = _term(lib, m[2], env)
             require(type(n) is int and 0 <= n <= 8, "assignment_extent")
@@ -137,7 +126,7 @@ def _image(part, local, ret=None):
         for k, v in local.items()
     }
     spatial = re.sub(
-        r"\b[A-Za-z_]\w*\b", lambda m: subst.get(m[0], m[0]), part["spatial"]
+        r"\b[A-Za-z_]\w*\b", lambda m: subst.get(m[0], m[0]), part.match["spatial"]
     )
     pure = "" if ret is None else f"{ret[0]} == ({ret[1]})"
     return {"text": f"PROP[{pure}] LOCAL[] SEP[{spatial}]", "exists": []}
@@ -195,14 +184,15 @@ def images(contract, case, rules, record, before, outcome):
         "assignment_disjunction",
     )
     a, b = contract["require"][0], contract["ensure"][0]
-    pre, post = _part(a), _part(b)
+    pre, post = (
+        checked_branch(item, "open_assignment", "assignment_binders") for item in (a, b)
+    )
     args, logic, _, shared, fixed, lists = _bind(contract, case, 32)
     require(
         lists and rules.context[0] and not contract.get("globals"),
         "no_finite_projection",
     )
-    for item in (a, b):
-        local = [d["symbol"] for d in item["exists"]]
+    for item, local in ((a, pre.names), (b, post.names)):
         require(
             len(set(local)) == len(local)
             and not set(local) & (shared | lists.keys())
@@ -214,7 +204,7 @@ def images(contract, case, rules, record, before, outcome):
         not result
         or contract["return_binder"]
         and contract["return_binder"]["symbol"] == result
-        and result not in shared | lists.keys() | {d["symbol"] for d in b["exists"]},
+        and result not in shared | lists.keys() | set(post.names),
         "invalid_assignment_result",
     )
 
@@ -242,7 +232,7 @@ def images(contract, case, rules, record, before, outcome):
         )
         if any(len(v) != shape[k] for k, v in supplied.items()):
             continue
-        names = [*lists, *(d["symbol"] for d in a["exists"])]
+        names = [*lists, *pre.names]
         digits = list(range(6)) + [-1]
         for inp in _assignments(env, names, shape, supplied, digits, inputs=True):
             values = env | inp
@@ -251,11 +241,11 @@ def images(contract, case, rules, record, before, outcome):
             info["checked"] += 1
             if info["checked"] > 96:
                 break
-            entry = {d["symbol"]: inp[d["symbol"]] for d in a["exists"]}
+            entry = {name: inp[name] for name in pre.names}
             shared_data = {k: v for k, v in values.items() if k not in entry}
             shape_out = _extents(lib, post, shared_data)
             exits = []
-            locals_ = [d["symbol"] for d in b["exists"]]
+            locals_ = list(post.names)
             require(
                 typed(b, shape_out),
                 "unresolved_output_extent",

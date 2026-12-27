@@ -16,39 +16,9 @@ import z3
 
 from . import auto_definitions as defs
 from . import qcp_import as qcp
+from .contract_branch import checked_branch, parse_branch
+from .contract_ir import obstacle
 from .heap_encoding import CONSTANTS, Expressions, Unsupported, boolean, type_info
-
-
-def _linear(term):
-    """Only ground integer arithmetic and congruence survive guard projection."""
-    if not z3.is_app(term) or not (z3.is_int(term) or z3.is_bool(term)):
-        return False
-    kind = term.decl().kind()
-    if kind == z3.Z3_OP_MUL:
-        if sum(not z3.is_int_value(x) for x in term.children()) > 1:
-            return False
-    elif kind not in {
-        z3.Z3_OP_UNINTERPRETED,
-        z3.Z3_OP_ANUM,
-        z3.Z3_OP_TRUE,
-        z3.Z3_OP_FALSE,
-        z3.Z3_OP_ADD,
-        z3.Z3_OP_SUB,
-        z3.Z3_OP_UMINUS,
-        z3.Z3_OP_ITE,
-        z3.Z3_OP_AND,
-        z3.Z3_OP_OR,
-        z3.Z3_OP_NOT,
-        z3.Z3_OP_IMPLIES,
-        z3.Z3_OP_EQ,
-        z3.Z3_OP_DISTINCT,
-        z3.Z3_OP_LE,
-        z3.Z3_OP_LT,
-        z3.Z3_OP_GE,
-        z3.Z3_OP_GT,
-    }:
-        return False
-    return all(_linear(x) for x in term.children())
 
 
 def guards(facts, env):
@@ -57,7 +27,7 @@ def guards(facts, env):
         parser = Expressions()
         try:
             term = boolean(parser.parse(fact, env))
-            if not parser.variables and _linear(term):
+            if not parser.variables and not obstacle([term], projection=True):
                 yield term
         except Unsupported:
             continue
@@ -258,10 +228,10 @@ class Quotient:
         return None, size, (size if size is not None else 0), initialized
 
     def branch(self, item, label, binder, result, value, heap, count, initialized):
-        (part,) = qcp.assertion_parts(item["text"])
-        locals_ = qcp.existential_names(part)
-        if part["local"].strip() or locals_ != [d["symbol"] for d in item["exists"]]:
-            raise Unsupported("unclosed_abstract_branch")
+        part = checked_branch(
+            item, "unclosed_abstract_branch", "unclosed_abstract_branch"
+        )
+        locals_ = part.names
         env = self.shared.copy()
         if binder:
             env[binder["symbol"]] = z3.Int(label + "::binder::result")
@@ -274,7 +244,7 @@ class Quotient:
                 constraints.append(value == self.term(self.parse(result), env))
             except Unsupported:
                 pass
-        facts = qcp.split_top(part["pure"], ";")
+        facts = part.facts
         for fact in facts:
             try:
                 constraints.append(self.proposition(fact.strip(), env))
@@ -310,7 +280,7 @@ class Quotient:
                     except Unsupported:
                         continue
         cells = []
-        for text in qcp.split_top(part["spatial"], ";"):
+        for text in part.atoms:
             try:
                 if "&(" in text and self.rules:
                     from .contract_library import checked_layout
@@ -362,8 +332,7 @@ class Quotient:
             try:
                 entries.append(self.entry(item, before, "entry" + str(i)))
                 if self.rules is not None and len(require) == 1 and not item["exists"]:
-                    (part,) = qcp.assertion_parts(item["text"])
-                    self.rules.entry_facts = qcp.split_top(part["pure"], ";")
+                    self.rules.entry_facts = parse_branch(item["text"]).facts
             except (Unsupported, ValueError, RecursionError):
                 entries.append(z3.BoolVal(True))
         if entries:

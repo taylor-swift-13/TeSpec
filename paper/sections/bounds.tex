@@ -1,4 +1,4 @@
-\subsection{Deciding a declaration from partial reductions}
+\subsection{Decision on finite paths and partial reductions}
 \label{sec:bounds}
 Write $i=(\rho,h_0)$ for a complete entry and $o=(r,h_1)$ for an
 outcome. Write $C\preceq C'$ if $R_C(i)$ implies $R_{C'}(i)$ and,
@@ -22,15 +22,61 @@ membership and twice for a pair. Keeping the outcomes preserves
 both the observation and the comparison.
 \end{proof}
 
-\paragraph{Which pairs to compare}
-Let $E_s(i,o)$ restrict $E$ to a shape $s$, such as the length of an
-existential list. For a finite set $S$, comparing two outcomes of
-$\bigvee_{s\in S}E_s$ distributes over $S\times S$. Comparing only
-equal shapes would miss a contract that returns 0 for an empty
-witness and 1 for a nonempty one. This reduction is exact if $S$
-covers all outcomes at each admissible entry. The heap comparison
-only needs the union of the two footprints because all other
-addresses are absent from both.
+\paragraph{Admission before solving}
+A path consists of an entry guard and a finite list of exits.
+Each exit has a guard and an observation slot for its return and
+byte graph. Two exits may write different bytes under identical
+guards. Membership selects one slot. A pair selects two slots,
+possibly the same one twice with fresh local variables. The
+entry coordinates remain fixed. For example, an existential
+list may be empty in one exit and nonempty in the other.
+
+We normalize each guard and observation test to
+\[
+  F ::= \top \mid \bot \mid a\cdot x\le b
+    \mid \neg F \mid F\land F \mid F\lor F \mid \mathsf{gap}_j .
+\]
+Here $x$ collects integer coordinates. A finite byte lookup uses
+conditional expressions. A fresh coordinate for a conditional
+equals the selected arm under its guard. For division by a
+constant $d>0$, add $t=dq+r$ and $0\le r<d$. These equations
+determine the new coordinates uniquely.
+Untranslated terms and uncovered branches leave gaps.
+Admission visits both children of every connective and accepts
+exactly the formulas without gaps. Thus $3x$ is affine, while
+$yx$ needs further reduction even if an SMT solver could find
+a model immediately.
+
+\begin{theorem}[Decision on admitted paths]
+\label{thm:core}
+For a finite family of admitted paths, entry, membership and
+distinguishability each have a terminating, sound and complete
+decision procedure over unbounded integers.
+\end{theorem}
+\begin{proof}
+Disjoin over entries. Within each entry, disjoin over the selected
+exit or ordered pair of exits. Push negation to the rows, replacing
+$\neg(a\cdot x\le b)$ by $-a\cdot x\le -b-1$, and distribute
+conjunction over disjunction.
+
+For each conjunction use a binary automaton~\cite{wolper2000automata}.
+Writing $x=e+2y$ with $e\in\{0,1\}^n$ changes each row to
+\[
+ a\cdot y\le\lfloor(b-a\cdot e)/2\rfloor .
+\]
+The coefficients stay fixed. For each row the absolute right side
+stays within $B=\max(|b|,\|a\|_1)$ computed at the start.
+Hence there are at most $\prod_j(2B_j+1)$ states. Accept when
+some sign vector in $\{0,-1\}^n$ satisfies all rows. Every integer
+solution reaches such a vector by repeated halving. Conversely,
+reading the bits back reconstructs a solution. Removing cycles
+preserves reachability, giving a finite search bound.
+\end{proof}
+
+\rocq{} checks admission, the decision procedure and its two
+directions on this representation. We check entry separately so
+an empty domain yields \invalid{}. The implementation sends the
+shared formulas to SMT and can report \unknown{} on timeout.
 
 \paragraph{Covering omitted cases}
 Let $K$ encode the query on retained branches. When specializing
@@ -115,29 +161,9 @@ are ordered at every pair of positions, each first element precedes
 the other unless they agree. Antisymmetry forces equality. Removing
 one copy and repeating proves equality of the entire sequences.
 
-\paragraph{Eliminating functions}
-The entry and both exits share the interpretation of each function.
-For every occurrence $f(\bar x_j)$ introduce a result $z_j$ and
-require $\bar x_j=\bar x_k\Rightarrow z_j=z_k$ for every pair of
-occurrences of $f$. Any interpretation satisfies these constraints.
-Conversely, any consistent finite table extends to a function by
-assigning an arbitrary default elsewhere. This construction gives one
-model of $N$ for every concrete pair, including when a result
-depends on a function that the checker cannot evaluate.
-
-\paragraph{Decision boundary}
-With finitely many branches, linear integer guards and constant
-resource coefficients, elimination leaves quantifier-free linear
-integer arithmetic. Unsatisfiability excludes a pair once entry
-has been established. For admission we use projected lengths to
-instantiate finite candidates and recheck the original guards,
-typed stores and observation. A failed replay leaves the case open.
-
-In this fragment the query is decidable when projection covers
-every witness and every satisfying assignment lifts to one. For
-finite integer intervals, \rocq{} checks a decision procedure that enumerates
-each branch's Cartesian product and tests the joint constraints.
-It also checks projection under the local clause premises, table
-extension and interval uniqueness. For unbounded coordinates the
-decision result assumes a complete solver for the projected formula.
-If neither replay nor exclusion succeeds, \tespec{} reports \unknown{}.
+For each occurrence $f(x_j)$ name the result $z_j$ and impose
+$x_j=x_k\Rightarrow z_j=z_k$ across both exits and the entry.
+Every consistent table extends to a function by choosing a
+default elsewhere. An unsatisfiable projection excludes a pair.
+For a positive answer we recheck candidate lengths and values
+against the original guards, stores and observations.
