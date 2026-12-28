@@ -153,13 +153,17 @@ admitted two heads. At eight bytes per node a 20-byte heap remains
 impossible at any depth.
 
 \paragraph{Existence and uniqueness}
-With no binding, 202 declarations admitted an outcome at every
-legal entry. Projection settled 182 and subheap reuse another 20.
-Of these 202, 115 determined the outcome and 87 allowed a choice.
-Four declarations had an empty output set at some entry. For 192
-the existence question remained open. With fixed bindings, 325
-admitted some transition, 323 covered every compatible entry
-and 212 determined an outcome at every such entry.
+Without bindings, projection established existence for 182
+declarations and subheap reuse for 20 more. Constructing covers
+settled 104 of the remaining 192 open queries. The decisive
+steps were range bounds (43), recursive storage (24), ordered
+permutations (18), typed writes or reuse (13) and complementary
+guards (6). Conjoining a contradiction to every exit disabled
+all 104 constructions. Of the 306 total declarations, 180
+determined the outcome and 126 allowed a choice. Four other declarations had a
+missing output. Of 88 open queries, 49 lacked a confirmed
+entry. With fixed bindings, existence rose from 323 to 350
+and exactly one outcome from 212 to 237.
 
 \paragraph{Changing an observed result}
 Of 394 recorded outcomes, the checker admitted 317, rejected the
@@ -212,6 +216,11 @@ and doubles in area. Every input lies in the half-plane $x\le1$.
 The new vertex does not. We proved acceptance of both triangles
 in \rocq{} and checked the storage layouts separately. Requiring
 output vertices to come from the input excludes this example.
+There is a second constraint on the repair. For two coincident
+points the predicate accepts the repeated vertex and rejects
+every singleton. Adding distinctness as well as membership
+would eliminate every answer. The library's separate relation
+for deduplicated hulls accepts the singleton.
 
 \subsection{Which observations reduce to the finite fragment?}
 Table~\ref{tab:size} groups the 394 confirmed inputs by initial
@@ -248,8 +257,9 @@ calls 20 seconds. Quantified searches with omitted entries had
 150\,ms. We allowed 512 bytes per endpoint, 128 elements per
 list, 64 reductions and four choices per unknown length.
 With three workers, two runs of both cardinality tests over
-both sets of bindings took 19.5 and 35.1 seconds before replay. Replaying the earlier 2,225 declaration
-queries preserved every verdict.
+both sets of bindings took 41.0 and 63.1 seconds before replay.
+The two runs produced identical covers and verdicts. All
+2,225 earlier declaration queries retained their verdicts.
 
 Paired executions had 30 seconds per input. With a six-second
 default and five workers per strategy, fixed-input runs took

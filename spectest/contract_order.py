@@ -21,10 +21,10 @@ from .predicate_imports import _commands, _provider
 from .rocq_predicates import _application_parts
 
 
-def _scope(rules):
+def _scope(rules, product=None):
     modules, source, config, record = rules.context
-    if "product_reductions" in record:
-        lib = _load({}, modules, source, config, rules.layout, record)
+    if product or "product_reductions" in record:
+        lib = product or _load({}, modules, source, config, rules.layout, record)
         # Imported notation and projection resolution are trusted only for
         # checked copies of the bundled definitions.
         bodies = []
@@ -238,7 +238,23 @@ class _Comparison:
         return _entailed(z3.substitute(goal, *nonlinear.items()))
 
 
-def _ordered(lib, name):
+def _preorder(cmp, sort, expression, env):
+    def le(a, b):
+        return cmp.term(expression, env | {"#a": a, "#b": b})
+
+    a, b, c = (cmp.symbol(sort) for _ in range(3))
+    require(
+        _entailed(
+            z3.And(
+                z3.Or(le(a, b), le(b, a)),
+                z3.Implies(z3.And(le(a, b), le(b, c)), le(a, c)),
+            )
+        ),
+        "unproved_total_preorder",
+    )
+
+
+def _ordered(lib, name, *, construct=False):
     names, types, kind, body = _relation(lib, name)
     require(kind == "Prop", "order_not_proposition")
     m = re.fullmatch(rf"forall ({ID}) ({ID}), (.+)", body)
@@ -287,7 +303,12 @@ def _ordered(lib, name):
     env = {
         n: cmp.symbol(t) for n, t in zip(names, types) if n != xs and n not in bounds
     }
-    require(cmp.antisymmetric(sort, expression, env), "order_not_antisymmetric")
+    if construct:
+        # Antisymmetry suffices for uniqueness, but gives no sorted
+        # witness. A total preorder is sufficient for a permutation.
+        _preorder(cmp, sort, expression, env)
+    else:
+        require(cmp.antisymmetric(sort, expression, env), "order_not_antisymmetric")
     return names.index(xs), tuple(names.index(k) for k in bounds), len(names)
 
 
@@ -307,18 +328,40 @@ def _frame(lib, name):
     return bool(m and m[1] not in set(names) | _PRIMITIVES)
 
 
-def _split(lib, name):
+def _split(lib, name, *, construct=False):
     args, types, kind, body = _relation(lib, name)
+    if (
+        construct
+        and len(args) == 4
+        and types[0].startswith("list ")
+        and types[1:] == ["Z"] * 3
+        and kind == "Prop"
+    ):
+        # A total preorder suffices to put a greatest element last.
+        # The right subinterval is empty, irrespective of its test.
+        xs, l, r, p = args
+        m = re.fullmatch(
+            rf"{l} <= {p} <= {r} /\\ Forall \(fun ({ID}) => ({ID}) \1 \(Znth {p} {xs} ({ID}|0)\) <= 0\) \(sublist {l} {p} {xs}\) /\\ Forall \(fun ({ID}) => \2 \(Znth {p} {xs} \3\) \4 <=? 0\) \(sublist \({p} \+ 1\) \({r} \+ 1\) {xs}\)",
+            body,
+        )
+        if m and not {m[1], m[4]} & (set(args) | _PRIMITIVES | lib.functions.keys()):
+            _preorder(_Comparison(lib), types[0][5:], m[2] + " #a #b <= 0", {})
+            return True
     if types != ["list Z", "Z", "Z", "Z"] or kind != "Prop":
         return False
     xs, l, r, p = args
     left = rf"Forall \(fun ({ID}) => \1 <=? Znth {p} {xs} 0\) \(sublist {l} {p} {xs}\)"
     right = rf"Forall \(fun ({ID}) => Znth {p} {xs} 0 <=? \2\) \(sublist \({p} \+ 1\) \({r} \+ 1\) {xs}\)"
+    if construct:
+        # Pick p=r in a nondecreasing interval. The suffix is empty,
+        # hence a strict suffix test is also allowed. Equal elements
+        # in the prefix require the non-strict comparator.
+        left = left.replace("<=?", "<=")
     m = re.fullmatch(rf"{l} <= {p} <= {r} /\\ {left} /\\ {right}", body)
     return bool(m and not set(m.groups()) & (set(args) | _PRIMITIVES))
 
 
-def _inductive(lib, commands, name):
+def _inductive(lib, commands, name, *, construct=False):
     """Check each introduction rule preserves all-pairs interval order.
 
     For i<j the split guard handles i<=p<=j. Each remaining pair must
@@ -334,10 +377,12 @@ def _inductive(lib, commands, name):
         "unverified_inductive_scope",
     )
     conclusion = f"{name} {xs} {l} {r}"
+    base = step = False
     for arm in m[2].split(" | "):
         constructor, _, rule = arm.partition(" : ")
         require(re.fullmatch(ID, constructor), "order_inductive_arm")
         if rule == f"{l} >= {r} -> {conclusion}":
+            base = True
             continue
         binder, _, rest = rule.partition(", ")
         require(re.fullmatch(rf"forall {ID}", binder), "order_inductive_pivot")
@@ -369,6 +414,11 @@ def _inductive(lib, commands, name):
             guard == f"{p} >= {r}" or f"{name} {xs} ({p} + 1) {r}" in children,
             "order_inductive_right",
         )
+        if construct and guard != f"{p} <= {l}" and _split(lib, fn, construct=True):
+            # p=r leaves [l,r-1] and possibly [r+1,r]. Both
+            # subgoals are smaller or covered by the base constructor.
+            step = True
+    require(not construct or (base and step), "missing_order_constructor")
     return 0, (1, 2), 3
 
 

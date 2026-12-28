@@ -37,11 +37,17 @@ for both the paper and the standalone PDF.
   coverage. A decision from a supplied projection assumes its exactness
   on legal entries. Admission of the original paths does not imply
   quantifier elimination in the executable checker.
+- [ExitSynthesis.v](theory/ExitSynthesis.v) proves guard coverage, induction
+  over constructor derivations, separation of rewritten resources, ordered
+  permutations and bounds for arbitrary-length folds. The executable rule
+  recognizers and SMT checks are outside the mechanization. The experiment
+  reconstructs [covers](../regression/qcp-398/cardinality/covers.json)
+  from the original declarations and tests contradictory postconditions.
 - [HullReview.v](theory/HullReview.v) checks the geometric counterexample
   against the imported predicate. [CapacityReview.v](theory/CapacityReview.v)
   proves the packing bounds for the independently reviewed resource equations.
   Run `bash paper/scripts/check-reviews.sh /path/to/qcip /path/to/batch`
-  to check layouts and 15 closed results. The links between the declarations
+  to check layouts and 20 closed results. The links between the declarations
   and these separate mathematical models involve manual review.
 - [ContractBounds.v](theory/ContractBounds.v) proves the two directions of
   approximation for entry, membership and two-outcome tests, including
@@ -106,8 +112,8 @@ bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to build twelve modules,
-run the examples and check 431 closed results. Passing a declaration
+witness differences. The second uses Coq 8.20 to build thirteen modules,
+run the examples and check 487 closed results. Passing a declaration
 batch directory as its argument also checks 78 guard equivalences
 and 39 instances of the scalar theorem generated from both source and
 exported syntax. Use `bash paper/scripts/check-float-domain.sh /path/to/qcip`

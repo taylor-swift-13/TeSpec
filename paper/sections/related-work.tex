@@ -11,23 +11,16 @@ transfer during execution. COINS~\cite{yang2026coins} seeks proofs
 for supplied input/output pairs in \rocq{}. We search for an input admitting no completion or two
 distinguishable completions.
 
-\paragraph{Partial interpretation}
-Suter et al.~\cite{suter2011satisfiability} unfold recursive programs
-while using uninterpreted calls to reason about unexplored computations.
-Jansen et al.~\cite{jansen2017robustness} use heap automata to decide
-properties of symbolic heaps, including reachability and acyclicity.
-We use the clauses of a spatial predicate to relate two exits.
-A footprint equation can determine how far to unfold, even when
-the predicate leaves the stored values open.
-
-\paragraph{Separation logic}
-Brotherston et al.~\cite{brotherston2016model} give algorithms and
-complexity bounds for model checking inductive predicates on a supplied
-stack and heap. Our question allows partial observations of two heaps.
-We combine spatial and pure constraints in SMT~\cite{piskac2013smt,reynolds2016sl}.
-Full verification in VeriFast~\cite{jacobs2011verifast}, CN, and
-\qcp{}~\cite{wu2026qcp} reasons about every legal call. An instance
-test can specialize the input while leaving the contract itself intact.
+\paragraph{Inductive predicates}
+Suter et al.~\cite{suter2011satisfiability} abstract unexplored
+recursive calls. Heap automata decide properties of symbolic
+heaps~\cite{jansen2017robustness}. Brotherston et
+al.~\cite{brotherston2016model} check inductive predicates on
+a supplied stack and heap. We combine spatial and pure
+constraints in SMT~\cite{piskac2013smt,reynolds2016sl} and
+use constructor clauses to produce exits for entire input
+classes. VeriFast~\cite{jacobs2011verifast}, CN and
+\qcp{}~\cite{wu2026qcp} verify implementations against contracts.
 
 \paragraph{Execution and diagnosis}
 Gillian uses a common symbolic execution infrastructure for testing and

@@ -1,15 +1,11 @@
 \subsection{Reduction to finite constraints}
 \label{sec:normalization-algorithm}
 \label{sec:normalization}
-A cell $a\mapsto_T u$ occupies a range of $\mathit{sizeof}(T)$ bytes.
-The encoding checks address bounds, alignment, ownership, initialization,
-and decoding in target byte order. Separating conjunction requires
-disjoint byte ranges. For exact ownership, their union equals the
-observed domain. A permitted frame instead requires inclusion.
-The \qcp{} predicate \texttt{undef\_data\_at}
-grants ownership without promising initialization. A test that specifies
-uninitialized bytes also fixes their flags to false. This distinction survives even if a solver assigns zero to
-every unconstrained byte.
+Each cell requires aligned, in-bounds storage of the specified
+width and byte order. Separated ranges are disjoint and cover
+the observed domain up to the permitted frame.
+\texttt{undef\_data\_at} leaves initialization open. An
+observation of uninitialized storage fixes the flags to false.
 
 \paragraph{Recovering witnesses}
 For a fixed branch, an equality can determine a witness. A cell can

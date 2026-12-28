@@ -693,11 +693,18 @@ def _decide(
     if record.get("check") == "total":
         # Reuse a subheap directly on the original, unspecialized assertion.
         # Entry feasibility has already been checked, even on this fast path.
-        certificate = transfer(original) if plan.relation.gaps else None
+        certificate = None
+        if plan.relation.gaps:
+            from .contract_synthesis import synthesize
+
+            if match := transfer(original):
+                certificate = {"decision": "subheap", "transport": match}
+            elif (plan.domain.gaps or plan.exit_gaps) and (
+                cover := synthesize(original, rules)
+            ):
+                certificate = {"decision": "synthesis", "cover": cover}
         if certificate:
-            record["bounds"]["relation"] = dict(
-                plan.relation.describe(), decision="subheap", transport=certificate
-            )
+            record["bounds"]["relation"] = plan.relation.describe() | certificate
             record.update(
                 stage="complete", relation="REJECTED", status="PASS", reason="total"
             )

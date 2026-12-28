@@ -143,3 +143,83 @@ Proof.
   - exact (graham_inclusion xs p (H p Hp)).
   - exact (andrew_inclusion xs p (H p Hp)).
 Qed.
+
+(* At the other extreme, take a pivot and a one-element tail equal to it.
+   The unrestricted Graham entry and both geometric helper contracts
+   admit this input. The additional guard in the deduplicating entry and
+   the Andrew entries excludes it. *)
+Definition coincident := [origin; origin].
+
+Theorem coincident_conditions :
+  points_in_bound coincident /\ point_in_bound origin /\
+  points_in_bound [origin] /\ point_polar_sorted origin [origin] /\
+  leftmost origin (rev [origin]) /\ ~ points_not_all_same coincident.
+Proof.
+  split; [|split; [|split; [|split; [|split]]]].
+  - unfold points_in_bound. rewrite Forall_forall.
+    intros p [<- | [<- | []]]; vm_compute; intuition congruence.
+  - vm_compute; intuition congruence.
+  - unfold points_in_bound. rewrite Forall_forall.
+    intros p [<- | []]; vm_compute; intuition congruence.
+  - intros i j d Hi Hj. change (j < 1) in Hj. lia.
+  - unfold leftmost. rewrite Forall_forall.
+    intros p [<- | []]; vm_compute; intuition congruence.
+  - intros [i [j [Hi [Hj [_ Hneq]]]]].
+    change (0 <= i < 2) in Hi. change (0 <= j < 2) in Hj.
+    apply Hneq. assert (i = 0 \/ i = 1) as [-> | ->] by lia;
+      assert (j = 0 \/ j = 1) as [-> | ->] by lia;
+      split; reflexivity.
+Qed.
+
+(* The edge test is false for every input point when the hull contains
+   fewer than two vertices. Reversing the hull cannot change this. *)
+Theorem rejected_singleton : forall p ps q,
+  ~ convex_hull_lib.is_convex_hull (p :: ps) [q].
+Proof.
+  intros p ps q [[_ H] | [_ H]]; unfold is_max_hull'_edges in H;
+    exact (Forall_inv H).
+Qed.
+
+(* The library supplies a separate relation that explicitly allows the
+   singleton in this case. The geometric postcondition uses is_convex_hull. *)
+Theorem coincident_answers :
+  point_dedup_hull_result coincident [origin] /\
+  convex_hull_lib.is_convex_hull coincident coincident /\
+  convex_hull_lib.is_convex_hull coincident [origin; unit_x].
+Proof.
+  split.
+  - right. exists origin. split; [reflexivity|].
+    intros p [<- | [<- | []]]; split; reflexivity.
+  - assert (H : forall q, convex_hull_lib.is_convex_hull coincident [origin; q]).
+    { intro q. left. split.
+      - intros l1 a l2 b l3 c l4 E.
+        pose proof (f_equal (@length point) E) as Hlen.
+        repeat (rewrite length_app in Hlen; simpl in Hlen). lia.
+      - unfold is_max_hull'_edges. rewrite Forall_forall.
+        intros p [<- | [<- | []]]; simpl; unfold colinear, at_mid,
+          parallel, backward_or_perp, cross_prod, dot_prod, build_vec;
+          simpl; lia. }
+    split; apply H.
+Qed.
+
+(* Enforcing both distinct vertices and input membership would remove
+   every answer unless the singleton case were added at the same time. *)
+Theorem coincident_needs_repetition : forall hull,
+  convex_hull_lib.is_convex_hull coincident hull ->
+  incl hull coincident -> ~ NoDup hull.
+Proof.
+  intros [|a [|b tail]] H Hin Hnd.
+  - destruct H as [[_ H] | [_ H]]; exact (Forall_inv H).
+  - exact (rejected_singleton _ _ _ H).
+  - assert (a = b).
+    { specialize (Hin a (or_introl eq_refl)) as Ha.
+      specialize (Hin b (or_intror (or_introl eq_refl))) as Hb.
+      destruct Ha as [<- | [<- | []]], Hb as [<- | [<- | []]]; reflexivity. }
+    subst b. inversion Hnd. firstorder.
+Qed.
+
+(* Both original mathematical algorithms actually keep two copies. *)
+Theorem coincident_scans :
+  rev (Graham_Scan.graham_scan (rev coincident)) = coincident /\
+  Andrew_Monotone_Chain.andrew_hull coincident = coincident.
+Proof. split; reflexivity. Qed.

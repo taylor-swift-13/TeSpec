@@ -79,6 +79,6 @@ for module in HullReview CapacityReview; do
 done
 coqc -q "$@" Audit.v > audit.log
 awk '$0 != "Closed under the global context" {print; bad=1}
-     END {exit (bad || NR != 15)}' audit.log
+     END {exit (bad || NR != 20)}' audit.log
 coqchk -silent "$@" HullReview CapacityReview
-echo 'Checked 15 closed results on hulls and finite storage.'
+echo 'Checked 20 closed results on hulls and finite storage.'

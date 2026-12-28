@@ -32,16 +32,50 @@ $P^-,P^+$ for bounds on the projection of exits. Then
 The left side supplies a legal entry and excludes even possible
 exits. Every actual gap lies on the right since a witnessed exit
 would contradict it.
-Alternatively, substitute a same-typed argument for the result.
-If the input implies the pure clauses and contains the required
-spatial factors with multiplicity, their subheap supplies an exit.
-When a binding fixes $\rho$, one exit suffices for all initial heaps.
 
-\rocq{} checks these inclusions, the subheap rule and the scoped
-translation of the missing-output query. For affine guards it
-checks a proposed entry by deciding feasibility and excluding
-the union of exits at that entry. A finite search proves coverage
-when the entry guard excludes all unlisted assignments.
+\paragraph{Constructing a cover}
+For an entry clause $A$, infer pairs $(g_j,B_j)$ of a sufficient
+guard and an exit clause. Each pair must establish
+\[
+  A(i)\land g_j(i)\ \Longrightarrow\
+  \exists o,w.\ B_j(i,o,w),
+\]
+where $w$ binds all local witnesses together. Prove
+$A\Rightarrow\bigvee_j g_j$ on an overapproximation of $A$.
+Every legal entry then has a witness in at least one clause.
+For example, two tests $P(x)$ and $\neg P(x)$ cover the entry
+even when the checker cannot evaluate $P$. Both clauses must
+supply representable results and realizable heaps.
+A matching subheap gives the simplest construction. Reserve
+each required spatial factor once and keep its values.
+If the binding fixes all shared coordinates, one legal exit
+also works for every compatible entry heap.
+
+A constructor with recursive premises receives one witness per
+premise. Assembling a witness for its conclusion gives the rule
+for the least fixed point by induction on derivations.
+For a linear recursion, each step consumes a disjoint group of
+typed cells. Opening the entry yields a multiset of these groups
+indexed by payload. If it covers the output demand, take the
+required groups, rewrite the links and fold the exit predicate.
+This permits reordering and shortening. Sorting an array instead
+permutes values at fixed addresses. A total preorder suffices
+to sort an interval while preserving its exterior.
+
+For a numeric fold with base $b$, write $\delta(x,z)$ for the
+step result minus its accumulator $z$. For $n>0$, check
+\[
+ L\le b+n\delta(x,z)\le U
+\]
+for every permitted element and arbitrary $z$. Averaging over
+the $n$ actual steps cancels intermediate accumulators and
+gives the required bound on the result. Check $b$ separately
+when $n=0$. This test needs no bound on intermediate values.
+
+\rocq{} checks the cover and induction rules, the resource and
+range arguments, and the missing-output translation. The
+implementation recognizes clauses and discharges side conditions
+with SMT. Failure to construct a cover leaves projection available.
 
 \paragraph{Admission before solving}
 Each path has an entry guard and a list of exits. Each exit

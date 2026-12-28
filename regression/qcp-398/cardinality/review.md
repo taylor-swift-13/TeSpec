@@ -22,6 +22,14 @@
 | 475 | graham_scan_dedup.c 197–228、725–726 | 同上，取 `n_full=3`，额外的区间 [3,3) 为空 |
 | 458、460 | andrew_monotone_chain.c 192–215、382–403、421–422 | 输入已排序、不全相同，保持原数组满足排列与排序要求。输出容量 6，后三点保持未初始化 |
 
+## 重合点的单点答案被排除
+
+取两个相同点 [O,O]。470 允许 n=2、pts=[O,O]。465 和 475 取极点 O、尾数组 [O]、tail_n=1，475 再取 n_full=2。复用上表分离的地址，hull 容量为 2。另三份声明要求输入不全相同，排除了这个入口。
+
+[HullReview.v](../../../paper/theory/HullReview.v#L147) 用原始定义证明，对任何非空输入，几何谓词拒绝所有单点输出。根源在 [Maximality.v 的边检查](../../../runtime/qcip/SeparationLogic/examples/Applications_human/convex_hull/Maximality.v#L979-L990)。当输入为 [O,O] 时，返回 2 并写 [O,O] 或 [O,U] 都可通过。后一种输出甚至含有新点。库中的[去重关系](../../../runtime/qcip/SeparationLogic/examples/Applications_human/convex_hull/convex_hull_lib.v#L620-L625)接受 [O]，而两套数学算法在这个入口保留两份 O。
+
+这给出了修订规约时必须考虑的边界。若同时强制顶点互异和顶点来自输入，却沿用几何谓词，所有出口都会消失。若要求去重，还应为全相同输入允许单点结果。原规约有合法出口，故不计入无出口反例，也不把三个接口算成三个独立缺陷。
+
 ## 需要额外结点的正常出口
 
 在 32 位布局中，int 和指针都占 4 字节，地址上限为 2³²−1（[CommonAssertion.v](../../../runtime/qcip/SeparationLogic/SeparationLogic/CommonAssertion.v) 64–77、206–216、325–326、385–387）。下表地址与宽度以字节计。头部是位置固定的指针槽或队列对象。按给出的首址和步长连续放置结点。
@@ -50,4 +58,4 @@
 paper/scripts/check-reviews.sh "$QCIP" .spectest/first
 ```
 
-脚本对照几何库源文件，检查 18 份前端布局，运行 `coqchk` 并核对 15 个命题的假设。源规约到数学条件的选择、内存构造和意图判断未由这些定理自动验证。
+脚本对照几何库源文件，检查 18 份前端布局，运行 `coqchk` 并核对 20 个命题的假设。源规约到数学条件的选择、内存构造和意图判断未由这些定理自动验证。

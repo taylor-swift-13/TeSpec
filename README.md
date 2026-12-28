@@ -33,7 +33,7 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 用 `{"check":"function"}` 同时检查每个合法入口是否**至少有一个**和**至多有一个**正常出口。[示例](examples/contracts/cardinality.json)中，声明要求返回整数后继。Auto 找到最大有符号整数作为无出口反例。单独检查可用 `total` 或 `unique`。
 
-[398 条声明的联合实验](regression/qcp-398/cardinality/README.md)中，未给定输入时 202 条每个入口都有出口，4 条存在无出口反例，192 条未决。其中 115 条可确认每个入口恰好有一个出口。另见[凸包和有限容量复核](regression/qcp-398/cardinality/review.md)及[此前 163 对出口的逐项分析](regression/qcp-398/review/README.md)。
+[398 条声明的联合实验](regression/qcp-398/cardinality/README.md)中，未给定输入时，306 条的每个合法入口都有出口，4 条存在无出口反例，88 条未决。其中 180 条每个入口恰好有一个出口。[从声明构造出口](docs/contract-testing.md#从声明构造出口)解决了原先 192 条未决中的 104 条。另见[凸包和有限容量复核](regression/qcp-398/cardinality/review.md)及[此前 163 对出口的逐项分析](regression/qcp-398/review/README.md)。
 
 对有递归谓词或不透明函数的规约，Auto 用已展开的部分寻找见证，用覆盖剩余分支的必要条件排除不可能的观测。两侧都不能决定时返回 `UNKNOWN`。[判定边界](docs/contract-testing.md#为什么只展开一部分也能判定) · [递归谓词分析](docs/contract-testing.md#从递归定义推导必要条件) · [判定证明](paper/theory/ContractBounds.v) · [归纳规则证明](paper/theory/PredicateAnalysis.v) · [多类型归纳关系证明](paper/theory/InductiveRelations.v) · [符号约束证明](paper/theory/SymbolicConstraints.v) · [可判定核心](docs/contract-testing.md#可判定范围) · [准入与判定证明](paper/theory/DecisionCore.v) · [398 条规约的版本对照](regression/qcp-398/README.md)
 

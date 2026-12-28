@@ -9,36 +9,24 @@ postconditions, where $v$ names the initial value and $r$ the result.
  E_2 & (r=v)\land(\exists w.\;p\mapsto w)
 \end{array}
 \]
-A correct implementation that simply returns \texttt{*p} satisfies both.
-Even an exhaustive test of that implementation would miss the difference.
-A client relying on $E_2$ can use the result but has no assurance about
-the value left in the cell.
+Returning \texttt{*p} satisfies both. Even exhaustive testing of
+this implementation misses the client's loss of the cell value
+under $E_2$. Conversely, requiring $r=v+1$ over mathematical
+integers permits at most one result, yet for the largest signed
+integer no value of the C return type qualifies.
 
-A second way a contract can fail is to leave a legal input
-without any result. Suppose $r$ must equal $v+1$ in mathematical
-integers. There is at most one such result, but when $v$ is the
-largest signed integer, no value of the C return type qualifies.
-We ask which inputs permit zero, one or several outcomes.
-Separation logic~\cite{reynolds2002separation} makes this question
-particularly interesting for C. Two results can differ solely in
-the storage a client gets back. Quantifiers, recursive predicates
-and abstract functions can hide both possible outcomes and gaps.
+How can we test a separation-logic contract~\cite{reynolds2002separation}
+for missing or multiple outcomes, including changes confined to
+storage? CN and Fulminate~\cite{pulte2023cn,banerjee2025fulminate}
+check ownership at runtime. COINS~\cite{yang2026coins} tests
+supplied input/output pairs by proof. We seek the examples
+themselves, before an implementation exists.
 
-CN and Fulminate~\cite{pulte2023cn,banerjee2025fulminate} show how to
-compile ownership contracts into runtime checks. COINS~\cite{yang2026coins}
-uses proofs to test relational specifications on input/output examples.
-We study the point at which these problems meet. How can a programmer
-test a proof-oriented contract on a proposed change of heap, then check
-the same contract at the states of a C computation?
-
-The central difficulty is deciding how much of a contract to unfold.
-Consider a recursive list predicate. To demonstrate two permitted
-outcomes it may suffice to construct a single node. To exclude a
-second result, even a thousand unsuccessful attempts leave longer
-lists unexamined. Yet if the contract fixes the result to a function
-of the input list, equality of the two results follows without inspecting
-a single node. The useful direction of approximation depends on the
-question the programmer asks.
+For a recursive list, one node can demonstrate a choice. A
+thousand unsuccessful attempts leave longer lists unexamined.
+Fixing the return to a function of the list rules out a second
+return value. Existence still requires a representable value
+and a legal final heap at every permitted length.
 
 We present \tespec{}, built on \qcp{}~\cite{wu2026qcp}.
 \begin{itemize}
@@ -46,11 +34,10 @@ We present \tespec{}, built on \qcp{}~\cite{wu2026qcp}.
 over a common relation. One freezes a candidate entry and rules
 out every exit. The other shares the entry across two exits and
 uses a single address to distinguish heaps.
-\item We use the same constructor clauses to build finite witnesses and
-to infer shape, resource and dependency constraints across mutually
-recursive predicates. We prove how named guards and separated
-stores translate to finite paths and verify a decision procedure
-for affine paths.
+\item We use constructor clauses in both directions. Necessary conditions
+exclude impossible observations. Sufficient conditions produce
+exits for entire classes of entries. We prove the construction rules,
+the translation of separated stores and an affine decision procedure.
 \item We connect declaration tests to inline and modular observations
 of C programs. We review all 163 pairs found in 398 declarations
 against the available requirements and compare execution tests

@@ -7,39 +7,24 @@ selected observation (Fig.~\ref{fig:overview}).
 
 \subsection{A pair of heaps for a declaration}
 \label{sec:declarations}
-Let $\rho$ assign the formal arguments and the logical parameters of a
-contract $\{R\}\,f\,\{E\}$. Let $h_i$ be a finite map from machine
-addresses to owned bytes, each with an initialization flag. A test
-binds any subset of the parameters and may describe the initial footprint,
-the result $r$, and the final footprint. Let $B_0(\rho,h_0)$ and
-$B_1(r,h_1)$ be the constraints imposed by these choices. Omitting a
-footprint leaves its shape open. Supplying an empty footprint requires
-zero owned bytes. We ask two questions.
+Let $\rho$ assign the arguments and logical parameters of
+$\{R\}f\{E\}$. A heap $h_i$ maps owned addresses to bytes and
+initialization flags. A partial binding constrains the entry via
+$B_0(\rho,h_0)$ and the result and final heap via $B_1(r,h_1)$.
+Omitting a heap leaves it open. An explicit empty heap owns no bytes.
 \begin{align}
 D(\rho,h_0)&\equiv B_0(\rho,h_0)\land R(\rho,h_0),\nonumber\\
 \mathit{Entry}&\equiv\exists\rho,h_0.\ D(\rho,h_0),\label{eq:entry}\\
 \mathit{Admit}&\equiv\exists\rho,h_0,r,h_1.\ D(\rho,h_0)\nonumber\\
  &\qquad{}\land B_1(r,h_1)\land E(\rho,r,h_1).\label{eq:admit}
 \end{align}
-If \eqref{eq:entry} is false, the input itself is inadmissible.
-Otherwise, \eqref{eq:admit} tests the proposal. Leaving $B_1$
-unconstrained asks whether any outcome is possible.
-
-We keep $D$ symbolic. Fixing $v=7$ prematurely would discard
-the entry $a\mapsto8$ when testing a return of 8.
-
-\paragraph{Constructing the constraints}
-The \qcp{} front end resolves the declaration. We translate each
-assertion to a disjunction of branches with shared $\rho$ and fresh
-local witnesses. Each branch pairs a guard with a graph of owned
-bytes at distinct addresses. An observed footprint matches if sizes
-agree and every graph entry occurs in the observation.
-
-We use a 32-bit big-endian layout and target field offsets.
-When unfolding needs a length, we specialize it while leaving
-elements symbolic. Section~\ref{sec:bounds} accounts for omitted
-lengths. A model gives the arguments, logical values, branches and
-bytes at both endpoints.
+A false \eqref{eq:entry} invalidates the input. Otherwise
+\eqref{eq:admit} checks the proposal, keeping unspecified
+coordinates symbolic. We translate assertions into guarded
+alternatives sharing $\rho$, with fresh locals and distinct byte
+addresses. Exact observations must match the entire graph.
+We use 32-bit big-endian layouts. Specializing lengths leaves
+elements symbolic. Section~\ref{sec:bounds} treats omitted lengths.
 
 \paragraph{Searching for a missing outcome}
 Let $i=(\rho,h_0)$ and $O(i)=\{(r,h_1)\mid E(\rho,r,h_1)\}$.
@@ -48,11 +33,13 @@ with witnesses $w$. The missing-output query is
 \[
  \exists i.\ D(i)\land\neg\bigvee_j\exists o,w.\ E_j(i,o,w).
 \]
-We project each branch onto the entry, keeping even parameters
-absent from $R$. When elimination leaves quantifiers, substituting
-a candidate term for a witness gives a sufficient region of
-coverage. For example, substituting $x$ for $r$ in a comparison
-retains the test of $x$ against itself. The test may fail.
+Project each exit onto the entry, keeping even parameters
+absent from $R$. When unfolding leaves gaps, we first try to
+construct exits directly from the original clauses
+(Section~\ref{sec:bounds}). Substituting a candidate term for
+a witness also gives a sufficient region of coverage. For
+instance, substituting $x$ for $r$ in $r=x$ retains the
+comparison of $x$ against itself, which may fail for NaN.
 
 We choose an uncovered entry and freeze its coordinates. We
 recheck $D$ and reopen all return values, final heaps and local
@@ -61,36 +48,29 @@ only its exit coordinates gives another region of covered entries.
 After three refinements we submit the quantified formula directly.
 
 \paragraph{Searching for a distinguishing observation}
-A programmer may have no example in mind. We then use
-self-composition~\cite{barthe2004self} on the postcondition.
+We self-compose the postcondition~\cite{barthe2004self}.
 For $o=(r,h)$, write $E_\rho(o)=E(\rho,r,h)$. We ask whether
 \[
  D(\rho,h_0)\land E_\rho(o)\land E_\rho(o')\land o\ne o'
 \]
-has a solution. Both copies share the entry and independently
-choose a return value, a heap and local witnesses. A single address
-distinguishes unequal heaps. Its observation is absence, an
-uninitialized byte or a value in $[0,255]$. The solver can try
-return or ownership differences first. Each suffices for a pair.
-Excluding both a pair and a missing outcome establishes exactly
-one observable outcome per legal entry.
+has a solution. The copies share the entry and choose fresh
+locals. One address suffices to distinguish heaps by absence,
+an uninitialized byte or a byte value. Excluding pairs and
+missing outcomes establishes exactly one outcome per entry.
 
 \subsection{Observing a function body}
 \label{sec:boundaries}
-For body tests, \tespec{} checks a fixed input against \texttt{Require}
-and uses \qcp{} to perform symbolic execution. Inline execution follows
-loop tests and bodies, creates fresh stack slots on calls, and retires
-the slots on return. The caller sees writes to shared memory and the
-computed return value. With a declaration-only dependency, a model
-can supply a return value and resource effects checked against its
-contract. The model becomes part of the test environment.
+After checking \texttt{Require}, \qcp{} symbolically executes
+the body. Inline execution follows loop tests and calls, retiring
+fresh stack slots on return. The caller observes shared writes
+and the return value. A declaration-only dependency may use a
+model whose effects are checked against its contract.
 
-Inline checks at calls and at assertions or loop invariants are
-independently selectable. At each selected boundary let $P$ describe
-the reached state and $A$ the annotation. We record $P\vdash A*F$
-and continue with $P$. For example, a faulty assertion that a local
-integer $r$ equals 3 when execution has computed 4 leaves $r=4$
-available to the following store (Fig.~\ref{fig:observation}).
+Inline tests independently select calls and assertions, including
+loop invariants. For state $P$ and annotation $A$ we record
+$P\vdash A*F$ and continue with $P$. Thus an erroneous assertion
+$r=3$ leaves the computed $r=4$ available to the following
+store (Fig.~\ref{fig:observation}).
 
 \input{figures/observation}
 
