@@ -103,10 +103,22 @@ class Arm:
         )
         self.env = {k: z3.Int("param::" + k) for k in self.scalar}
         self.guards = [
-            _range(self.env[a], layout, 32) for a, layout in self.args.items()
+            _range(self.env[a], layout, 32)
+            for a, layout in self.args.items()
+            if layout["kind"] != "struct"
         ]
         self.lengths = {k: z3.Int("length::" + k) for k in self.sorts}
         self.guards.extend(x >= 0 for x in self.lengths.values())
+        # Every value read from a typed store is representable, even
+        # when other parts of the input have local existential witnesses.
+        for _, op, args in pre.calls():
+            if op == "store" and len(args) == 3 and args[1] in self.env:
+                try:
+                    ty = type_info(qcp.scalar_type(args[-1]), 32)
+                except _DECLINE:
+                    continue
+                v = self.env[args[1]]
+                self.guards.extend([v >= ty.lower, v <= ty.upper])
         self._product = None
         self._tried = False
         if not pre.names:
@@ -679,12 +691,38 @@ class Arm:
 
     def provide(self, item, post, abstract):
         from .contract_fold_range import derive
+        from .contract_product_entry import outcome
         from .contract_query import _type
         from .contract_rethread import transport
 
         if proof := transport(self.contract, self.rules, self.pre, post):
             return z3.BoolVal(True), {"recursive": proof}
+        if (
+            self.result
+            and not post.names
+            and not post.atoms
+            and post.facts
+            and not _mentions(self.pre.names, post.match.string)
+        ):
+            # A constant inhabitant of a pure result constraint needs
+            # neither the hidden input witnesses nor the incoming heap.
+            try:
+                closed = [
+                    re.sub(r"\b" + re.escape(self.result) + r"\b", "(0)", fact)
+                    for fact in post.facts
+                ]
+                goals = [self.expression(f) for f in closed]
+                if all(z3.is_bool(g) for g in goals) and self.entails(*goals):
+                    return z3.BoolVal(True), {
+                        "range": {"rule": "constant", "term": "0"}
+                    }
+            except _DECLINE:
+                pass
         if self.pre.names:
+            from .contract_fold_support import cover
+
+            if proof := cover(self.contract, self.rules):
+                return z3.BoolVal(True), {"range": proof}
             return None
         slots = {d["symbol"] for d in item["exists"] if _type(d) == "Z"}
         lists = {
@@ -715,11 +753,11 @@ class Arm:
             if self.result in resources["slots"]:
                 return None
             equations = [f for f in pure if _mentions([self.result], f)]
-            if len(equations) != 1:
+            if len(equations) != 1 or not equations[0].startswith(self.result + " == "):
+                if selector := outcome(self.contract, self.rules, self.pre, post):
+                    return z3.BoolVal(True), {"range": selector, **resources}
                 return None
             fact = equations[0]
-            if not fact.startswith(self.result + " == "):
-                return None
             term = fact.split(" == ", 1)[1]
             if _mentions([self.result], term):
                 return None

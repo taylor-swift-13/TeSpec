@@ -11,26 +11,20 @@ the difference between $E_1$ and $E_2$ on every input.
 
 \subsection{How often do runtime and logical tests agree?}
 \label{sec:comparison}
-We paired 289 CN and \qcp{} functions across 45 program groups. Of
-these, 212 pairs come from CN examples and their translations and 77
-from paired variants. The plans specify 1,561 input pairs. For a
-comparison of contracts, we retained the 259 function pairs whose
-declarations and resource requirements underwent source-level review,
-giving 1,505 tests across 44 groups. The exclusions comprise two inputs
-requiring a layout restriction, 21 testing client assertions alone,
-30 without an explicit CN contract, and three with differing treatment
-of uninitialized output.
+We paired 289 functions across 45 groups, 212 from CN examples
+and their translations and 77 from variants. Source review of
+contracts and resource requirements retained 1,505 of 1,561 input
+pairs across 259 functions in 44 groups. We excluded 30 inputs
+without explicit CN contracts, 21 testing only client assertions,
+three with differing initialization requirements and two requiring
+a layout restriction.
 
-We used recorded executions of CN tests instrumented by Fulminate.
-For the same input the
-two \tespec{} strategies use the corresponding \qcp{} implementation.
-Here both strategies check calls, assertions, and invariants.
-We count a rejection or runtime failure as a negative runtime outcome.
-On the \qcp{} side a fault must match the expected diagnostic, such
-as an uninitialized read. A tool error never counts as a detected fault.
-The comparison unit is a paired input. The 1,505 rows use 1,493 distinct
-\qcp{} inputs. Thirty-six positive rows reuse six runtime observations
-after alignment of the contract pairs.
+We compared recorded Fulminate executions with both \tespec{}
+strategies checking calls, assertions and invariants. We grouped
+runtime failure with rejection. A \qcp{} fault required the expected
+diagnostic, such as an uninitialized read. The 1,505 pairs use
+1,493 distinct \qcp{} inputs. Thirty-six positive rows reuse six
+runtime observations after contract alignment.
 
 \begin{table}[t]
 \centering\small
@@ -152,18 +146,20 @@ integer array at a given base. A linked representation of $[0]$
 admitted two heads. At eight bytes per node a 20-byte heap remains
 impossible at any depth.
 
-\paragraph{Existence and uniqueness}
-Without bindings, projection established existence for 182
-declarations and subheap reuse for 20 more. Constructing covers
-settled 104 of the remaining 192 open queries. The decisive
-steps were range bounds (43), recursive storage (24), ordered
-permutations (18), typed writes or reuse (13) and complementary
-guards (6). Conjoining a contradiction to every exit disabled
-all 104 constructions. Of the 306 total declarations, 180
-determined the outcome and 126 allowed a choice. Four other declarations had a
-missing output. Of 88 open queries, 49 lacked a confirmed
-entry. With fixed bindings, existence rose from 323 to 350
-and exactly one outcome from 212 to 237.
+\paragraph{Entry and exit construction}
+Of 49 declarations without a confirmed entry, construction
+settled 45. The remaining four require contracts on function
+pointers. With fixed bindings, 38 of 42 gained an entry.
+We replayed 84 certificates with their coordinates fixed.
+Adding a contradiction to every entry clause blocked all 84.
+
+Projection, subheaps and covers established totality for 182,
+21 and 110 declarations without bindings. The covers used range
+bounds (49), recursive storage (24), permutations (18), writes
+or reuse (13) and complementary guards (6). Contradicting every
+exit blocked all 110. Establishing entry raised totality from
+306 to 313, with 180 unique, 126 admitting choices and seven
+open for uniqueness. With bindings, totality rose from 350 to 355.
 
 \paragraph{Changing an observed result}
 Of 394 recorded outcomes, the checker admitted 317, rejected the
@@ -207,6 +203,13 @@ leaves $\mathsf{eq}(x,x)$, whose negation selects NaN. At that
 input the original comparison rejects every return value.
 We proved this characterization for both precisions in
 \qcp{}'s floating-point library.
+
+\paragraph{One physical input, two logical bindings}
+A width test leaves $v$ free at entry and requires storing $v$
+on every exit. We replayed $v=0$ and $v=1$ on identical arguments
+and initial bytes. If a load distinguishes these values, the sets
+of physical outcomes are disjoint. A normally returning function
+cannot observe $v$ and must satisfy both obligations.
 
 \paragraph{An oversized convex hull}
 Reviewing open queries exposed a shared predicate in six
@@ -257,9 +260,9 @@ calls 20 seconds. Quantified searches with omitted entries had
 150\,ms. We allowed 512 bytes per endpoint, 128 elements per
 list, 64 reductions and four choices per unknown length.
 With three workers, two runs of both cardinality tests over
-both sets of bindings took 41.0 and 63.1 seconds before replay.
-The two runs produced identical covers and verdicts. All
-2,225 earlier declaration queries retained their verdicts.
+both sets of bindings took 27.0 and 34.7 seconds before replay.
+All verdicts and exit covers agreed. All 2,225 earlier queries
+retained their verdicts.
 
 Paired executions had 30 seconds per input. With a six-second
 default and five workers per strategy, fixed-input runs took
@@ -267,11 +270,9 @@ default and five workers per strategy, fixed-input runs took
 three extended limits yielded two more modular decisions.
 
 \paragraph{Replaying the same obligations}
-Holding 796 batches fixed, we added local address identities
-across alternatives, typed cells and bounded indices. Finite checks
-finished on 249 inline and 193 modular batches. Serial retries on
-19 and 18 timeouts raised those counts to 259 and 203. In two
-modular tests a countermodel refuted an abstract obligation
-while the execution remained open.
-These examples illustrate the reachability condition of
+On 796 frozen batches, adding address identities, typed cells
+and index bounds gave 249 inline and 193 modular decisions.
+Serial retries on 19 and 18 timeouts raised these to 259 and 203.
+Two modular countermodels refuted abstract obligations with
+execution still open, illustrating the reachability premise of
 Proposition~\ref{prop:reachable-refutation}.

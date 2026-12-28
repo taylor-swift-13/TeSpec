@@ -144,6 +144,10 @@ class Products:
         self.aliases = {}
         self.functions = {}
         self.arrays = {}
+        # Preserve the declarations behind the checked layouts. Entry
+        # construction can refer to the same row outside its array.
+        self.rows = {}
+        self.providers = {}
         self.used = set()
         self.remaining = 8192
         self.unsafe_arithmetic = set()
@@ -208,7 +212,7 @@ class Products:
                     self.unsafe_arithmetic.add(key)
                 _unique(self.functions, key, (m[2], m[3], m[4], scope))
 
-    def store(self, commands, module, layout):
+    def store(self, commands, module, layout, *, family=None):
         """Derive an affine array translation only for disjoint complete rows."""
         start = commands.index("Module " + module + " <: ELEMENT_STORE")
         end = commands.index("End " + module, start)
@@ -319,7 +323,10 @@ class Products:
             and max(occupied) + 1 == len(occupied),
             "noncontiguous_product_layout",
         )
-        return Store(sort, len(occupied), tuple(fields))
+        row = Store(sort, len(occupied), tuple(fields))
+        if family is not None:
+            self.rows[family] = (row, app[1], app[2], body)
+        return row
 
     def identity(self, value):
         """Transparent products share equality. Records keep their nominal sort."""
@@ -661,7 +668,17 @@ class Products:
         return flat == _list(env[m[2]])
 
 
-def _load(contract, modules, source, config, layout, record):
+def _load(
+    contract,
+    modules,
+    source,
+    config,
+    layout,
+    record,
+    *,
+    factory=Products,
+    relation=None,
+):
     """Use the source-selected declaration, including qualified dependencies.
 
     Libraries with sections, tactics or custom notation have to match the
@@ -717,13 +734,22 @@ def _load(contract, modules, source, config, layout, record):
             _prelude(module, source, config)
             continue
         commands = read(module)
-        if any(
-            re.match(
-                rf"(?:Record |Notation {ID} := {ID}$|Definition {ID}\s*:\s*Type\s*:=\s*\(Z\s*\*)",
-                c,
+        # For result coverage a named relation also supplies an
+        # unambiguous source scope on purely scalar signatures.
+        if relation is not None:
+            candidate = any(
+                (m := _DEF.fullmatch(c)) and m[1] == relation
+                for c in _visible(commands)
             )
-            for c in commands
-        ):
+        else:
+            candidate = any(
+                re.match(
+                    rf"(?:Record |Notation {ID} := {ID}$|Definition {ID}\s*:\s*Type\s*:=\s*\(Z\s*\*)",
+                    c,
+                )
+                for c in commands
+            )
+        if candidate:
             candidates.append(commands)
         else:
             other.update(
@@ -737,7 +763,7 @@ def _load(contract, modules, source, config, layout, record):
             )
     require(len(candidates) == 1, "ambiguous_or_missing_product_signature")
     root = candidates[0]
-    lib = Products()
+    lib = factory()
     lib.declare(root)
     imports = {}
     seen = set()
@@ -766,6 +792,11 @@ def _load(contract, modules, source, config, layout, record):
                 rf"(?:Definition|Lemma|Fixpoint|Parameter|Axiom) ({ID})", command
             ):
                 claims.setdefault(named[1], []).append(command)
+    # Commands have already passed the source, digest and visibility
+    # checks above. Preserve ambiguous claims as such for later lookups.
+    lib.providers = {
+        path: cache[path] for path in seen.union(*(paths for paths in imports.values()))
+    }
     for name, decls in claims.items():
         if (
             (
@@ -790,7 +821,7 @@ def _load(contract, modules, source, config, layout, record):
                 name + ".",
             )
     require(
-        lib.types
+        (lib.types or relation in lib.functions)
         and not other.intersection(
             lib.types.keys()
             | lib.functions.keys()
@@ -816,7 +847,7 @@ def _load(contract, modules, source, config, layout, record):
             require(
                 m[1] not in other and m[1] not in qcp.ARRAYS, "shadowed_product_array"
             )
-            store = lib.store(root, m[2], layout)
+            store = lib.store(root, m[2], layout, family=m[1])
             for op in ("full", "seg"):
                 _unique(lib.arrays, m[1] + "." + op, store)
     return lib
@@ -1146,7 +1177,9 @@ def _values(lib, contract, case, env):
     return values, lengths
 
 
-def _instance(contract, case, modules, source, config, layout, record):
+def _setup(
+    contract, case, modules, source, config, layout, record, *, factory=Products
+):
     require(
         not contract["type_parameters"]
         and len(contract["require"]) == len(contract["ensure"]) == 1,
@@ -1160,7 +1193,7 @@ def _instance(contract, case, modules, source, config, layout, record):
     ]
     if contract["return_binder"]:
         symbols.append(_checked_symbol(contract["return_binder"]["symbol"]))
-    lib = _load(contract, modules, source, config, layout, record)
+    lib = _load(contract, modules, source, config, layout, record, factory=factory)
     require(
         not set(symbols).intersection(
             lib.functions.keys() | _PRIMITIVES | lib.selectors.keys()
@@ -1176,6 +1209,11 @@ def _instance(contract, case, modules, source, config, layout, record):
         not case.values.keys() - {d["name"] for d in contract["with"]},
         "unknown_product_binding",
     )
+    return lib
+
+
+def _instance(contract, case, modules, source, config, layout, record):
+    lib = _setup(contract, case, modules, source, config, layout, record)
     args, env = _scalars(contract, case)
     values, lengths = _values(lib, contract, case, env)
     inp = contract["require"][0]

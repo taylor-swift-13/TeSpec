@@ -1,5 +1,21 @@
 # Mechanized semantic core
 
+## Declaration checks
+
+[EntrySynthesis.v](EntrySynthesis.v) studies ground relations with shared
+coordinates and disjoint byte graphs. Its 54 results include a finite
+derivation criterion, completeness under fair enumeration, postcondition
+images, representability by fold inversion and incompatible demands on
+one physical store. [ExitSynthesis.v](ExitSynthesis.v) covers all entries
+by constructing outcomes under sufficient guards.
+
+The [declaration audit](../scripts/check-decision-core.sh) checks 541
+closed results across fourteen modules. Supplying a declaration batch
+also checks 117 source examples. See the [build instructions](../README.md#build-and-checks)
+for the separate library and review checks.
+
+## Execution and observation
+
 The thirteen modules compile with Coq 8.20.1 using only the standard library.
 Current evidence covers 122 principal statements with closed global contexts:
 the unchanged 12-module/102-statement replay plus the new 20-statement module.

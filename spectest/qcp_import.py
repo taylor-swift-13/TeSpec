@@ -329,7 +329,7 @@ def checked_local_symbols(pre_parts,post_parts,whole_text,semantics):
     return {name:LOCAL_SYMBOL_PREFIX+name for env in pre+post for name in env}
 
 
-def symbolic_array_lists(parts, whole_text):
+def symbolic_array_lists(parts, whole_text, *, materialized=None, original=None):
     """Materialize free list parameters only at a builtin exact finite length.
 
     This is a bijective representation of all lists of that length, not a sample.
@@ -352,7 +352,9 @@ def symbolic_array_lists(parts, whole_text):
     lists = {}
     for name, n in lengths.items():
         values = [f'qcp_free_list_{name}_{i}' for i in range(n)]
-        if any(re.search(r'\b' + re.escape(v) + r'\b', whole_text) for v in values):
+        source = (original if original is not None and materialized is not None
+                  and materialized.get(name) == values else whole_text)
+        if any(re.search(r'\b' + re.escape(v) + r'\b', source) for v in values):
             raise Unsupported('generated_free_list_collision')
         lists[name] = values
     return lists
@@ -390,7 +392,7 @@ def _explicit_cells(atoms):
                        address=f"({atom['address']}) + {i * stride}")
 
 
-def assertions(text,*,local_symbols=None,free_lists=None,reduce_pure=pure_terms):
+def assertions(text,*,local_symbols=None,free_lists=None,reduce_pure=pure_terms,original=None):
     result=[]
     for m in assertion_parts(text):
         if m['local'].strip() and local_symbols is None:
@@ -399,7 +401,7 @@ def assertions(text,*,local_symbols=None,free_lists=None,reduce_pure=pure_terms)
         original_pure=split_top(m['pure'],';')
         bound = set(names)
         names,lists=materialize_list_binders(names,original_pure,m[0])
-        shaped = symbolic_array_lists([m], text)
+        shaped = symbolic_array_lists([m], text, materialized=free_lists, original=original)
         for name, values in shaped.items():
             if name in bound:
                 # The local binder's shape comes from its own spatial predicate.

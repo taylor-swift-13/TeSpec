@@ -8,6 +8,7 @@ import sys
 import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import z3
@@ -17,6 +18,7 @@ from spectest import core
 from spectest.auto_route import scoped_prelude
 from spectest.contract_branch import checked_branch
 from spectest.contract_domain import transfer
+from spectest.contract_entry import establish, incompatible_stores
 from spectest.contract_synthesis import synthesize
 from spectest.contract_terms import Terms
 from tools.contract_regression import check
@@ -41,8 +43,9 @@ def replay(folder, name, expected):
         raise ValueError(f"failed to replay {path}, expected {expected}")
 
 
-def reconstruct(base, job, folder):
-    """Reread the original export and imports without any sampled entry."""
+@contextmanager
+def context(base, job, folder):
+    """Reload the export and its dependency scope for each certificate."""
     data = json.loads((folder / "frontend.json").read_bytes())
     c = data["contract"]
     source = Path(job["source"])
@@ -54,22 +57,53 @@ def reconstruct(base, job, folder):
     rules = Terms(data["target_layout"], imports, source, config, {})
     deps = {"qcip_root": str(config.qcip_root), "opaque_imports": imports}
     with scoped_prelude({"vc": deps}, set(), [{"path": str(c), "goal": ""}]):
+        yield c, rules
+
+
+def contradict(c, side):
+    broken = dict(c, **{side: []})
+    for item in c[side]:
+        branch = checked_branch(item)
+        facts = ("0 == 1", *branch.facts)
+        lo, hi = branch.match.span("pure")
+        text = item["text"]
+        arm = dict(item, text=text[:lo] + "; ".join(facts) + text[hi:])
+        if checked_branch(arm).facts != facts:
+            raise ValueError("invalid negative control")
+        broken[side].append(arm)
+    return broken
+
+
+def reconstruct(base, job, folder):
+    with context(base, job, folder) as (c, rules):
         proof = json.loads(json.dumps(synthesize(c, rules)))
-        # Negative control on the exported syntax. Give every exit an
-        # impossible pure obligation without changing its heap or binders.
-        broken = dict(c, ensure=[])
-        for item in c["ensure"]:
-            branch = checked_branch(item)
-            facts = ("0 == 1", *branch.facts)
-            lo, hi = branch.match.span("pure")
-            text = item["text"]
-            arm = dict(item, text=text[:lo] + "; ".join(facts) + text[hi:])
-            if checked_branch(arm).facts != facts:
-                raise ValueError(f"invalid negative control at {folder}")
-            broken["ensure"].append(arm)
-        if synthesize(broken, rules):
+        if synthesize(contradict(c, "ensure"), rules):
             raise ValueError(f"impossible exit received a cover at {folder}")
         return proof
+
+
+def reconstruct_entry(base, job, folder, proof):
+    with context(base, job, folder) as (c, rules):
+        raw = (
+            {"id": "unbound"}
+            if folder.name == "unbound"
+            else next(b for b in job["binds"] if b["id"] == "open")
+        )
+        case = core._job_bind_cases(dict(job, binds=[raw]))[0]
+        layout = {
+            k: rules.layout[k]
+            for k in ("architecture_bits", "byte_order", "memory_rules")
+        }
+        if not establish(c, case, rules, layout, 2000, expected=proof):
+            raise ValueError(f"stale input certificate at {folder}")
+        # Search without the old pins, so a failure cannot be attributed to
+        # the changed receipt. Every branch now contains a contradiction.
+        if establish(contradict(c, "require"), case, rules, layout, 2000):
+            raise ValueError(f"impossible entry received a witness at {folder}")
+        answer = {"export": sha(folder / "frontend.json"), "proof": proof}
+        if conflict := incompatible_stores(c, case, rules, layout, proof):
+            answer["conditional_conflict"] = conflict
+        return answer
 
 
 def audit(task):
@@ -82,6 +116,7 @@ def audit(task):
     counts = Counter()
     empty = []
     certificates = {}
+    entries = {}
     for r in new["results"]:
         scope = r["id"]
         folder = dest / "contracts" / scope
@@ -125,6 +160,23 @@ def audit(task):
             if item["entry"] in {"SAT", "UNSAT"}:
                 replay(d, "entry", z3.sat if item["entry"] == "SAT" else z3.unsat)
                 counts["entry"] += 1
+            if "entry_proof" in item:
+                if item["entry"] != "SAT":
+                    raise ValueError(f"entry decision mismatch at {folder}")
+                if scope in entries and entries[scope]["proof"] != item["entry_proof"]:
+                    raise ValueError(
+                        f"checks used different entry certificates at {folder}"
+                    )
+                if scope not in entries:
+                    entries[scope] = reconstruct_entry(
+                        base, job, folder, item["entry_proof"]
+                    )
+                    counts["constructed"] += 1
+                    counts["negative_entry"] += 1
+                if name == "total" and item.get("conditional_conflict") != entries[
+                    scope
+                ].get("conditional_conflict"):
+                    raise ValueError(f"failed conflict replay for {folder}")
             if item["status"] not in ("PASS", "FAIL"):
                 continue
             if item["entry"] != "SAT":
@@ -190,7 +242,33 @@ def audit(task):
                 raise ValueError(f"pinned declaration admitted an output for {d}")
             finding["pinned"] = answer["relation"]
             empty.append(finding)
-    return out, counts, empty, certificates
+    return (
+        out,
+        counts,
+        empty,
+        certificates,
+        entries,
+    )
+
+
+def replay_archive(base, dest, archive):
+    """Recheck previous model choices even when a new run chose other addresses."""
+    entries = json.loads(archive.read_bytes())
+    count = 0
+    for ident, scopes in entries.items():
+        if not ident.isdecimal() or not scopes.keys() <= {"unbound", "fixed"}:
+            raise ValueError("invalid declaration or binding label")
+        folder = base / ident
+        job = json.loads((folder / "job.json").read_bytes())
+        for scope, certificate in scopes.items():
+            export = dest / ident / "contracts" / scope
+            if (
+                reconstruct_entry(folder, job, export, certificate["proof"])
+                != certificate
+            ):
+                raise ValueError(f"entry archive differs at {export}")
+            count += 1
+    print(f"Reconstructed {count} archived entry certificates.")
 
 
 def main():
@@ -198,8 +276,16 @@ def main():
     p.add_argument("batch", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--jobs", type=int, default=3)
+    p.add_argument(
+        "--replay-entries",
+        type=Path,
+        metavar="ARCHIVE",
+        help="check pinned certificates against an existing run",
+    )
     args = p.parse_args()
     base, dest = args.batch.resolve(), args.output.resolve()
+    if args.replay_entries:
+        return replay_archive(base, dest, args.replay_entries)
     dest.mkdir(parents=True)
     with (base / "contracts.csv").open() as f:
         tasks = [(base / r["id"], dest / r["id"], r) for r in csv.DictReader(f)]
@@ -225,8 +311,11 @@ def main():
     counts = Counter()
     rows, holes = [], []
     covers = {}
+    entries = {}
     with ProcessPoolExecutor(args.jobs) as pool:
-        for row, count, empty, certificates in pool.map(audit, tasks):
+        for row, count, empty, certificates, inputs in pool.map(audit, tasks):
+            if inputs:
+                entries[row["id"]] = inputs
             if certificates:
                 covers[row["id"]] = certificates
             rows.append(row)
@@ -238,6 +327,9 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     (dest / "empty.json").write_text(json.dumps(holes, indent=2) + "\n")
+    (dest / "entries.json").write_text(
+        json.dumps(entries, indent=2, sort_keys=True) + "\n"
+    )
     (dest / "covers.json").write_text(
         json.dumps(covers, indent=2, sort_keys=True) + "\n"
     )

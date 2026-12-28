@@ -27,18 +27,24 @@ def check():
     previous_totals = index(here / "baseline.csv")
     assert previous_totals.keys() == data.keys()
     covers = json.loads((here / "covers.json").read_bytes())
+    baseline = index(here / "entry-baseline.csv")
+    assert baseline.keys() == data.keys()
+    entries = json.loads((here / "entries.json").read_bytes())
+    pending = {(i, s) for i, scopes in entries.items() for s in scopes}
+    conflicts = []
     methods = Counter()
     missing = set()
     for scope, previous, expected in [
         (
             "unbound",
             "unbound",
-            {"PP": 180, "PF": 126, "FF": 4, "UP": 11, "UF": 33, "UU": 44},
+            {"PP": 180, "PF": 126, "FF": 4, "UP": 11, "UF": 33, "PU": 7, "UU": 37},
         ),
-        ("fixed", "vary", {"PP": 237, "PF": 105, "PU": 8, "UP": 5, "UU": 43}),
+        ("fixed", "vary", {"PP": 237, "PF": 105, "PU": 13, "UP": 5, "UU": 38}),
     ]:
         counts = Counter()
         changes = 0
+        gains = Counter()
         for i, r in data.items():
             assert all(r[k] == old[i][k] for k in ("function", "spec", "source"))
             total, unique, combined = [
@@ -56,10 +62,42 @@ def check():
             assert total in {"PASS", "FAIL", "UNKNOWN"}
             counts[total[0] + unique[0]] += 1
             assert r[scope + "_pair_replay"] == ("2" if unique == "FAIL" else "")
+            key = scope + "_total"
+            start = key + "_entry"
+            was, now = baseline[i][start], r[start]
+            assert was == now or (was, now) == ("UNKNOWN", "SAT")
+            if was != now:
+                gains["input"] += 1
+            if baseline[i][key] != total:
+                assert (baseline[i][key], total) == ("UNKNOWN", "PASS")
+                assert was != now
+                gains["total"] += 1
+            if now != "SAT":
+                assert total == "UNKNOWN"
+                gains["open"] += 1
+            certificate = entries.get(i, {}).get(scope)
+            if certificate:
+                pending.remove((i, scope))
+                assert now == "SAT" and (was == "UNKNOWN" or unique == "UNKNOWN")
+                assert (
+                    certificate["export"] == old[i][previous + "_frontend.json_sha256"]
+                )
+                payload = certificate["proof"]
+                assert payload["steps"] and payload["witness"]["require_branch"] >= 0
+                assert all(type(n) is int for n in payload["coordinates"].values())
+                gains["receipt"] += 1
+                if conflict := certificate.get("conditional_conflict"):
+                    w = payload["witness"]
+                    assert w["values"][conflict["ghost"]] == conflict["first"]
+                    assert conflict["first"] != conflict["second"]
+                    assert conflict["address"] in w["args"].values()
+                    assert conflict["premise"]
+                    conflicts.append((i, scope))
             prior = previous_totals[i][scope + "_total"]
             proof = covers.get(i, {}).get(scope)
             if prior != total:
-                assert prior == "UNKNOWN" and total == "PASS" and proof
+                assert prior == "UNKNOWN" and total == "PASS"
+                assert proof or r[key + "_method"] == "subheap"
                 changes += 1
             assert bool(proof) == (r[scope + "_total_method"] == "synthesis")
             if proof:
@@ -90,12 +128,19 @@ def check():
             for query, status in [("unique", unique), ("total", total)]:
                 assert bool(r[scope + "_" + query + "_reason"]) == (status == "UNKNOWN")
         assert counts == expected
-        assert changes == (104 if scope == "unbound" else 27)
+        assert changes == (111 if scope == "unbound" else 32)
+        assert gains == (
+            {"input": 45, "total": 7, "open": 4, "receipt": 43}
+            if scope == "unbound"
+            else {"input": 38, "total": 5, "open": 4, "receipt": 41}
+        )
+        print("Entry comparison", scope, gains)
         print(scope, counts)
-    assert sum(r["unbound_total_method"] == "subheap" for r in data.values()) == 20
-    assert sum(len(v) for v in covers.values()) == sum(methods.values()) == 146
+    assert not pending and conflicts == [("388", "unbound")]
+    assert sum(r["unbound_total_method"] == "subheap" for r in data.values()) == 21
+    assert sum(len(v) for v in covers.values()) == sum(methods.values()) == 156
     assert {k: n for (scope, k), n in methods.items() if scope == "unbound"} == {
-        "range": 43,
+        "range": 49,
         "guard": 6,
         "recursive": 24,
         "permutation": 18,
@@ -105,7 +150,7 @@ def check():
         r["unbound_total_entry"]
         for r in data.values()
         if r["unbound_total"] == "UNKNOWN"
-    ) == {"SAT": 39, "UNKNOWN": 49}
+    ) == {"SAT": 77, "UNKNOWN": 4}
     print("Reconciled changes and exit covers", methods)
     for finding in json.loads((here / "empty.json").read_bytes()):
         i, scope = finding["id"], finding["scope"]

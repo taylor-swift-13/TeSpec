@@ -175,7 +175,7 @@ def _assignments(env, names, lengths, supplied, digits, *, inputs=False):
             yield dict(zip(names, row, strict=True))
 
 
-def images(contract, case, rules, record, before, outcome):
+def images(contract, case, rules, record, before, outcome, *, entry_only=False):
     """Enumerate restricted images, with one shared entry per image."""
     from .contract_query import _bind, _type
 
@@ -243,6 +243,15 @@ def images(contract, case, rules, record, before, outcome):
                 break
             entry = {name: inp[name] for name in pre.names}
             shared_data = {k: v for k, v in values.items() if k not in entry}
+            restriction = replace(
+                case,
+                arguments=case.arguments
+                | {k: env[d["symbol"]] for k, d in args.items() if d["symbol"] in env},
+                values={k: shared_data[d["symbol"]] for k, d in logic.items()},
+            )
+            if entry_only:
+                yield contract | {"require": [_image(pre, entry)]}, restriction, entry
+                continue
             shape_out = _extents(lib, post, shared_data)
             exits = []
             locals_ = list(post.names)
@@ -262,12 +271,6 @@ def images(contract, case, rules, record, before, outcome):
                     exits.append(output)
                 if len(exits) >= 3:
                     break
-            restriction = replace(
-                case,
-                arguments=case.arguments
-                | {k: env[d["symbol"]] for k, d in args.items() if d["symbol"] in env},
-                values={k: shared_data[d["symbol"]] for k, d in logic.items()},
-            )
             if not exits:
                 exits = [{"text": "PROP[0 == 1] LOCAL[] SEP[]", "exists": []}]
             image = contract | {"require": [_image(pre, entry)], "ensure": exits}

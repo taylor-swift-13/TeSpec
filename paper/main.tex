@@ -46,15 +46,16 @@ A correct read routine can hide a contract that permits overwriting
 the cell it reads. Conversely, a contract that determines the result
 may leave a legal input without any result. We test a separation-logic
 contract by searching for entries with zero or multiple observable
-outcomes. Our checker, \tespec{}, projects all postcondition branches
-onto a shared entry to find missing results. In the other direction,
-it constructs exits by induction over the resources and values of
-the entry. Two independent exits expose choices in the return value
-or owned storage. We verify the construction principles, finite
-translation and an affine decision procedure in \rocq{}.
-On 398 \qcp{} declarations without bindings, heaps or code,
-construction raised the number with established output existence
-from 202 to 306. Of the 398, 180 determined exactly one outcome
+outcomes. Our checker, \tespec{}, instantiates recursive clauses to
+construct a legal entry and uses induction on the same clauses
+to construct exits for whole families of entries. Projecting all
+exits onto the entry exposes missing results. Comparing two exits
+exposes choices in the return value or owned storage. We verify the
+construction principles, finite translation and an affine decision
+procedure in \rocq{}.
+Given 398 \qcp{} declarations without bindings, heaps or code,
+\tespec{} established legal entries for 394 and an outcome at every
+legal entry for 313. Of the 398, 180 determined exactly one outcome
 per entry and 163 admitted a choice. Four of the latter admit
 both signs of zero but no answer at NaN.
 When code is available, symbolic execution supplies observations

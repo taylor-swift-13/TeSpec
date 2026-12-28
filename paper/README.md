@@ -37,6 +37,13 @@ for both the paper and the standalone PDF.
   coverage. A decision from a supplied projection assumes its exactness
   on legal entries. Admission of the original paths does not imply
   quantifier elimination in the executable checker.
+- [EntrySynthesis.v](theory/EntrySynthesis.v) proves soundness and fair
+  enumeration for finite derivations, joint bindings, byte partitions,
+  postcondition images and fold inversion. It also proves that incompatible
+  loads at indistinguishable logical inputs exclude a common normal result.
+  The executable search is bounded. The [entry certificates](../regression/qcp-398/cardinality/entries.json)
+  record its successful constructions. The replay script reloads the
+  declaration, pins the same coordinates, and tests contradictory inputs.
 - [ExitSynthesis.v](theory/ExitSynthesis.v) proves guard coverage, induction
   over constructor derivations, separation of rewritten resources, ordered
   permutations and bounds for arbitrary-length folds. The executable rule
@@ -112,8 +119,8 @@ bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to build thirteen modules,
-run the examples and check 487 closed results. Passing a declaration
+witness differences. The second uses Coq 8.20 to build fourteen modules,
+run the examples and check 541 closed results. Passing a declaration
 batch directory as its argument also checks 78 guard equivalences
 and 39 instances of the scalar theorem generated from both source and
 exported syntax. Use `bash paper/scripts/check-float-domain.sh /path/to/qcip`

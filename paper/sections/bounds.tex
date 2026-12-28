@@ -34,26 +34,24 @@ exits. Every actual gap lies on the right since a witnessed exit
 would contradict it.
 
 \paragraph{Constructing a cover}
-For an entry clause $A$, infer pairs $(g_j,B_j)$ of a sufficient
-guard and an exit clause. Each pair must establish
+For an entry clause $A$, infer guards $g_j$ and exit clauses
+$B_j$ satisfying
 \[
   A(i)\land g_j(i)\ \Longrightarrow\
   \exists o,w.\ B_j(i,o,w),
 \]
-where $w$ binds all local witnesses together. Prove
+where $w$ binds local witnesses jointly. Check
 $A\Rightarrow\bigvee_j g_j$ on an overapproximation of $A$.
-Every legal entry then has a witness in at least one clause.
-For example, two tests $P(x)$ and $\neg P(x)$ cover the entry
-even when the checker cannot evaluate $P$. Both clauses must
-supply representable results and realizable heaps.
+For instance, $P(x)$ and $\neg P(x)$ cover all entries even
+when $P$ is opaque. Each branch must supply a representable
+result and a realizable heap.
 A matching subheap gives the simplest construction. Reserve
 each required spatial factor once and keep its values.
 If the binding fixes all shared coordinates, one legal exit
 also works for every compatible entry heap.
 
-A constructor with recursive premises receives one witness per
-premise. Assembling a witness for its conclusion gives the rule
-for the least fixed point by induction on derivations.
+A construction closed under each clause extends to the least
+fixed point by induction on derivations.
 For a linear recursion, each step consumes a disjoint group of
 typed cells. Opening the entry yields a multiset of these groups
 indexed by payload. If it covers the output demand, take the
@@ -70,7 +68,11 @@ step result minus its accumulator $z$. For $n>0$, check
 for every permitted element and arbitrary $z$. Averaging over
 the $n$ actual steps cancels intermediate accumulators and
 gives the required bound on the result. Check $b$ separately
-when $n=0$. This test needs no bound on intermediate values.
+when $n=0$. Alternatively, suppose the entry supplies a key
+satisfying a relation defined by a fold. For any key outside
+the return range, prove that each step preserves the base value
+and that this value refutes the relation at every length. The
+entry key itself is then a representable result.
 
 \rocq{} checks the cover and induction rules, the resource and
 range arguments, and the missing-output translation. The
@@ -152,6 +154,30 @@ For each constructor of the structural argument, we open the
 clause with fresh fields and suspend calls on direct subterms.
 The same rows support finite evaluation by substitution and
 abstract interpretation~\cite{cousot1977abstract} by induction.
+
+\paragraph{Constructing an entry}
+Join premises on shared arguments and partition bytes among
+local stores and children. Even identical calls require disjoint
+footprints.
+
+\begin{proposition}[Entry search]
+Start with an empty table. In each round add the heads of
+proposed instances whose guards and partitions hold and whose
+children were already present. If every ground instance recurs
+arbitrarily late, the union of the tables equals $\mu F$.
+\end{proposition}
+\begin{proof}
+Induction on rounds gives inclusion in $\mu F$. Conversely,
+induct on a finite derivation. Its finitely many children all
+appear by some round. The next proposal of the parent succeeds.
+\end{proof}
+
+\rocq{} checks fairness for growing integer and sequence bounds.
+The checker tries finitely many shapes and solves scalar
+constraints jointly. Failure leaves entry open. For a transition
+$c(s,a,t)$ from $s$, choosing $\lambda a\,t.\,c(s,a,t)$ as
+postcondition admits every transition. A free postcondition
+can also take the constant true relation.
 
 \begin{proposition}[Constructor summaries]
 A property closed under every clause holds on $\mu F$. Suppose
