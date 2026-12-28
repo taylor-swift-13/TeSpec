@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from spectest import coq_objects
+from spectest import coq_objects, core
 from spectest.errors import JobError
 from spectest.predicate_imports import (
     audit_job,
@@ -21,6 +21,16 @@ from spectest.predicate_imports import (
 
 
 class PredicateImports(unittest.TestCase):
+    def test_repeated_imports_and_paths_do_not_share_mutable_lists(self):
+        source = "From Lib Require Import A B."
+        core._coq_required_modules(source).clear()
+        self.assertEqual(core._coq_required_modules(source), ["Lib.A", "Lib.B"])
+        first = core._coq_load_path_args(self.runtime, self.base, self.source.parent)
+        first.clear()
+        second = core._coq_load_path_args(self.runtime, self.base)
+        self.assertIn("SimpleC.EE", second)
+        self.assertNotIn(str(self.source.parent), second)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

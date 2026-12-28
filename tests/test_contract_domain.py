@@ -111,6 +111,39 @@ class DeclarationTests(unittest.TestCase):
             self.assertEqual(r["execution"], "NOT_RUN")
         return rows
 
+    def indexed_buffer(self, upper):
+        code = f"""void f(int *a, int n)
+        /*@ Require a != 0 && 1 <= n && n <= 10000 && IntArray::undef_full(a,n)
+            Ensure exists ds,
+              (forall (j : Z), (0 <= j && j < n) => (j <= ds[j] && ds[j] < {upper})) &&
+              IntArray::full(a,n,ds) */;"""
+        (row,) = self.run_checks(code, {"id": "slots", "check": "realizable"})
+        self.assertEqual(row["entry"], "SAT")
+        return row
+
+    def test_affine_slots_without_ghost_binders_or_imports(self):
+        row = self.indexed_buffer("n")
+        self.assertEqual(row["status"], "PASS")
+        image = row["realizability"]["image"]
+        self.assertEqual(image["columns"]["ds"]["domain"], "interval_intersection")
+
+    def test_last_slot_has_no_value(self):
+        row = self.indexed_buffer("n - 1")
+        self.assertEqual(row["status"], "FAIL")
+        point = row["pointwise"]
+        self.assertEqual(point["reason"], "empty_fiber")
+        self.assertGreaterEqual(point["witness"]["args"]["n"], 1)
+        self.assertNotEqual(point["witness"]["args"]["a"], 0)
+        self.replay_empty_fiber("slots")
+
+    def replay_empty_fiber(self, key):
+        folder = self.root / "out/contracts" / key / "total"
+        for name, expected in [("candidate", z3.sat), ("extensions", z3.unsat)]:
+            replay = z3.Solver()
+            replay.from_file(str(folder / (name + ".smt2")))
+            self.assertEqual(replay.check(), expected)
+        return folder
+
     def test_output_range_and_closed_replay(self):
         # One pair exists, yet not every admissible input has a successor.
         code = "int f(int x) /*@ Require emp Ensure __return == x + 1 */;"
@@ -127,11 +160,7 @@ class DeclarationTests(unittest.TestCase):
         bad = full["checks"]["total"]
         self.assertEqual(bad["reason"], "empty_fiber")
         self.assertEqual(bad["witness"]["args"], {"x": 2**31 - 1})
-        folder = self.root / "out/contracts/test/total"
-        for name, expected in [("candidate", z3.sat), ("extensions", z3.unsat)]:
-            replay = z3.Solver()
-            replay.from_file(str(folder / (name + ".smt2")))
-            self.assertEqual(replay.check(), expected)
+        folder = self.replay_empty_fiber("test")
         self.run_checks(code, {"id": "test", "check": "unique"})
         self.assertFalse((folder / "candidate.smt2").exists())
 

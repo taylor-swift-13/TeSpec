@@ -146,20 +146,19 @@ impossible at any depth.
 
 \paragraph{From entries to common outcomes}
 Construction established 45 of 49 missing entries. Projection,
-subheaps and clause covers gave 182, 21 and 130 total contracts.
-All 333 admitted common outcomes.
-In 320 the visible input fixed all relevant parameters. Twelve
-preserved the heap and one rewired links.
+subheaps and clause covers gave 182, 21 and 170 total contracts.
+All 373 admitted common outcomes. Contradicting every exit
+blocked all 170 covers. Sixteen contracts failed. In one layout,
+214,748,364 nodes fit but one more needs 4,294,967,304 bytes
+including the header.
 
-Of 48 open cases with entries, relation images settled
-20 of 21 with abstract parameters and all 11 with incomplete
-constructor analysis. The 28 constructions used inductive
-transport (12), predicate images (9) and sequence witnesses (7).
-Contradicting every exit blocked all 158 covers. Map support
-excluded three contracts. In one layout, 214,748,364 nodes fit
-but one more needs 4,294,967,304 bytes including the header.
-Overall, 361 admitted common outcomes, 16 failed and 21
-remained open. Fixed bindings gave 382, zero and 16.
+Symbolic intervals accounted for 12 covers. Eight required
+quantified ranges, three required symbolic lengths and one
+returned a maximizing slice. Of nine open contracts, four
+required callbacks, three used polymorphic continuations, one
+needed factorials and one needed a wide floating-point load.
+With fixed bindings, 386 admitted common outcomes and 12
+remained open.
 
 \paragraph{Changing an observed result}
 Of 394 recorded outcomes, the checker admitted 317, rejected the
@@ -175,6 +174,11 @@ Self-composition found all 27 and 78 others.
 Rechecking the 163 unbound and 105 fixed pairs separately
 confirmed all 536 outcomes. We compared the 163 pairs against
 task descriptions, examples and client requirements.
+
+We also checked a maximizing slice directly in \rocq{}.
+On \texttt{babad} the contract admits exactly \texttt{bab}
+and \texttt{aba}, both listed in the task. On \texttt{cbbd}
+only \texttt{bb} qualifies.
 
 Six declarations admitted answers contradicting documented
 requirements. On an empty dictionary, a test must return false
@@ -251,10 +255,12 @@ calls 20 seconds. Quantified searches with omitted entries had
 150\,ms. We allowed 512 bytes per endpoint, 128 elements per
 list, 64 reductions and four choices per unknown length.
 Direct intersection allowed 32 bytes per graph and twelve
-bindings per conflict. With three workers, two runs over both
-input sets took 37.3 and 45.3 seconds for cardinality, 34.9 and
-36.1 for realizability, before replay. All 2,225 earlier queries
-retained their verdicts.
+bindings per conflict. All 2,225 earlier queries retained their
+verdicts. With three workers, common-outcome checks on 796
+jobs averaged 11.97\,s over two runs, down from 17.22\,s
+before sharing imports and adding interval rules. Totality
+and uniqueness together took 16.99\,s, down from 23.12\,s.
+Times exclude replay.
 
 Paired executions had 30 seconds per input. With a six-second
 default and five workers per strategy, fixed-input runs took

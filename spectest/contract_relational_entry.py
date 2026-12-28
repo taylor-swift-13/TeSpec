@@ -12,7 +12,7 @@ from . import core
 from .auto_definitions import ID, require
 from .contract_branch import checked_branch
 from .contract_folds import _match
-from .predicate_imports import _commands, _provider
+from .predicate_imports import _normalized_commands, _provider
 
 _STATE = "MonadLib.StateRelMonad.StateRelMonad"
 _BUNDLE = "MonadLib.MonadLib"
@@ -65,7 +65,7 @@ def _scope(rules, relational):
         if not direct or name in _STATE_LIBS or name == "FP.PartialOrder_Setoid":
             return
         nonlocal found
-        commands = [" ".join(cmd.split()) for cmd in _commands(raw)]
+        commands = _normalized_commands(raw)
         imported = set()
         for cmd in commands:
             if cmd.startswith(("From ", "Require ")):

@@ -23,8 +23,6 @@ def _admit(c, rules):
         c.get("heap_mode", "exact") == "exact"
         and not c["type_parameters"]
         and rules.layout["architecture_bits"] == 32
-        and rules.context[0]
-        and c["with"]
         and pre.atoms
         and post.atoms,
         "unsupported_image_scope",
@@ -55,6 +53,7 @@ def derive(c, rules):
         contract_abstract_image,
         contract_guarded_fold,
         contract_inductive_transport,
+        contract_interval,
         contract_relational_image,
         contract_representatives,
         contract_sequence_image,
@@ -64,14 +63,21 @@ def derive(c, rules):
         _admit(c, rules)
     except (Unsupported, ValueError, KeyError, TypeError):
         return
-    for prove in (
-        contract_guarded_fold.derive,
-        contract_inductive_transport.derive,
-        contract_abstract_image.derive,
-        contract_relational_image.derive,
-        contract_sequence_image.derive,
-        contract_representatives.derive,
-    ):
+    # Raw indexed stores need neither a ghost input nor a library. The
+    # other image rules transport a value through an imported relation.
+    transports = (
+        (
+            contract_guarded_fold.derive,
+            contract_inductive_transport.derive,
+            contract_abstract_image.derive,
+            contract_relational_image.derive,
+            contract_sequence_image.derive,
+            contract_representatives.derive,
+        )
+        if rules.context[0] and c["with"]
+        else ()
+    )
+    for prove in (contract_interval.derive, *transports):
         scope = Terms(rules.layout, *rules.context[:3], {})
         proof = prove(c, scope)
         if proof and proof.get("uniform") is True:
@@ -117,6 +123,8 @@ def refute(c, rules):
     try:
         _admit(c, rules)
     except (Unsupported, ValueError, KeyError, TypeError):
+        return
+    if not rules.context[0] or not c["with"]:
         return
     return contract_abstract_image.refute(
         c, Terms(rules.layout, *rules.context[:3], {})

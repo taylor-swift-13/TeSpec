@@ -1,11 +1,18 @@
 """Product reduction uses declaration content and leaves unknown residuals."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from spectest.contract_products import Product, Products, _specialize, build_instances
+from spectest.contract_products import (
+    Product,
+    Products,
+    _load,
+    _specialize,
+    build_instances,
+)
 from spectest.core import BindCase, bundled_qcip_root
 from spectest.heap_encoding import Unsupported
 
@@ -173,6 +180,35 @@ class ProductTests(unittest.TestCase):
     def test_prelude_shadowing_is_rejected(self):
         with self.assertRaisesRegex(Unsupported, "shadowed_product_symbol"):
             self.instance(RELATION + "Definition Znth := key.")
+
+    def test_recheck_sources_and_prelude_when_reusing_syntax(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            path = folder / "TestLib.v"
+            config = SimpleNamespace(include_dirs=(), qcip_root=bundled_qcip_root())
+
+            def load(record):
+                return _load(
+                    {}, ["TestLib"], folder / "demo.c", config, layout(), record
+                )
+
+            path.write_text(RELATION)
+            receipt = {}
+            self.assertEqual(load(receipt).functions["key"][2], "fst s")
+            # Neither the path, size nor mtime identifies a declaration.
+            stat = path.stat()
+            path.write_text(RELATION.replace("fst s", "snd s"))
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            with self.assertRaisesRegex(Unsupported, "changed_product_provider"):
+                load(receipt)
+            self.assertEqual(load({}).functions["key"][2], "snd s")
+            shadow = folder / "dependencies/coq/AUXLib/ListLib.v"
+            shadow.parent.mkdir(parents=True)
+            shadow.write_text("Definition local := False.")
+            with self.assertRaisesRegex(Unsupported, "shadowed_constructor_prelude"):
+                load({})
+            shadow.unlink()
+            self.assertEqual(load({}).functions["key"][2], "snd s")
 
     def test_recurrence_cannot_depend_on_unbound_suffix(self):
         bad = RELATION.replace("val r ::", "Zlength suffix ::")

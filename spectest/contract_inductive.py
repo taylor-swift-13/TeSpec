@@ -15,7 +15,7 @@ from .auto_parent_evidence import _PARENT_RUNTIME
 from .auto_projection import _CELL
 from .errors import JobError
 from .heap_encoding import Unsupported
-from .predicate_imports import _commands, _provider
+from .predicate_imports import _normalized_commands, _provider
 
 _RESERVED = (
     defs.RESERVED | {"NULL", "addr", "Assertion"} | {"store_" + x for x in _CELL}
@@ -349,12 +349,15 @@ def environment(modules, source, config, record):
     env = Environment()
     done = {}
     pending = set()
+    checked = set()
 
     def load(module):
         # The bundled auxiliary library is opaque. No constructor rules
         # are inferred from a module name or an unchecked replacement.
         if module in _PRELUDE or module.startswith("AUXLib."):
-            _prelude(module, source, config)
+            if module not in checked:
+                _prelude(module, source, config)
+                checked.add(module)
             return set()
         provider = _provider(module, source, config)
         require(provider and provider[1], "missing_constructor_module:" + module)
@@ -369,10 +372,10 @@ def environment(modules, source, config, record):
         digest = core._sha256(path)
         receipts = record.setdefault("definitions", {})
         require(receipts.setdefault(name, digest) == digest, "definition_hash_mismatch")
-        code = [" ".join(c.split()) for c in _commands(defs.frozen_bytes(path, digest))]
+        code = _normalized_commands(defs.frozen_bytes(path, digest))
         runtime = core._runtime_coq_module(name, core.bundled_qcip_root())
-        checked = bool(runtime and core._sha256(runtime) == digest)
-        done[name] = _read(env, code, load, bundled=checked)
+        bundled = bool(runtime and core._sha256(runtime) == digest)
+        done[name] = _read(env, code, load, bundled=bundled)
         env.commands.extend(code)
         pending.remove(name)
         return done[name]

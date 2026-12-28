@@ -28,7 +28,7 @@ from .contract_library import checked_layout
 from .errors import JobError
 from .heap_encoding import CONSTANTS, Unsupported, type_info
 from .layout import resolve_field_path
-from .predicate_imports import _commands, _provider
+from .predicate_imports import _normalized_commands, _provider
 from .rocq_predicates import _application_parts
 
 _DECISIONS = {
@@ -124,11 +124,18 @@ def _visible(commands):
     """Only file-level commands affect unqualified and qualified lookups."""
     stack = []
     for cmd in commands:
-        if end := re.fullmatch(rf"End ({ID})", cmd):
+        if cmd.startswith("End ") and (end := re.fullmatch(rf"End ({ID})", cmd)):
             require(stack and stack.pop() == end[1], "unbalanced_product_scope")
             continue
-        begin = re.match(rf"(?:Section|Module(?: Type| Import| Export)?) ({ID})\b", cmd)
-        if begin and ":=" not in cmd:
+        if (
+            cmd.startswith(("Section ", "Module "))
+            and ":=" not in cmd
+            and (
+                begin := re.match(
+                    rf"(?:Section|Module(?: Type| Import| Export)?) ({ID})\b", cmd
+                )
+            )
+        ):
             stack.append(begin[1])
         if not stack:
             yield cmd
@@ -189,6 +196,8 @@ class Products:
                 c,
             ):
                 require(n[1] not in _PRIMITIVES, "shadowed_product_symbol:" + n[1])
+            if not c.startswith(("Definition ", "Fixpoint ", "Record ", "Notation ")):
+                continue
             if m := re.fullmatch(
                 rf"(?:Notation|Definition) ({ID})\s*(?::\s*Type\s*)?:=\s*({ID})", c
             ):
@@ -685,6 +694,14 @@ def _load(
     installed distribution. A local library may use the transparent grammar.
     """
     cache = {}
+    checked = set()
+
+    def prelude(name):
+        # The same standard dependency may occur in every imported header.
+        # Its resolution depends on this load's source and include paths.
+        if name not in checked:
+            _prelude(name, source, config)
+            checked.add(name)
 
     def read(module):
         if module in cache:
@@ -695,7 +712,7 @@ def _load(
         bundled = core._runtime_coq_module(logical, core.bundled_qcip_root())
         digest = core._sha256(path)
         raw = defs.frozen_bytes(path, digest)
-        commands = [" ".join(c.split()) for c in _commands(raw)]
+        commands = _normalized_commands(raw)
         if bundled:
             require(
                 core._sha256(bundled) == digest, "unverified_product_import:" + logical
@@ -708,7 +725,7 @@ def _load(
                             name in defs.PRELUDE or name == "SimpleC.SL.ArrayLib",
                             "unknown_product_prelude",
                         )
-                        _prelude(name, source, config)
+                        prelude(name)
                 else:
                     require(
                         c.startswith(("Record ", "Definition ", "Fixpoint "))
@@ -716,10 +733,12 @@ def _load(
                         "unsupported_product_context",
                     )
         for c in commands:
-            if re.fullmatch(r"(?:From [\w.]+ )?Require (?:Import|Export) [\w. ]+", c):
+            if c.startswith(("From ", "Require ")) and re.fullmatch(
+                r"(?:From [\w.]+ )?Require (?:Import|Export) [\w. ]+", c
+            ):
                 for name in core._coq_required_modules(c + "."):
                     if name in defs.PRELUDE or name.startswith("Coq."):
-                        _prelude(name, source, config)
+                        prelude(name)
         cache[module] = commands
         require(
             digest == record.setdefault("definitions", {}).setdefault(logical, digest),
@@ -731,7 +750,7 @@ def _load(
     other = set()
     for module in modules:
         if module in defs.PRELUDE:
-            _prelude(module, source, config)
+            prelude(module)
             continue
         commands = read(module)
         # For result coverage a named relation also supplies an
@@ -832,7 +851,7 @@ def _load(
         "ambiguous_product_scope",
     )
     for dependency in ("AUXLib.ListLib", "ListLib.Base.Positional"):
-        _prelude(dependency, source, config)
+        prelude(dependency)
     for cmd in _visible(root):
         if m := re.fullmatch(rf"Module ({ID}) := ArrayLib \(({ID})\)", cmd):
             if m[1] + "." not in str(contract):
@@ -842,7 +861,7 @@ def _load(
                 "SimpleC.SL.ArrayLib",
                 "SimpleC.SL.CommonAssertion",
             ):
-                _prelude(dependency, source, config)
+                prelude(dependency)
             checked_layout(layout, record)
             require(
                 m[1] not in other and m[1] not in qcp.ARRAYS, "shadowed_product_array"

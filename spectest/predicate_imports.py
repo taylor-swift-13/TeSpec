@@ -43,6 +43,12 @@ def _commands(raw):
     return tuple(result)
 
 
+@lru_cache(maxsize=64)
+def _normalized_commands(raw):
+    """Shared immutable syntax, keyed by the verified bytes of a module."""
+    return tuple(" ".join(c.split()) for c in _commands(raw))
+
+
 def _declarations(raw, namespace):
     """Compare declarations, allowing only opaque, tactic-only lemma differences.
 
@@ -82,6 +88,11 @@ def _declarations(raw, namespace):
     return declarations, lemmas, imports
 
 
+@lru_cache(maxsize=32)
+def _module_imports(raw):
+    return tuple(core._coq_required_modules(raw.decode()))
+
+
 def _equivalent(candidates, root, evidence, seen):
     """Require the complete computational declaration stream and siblings to agree."""
     if candidates in seen:
@@ -106,7 +117,7 @@ def _equivalent(candidates, root, evidence, seen):
         for name, statements in lemmas.items():
             if shared.setdefault(name, statements) != statements:
                 raise JobError("different statement of " + name)
-        for imported in core._coq_required_modules(data.decode()):
+        for imported in _module_imports(data):
             if sibling := core._runtime_sibling(logical, imported, root):
                 imports.add(sibling)
         for name in imports:

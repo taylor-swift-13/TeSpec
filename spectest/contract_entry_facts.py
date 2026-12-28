@@ -6,7 +6,6 @@ instances contribute such facts. User assertions remain obligations.
 """
 
 import re
-from functools import lru_cache
 
 from . import auto_definitions as defs
 from . import core
@@ -14,12 +13,7 @@ from .auto_definitions import ID, require
 from .contract_branch import checked_branch
 from .contract_constructors import _Reducer
 from .contract_inductive import _prelude
-from .predicate_imports import _commands, _provider
-
-
-@lru_cache(maxsize=24)
-def _units(raw):
-    return tuple(" ".join(c.split()) for c in _commands(raw))
+from .predicate_imports import _normalized_commands, _provider
 
 
 def checked_source(name, rules):
@@ -34,7 +28,7 @@ def checked_source(name, rules):
         record.setdefault("definitions", {}).setdefault(actual, digest) == digest,
         "entry_definition_changed",
     )
-    return _units(defs.frozen_bytes(path, digest))
+    return _normalized_commands(defs.frozen_bytes(path, digest))
 
 
 def project(c, rules):

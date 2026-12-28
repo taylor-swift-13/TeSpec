@@ -1751,13 +1751,22 @@ def _coq_dependency_code(source: str) -> str:
 
 def _coq_required_modules(source: str) -> list[str]:
     """Extract Coq source dependencies for case-local recursive staging."""
+    # Individual Require commands recur across libraries and proof attempts.
+    # Keep whole files out of the command cache and return a fresh list.
+    parse = _cached_imports if len(source) <= 1024 else _parse_imports
+    return list(parse(source))
 
+
+def _parse_imports(source: str) -> tuple[str, ...]:
     modules: list[str] = []
     for match in _COQ_REQUIRE_RE.finditer(_coq_dependency_code(source)):
         modules.extend(
             _qualified_modules(match.group("prefix"), match.group("modules"))
         )
-    return list(dict.fromkeys(modules))
+    return tuple(dict.fromkeys(modules))
+
+
+_cached_imports = lru_cache(maxsize=512)(_parse_imports)
 
 
 def _resolve_source_coq_module(
@@ -1766,45 +1775,40 @@ def _resolve_source_coq_module(
     qcip_root: Path,
 ) -> Path | None:
     """Resolve a source-declared Coq module without case-name knowledge."""
+    for candidate in _module_candidates(module, original_source.parent, qcip_root):
+        if candidate.is_file():
+            return candidate.resolve()
+    return None
 
+
+@lru_cache(maxsize=512)
+def _module_candidates(module: str, directory: Path, qcip_root: Path) -> tuple[Path, ...]:
+    """Cache lexical search paths only. Files and symlink targets can change."""
     relative = Path(*module.split(".")).with_suffix(".v")
 
     # A case owns its domain modules.  Resolve the exact logical path before
     # consulting shared QCP libraries, so two cases may carry different
     # definitions without contaminating each other.
-    ancestors = (original_source.parent, *original_source.parents[:5])
-    for ancestor in dict.fromkeys(ancestors):
-        for root in (ancestor / "dependencies" / "coq", ancestor / "coq"):
-            candidate = root / relative
-            if candidate.is_file():
-                return candidate.resolve()
-
-    basename = relative.name
-    nearby = (
-        original_source.parent / basename,
-        original_source.parent.parent / "qciplib" / basename,
-        original_source.parent.parent / "rocq" / basename,
-    )
-    for candidate in nearby:
-        if candidate.is_file():
-            return candidate.resolve()
-
-    standard_roots = (("SimpleC.EE.", qcip_root / "SeparationLogic/examples"),)
-    for prefix, physical_root in standard_roots:
-        if module.startswith(prefix):
-            candidate = physical_root / Path(
-                *module[len(prefix) :].split(".")
-            ).with_suffix(".v")
-            if candidate.is_file():
-                return candidate.resolve()
-
-    return None
+    paths = [
+        root / relative
+        for parent in (directory, *directory.parents[:4])
+        for root in (parent / "dependencies" / "coq", parent / "coq")
+    ]
+    paths.extend((
+        directory / relative.name,
+        directory.parent / "qciplib" / relative.name,
+        directory.parent / "rocq" / relative.name,
+    ))
+    if module.startswith("SimpleC.EE."):
+        subpath = Path(*module.removeprefix("SimpleC.EE.").split(".")).with_suffix(".v")
+        paths.append(qcip_root / "SeparationLogic/examples" / subpath)
+    return tuple(paths)
 
 
 def _runtime_coq_module(module: str, qcip_root: Path) -> Path | None:
     """Resolve a runtime source by the same logical roots used by coqc."""
     runtime = qcip_root / "SeparationLogic"
-    args = _coq_load_path_args(runtime, Path("."))
+    args = _runtime_load_paths(runtime)
     for index, flag in enumerate(args):
         if flag not in {"-R", "-Q"}:
             continue
@@ -1832,7 +1836,7 @@ def _runtime_sibling(module: str, imported: str, qcip_root: Path) -> str | None:
     if "." in imported or "." not in module:
         return None
     sibling = module.rpartition(".")[0] + "." + imported
-    args = _coq_load_path_args(qcip_root / "SeparationLogic", Path("."))
+    args = _runtime_load_paths(qcip_root / "SeparationLogic")
     if any(flag == "-R" and sibling.startswith(args[i + 2] + ".")
            for i, flag in enumerate(args)) and _runtime_coq_module(sibling, qcip_root):
         return sibling
@@ -2687,11 +2691,8 @@ def _default_coqc_command() -> list[str]:
     raise JobError("neither opam nor coqc is available for proof checking")
 
 
-def _coq_load_path_args(
-    separation_logic: Path,
-    vc_dir: Path,
-    dependency_root: Path | None = None,
-) -> list[str]:
+@lru_cache(maxsize=16)
+def _runtime_load_paths(separation_logic: Path) -> tuple[str, ...]:
     mappings = (
         ("-R", "flocq/src", "Flocq"),
         ("-R", "SeparationLogic", "SimpleC.SL"),
@@ -2714,9 +2715,18 @@ def _coq_load_path_args(
         ("-R", "coq-record-update/src", "RecordUpdate"),
         ("-Q", "algorithms", "Algorithms"),
     )
-    args = ["-Q", str(vc_dir), ""]
+    args = []
     for flag, folder, logical in mappings:
         args.extend((flag, str(separation_logic / folder), logical))
+    return tuple(args)
+
+
+def _coq_load_path_args(
+    separation_logic: Path,
+    vc_dir: Path,
+    dependency_root: Path | None = None,
+) -> list[str]:
+    args = ["-Q", str(vc_dir), "", *_runtime_load_paths(separation_logic)]
     if dependency_root is not None:
         args.extend(("-Q", str(dependency_root), ""))
     return args

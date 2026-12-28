@@ -47,31 +47,22 @@ For each candidate retain one binding in $D_x$ rejecting
 it. These bindings jointly exclude all $n$ candidates.
 \end{proof}
 
-Pairwise tests miss the empty intersection of $\{a,b\}$,
-$\{b,c\}$ and $\{a,c\}$. We group paths by footprint size.
-For a proposed outcome, project each branch onto its binding
-and the shared byte graphs. A binding outside the union of
-these projections rejects the proposal. We fix the visible input
-and accumulate rejecting bindings, reopening all outcomes
-after each addition. Exhausting the search budget leaves the
-query open.
+Each pair among $\{a,b\},\{b,c\},\{a,c\}$ intersects.
+At fixed input and footprint size, project each exit onto
+bindings and shared bytes. A binding outside the union rejects
+the proposed outcome. Add its constraint and solve again.
 
 \paragraph{Factoring a choice through a relation}
-For each active $x$, decode a value $a$ from $x$, choose
-$d$ in a relation $R(a)$ and place $d$ in storage to obtain $o$.
-If each step has a successor and every such $o$ belongs to
-$O(i)$ for every $i\in D_x$, these three choices witness
-\eqref{eq:realizable}. The order matters. Suppose an entry
-binds a predicate $P$ subject to $R(a)\subseteq P$ and the
-exit asks for $P(d)$. Then
+Decode $a$ from $x$, choose $d\in R(a)$ and store $d$ as
+$o$. If each step succeeds and $o\in O(i)$ for all $i\in D_x$,
+we have \eqref{eq:realizable}. An entry may constrain a hidden
+predicate $P$ only by $R(a)\subseteq P$. Then
 \[
  d\in R(a)\ \iff\ \forall P.\ R(a)\subseteq P\Rightarrow P(d).
 \]
-Take $P=R(a)$ for the reverse implication. Thus a hidden
-predicate disappears, but an empty relation still precludes an
-outcome. We prove productivity by covering the guards and
-requiring strict descent on recursive continuations. A separate
-induction bounds the storage needed for reachable results.
+Take $P=R(a)$ for the reverse implication. To establish
+productivity we check guard coverage and strict descent on
+recursive continuations. Induction bounds storage.
 
 \paragraph{Constructing a cover}
 For each entry clause $A$, infer guarded exits satisfying
@@ -95,27 +86,15 @@ all constructor rows, splitting finite fields and assuming the
 summary for a child only under its domain guard. Distinct
 tags and determined child addresses justify decoding.
 
-For a numeric fold with base $b$, write $\delta(x,z)$ for the
-step result minus its accumulator $z$. For $n>0$, check
-\[
- L\le b+n\delta(x,z)\le U
-\]
-for every permitted element and arbitrary $z$. Averaging over
-the $n$ actual steps cancels intermediate accumulators and
-gives the required bound on the result. Check $b$ separately
-when $n=0$. Alternatively, suppose the entry supplies a key
-satisfying a relation defined by a fold. For any key outside
-the return range, prove that each step preserves the base value
-and that this value refutes the relation at every length. The
-entry key itself is then a representable result.
+For a fold with base $b$ and step increment $\delta(x,z)$,
+check $L\le b+n\delta(x,z)\le U$ for every element $x$ and
+accumulator $z$. Averaging these inequalities over the $n>0$
+steps gives the final bound. Check $b$ separately at zero.
 
-\rocq{} checks the cover and induction rules, the resource and
-range arguments, and the missing-output translation. The
-implementation recognizes clauses and checks arithmetic side
-conditions with SMT. Of 25 imported laws for abstract updates
-and sequence witnesses, 17 are closed. Eight assume integer
-trichotomy, proved separately. One of these also uses excluded
-middle.
+\rocq{} checks the cover, induction and range rules. The
+checker extracts clauses and sends arithmetic to SMT. Of 25
+library laws, 17 are closed. Eight assume integer trichotomy,
+proved separately. One also uses excluded middle.
 
 \paragraph{Admission before solving}
 Each guarded entry lists guarded exits with return and byte
@@ -165,6 +144,32 @@ directions on this representation. We check entry separately so
 an empty domain yields \invalid{}. The implementation sends the
 shared formulas to SMT and can report \unknown{} on timeout.
 
+\begin{theorem}[Symbolic lengths]
+Let $D(x)$ be an affine guard and $n,L,U$ integer affine
+terms. Every $x$ in $D$ admits a sequence of length $n(x)$
+with $L(x,j)\le s_j<U(x,j)$ at each position iff the
+following formula has no model.
+\[
+ D(x)\land\big(n(x)<0\lor
+ (0\le j<n(x)\land U(x,j)\le L(x,j))\big).
+\]
+\end{theorem}
+\begin{proof}
+A model gives an impossible length or position. Otherwise
+choose $s_j=L(x,j)$, including the empty sequence when $n=0$.
+One extra integer column suffices for the decision procedure.
+\end{proof}
+
+For example, $j\le s_j<n$ admits $s_j=j$. Changing the
+upper cut to $n-1$ rules out every positive length, since
+$j=n-1$ leaves an empty interval.
+
+For a table of maxima we prove each score set nonempty
+and bounded in $\mathbb Z$. Distinct indices in $[a,b)$ allow
+at most $b-a$ summands. To write at $rw+d$, check row
+bounds and $0\le d<w$. Quotient and remainder recover the
+indices. A slice and its score share one maximizer.
+
 \paragraph{Covering omitted cases}
 Let $K$ encode retained branches. Specializing $n$ to values in
 $S$ under $g$ leaves $g\land\bigwedge_{v\in S}(n\ne v)$. A failed
@@ -174,16 +179,14 @@ from the original clauses, $K\lor(G\land N)$ bounds the query
 from above.
 
 \paragraph{One unfolding per constructor}
-A ground fact includes a predicate, its arguments and its owned
-heap. A clause $c(x,J)$ establishes fact $x$ from local guards,
-stores and a list of calls $J$. The semantics of mutually recursive
-predicates is the least fixed point of
+Let $c(x,J)$ check local guards and stores for ground fact
+$x$ with child calls $J$. Mutually recursive predicates denote
+the least fixed point of
 \[
  F(X)=\{x\mid\exists J.\ c(x,J)\land\forall y\in J.\ y\in X\}.
 \]
-We open each constructor with fresh fields and suspend calls
-on direct subterms. Substitution yields finite evaluation,
-while induction gives abstract interpretation~\cite{cousot1977abstract}.
+Open each constructor with fresh fields and suspend calls
+on subterms for abstract interpretation~\cite{cousot1977abstract}.
 
 \paragraph{Constructing an entry}
 Join premises on shared arguments and partition bytes among
@@ -246,18 +249,12 @@ For example, an integer array with contents $s$ and length $n$
 contributes $|s|=n$, $n\geq 0$ and $4n$ owned bytes in the same
 formula.
 
-For a recursive predicate $p$, suppose each structural field
-contributes one call. Let $w_c$ be zero at a leaf and one otherwise.
-For rows with local costs $a$, solve the equations
-\[
- b_p+k w_c=a+\sum_{q\in J} b_q
-\]
-over nonnegative integers, with one rate $k$ per connected
-component. The sum counts call sites. Substitution of child costs
-gives $b_p+kd$ bytes by induction. If leaves and binary forks
-each own four bytes, $4+k=4+2\cdot4$. A 20-byte observation
-therefore fixes $d=2$. For an opaque remainder, known stores
-contribute only a lower bound.
+For local costs $a$ and $w_c$ indicating a nonleaf,
+solve $b_p+k w_c=a+\sum_{q\in J} b_q$ over nonnegative
+integers with one rate $k$ per connected component. Induction
+gives $b_p+kd$ bytes when each structural field contributes
+one call. If leaves and binary forks each own four bytes,
+$4+k=4+2\cdot4$. A 20-byte observation fixes $d=2$.
 
 For failure we need a lower bound on every representation.
 Suppose each nonleaf contributes at most one key. Inserting

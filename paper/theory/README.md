@@ -31,9 +31,19 @@ cover productive recursion, guarded folds, rank and storage bounds,
 one-hole contexts, support lower bounds, sequence effects and a prefix
 of equivalence-class representatives with a minimum in a total preorder.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 635
-closed results across sixteen modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 752. See the [build instructions](../README.md#build-and-checks)
+[SymbolicIntervals.v](SymbolicIntervals.v) proves 55 results on
+attained integer bounds, independent slots, flattening coordinates,
+order, subranges and buffer layouts. `AffineSlots.check` reduces an
+unbounded family of affine intervals to a single search for a negative
+size or an empty slot. `check_total`, `check_correct` and
+`rejected_position` establish admission and both answers.
+[SliceReview.v](SliceReview.v) uses the QCIP definitions directly to
+characterize all optimal outputs on two inputs. Its eight closed
+results are audited separately.
+
+The [declaration audit](../scripts/check-decision-core.sh) checks 690
+closed results across seventeen modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 807. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

@@ -30,7 +30,8 @@ def check():
     baseline = index(here / "entry-baseline.csv")
     prior_run = index(here / "realizability-baseline.csv")
     before = index(here / "abstract-baseline.csv")
-    assert before.keys() == data.keys()
+    prior_intervals = index(here / "interval-baseline.csv")
+    assert before.keys() == data.keys() == prior_intervals.keys()
     joint = index(here / "realizability.csv")
     strategies = json.loads((here / "strategies.json").read_bytes())
     assert baseline.keys() == data.keys() == prior_run.keys() == joint.keys()
@@ -45,20 +46,20 @@ def check():
             "unbound",
             "unbound",
             {
-                "PP": 186,
-                "PF": 143,
+                "PP": 190,
+                "PF": 150,
                 "FF": 13,
                 "FU": 3,
-                "UP": 5,
-                "UF": 7,
-                "PU": 32,
-                "UU": 9,
+                "UP": 1,
+                "PU": 33,
+                "UU": 8,
             },
         ),
-        ("fixed", "vary", {"PP": 239, "PF": 105, "PU": 38, "UP": 3, "UU": 13}),
+        ("fixed", "vary", {"PP": 241, "PF": 105, "PU": 40, "UP": 1, "UU": 11}),
     ]:
         counts = Counter()
         changes = 0
+        intervals = Counter()
         progress, decisions = Counter(), Counter()
         gains, delta, targets, rules = Counter(), Counter(), Counter(), Counter()
         for i, r in data.items():
@@ -95,19 +96,29 @@ def check():
                     and previous_image in ("PASS", "FAIL")
                 )
                 progress[previous_image] += 1
-            if previous_image != total:
+            prior = prior_intervals[i]
+            assert prior[start] == now
+            if total != prior[key]:
+                assert prior[key] == "UNKNOWN" and now == "SAT" and total == "PASS"
+                trigger = (prior[key + "_residual"] or prior[key + "_reason"]).split(
+                    ":"
+                )[0]
+                intervals[trigger] += 1
+                witness = strategies[i][scope]["proof"]["image"]
+                assert witness["rule"] == "interval" and witness["expanded"]
+            if previous_image != prior[key]:
                 assert (
                     previous_image == "UNKNOWN"
                     and now == "SAT"
-                    and total in ("PASS", "FAIL")
+                    and prior[key] in ("PASS", "FAIL")
                 )
-                delta[total] += 1
+                delta[prior[key]] += 1
             if previous_image == "UNKNOWN" and now == "SAT":
                 why = (
                     before[i][key + "_residual"] or before[i][key + "_reason"]
                 ).split(":")[0]
                 if why in ("incomplete_constructor_cover", "unsupported_binding_type"):
-                    targets[why, total] += 1
+                    targets[why, prior[key]] += 1
             if baseline[i][key] != last:
                 assert (baseline[i][key], last) == ("UNKNOWN", "PASS")
                 assert was != now
@@ -203,7 +214,18 @@ def check():
         assert delta == (
             {"PASS": 28, "FAIL": 3} if scope == "unbound" else {"PASS": 18}
         )
+        assert intervals == (
+            {
+                "nonconcrete_finite_bound": 8,
+                "nonconcrete_array_length": 3,
+                "definition_context": 1,
+            }
+            if scope == "unbound"
+            else {"unsupported_finite_function": 3, "definition_context": 1}
+        )
+        print("Interval gains", scope, intervals)
         assert rules == {
+            "interval": 12 if scope == "unbound" else 8,
             "inductive_transport": 6 if scope == "unbound" else 2,
             "abstract_transport": 3,
             "predicate_image": 6,
@@ -228,16 +250,16 @@ def check():
                 "identity_heap": 12,
                 "symbolic_key": 3,
                 "shared_route": 1,
-                "uniform_image": 28,
+                "uniform_image": 40,
                 "pointwise_failure": 16,
-                "": 21,
+                "": 9,
             }
             if scope == "unbound"
             else {
-                "fixed_projection": 358,
+                "fixed_projection": 354,
                 "visible_key": 3,
-                "uniform_image": 21,
-                "": 16,
+                "uniform_image": 29,
+                "": 12,
             }
         )
         print("Common outcomes", scope, decisions)
@@ -252,9 +274,9 @@ def check():
         print(scope, counts)
     assert not remaining and not pending and conflicts == [("388", "unbound")]
     assert sum(r["unbound_total_method"] == "subheap" for r in data.values()) == 21
-    assert sum(len(v) for v in covers.values()) == sum(methods.values()) == 238
+    assert sum(len(v) for v in covers.values()) == sum(methods.values()) == 258
     assert {k: n for (scope, k), n in methods.items() if scope == "unbound"} == {
-        "image": 28,
+        "image": 40,
         "range": 58,
         "guard": 6,
         "recursive": 27,
@@ -265,7 +287,7 @@ def check():
         r["unbound_total_entry"]
         for r in data.values()
         if r["unbound_total"] == "UNKNOWN"
-    ) == {"SAT": 17, "UNKNOWN": 4}
+    ) == {"SAT": 5, "UNKNOWN": 4}
     print("Reconciled changes and exit covers", methods)
     for finding in json.loads((here / "empty.json").read_bytes()):
         i, scope = finding["id"], finding["scope"]

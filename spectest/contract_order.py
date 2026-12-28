@@ -17,7 +17,7 @@ from . import qcp_import as qcp
 from .auto_definitions import ID, require, unparen
 from .contract_dependencies import _conjuncts, _declarations
 from .contract_products import _DECISIONS, _PRIMITIVES, Products, _args, _load
-from .predicate_imports import _commands, _provider
+from .predicate_imports import _normalized_commands, _provider
 from .rocq_predicates import _application_parts
 
 
@@ -36,9 +36,7 @@ def _scope(rules, product=None):
             digest = record["definitions"][logical]
             if original:
                 require(core._sha256(original) == digest, "unverified_order_source")
-            commands = [
-                " ".join(c.split()) for c in _commands(defs.frozen_bytes(path, digest))
-            ]
+            commands = _normalized_commands(defs.frozen_bytes(path, digest))
             if any(
                 re.match(
                     rf"(?:Record |Notation {ID} := {ID}$|Definition {ID}\s*:\s*Type\s*:=\s*\(Z\s*\*)",
@@ -54,7 +52,7 @@ def _scope(rules, product=None):
         name, path, _ = _provider(module, source, config)
         raw = defs.frozen_bytes(path, info["definitions"][name])
         _declarations(raw)
-        commands = [" ".join(c.split()) for c in _commands(raw)]
+        commands = _normalized_commands(raw)
         lib = Products()
         lib.declare(commands)
     imports = set()

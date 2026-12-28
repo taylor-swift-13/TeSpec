@@ -17,7 +17,7 @@ from .contract_library import check_prelude_scope
 from .contract_query import _type
 
 
-def _scope(rules):
+def _scope(rules, interpreter_type=Ground):
     """Only use initial definition blocks from pinned libraries.
 
     Later proofs cannot affect elaboration of this block. Do not combine
@@ -50,7 +50,7 @@ def _scope(rules):
         imports.update(deps)
         seen.update(names)
         require(deps <= _STANDARD, "open_sequence_import")
-        interpreter = Ground(
+        interpreter = interpreter_type(
             sorted(deps | (set(roots) & _STANDARD)), source, cfg, record
         )
         interpreter.declarations = decls
