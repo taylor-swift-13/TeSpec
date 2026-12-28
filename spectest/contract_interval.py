@@ -16,7 +16,7 @@ from . import qcp_import as qcp
 from .auto_definitions import ID, require, unparen
 from .contract_branch import checked_branch
 from .contract_extended_cover import _MISS
-from .contract_ground import _BUILTINS, _EXTREMA, Ground, Var, _and, _parts
+from .contract_ground import _BUILTINS, _EXTREMA, Ground, Var, _and
 from .contract_interval_values import (
     Domain,
     extremum,
@@ -30,77 +30,13 @@ from .contract_sequence_entry import _scope, _view
 from .contract_synthesis import Arm
 from .heap_encoding import type_info
 
-_EXTRA = {"app", "cons", "map", "NoDup", "Z.abs"}
+_EXTRA = {"app", "cons"}
 
 
 class Syntax(Ground):
-    """Use the same binder identities as ground evaluation. Keep projections
-    of product indices separate so both coordinates can be quantified."""
+    """Reserve the extra sequence constructors used by the symbolic layer."""
 
-    def _operator(self, name, args, imports):
-        if name in {"NoDup", "Z.abs"}:
-            require(
-                "Coq.Lists.List" in imports and len(args) == 1,
-                "unverified_list_law",
-            )
-            return (name, *args)
-        return super()._operator(name, args, imports)
-
-    def _parse(self, text, env, scope):
-        t = unparen(text)
-        if m := re.fullmatch(
-            r"(forall|exists) ((?:[A-Za-z_][A-Za-z_0-9']* )*[A-Za-z_][A-Za-z_0-9']*), (.+)",
-            t,
-        ):
-            names = m[2].split()
-            require(
-                len(set(names)) == len(names) <= 5
-                and not set(names) & (_BUILTINS | _EXTRA | self.declarations.keys()),
-                "ambiguous_index",
-            )
-            local = {name: self._fresh() for name in names}
-            self.budget -= 1
-            require(self.budget >= 0, "binder_budget")
-            return (m[1], tuple(local.values()), self._parse(m[3], env | local, scope))
-        if t.startswith("map "):
-            f, lam, xs = _parts(t)
-            m = re.fullmatch(rf"\(fun ({ID}) => (.+)\)", lam)
-            require(
-                f == "map"
-                and m
-                and not ({"map", m[1]} & (env.keys() | _BUILTINS))
-                and "Coq.Lists.List" in scope,
-                "unknown_mapping",
-            )
-            v = self._fresh()
-            return (
-                "map",
-                v,
-                self._parse(m[2], env | {m[1]: v}, scope),
-                self._parse(xs, env, scope),
-            )
-        if t.partition(" ")[0] in _EXTREMA and "let '" in t:
-            op, order, domain, score, answer = _parts(t)
-            require(order == "Z.le" and op not in env, "unverified_product_order")
-            pair = (self._fresh(), self._fresh())
-
-            def project(lam):
-                m = re.fullmatch(
-                    rf"\(fun ({ID}) : Z \* Z => let '\(({ID}), ({ID})\) := \1 in (.+)\)",
-                    lam,
-                )
-                require(
-                    m
-                    and len(set(m.groups()[:3])) == 3
-                    and not set(m.groups()[:3]) & (_BUILTINS | env.keys() | _EXTRA)
-                    and m[1] not in re.findall(ID, m[4]),
-                    "open_projection",
-                )
-                return self._parse(m[4], env | dict(zip(m.groups()[1:3], pair)), scope)
-
-            ext = self._operator(op, [pair, project(domain), project(score)], scope)
-            return ("=", ext, self._parse(answer, env, scope))
-        return super()._parse(text, env, scope)
+    extra_reserved = _EXTRA
 
 
 def _limits(ty):

@@ -4,6 +4,7 @@ An omitted entry undermines universal coverage. An omitted exit prevents a
 counterexample at that entry. Keeping the residuals separate is essential.
 """
 
+import itertools
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -63,25 +64,55 @@ def instances(formula, local):
     No property of the binary predicate is assumed: substitute in the
     *entire* formula and keep only what actually satisfies the relation.
     """
-    if len(local) != 1:
+    if not 1 <= len(local) <= 32:
         return []
-    x = local[0]
+    choices = {v.get_id(): {} for v in local}
     todo = [formula]
-    tried = set()
-    out = []
-    while todo and len(out) < 4:
+    seen = set()
+    while todo and len(seen) < 512:
         atom = todo.pop()
+        if atom.get_id() in seen:
+            continue
+        seen.add(atom.get_id())
         if z3.is_and(atom) or z3.is_or(atom):
             todo.extend(atom.children())
         elif atom.num_args() == 2 and z3.is_bool(atom):
-            a, b = atom.children()
-            term = b if a.eq(x) else a if b.eq(x) else None
-            if term is None or term.sort() != x.sort() or term.get_id() in tried:
-                continue
-            tried.add(term.get_id())
-            if x.get_id() not in variables([term]):
-                out.append(z3.simplify(z3.substitute(formula, (x, term))))
-    return out
+            # Matching f(x) and f(t) suggests x := t, even for a
+            # non-injective f. Never use the converse implication.
+            pairs = [tuple(atom.children())]
+            while pairs and len(seen) < 512:
+                a, b = pairs.pop()
+                key = (a.get_id(), b.get_id())
+                if key in seen or a.eq(b):
+                    continue
+                seen.add(key)
+                for x, term in ((a, b), (b, a)):
+                    pool = choices.get(x.get_id())
+                    if (
+                        pool is not None
+                        and term.sort() == x.sort()
+                        and not choices.keys() & variables([term]).keys()
+                    ):
+                        pool[term.get_id()] = (0 if z3.is_eq(atom) else 1, term)
+                if (
+                    z3.is_eq(atom)
+                    and a.decl() == b.decl()
+                    and a.num_args() == b.num_args()
+                ):
+                    pairs.extend(zip(a.children(), b.children(), strict=True))
+    options = [
+        [
+            (v, term)
+            for _, term in sorted(
+                choices[v.get_id()].values(), key=lambda pair: pair[0]
+            )
+        ]
+        for v in local
+    ]
+    return [
+        z3.simplify(z3.substitute(formula, *pairs))
+        for pairs in itertools.islice(itertools.product(*options), 4)
+    ]
 
 
 @dataclass(frozen=True)

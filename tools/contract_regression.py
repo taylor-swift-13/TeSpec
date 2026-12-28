@@ -184,6 +184,11 @@ def main():
     p.add_argument("--examples", type=Path, default=EXAMPLES)
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--prototypes-only", action="store_true")
+    p.add_argument(
+        "--declarations-only",
+        action="store_true",
+        help="omit all archived execution observations and their mutations",
+    )
     args = p.parse_args()
     root = args.output.resolve()
     root.mkdir(parents=True)
@@ -191,11 +196,13 @@ def main():
     if args.prototypes_only:
         return
     manifest, rows, refs = active_suite()
-    obs = json.loads((ACTIVE / "observations.json").read_text())
-    with (ACTIVE / "results.csv").open() as f:
-        previous = {x["id"]: x for x in csv.DictReader(f)}
-    if set(obs) != {k for k, v in previous.items() if v["inline_complete"] == "1"}:
-        raise ValueError("observations do not match completed inputs")
+    obs = {}
+    if not args.declarations_only:
+        obs = json.loads((ACTIVE / "observations.json").read_text())
+        with (ACTIVE / "results.csv").open() as f:
+            previous = {x["id"]: x for x in csv.DictReader(f)}
+        if set(obs) != {k for k, v in previous.items() if v["inline_complete"] == "1"}:
+            raise ValueError("observations do not match completed inputs")
     tasks = prepare(manifest, rows, args.examples, args.binary, args.runtime)
     with ProcessPoolExecutor(args.jobs) as pool:
         data = list(
@@ -223,6 +230,8 @@ def main():
             if row[key] == "ADMITTED"
         }
     (root / "variations.json").write_text(json.dumps(pairs, indent=1) + "\n")
+    if args.declarations_only:
+        return
     print(
         "Observations",
         Counter(

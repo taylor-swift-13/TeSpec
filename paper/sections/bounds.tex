@@ -25,6 +25,31 @@ Let $D^\pm$ bound entries and $P^\pm$ bound projected exits.
  D^-\setminus P^+\subseteq\{i\in D\mid O(i)=\varnothing\}
  \subseteq D^+\setminus P^-.
 \]
+\paragraph{Testing a client requirement}
+Take events to be calls, answers or pairs of transitions. Let $M$
+be required events, $A$ permitted events and $B$ the behavior
+admitted by the contract. The test is $M\subseteq B\subseteq A$.
+For $L\subseteq B\subseteq U$, the witnesses satisfy
+\[
+ (M\setminus U)\cup(L\setminus A)
+ \subseteq (M\setminus B)\cup(B\setminus A)
+ \subseteq (M\setminus L)\cup(U\setminus A).
+\]
+Both inclusions follow by antitonicity in the subtracted set.
+An exhaustive finite scan decides the test wherever the bounds
+agree on $M\cup U$.
+
+A required call asks for an entry in a specified region. For a
+predicate $P(i,o)$, use $P$ as a restriction on permitted answers,
+or require an answer satisfying $P$ at each selected entry.
+For the latter, project
+$E^\pm\land P$ onto entries before applying the missing-output
+test, hiding all exit locals. We check that the
+selected relation or domain is inhabited. To compare calls,
+rename all variables in the second copy and relate them only
+by the client guard. Two distinct singleton answers expose both
+a forbidden event and a missing one despite equal cardinality.
+
 \paragraph{One outcome for all bindings}
 Let $V(i)$ give the arguments, global locations and initial
 byte graph. For $D_x=\{i\in D\mid V(i)=x\}$, realizability
@@ -36,7 +61,11 @@ under normal return requires
 Local witnesses may vary with $i$. The intersection gives
 the largest conforming relation on active inputs. When $V$
 determines all parameters read by the exit, the sets $O(i)$
-coincide within each class and totality suffices.
+coincide within each class and totality suffices. Projection
+must follow intersection when testing a common observation.
+Two bindings may both allow return 7 while requiring different
+stores at the same address. Projecting out the store first would
+wrongly certify a common answer.
 
 \begin{proposition}[Finite conflict]
 If one binding admits $n$ outcomes and the intersection is

@@ -1,0 +1,114 @@
+{
+  "schema": "sac-spec-test-preflight/v1",
+  "status": "PARSED",
+  "execution": "NOT_RUN",
+  "precondition": "NOT_CHECKED",
+  "target_layout": {
+    "schema": "sac-target-layout/v1",
+    "architecture_bits": 32,
+    "byte_order": "big",
+    "pointer_size": 4,
+    "memory_rules": "naive_C_Rules",
+    "field_address_semantics": "base-plus-byte-offset/v1",
+    "imported_predicate_semantics": "definition-bound; compatibility-not-certified",
+    "aggregates": [],
+    "aliases": [
+      {
+        "id": 372,
+        "name": "__uint128_t",
+        "type": {
+          "kind": "basic",
+          "name": "uint128"
+        }
+      },
+      {
+        "id": 371,
+        "name": "__int128_t",
+        "type": {
+          "kind": "basic",
+          "name": "int128"
+        }
+      }
+    ]
+  },
+  "contract": {
+    "schema": "sac-contract/v1",
+    "heap_mode": "exact",
+    "function": "splitArrayLargestSum",
+    "name": "default",
+    "type_parameters": [],
+    "args": [
+      {
+        "name": "arr",
+        "symbol": "arr",
+        "type": "Z",
+        "ctype": "int32 *",
+        "layout": {
+          "kind": "pointer",
+          "target": {
+            "kind": "basic",
+            "name": "int"
+          }
+        }
+      },
+      {
+        "name": "n",
+        "symbol": "n",
+        "type": "Z",
+        "ctype": "int32",
+        "layout": {
+          "kind": "basic",
+          "name": "int"
+        }
+      },
+      {
+        "name": "m",
+        "symbol": "m",
+        "type": "Z",
+        "ctype": "int32",
+        "layout": {
+          "kind": "basic",
+          "name": "int"
+        }
+      }
+    ],
+    "with": [
+      {
+        "name": "l",
+        "symbol": "l",
+        "type": "list(Z )"
+      }
+    ],
+    "explicit_with_count": 1,
+    "return_type": "int32",
+    "return_layout": {
+      "kind": "basic",
+      "name": "int"
+    },
+    "return_binder": {
+      "name": "retval",
+      "symbol": "retval",
+      "type": "Z"
+    },
+    "result": "retval",
+    "require": [
+      {
+        "exists": [
+          {
+            "name": "ans",
+            "symbol": "ans",
+            "type": "Z"
+          }
+        ],
+        "text": "EX ans \nPROP[\n  1 <= n;\n  n <= 100000;\n  1 <= m;\n  m <= n;\n  Zlength{Z}(l) == n;\n  forall (i : Z), ((0 <= i) && (i < n)) -> ((0 <= (l[i])) && ((l[i]) < 100000000));\n  MinimizedMaxSegmentSum(l, m, ans);\n  0 <= ans;\n  ans <= 1000000000 ]\nLOCAL[]\nSEP[\n  IntArray.full (arr, n, l) ]\n"
+      }
+    ],
+    "ensure": [
+      {
+        "exists": [],
+        "text": "PROP[\n  MinimizedMaxSegmentSum(l, m, retval) ]\nLOCAL[]\nSEP[\n  IntArray.full (arr, n, l) ]\n"
+      }
+    ]
+  },
+  "coq_header": null
+}

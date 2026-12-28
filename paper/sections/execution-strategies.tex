@@ -1,20 +1,13 @@
 \subsection{Continuing from an interface}
 \label{sec:strategies}
-Modular execution starts from the same input and checks both classes
-of boundaries. At a call it matches the callee's precondition to the
-available resources, records the corresponding obligation, and keeps
-the disjoint remainder for the caller. The postcondition and this
-remainder describe the successor states. At a loop it checks the
-invariant on entry and on the back edge. Variables that remain in
-scope keep their storage addresses, while their contents are constrained
-by the invariant. The continuation must work for all represented
-values. This is where a bound list at entry can give way to a list of
-unknown length.
+Modular execution checks calls and assertions. Each call consumes
+the precondition and combines the postcondition with the caller's
+disjoint remainder. Each loop checks the invariant on entry and
+on the back edge. Live variables keep their addresses. The
+continuation must work for every value the invariant permits,
+even when a list of known length becomes unbounded.
 
-The modular result concerns the contracts and invariants used in
-these transitions. When a modular pass relies on a call with an
-available definition, Auto also checks the call contract in an
-inline replay from the same binding. The replay can expose an
-implementation that fails to supply the promised resources. It does
-not replace the symbolic caller obligation by the particular outcome
-of that implementation.
+For calls with definitions, Auto also checks the callee contract
+by inline replay from the same binding. This can expose missing
+resources. The symbolic caller must still handle every permitted
+outcome.

@@ -2,6 +2,19 @@
 
 ## Declaration checks
 
+[BehavioralTests.v](BehavioralTests.v) gives 42 results about required
+and permitted events. The laws cover guarded calls, universal permissions,
+per-entry existence, pairs, and finite diagnosis with incomplete bounds.
+`strict_projection` shows why a shared observation per binding can fail
+to identify a common concrete output. The file proves the semantic rules.
+Parsing, translation of external expressions and SMT remain trusted.
+
+[DomainReview.v](DomainReview.v) checks ten separate results using the
+QCIP partition relation, including the shortest length at which a cap on
+the optimum can exclude a valid input. Its spatial premise abstracts an
+owned array. The library check is separate from the declaration audit.
+
+
 [EntrySynthesis.v](EntrySynthesis.v) studies ground relations with shared
 coordinates and disjoint byte graphs. Its 54 results include a finite
 derivation criterion, completeness under fair enumeration, postcondition
@@ -41,9 +54,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 690
-closed results across seventeen modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 807. See the [build instructions](../README.md#build-and-checks)
+The [declaration audit](../scripts/check-decision-core.sh) checks 732
+closed results across eighteen modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 849. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

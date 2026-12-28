@@ -1,11 +1,8 @@
 \section{Testing the Interface of a Read}
 \label{sec:example}
 
-Listing~\ref{lst:read} gives the strong specification from the
-introduction. The \texttt{With} clause introduces a logical integer.
-The \texttt{Require} clause states that the caller supplies an initialized
-integer cell. The \texttt{Ensure} clause connects two independently
-observable values to its initial contents.
+In Listing~\ref{lst:read}, \texttt{With} names the initial contents
+of the cell. Both the return and final cell must equal $v$.
 
 \begin{lstlisting}[caption={A read contract in \qcp{}.},label={lst:read}]
 int read(int *p)
@@ -15,13 +12,9 @@ int read(int *p)
 \end{lstlisting}
 
 \paragraph{Vary the observation}
-Bind $p$ to an aligned model address $a$ and supply one integer cell
-at $a$ holding 7. The precondition fixes $v=7$. In
-Table~\ref{tab:read} we vary just one component of the proposed
-outcome at a time. A third specification, $E_3=(r=v)\land\mathsf{emp}$,
-omits the ownership clause. Under exact ownership, $\mathsf{emp}$
-requires an empty footprint. It rejects a perfectly good read and
-admits the loss of the cell.
+At $p=a$ with $a\mapsto7$, Table~\ref{tab:read} varies one
+coordinate per row. A third contract, $E_3=(r=v)\land\mathsf{emp}$,
+requires an empty footprint. It rejects a read preserving the cell.
 
 \begin{table}[t]
 \centering\small
@@ -40,26 +33,18 @@ Return & Final footprint & $E_1$ & $E_2$ & $E_3$\\
 \end{tabular}
 \end{table}
 
-The third row shows why the entry binding must survive the change of
-heap. Reading $v$ afresh at exit would allow a routine that overwrote
-the cell with 8 and returned 8 to pass $E_1$ despite violating both
-promises. In $E_2$, by contrast, $w$ occurs under a local existential
-and the final cell supplies its witness.
+The initial binding $v=7$ persists across the call. Binding $v$
+afresh at exit would allow a store and return of 8 under $E_1$.
+In $E_2$ only the local existential $w$ takes its value at exit.
 
 \paragraph{Vary the computation}
-Now consider the body \texttt{\{ return -*p; \}}. With the same input,
-the observed result $-7$ violates $E_1$. At the smallest signed integer
-the checker encounters a different problem. Negation attempts to
-produce a value outside the range of \texttt{int}. The safety check
-precedes the return. Even if the hardware produced a value equal to
-the input, a test comparing only the endpoints would miss this fault.
+The body \texttt{\{ return -*p; \}} returns $-7$, violating $E_1$.
+At the smallest signed integer, negation fails a safety check
+before return, even on hardware where the result equals the input.
 
 \paragraph{Vary the client}
-A caller saves the initial value, invokes \texttt{read}, and asserts
-that the cell still holds the saved value. Inlining \texttt{return *p;}
-justifies that assertion. Reasoning from $E_2$ leaves the new cell value
-unconstrained. The third row of Table~\ref{tab:read} explains exactly
-what the client needs to exclude. Reporting this row as a failing
-execution of \texttt{return *p;} would implicate the wrong component.
+A caller asserts that the cell retains its value. Inlining
+\texttt{return *p;} justifies this assertion. Using $E_2$ permits
+the third row, a counterexample to the guarantee the caller needs.
 
 \input{figures/overview}

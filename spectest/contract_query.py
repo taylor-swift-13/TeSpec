@@ -466,10 +466,16 @@ def _exits(contract, query, rules, layout, shared, rhs, starts):
     return paths, omitted
 
 
-def _empty_input(plan, args, logic, shared, complete, record, output, budget, contract):
-    def region(start):
+def _regions(plan, args, logic, shared, complete, contract):
+    """The same fixed coordinates, exit gaps and decoding for totality and laws."""
+
+    def reader(start, path=None):
         def read(model):
-            result = entry_witness(model, args, logic, start)
+            result = (
+                entry_witness(model, args, logic, start)
+                if path is None
+                else witness(model, args, logic, [path])
+            )
             if contract.get("globals"):
                 result["globals"] = {
                     x["name"]: model.eval(
@@ -477,32 +483,40 @@ def _empty_input(plan, args, logic, shared, complete, record, output, budget, co
                     ).as_long()
                     for x in contract["globals"]
                 }
-            # Assign any entirely unused sequence an explicit value.
             for name in logic:
                 result["values"].setdefault(name, [])
             return result
 
+        return read
+
+    for start in plan.entries:
         fixed = shared | _symbols(start.context.lists)
         missing = (
             any_of(plan.exit_gaps.get(start.identity, []))
             if complete
             else z3.BoolVal(True)
         )
-        return Fiber(
+        paths = [p for p in plan.paths if p.entry.identity == start.identity]
+        fiber = Fiber(
             start.guard,
             [*map(_var, sorted(fixed)), *start.heap.witnesses],
-            [p.guard for p in plan.paths if p.entry.identity == start.identity],
+            [p.guard for p in paths],
             missing,
-            read,
+            reader(start),
         )
+        yield start, fiber, [(p, reader(start, p)) for p in paths]
 
+
+def _empty_input(plan, args, logic, shared, complete, record, output, budget, contract):
+    fibers = (f for _, f, _ in _regions(plan, args, logic, shared, complete, contract))
     record["bounds"]["relation"] = plan.relation.describe()
-    return check_total(
-        map(region, plan.entries), any_of(plan.domain.gaps), record, output, budget
-    )
+    return check_total(fibers, any_of(plan.domain.gaps), record, output, budget)
 
 
 def decide(contract, layout, case, outcome, record, output, budget, rules):
+    if "law" in record:
+        # A fallback that answers membership alone cannot discharge a law.
+        return _decide(contract, layout, case, outcome, record, output, budget, rules)
     if record.get("check") == "realizable":
         from .contract_realizability import decide as uniform
 
@@ -665,12 +679,13 @@ def _decide(
         _entry_cells(case.memory, contract, rules.layout, constraints), layout
     )
     after = _snapshot(outcome.get("memory"), layout)
-    if not contract["require"] or not contract["ensure"]:
+    entry_only = "entry" in record.get("law", {})
+    if not contract["require"] or (not entry_only and not contract["ensure"]):
         raise Unsupported("missing_assertion")
-    if len(contract["require"]) * len(contract["ensure"]) > 64:
+    if len(contract["require"]) * (1 if entry_only else len(contract["ensure"])) > 64:
         raise Unsupported("branch_pair_budget")
     rhs = set()
-    if not void and (binder := contract["return_binder"]):
+    if not entry_only and not void and (binder := contract["return_binder"]):
         symbol = _checked_symbol(binder["symbol"])
         if binder["type"] != "Z" or symbol in shared or symbol in lists:
             raise Unsupported("unsupported_return_binder")
@@ -683,6 +698,7 @@ def _decide(
     if memo is not None and decode is None:
         key = (
             case.spec,
+            entry_only,
             json.dumps(
                 [case.arguments, case.values, case.types, case.memory], sort_keys=True
             ),
@@ -710,7 +726,11 @@ def _decide(
         )
         starts.sort(key=lambda s: len(s.heap.addresses))
         relation = Bounds(budget, gaps=list(domain.gaps), reasons=list(domain.reasons))
-        paths, omitted = _exits(contract, relation, rules, layout, shared, rhs, starts)
+        paths, omitted = (
+            ([], {})
+            if entry_only
+            else _exits(contract, relation, rules, layout, shared, rhs, starts)
+        )
         plan = Plan.build(starts, paths, relation, domain, omitted)
         record["core"] = plan.admission
         entry = _bounded(
@@ -728,10 +748,20 @@ def _decide(
             memo[key] = plan, entry, (output / "entry.smt2").read_bytes(), metadata
     record["entry"] = "SAT" if entry is not None else "UNSAT"
     if entry is None:
+        if "law" in record:
+            from .contract_law import _excluded
+
+            return _excluded(record)
         record.update(status="INVALID_INPUT", reason="unsatisfiable_require")
         return
 
     record["stage"] = "relation"
+    if "law" in record:
+        from .contract_law import integer_events
+
+        regions = _regions(plan, args, logic, shared, complete, contract)
+        params = {name: _var(d["symbol"]) for name, d in args.items()}
+        return integer_events(regions, plan, params, decode, record, output, budget)
     if record.get("check") == "total":
         if envelope is None:
             rules.uniform_plan = (plan, args, logic, shared, complete, decode)
@@ -1046,7 +1076,7 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
                 {
                     k: v
                     for k, v in r.items()
-                    if k not in ("outcome", "expect", "vary", "check")
+                    if k not in ("outcome", "expect", "vary", "check", "law")
                 }
                 for r in rows
             ],
@@ -1069,6 +1099,9 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             for name in (
                 "candidate",
                 "extensions",
+                "active",
+                "violation",
+                "pending",
                 "extension",
                 "coverage",
                 "entry",
@@ -1099,6 +1132,17 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             "relation": "UNKNOWN",
             "bind": raw,
         }
+        if "law" in raw:
+            from .contract_law import Law
+
+            if raw.keys() & {"outcome", "expect", "vary", "check"}:
+                raise JobError("law is a separate declaration query")
+            law = Law(raw["law"])
+            rec.update(
+                law=raw["law"],
+                expect="reject",
+                law_scope="paired" if law.pair else "logical_entry",
+            )
         if "check" in raw:
             if raw["check"] not in (
                 "total",
@@ -1124,6 +1168,8 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             data = cache[case.spec]
             (out / "frontend.json").write_text(json.dumps(data, indent=2) + "\n")
             rec["stage"] = "entry"
+            if "law" in raw:
+                law.validate(data["contract"])
             _request(
                 data, source, config, imports, entries, case, outcome, budget, rec, out
             )
@@ -1131,6 +1177,8 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             rec.update(
                 status="UNKNOWN", relation="UNKNOWN", reason=str(e) or type(e).__name__
             )
+        if "law" in rec:
+            rec["core"] = {"eligible": False, "reason": "external_observation"}
         if "core" not in rec:
             rec["core"] = {"eligible": False, "reason": rec["reason"]}
         results.append(rec)

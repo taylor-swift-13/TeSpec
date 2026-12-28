@@ -4,6 +4,12 @@
 
 每个原编号对应一个源文件、目标函数、原规约和一份固定输入。具名规约按原名称选择。224 条来自外部 sac 示例，174 条来自 [QCIP 示例](../../runtime/qcip/QCP_examples/)。原编号 359、360、361 的目标函数只有声明，已从现行清单移除。回归集与 [CN–QCP 主实验](../../benchmark/cn-qcp/README.md)分开统计。
 
+## 规约语义测试
+
+[实验与复现](behavior/README.md) · [逐题对比](behavior/comparison.csv) · [通用性质](behavior/behavior.csv) · [外部要求](behavior/requirements.json) · [查询证据](behavior/evidence.jsonl)
+
+398 条声明在无绑定和固定绑定下的 3,184 项原有判定保持不变。单独搜索固定输入的任一出口，578、583 从未决变为有解。新检查在 9 条声明上核对了 46 组有题面依据的输入，发现 598 拒绝一个答案可表示的合法输入，并复现 6 条声明的返回约束缺失。另用 26 条人为替换验证错误唯一答案的检出能力。
+
 ## 输出的存在性与唯一性
 
 [联合实验与复现命令](cardinality/README.md) · [398 条逐题结果](cardinality/results.csv) · [反例](cardinality/empty.json) · [题意与容量复核](cardinality/review.md)

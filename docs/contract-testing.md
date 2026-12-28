@@ -44,8 +44,38 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 | `{"check":"unique"}` | 每个合法入口是否至多有一个可观察出口 |
 | `{"check":"function"}` | 同时检查以上两项，确认是否恰好一个 |
 | `{"check":"realizable"}` | 同一可见初态下，是否有一个所有逻辑绑定都接受的出口 |
+| `{"law":{"entry":true,"when":"arg.x == 3"}}` | 至少有一个符合指定条件的合法入口吗 |
+| `{"law":{"all":"result == arg.x"}}` | 所有选中入口的每个合法出口都满足要求吗 |
+| `{"law":{"some":"result == arg.x"}}` | 每个选中入口是否都至少有一个满足要求的出口 |
 
 所有查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
+
+## 按调用者的要求检查规约
+
+在 [laws.json](../examples/contracts/laws.json) 中，调用者希望 `weak` 保留单元。执行下面的命令，最后一项会按设计返回 `FAIL`。
+
+```sh
+python3 -m spectest check examples/contracts/laws.json --output-dir .spectest/laws
+```
+
+| 查询 | 结果 | 含义 |
+| --- | --- | --- |
+| `address` | PASS | 至少存在一个入口，指针为 4096 |
+| `ownership` | PASS | 持有的地址集合保持不变 |
+| `can_preserve` | PASS | 每个入口都允许保留原值 |
+| `must_preserve` | FAIL | 有一个合法出口改写了单元，报告给出两份字节图 |
+
+一个 bind 只选一种 `law`，与 `outcome`、`expect`、`vary`、`check` 互斥。`when` 只能引用初态，省略时选中全部入口。`entry` 检查选择区域和 Require 的交集是否非空。要测试一个指定输入，需固定区分该输入的坐标。部分绑定的 `entry` 通过只表示存在一种补全。若限制了逻辑绑定，拒绝这一绑定也不能直接推出对应可见输入被拒绝。
+
+`all` 搜索满足 Require 和 Ensure 却违反观察条件的转移。`some` 搜索一个符合 Require 的逻辑入口，在此处重新开放每个 Ensure 分支的返回值、终态和局部变量后，仍无法满足观察条件。它允许不同逻辑绑定选择不同的出口。检查能否共同实现应另用 `check: realizable`。没有选中入口时，`entry` 失败，`some` 不适用。没有选中转移时 `all` 不适用。两种不适用都报 `INVALID_INPUT`。某些入口没有出口时，`all` 仍可在其他入口通过，需要 `some` 或 `check: total` 检查存在性。
+
+观察表达式只接受以下成分，解析器不执行用户代码。
+
+- `arg.x` 和 `result` 分别表示实参和非 void 返回值。支持整数常量、`+`、`-`、`*`、比较、`and`、`or`、`not` 和布尔常量。浮点值只支持同类型的 `==` 和 `!=`，比较观察表示，区分正负零并合并 NaN 载荷。QCP 数值相等有不同的语义。
+- `before(a)` 和 `after(a)` 查询模型地址 a 的字节。`-2` 代表未持有，`-1` 代表持有但未初始化，`0..255` 代表已初始化字节。`same_domain` 比较地址集合，`unchanged` 比较整个字节图。
+- 在 `all` 中使用 `other.` 可引入独立的第二次调用。两侧应用同一组显式绑定，分别选择未固定的实参、逻辑变量、初态和出口。比如 `{"law":{"when":"arg.x < other.arg.x","all":"result <= other.result"}}` 检查给定输入范围内的单调性。要保持其他参数或内存相同，必须写出所需的相等条件。
+
+存在性见证来自已翻译的分支。排除答案时还须排除所有可能影响结论的未展开区域。缺失定义、量化求解超时、超出两侧路径组合上限 512 或图比较预算等会得到 `UNKNOWN`。新检查复用声明的有限路径，尚未覆盖原有所有抽象证明。它单独标记为 `external_observation`，不计入原仿射核心的准入统计。参见[语义实验](../regression/qcp-398/behavior/README.md)和 [Rocq 定理](../paper/theory/BehavioralTests.v)。
 
 ## 同一可见初态的共同出口
 

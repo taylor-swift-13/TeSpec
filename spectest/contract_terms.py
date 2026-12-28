@@ -161,6 +161,7 @@ class Terms:
         self._rules = None
         self._integers = {}
         self.entry_facts = []
+        self._bound = set()
 
     def integer(self, name):
         if name not in self._integers:
@@ -233,7 +234,51 @@ class Terms:
             return [
                 f"({count(v, xs)}) == ({count(v, ys)})" for v in dict.fromkeys(xs + ys)
             ]
+        if self.context[0]:
+            try:
+                return [self._ground_equation(name, args, lists)]
+            except (ValueError, KeyError, TypeError, RecursionError, IndexError):
+                pass
         raise failure
+
+    def _ground_equation(self, name, args, lists):
+        """Reduce a whole positive proposition with a single open Z argument."""
+        from .contract_ground import Ground
+        from .contract_query import _checked_symbol
+
+        values = []
+        target = None
+        for arg in args:
+            x = defs.unparen(arg)
+            if x in lists:
+                row = lists[x]
+                defs.require(
+                    row is not None and all(re.fullmatch(r"-?\d+", v) for v in row),
+                    "symbolic_ground_sequence",
+                )
+                values.append(list(map(int, row)))
+            elif re.fullmatch(r"-?\d+", x):
+                values.append(int(x))
+            else:
+                defs.require(target is None, "open_ground_arguments")
+                target = _checked_symbol(x)
+                values.append(None)
+        defs.require(target and name not in self._bound, "shadowed_ground_call")
+        record = self.context[-1]
+        context = {}
+        lib = Ground(*self.context[:3], context)
+        result = lib.determine(
+            name, values, bound=self._bound | {target} | lists.keys()
+        )
+        hashes = record.setdefault("definitions", {})
+        defs.require(
+            all(hashes.get(k, v) == v for k, v in context["definitions"].items()),
+            "definition_dependency_hash_mismatch",
+        )
+        hashes.update(context["definitions"])
+        used = record.setdefault("ground_reductions", [])
+        used.extend(f for f in lib.used if f not in used)
+        return f"{target} == ({result})"
 
     def library(self):
         if self.red is None:
@@ -241,6 +286,11 @@ class Terms:
         return self.red
 
     def lower(self, item, numbers, lists):
+        self._bound = (
+            numbers.keys()
+            | lists.keys()
+            | {d["symbol"] for d in item.get("exists", ())}
+        )
         if "&(" in item["text"]:
             checked_layout(self.layout, self.context[-1])
         text = _fields(item["text"], self.layout)

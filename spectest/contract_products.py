@@ -1248,7 +1248,8 @@ def _instance(contract, case, modules, source, config, layout, record):
     record["product_reductions"] = sorted(lib.used)
 
     def decode(witness):
-        return witness | {"values": values, "ensure_branch": 0}
+        branch = {"ensure_branch": 0} if "ensure_branch" in witness else {}
+        return witness | {"values": values} | branch
 
     return (
         contract | {"with": [], "require": [entry], "ensure": exits},

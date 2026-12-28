@@ -235,10 +235,12 @@ def decide_float(contract, layout, case, outcome, record, output, budget):
         raise JobError("vary requires a variation target and no fixed outcome")
     if case.memory not in (None, []) or outcome.get("memory") not in (None, []):
         raise Unsupported("float_requires_empty_memory")
+    entry_only = "entry" in record.get("law", {})
     if (
         not contract["require"]
-        or not contract["ensure"]
-        or len(contract["require"]) * len(contract["ensure"]) > 64
+        or (not entry_only and not contract["ensure"])
+        or len(contract["require"]) * (1 if entry_only else len(contract["ensure"]))
+        > 64
     ):
         raise Unsupported("float_branch_budget")
     bits = layout["architecture_bits"]
@@ -299,23 +301,13 @@ def decide_float(contract, layout, case, outcome, record, output, budget):
     entry = solve(start, "entry")
     record["entry"] = "SAT" if entry is not None else "UNSAT"
     if entry is None:
+        if "law" in record:
+            from .contract_law import _excluded
+
+            return _excluded(record)
         record.update(status="INVALID_INPUT", reason="unsatisfiable_require")
         return
     record["stage"] = "relation"
-    binder = contract["return_binder"]
-    result = None
-    if binder and binder["symbol"] == contract["result"]:
-        if "return" in outcome and outcome["return"] is None:
-            raise JobError("missing return value")
-        result = _bind(binder, None, env)
-        guard(result, contract["return_layout"])
-        if "return" in outcome:
-            guards.append(result == _bind(binder, outcome["return"], {}))
-    elif contract["return_type"] != "void" or binder or contract["result"] is not None:
-        raise Unsupported("unsupported_float_return_expression")
-    elif outcome.get("return") is not None:
-        raise JobError("void function has no return value")
-    post = [_branch(b, env) for b in contract["ensure"]]
 
     def input_witness(model):
         def values(group):
@@ -332,6 +324,61 @@ def decide_float(contract, layout, case, outcome, record, output, budget):
             "initial_bytes": [],
         }
 
+    if "law" in record:
+        from .contract_footprint import Footprint
+        from .contract_law import Event, View, check
+
+        params = {d["name"]: env[d["symbol"]] for d in contract["args"]}
+        heap = Footprint([], [], [])
+        origin = Event(start, View(params, heap), input_witness)
+
+        if entry_only:
+            return check(
+                [],
+                [(origin, free, [], z3.BoolVal(False))],
+                Bounds(budget),
+                Bounds(budget),
+                record,
+                output,
+                budget,
+            )
+
+    binder = contract["return_binder"]
+    result = None
+    if binder and binder["symbol"] == contract["result"]:
+        if "return" in outcome and outcome["return"] is None:
+            raise JobError("missing return value")
+        result = _bind(binder, None, env)
+        guard(result, contract["return_layout"])
+        if "return" in outcome:
+            guards.append(result == _bind(binder, outcome["return"], {}))
+    elif contract["return_type"] != "void" or binder or contract["result"] is not None:
+        raise Unsupported("unsupported_float_return_expression")
+    elif outcome.get("return") is not None:
+        raise JobError("void function has no return value")
+    post = [_branch(b, env) for b in contract["ensure"]]
+
+    if "law" in record:
+
+        def read(model):
+            return {
+                **input_witness(model),
+                "ensure_branch": next(
+                    i
+                    for i, p in enumerate(post)
+                    if z3.is_true(model.eval(p, model_completion=True))
+                ),
+                "final_bytes": [],
+                "return_value": None if result is None else _value(model, result),
+            }
+
+        event = Event(
+            z3.And(*guards, z3.Or(post)), View(params, heap, result, heap), read
+        )
+        regions = [(origin, free, [event], z3.BoolVal(False))]
+        return check(
+            [event], regions, Bounds(budget), Bounds(budget), record, output, budget
+        )
     if record.get("check") == "total":
         from .contract_domain import Fiber, check_total
 

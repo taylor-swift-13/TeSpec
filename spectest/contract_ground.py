@@ -7,6 +7,7 @@ again at each point. An exhausted budget is never evidence for a negation.
 """
 
 import itertools
+import math
 import operator
 import re
 from collections import Counter
@@ -41,6 +42,9 @@ _BUILTINS = (
         "In",
         "Permutation",
         "Forall",
+        "map",
+        "NoDup",
+        "Z.abs",
         "nil",
         "concat",
         "True",
@@ -48,6 +52,7 @@ _BUILTINS = (
         "Z.pow",
         "Z.quot",
         "Z",
+        "list",
     }
 )
 
@@ -138,14 +143,23 @@ def _known(expr, env):
         return expr in env
     if not isinstance(expr, tuple):
         return True
-    if expr[0] in _EXTREMA or expr[0] == "Forall":
-        return _known(expr[2], env | {expr[1]: None}) and _known(
-            expr[3], env | {expr[1]: None}
-        )
+    if expr[0] in ("exists", "forall"):
+        return _known(expr[2], env | dict.fromkeys(expr[1]))
+    if expr[0] in {"Forall", "map"}:
+        return _known(expr[2], env | {expr[1]: None}) and _known(expr[3], env)
+    if expr[0] in _EXTREMA:
+        local = env | dict.fromkeys(_axes(expr[1]))
+        return _known(expr[2], local) and _known(expr[3], local)
     return all(_known(e, env) for e in expr[1:])
 
 
+def _axes(v):
+    return v if isinstance(v, tuple) else (v,)
+
+
 class Ground:
+    extra_reserved = frozenset()
+
     def __init__(self, modules, source, config, record):
         self.used = record.setdefault("ground_reductions", [])
         self.declarations = {}
@@ -181,6 +195,7 @@ class Ground:
                 self.imports.update(imports)
                 self.declarations.update(decls)
             check_prelude_scope(seen, set(modules) & _STANDARD, config)
+            self.reserved = seen | _BUILTINS
         except (JobError, OSError, UnicodeError) as e:
             raise Unsupported("ground_context:" + str(e)) from e
 
@@ -188,6 +203,10 @@ class Ground:
         return Var(str(next(self.count)))
 
     def _operator(self, name, args, imports):
+        if name == "NoDup":
+            require("Coq.Lists.List" in imports, "unverified_ground_list")
+        if name == "Z.abs":
+            require("Coq.ZArith.ZArith" in imports, "unverified_ground_integer")
         if name in _LIST:
             require("AUXLib.ListLib" in imports, "unverified_ground_list")
         if name in _EXTREMA:
@@ -200,6 +219,8 @@ class Ground:
         if name in _BUILTINS:
             arity = {
                 "sum": 1,
+                "NoDup": 1,
+                "Z.abs": 1,
                 "Zlength": 1,
                 "Znth": 3,
                 "sublist": 3,
@@ -251,10 +272,15 @@ class Ground:
             return _integer(int(t))
         if t == "[]":
             return ("nil",)
-        if m := re.fullmatch(rf"(forall|exists) ((?:{ID} )*{ID}), (.+)", t):
+        if m := re.fullmatch(
+            r"(forall|exists) ((?:[A-Za-z_][A-Za-z_0-9']* )*[A-Za-z_][A-Za-z_0-9']*), (.+)",
+            t,
+        ):
             names = m[2].split()
             require(
-                len(set(names)) == len(names) <= 5 and not set(names) & _BUILTINS,
+                len(set(names)) == len(names) <= 5
+                and not set(names)
+                & (_BUILTINS | self.extra_reserved | self.declarations.keys()),
                 "invalid_ground_binder",
             )
             local = {x: self._fresh() for x in names}
@@ -302,26 +328,95 @@ class Ground:
                     return (parts[i], sub(parts[:i]), sub(parts[i + 1 :]))
         name = parts[0]
         require(name not in env, "unresolved_ground_application")
-        if name == "Forall" or name in _EXTREMA:
-            universal = name == "Forall"
+        if name in {"map", "Forall"} or name in _EXTREMA:
+            extremum = name in _EXTREMA
             require(
-                len(parts) == (3 if universal else 5)
-                and (universal or parts[1] == "Z.le"),
+                len(parts) == (5 if extremum else 3)
+                and (not extremum or parts[1] == "Z.le"),
                 "unsupported_ground_order",
             )
-            var = self._fresh()
+            if name == "map":
+                require("Coq.Lists.List" in scope, "unverified_ground_list")
+            pair = extremum and "let '" in parts[2]
+            binder = (self._fresh(), self._fresh()) if pair else self._fresh()
+            reserved = _BUILTINS | self.extra_reserved
 
             def abstraction(arg):
+                if pair:
+                    m = re.fullmatch(
+                        rf"\(fun ({ID}) : Z \* Z => let '\(({ID}), ({ID})\) := \1 in (.+)\)",
+                        arg,
+                    )
+                    require(
+                        m
+                        and len(set(m.groups()[:3])) == 3
+                        and not set(m.groups()[:3]) & (reserved | env.keys() | {"_"})
+                        and m[1] not in re.findall(ID, m[4]),
+                        "open_projection",
+                    )
+                    local = dict(zip(m.groups()[1:3], binder, strict=True))
+                    return self._parse(m[4], env | local, scope)
                 m = re.fullmatch(rf"\(fun ({ID}) => (.+)\)", arg)
-                require(m and m[1] not in _BUILTINS, "invalid_ground_abstraction")
-                return self._parse(m[2], env | {m[1]: var}, scope)
+                require(
+                    m and m[1] not in reserved and (name != "map" or m[1] not in env),
+                    "invalid_ground_abstraction",
+                )
+                return self._parse(m[2], env | {m[1]: binder}, scope)
 
-            guard = abstraction(parts[1 if universal else 2])
-            if universal:
-                return ("Forall", var, guard, sub(parts[2:]))
-            e = self._operator(name, [var, guard, abstraction(parts[3])], scope)
+            if not extremum:
+                return (name, binder, abstraction(parts[1]), sub(parts[2:]))
+            e = self._operator(
+                name, [binder, abstraction(parts[2]), abstraction(parts[3])], scope
+            )
             return ("=", e, sub(parts[4:]))
         return self._operator(name, [sub([p]) for p in parts[1:]], scope)
+
+    def _compile(self, name, args):
+        key = (name, len(args))
+        if key not in self.compiled:
+            params = tuple(self._fresh() for _ in args)
+            self.compiled[key] = params, self._operator(name, params, self.imports)
+        return self.compiled[key]
+
+    def determine(self, name, args, *, bound=()):
+        """Compute the unique integer in a finite fibre of a Prop relation.
+
+        None marks an unbound Z argument. A finite support can overapproximate
+        the accepted values, so check the full guard and finish the search.
+        """
+        require(name in self.declarations, "unknown_ground_relation")
+        require(not self.reserved.intersection(bound), "shadowed_ground_operator")
+        (kind, _, groups, result, _), _ = self.declarations[name]
+        sorts = tuple(_parameters(groups).values())
+        require(
+            kind == "Definition"
+            and result == "Prop"
+            and len(sorts) == len(args)
+            and sum(x is None for x in args) == 1
+            and all(
+                (t == "Z" and (x is None or type(x) is int))
+                or (t == "list Z" and type(x) is list)
+                for t, x in zip(sorts, args, strict=True)
+            ),
+            "ground_relation_signature",
+        )
+        self.budget = 20000
+        params, expr = self._compile(name, args)
+        out = params[args.index(None)]
+        env = {p: _value(x) for p, x in zip(params, args, strict=True) if x is not None}
+        # A defining equation is already the whole graph. In particular,
+        # a nested extremum needs to be computed just once.
+        if isinstance(expr, tuple) and expr[0] == "=":
+            for lhs, rhs in (expr[1:], expr[1:][::-1]):
+                if lhs == out and _known(rhs, env):
+                    return _integer(self._eval(rhs, env))
+        value = None
+        for point in self._solutions(out, expr, env):
+            v = _integer(point[out])
+            require(value is None or value == v, "ambiguous_ground_result")
+            value = v
+        require(value is not None, "empty_ground_relation")
+        return value
 
     def apply(self, name, args):
         """Return a closed Z or Prop, failing on an incomplete interpretation."""
@@ -342,22 +437,16 @@ class Ground:
                     ),
                     "ground_binder_sort",
                 )
-            key = (name, len(args))
-            if key not in self.compiled:
-                params = tuple(self._fresh() for _ in args)
-                self.compiled[key] = (
-                    params,
-                    self._operator(name, params, self.imports),
-                )
-            params, expr = self.compiled[key]
+            params, expr = self._compile(name, args)
             vals = tuple(_value(x) for x in args)
-            if key + vals not in self.models:
+            key = (name, len(args), *vals)
+            if key not in self.models:
                 result = self._eval(expr, dict(zip(params, vals, strict=True)))
                 require(type(result) in (bool, int), "unsupported_ground_result")
                 if len(self.models) < 16384:
-                    self.models[key + vals] = result
+                    self.models[key] = result
                 return result
-            return self.models[key + vals]
+            return self.models[key]
         except Unsupported:
             raise
         except (
@@ -386,6 +475,12 @@ class Ground:
                 _truth(self._eval(body, point))
                 for point in self._points(names, atoms, env)
             )
+        if op == "map":
+            v, body, rows = args
+            return tuple(
+                _integer(self._eval(body, env | {v: _integer(item)}))
+                for item in self._eval(rows, env)
+            )
         if op == "Forall":
             v, body, rows = args
             return all(
@@ -396,8 +491,7 @@ class Ground:
             v, guard, projection = args
             values = [
                 _integer(self._eval(projection, point))
-                for point in self._points((v,), tuple(_and(guard)), env)
-                if _truth(self._eval(guard, point))
+                for point in self._solutions(v, guard, env)
             ]
             # Empty extrema denote the empty graph. Refuse rather than
             # introduce an arbitrary value in an equation.
@@ -432,6 +526,11 @@ class Ground:
             return _COMPARE[op](a, b)
         if op in _ARITH:
             return _integer(_ARITH[op](*map(_integer, vals)))
+        if op == "Z.abs":
+            return abs(_integer(vals[0]))
+        if op == "NoDup":
+            xs = tuple(map(_integer, vals[0]))
+            return len(set(xs)) == len(xs)
         if op == "Z.pow":
             a, b = map(_integer, vals)
             require(0 <= b <= 128, "ground_exponent_budget")
@@ -458,6 +557,28 @@ class Ground:
         if op == "concat":
             return tuple(itertools.chain.from_iterable(vals[0]))
         raise Unsupported("unknown_ground_operator:" + op)
+
+    def _solutions(self, var, guard, env):
+        """Keep witnesses until all conjuncts have been checked.
+
+        Projecting a witness first would force a second existential search
+        for every candidate. All bound names are fresh lexical identities.
+        """
+        names = list(_axes(var))
+        atoms = []
+
+        def collect(expr):
+            for atom in _and(expr):
+                if atom[0] == "exists":
+                    names.extend(atom[1])
+                    collect(atom[2])
+                else:
+                    atoms.append(atom)
+
+        collect(guard)
+        for point in self._points(tuple(names), atoms, env):
+            if all(_truth(self._eval(atom, point)) for atom in atoms):
+                yield point
 
     def _points(self, names, atoms, env):
         """Join finite supports, picking an axis whose bounds are now ground."""
@@ -538,16 +659,18 @@ class Ground:
                 return self._eval(atom[2], env)
             if op == "Forall" and atom[3] == var:
                 v, guard = atom[1:3]
-                if guard == ("<>", v, ("nil",)):
+                if ("<>", v, ("nil",)) in _and(guard):
+                    pieces = {}
                     for fact in atoms:
-                        if (
-                            fact[0] == "="
-                            and fact[1] == ("concat", var)
-                            and _known(fact[2], env)
-                        ):
-                            seq = self._eval(fact[2], env)
-                            require(len(seq) <= 10, "ground_segmentation_budget")
-                            return _segments(seq)
+                        if fact[0] != "=":
+                            continue
+                        for a, b in (fact[1:], fact[1:][::-1]):
+                            if a in (("concat", var), ("Zlength", var)) and _known(
+                                b, env
+                            ):
+                                pieces[a[0]] = self._eval(b, env)
+                    if "concat" in pieces:
+                        return _segments(pieces["concat"], pieces.get("Zlength"))
                 alphabet = self._support(v, tuple(_and(guard)), env)
                 if alphabet is not None and _distinct(var, atoms):
                     alphabet = tuple(set(alphabet))
@@ -668,18 +791,28 @@ def _contains_call(expr):
     )
 
 
-def _segments(seq):
-    """All factorizations into nonempty lists."""
+def _segments(seq, count=None):
+    """A k-part factorization is exactly a choice of k-1 interior cuts."""
+    n = len(seq)
+    if count is not None:
+        _integer(count)
     if not seq:
-        yield ()
+        if count in (None, 0):
+            yield ()
         return
-    for mask in range(1 << (len(seq) - 1)):
-        cuts = [0] + [i + 1 for i in range(len(seq) - 1) if mask >> i & 1] + [len(seq)]
-        yield tuple(seq[a:b] for a, b in itertools.pairwise(cuts))
+    if count is not None and not 1 <= count <= n:
+        return
+    ways = 1 << (n - 1) if count is None else math.comb(n - 1, count - 1)
+    require(ways <= 512, "ground_segmentation_budget")
+    for k in range(1, n + 1) if count is None else (count,):
+        for interior in itertools.combinations(range(1, n), k - 1):
+            yield tuple(seq[a:b] for a, b in itertools.pairwise((0, *interior, n)))
 
 
 def _distinct(var, atoms):
     """An injective indexed sequence has length at most its alphabet."""
+    if ("NoDup", var) in atoms:
+        return True
     for atom in atoms:
         if atom[0] != "forall" or len(atom[1]) != 2:
             continue

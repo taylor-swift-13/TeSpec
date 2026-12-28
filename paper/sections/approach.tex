@@ -74,36 +74,29 @@ store (Fig.~\ref{fig:observation}).
 
 \input{figures/observation}
 
-$F$ accounts for eligible stack slots outside the observation. Each
-slot retains its current type and value. Resolution exposes addresses
-before selecting the slots, since a pointer can refer to another local.
-For a mask $m$ selecting these slots in $h$, the assertion
-$A*\mathit{exact}(h_m)$ holds on $h$ precisely when $A$ holds on
-$h\setminus h_m$. A mask depending on an existential choice stays
-within that choice's scope. In particular, adding an arbitrary frame
-at the root return would let the third contract in Table~\ref{tab:read}
-hide the cell it omits.
+The frame $F$ records eligible stack slots with their current
+values and types. Resolve addresses before selecting slots since
+locals may alias. Then $A*\mathit{exact}(h_m)$ holds on $h$
+iff $A$ holds on $h\setminus h_m$. The mask $m$ stays in
+scope of any witnesses it uses. An arbitrary frame at return
+would hide the missing cell in Table~\ref{tab:read}.
 
 \input{sections/execution-strategies}
 \input{sections/normalization-algorithm}
 
 \subsection{Accounting for the entire assertion}
 \label{sec:evidence}
-A check may generate a pure path condition $P$ and a separate
-ownership obligation $P\Rightarrow A$. Together these require
-$P\land A$. Dropping the ownership obligation loses $A$, while
-replacing the implication alone by $A$ would strengthen the check.
-We therefore recover the original proposition for each verification
-condition (VC), including residual spatial goals. Refuting a conjunction
-takes one failed conjunct. Refuting a disjunction of closed propositions
-requires a countermodel for each, possibly in different environments.
-Existential alternatives within one assertion share the observed heap.
+The path check $P$ and ownership check $P\Rightarrow A$
+jointly require $P\land A$. We recover both original verification
+conditions (VCs), including residual spatial goals. One failed
+conjunct refutes a conjunction. Refuting a disjunction of closed
+propositions requires a countermodel for each, possibly in
+different environments. Existential alternatives within one
+assertion share the observed heap.
 
-\paragraph{Proof obligations outside the fragment}
 Auto combines \qcp{} entailment, SMT and reduction in \rocq{}.
-We measure complete finite reduction separately. Interactive theorem
-proving (ITP) can settle residual propositions in the original logic.
-The kernel checks each statement with its dependencies. A test still
-requires evidence for entry, execution and every selected check.
+Interactive theorem proving (ITP) can settle residual propositions
+in the original logic. The kernel checks each statement with its
+dependencies.
 
 \input{figures/result-flow}

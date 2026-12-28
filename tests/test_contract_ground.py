@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from spectest.contract_ground import Ground
+from spectest.contract_terms import Terms
 from spectest.core import bundled_qcip_root
 from spectest.heap_encoding import Unsupported
 
@@ -89,6 +90,61 @@ Definition repeats (n a : Z) : Prop :=
         with self.assertRaises(Unsupported):
             lib.apply("repeats", [4, 6])
 
+    def test_product_extremum_uses_both_axes_and_all_guards(self):
+        source = r"""
+Definition score (n v : Z) : Prop :=
+  max_value_of_subset Z.le
+    (fun p : Z * Z => let '(a, b) := p in
+       0 <= a /\ a < b /\ b <= n /\ b - a <> 1)
+    (fun q : Z * Z => let '(x, y) := q in 10 * x + y) v.
+"""
+        lib = self.library(source)
+        self.assertEqual(lib.determine("score", [5, None]), 35)
+        self.assertFalse(lib.apply("score", [5, 45]))
+        with self.assertRaisesRegex(Unsupported, "empty_ground_extremum"):
+            lib.determine("score", [1, None])
+        for before, after in [
+            ("(x, y)", "(x, x)"),
+            ("(a, b)", "(n, b)"),
+            (":= p", ":= q"),
+            ("Z.le", "Z.ge"),
+            ("b <= n", "a <= n"),
+        ]:
+            with self.subTest(after=after), self.assertRaises(Unsupported):
+                self.library(source.replace(before, after)).apply("score", [4, 24])
+
+    def test_distinct_selection_and_integer_map(self):
+        lib = self.library(r"""
+Definition chosen (n score : Z) : Prop :=
+  max_value_of_subset Z.le
+    (fun xs => NoDup xs /\ Forall (fun i => 0 <= i < n) xs /\
+       forall i j, In i xs -> In j xs -> i <> j -> 2 <= Z.abs (i - j))
+    (fun xs => sum (map (fun i => n - i) xs)) score.
+Definition norm (xs : list Z) : Z :=
+  sum (map (fun x => Z.abs x) xs).
+Definition unique (xs : list Z) : Prop := NoDup xs.
+""")
+        self.assertEqual(lib.determine("chosen", [3, None]), 4)
+        self.assertEqual(lib.determine("chosen", [0, None]), 0)
+        self.assertEqual(lib.apply("norm", [[-5, 3, 3]]), 11)
+        self.assertFalse(lib.apply("unique", [[2, 1, 2]]))
+        self.assertTrue(lib.apply("unique", [[2, 1]]))
+        with self.assertRaisesRegex(Unsupported, "ground_alphabet_budget"):
+            lib.apply("chosen", [7, 16])
+
+    def test_new_primitives_require_lexical_scope(self):
+        for name, body in [
+            ("NoDup", "NoDup xs"),
+            ("map", "map (fun i => i) xs = xs"),
+            ("abs", "Z.abs 0 = 0"),
+        ]:
+            with self.subTest(name=name), self.assertRaises(Unsupported):
+                lib = self.library(
+                    f"Definition p (xs : list Z) : Prop := {body}.",
+                    header="Local Open Scope Z_scope. ",
+                )
+                lib.apply("p", [[1]])
+
     def test_all_nonempty_factorizations(self):
         lib = self.library(r"""
 Definition blocks (l : list Z) (parts : list (list Z)) : Prop :=
@@ -98,6 +154,66 @@ Definition count (l : list Z) (k : Z) : Prop :=
 """)
         self.assertTrue(lib.apply("count", [[0, 1, 2], 2]))
         self.assertFalse(lib.apply("count", [[0, 1, 2], 4]))
+
+    def test_extrema_over_factorizations_use_exact_cut_count(self):
+        lib = self.library(r"""
+Definition score (xs : list Z) (width score : Z) : Prop :=
+  exists rows, xs = concat rows /\ rows <> [] /\
+    Forall (fun r => r <> []) rows /\ width = Zlength rows /\
+    max_value_of_subset Z.le (fun r => In r rows) (fun r => sum r) score.
+Definition optimum (v : Z) (xs : list Z) (k : Z) : Prop :=
+  min_value_of_subset Z.le (fun s => score xs k s) (fun s => s) v.
+""")
+        xs = list(range(1, 33))
+        for k, expected in ((1, sum(xs)), (2, 275), (len(xs), max(xs))):
+            with self.subTest(k=k):
+                self.assertEqual(lib.determine("optimum", [None, xs, k]), expected)
+                self.assertTrue(lib.apply("optimum", [expected, xs, k]))
+        for k in [0, 16, 33]:
+            with self.subTest(k=k), self.assertRaises(Unsupported):
+                lib.determine("optimum", [None, xs, k])
+
+    def test_solution_projection_checks_the_full_graph(self):
+        lib = self.library(r"""
+Definition value (l : list Z) (x : Z) : Prop :=
+  exists i, 0 <= i < Zlength l /\ i > 0 /\ x = Znth i l 0.
+Definition nested (n a : Z) : Prop :=
+  (exists a, a = n + 3) /\ a = n - 1.
+""")
+        self.assertEqual(lib.determine("value", [[8, 2, 2], None]), 2)
+        self.assertEqual(lib.determine("nested", [0, None]), -1)
+        for args in [([3, 4, 5], None), ([1], None), (None, 3), (None, None)]:
+            with self.assertRaises(Unsupported):
+                lib.determine("value", args)
+
+    def test_only_verified_single_value_atoms_lower_to_equations(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            config = SimpleNamespace(qcip_root=bundled_qcip_root(), include_dirs=[])
+            path = folder / "Metric.v"
+            path.write_text(
+                HEADER
+                + r"""
+Definition peak (xs : list Z) (v : Z) : Prop :=
+  max_value_of_subset Z.le (fun x => In x xs) (fun x => x) v.
+"""
+            )
+            rec = {}
+            rules = Terms({}, ["Metric"], folder / "demo.c", config, rec)
+            lists = {"points": ["3", "-9", "7"]}
+            self.assertEqual(rules.pure("peak(points, out)", lists), ["out == (7)"])
+            self.assertEqual(rec["ground_reductions"], ["peak"])
+            for fact, values in [
+                ("peak(points, peak)", lists),
+                ("peak(points, Zlength)", lists),
+                ("peak(points, out)", {"points": ["3", "i"]}),
+                ("peak(points, out)", {"points": []}),
+            ]:
+                with self.subTest(fact=fact), self.assertRaises(Unsupported):
+                    rules.pure(fact, values)
+            path.write_text(path.read_text().replace("max_value", "min_value"))
+            with self.assertRaises(Unsupported):
+                rules.pure("peak(points, out)", lists)
 
     def test_closed_inductive_relation_requires_saturation(self):
         lib = self.library(r"""

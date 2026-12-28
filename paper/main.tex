@@ -56,7 +56,9 @@ Given 398 \qcp{} declarations without bindings, heaps or code,
 \tespec{} established legal entries for 394 and common outcomes
 for 373. Sixteen had inputs without a normal outcome, four at
 NaN and twelve at the address limit. Of the 398, 163 admitted a
-choice at one logical entry.
+choice at one logical entry. Testing a task's input bounds
+exposed a contract with a unique common outcome on its domain
+that rejected a valid 11-element array.
 When code is available, symbolic execution supplies observations
 and checks safety. On 1,505 tests paired with CN's Fulminate, inline
 and modular checking decided 1,181 and 1,320 tests. Both disagreed
@@ -75,10 +77,9 @@ Specification testing, symbolic execution, separation logic, proof checking
 \input{sections/discussion}
 \input{sections/related-work}
 \section{Conclusion}
-A function sees arguments and storage. A contract can distinguish
-more. Intersecting outcomes across indistinguishable entries
-expresses what a function may return. Comparing outcomes within
-one entry exposes choices that a single implementation can hide.
+Intersecting outcomes across indistinguishable entries tells us
+what a function can return. Testing required and permitted events
+also exposes missing inputs and incorrect unique answers.
 
 \section*{Data Availability}
 The materials include the paired examples, fixed inputs, individual

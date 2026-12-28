@@ -134,6 +134,13 @@ possible result at the tuple. All 78 variants remained total.
 Without receiving the tuples, \tespec{} recovered all 39
 three-binding conflicts and accepted all 39 controls.
 
+For the 26 total declarations with unique answers, we changed
+one answer by flipping its low bit. All 26 still passed both
+cardinality tests. Using the original postconditions as expectations
+(nine distinct formulas), both directions of the event test
+recovered all 26 inputs. The originals and 26 equivalent rewrites
+passed. These edits measure detection given an expectation.
+
 \paragraph{Contribution of predicate analysis}
 Without spatial summaries and pure dependencies, 324 queries
 were decided. Rechecking small models settled nine pairs and
@@ -161,64 +168,73 @@ With fixed bindings, 386 admitted common outcomes and 12
 remained open.
 
 \paragraph{Changing an observed result}
-Of 394 recorded outcomes, the checker admitted 317, rejected the
-six that failed inline, and left 71 open. On admitted outcomes,
-flipping the low bit of an integer return produced 15 admissions,
-125 exclusions and 26 open queries. Flipping that bit in the
-lowest-addressed integer cell produced 14, 119 and 33, respectively.
-Deleting the first cell gave 153 exclusions and 13 open queries.
-These changes exposed 27 contracts permitting multiple outcomes.
-Self-composition found all 27 and 78 others.
+Of 394 recorded outcomes, 317 passed, six failed as in inline
+execution and 71 remained open. Flipping one bit in the result
+or the first cell yielded 15 and 14 admissions. Deleting that cell
+yielded none. These tests exposed 27 declarations admitting a
+choice. Self-composition found all 27 and 78 others.
 
 \subsection{Which differences expose specification errors?}
-Rechecking the 163 unbound and 105 fixed pairs separately
-confirmed all 536 outcomes. We compared the 163 pairs against
-task descriptions, examples and client requirements.
+Replay confirmed all 536 outcomes in the 163 unbound and 105
+fixed pairs. We also tested whether calls preserve ownership,
+preserve every byte or agree on the result at equal arguments.
+Of 190 total and single-valued declarations, 56 violated at least
+one hypothesis. Both violations of ownership preservation came
+from deallocators. Across the corpus 401 of 1,087 such queries
+established a guarantee, 302 produced counterexamples and
+384 remained open. In 225 an incomplete transition relation
+prevented a universal conclusion. A task description determines which differences
+matter.
 
-We also checked a maximizing slice directly in \rocq{}.
-On \texttt{babad} the contract admits exactly \texttt{bab}
-and \texttt{aba}, both listed in the task. On \texttt{cbbd}
-only \texttt{bb} qualifies.
+For instance, \rocq{} confirms both listed longest palindromes
+of \texttt{babad}, \texttt{bab} and \texttt{aba}, and no others.
 
-Six declarations admitted answers contradicting documented
-requirements. On an empty dictionary, a test must return false
-but permits 0 and 1. A grid of wells needs six bucket loads
-to empty but permits seven. The first witness used an out-of-domain
-empty grid, so we replayed the stated examples on nonempty
-grids in both layouts. Across both tasks all 24 expected results
-and 24 one-bit alternatives passed. Changing only the owned
-footprint always failed.
+\paragraph{Testing the task description}
+We encoded 46 input tests from five tasks covering nine
+declarations. For each admitted input region we asked whether
+every answer agrees with the task and whether each entry allows
+a correct answer. All 45 admitted regions passed the latter
+test. Six declarations failed the former on all 24 dictionary
+and well examples. A grid requiring six bucket loads admits
+seven. A separate replay rejected every change of footprint.
 
-Of the remaining pairs, 60 fit the stated relation, including 41
+The excluded input concerns splitting an array to minimize
+the largest segment sum. The declaration has exactly one outcome
+per legal entry and admits common outcomes. For one segment
+the answer must be the sum. We used integer literals in the
+precondition as targets for that sum, also testing their immediate
+neighbors. For each target we solved the task's element bounds
+at increasing lengths, up to 32. Ten copies of $10^8-1$ followed
+by 10 give $10^9$, which passes. Changing the last element to 11
+keeps the result representable but violates a cap on the optimum
+in the precondition. Using the original partition relation, we
+proved in \rocq{} that this input is excluded and that the cap
+cannot exclude any shorter input for any legal segment count.
+
+\paragraph{Interpreting the pairs}
+Of the other 157 unbound pairs, 60 fit the stated relation, including 41
 signed zeros and six choices of B\'ezout coefficients. Another 39
 varied representations of abstract data. In 46 the assertion
 covered only a limited property such as shape. Twelve needed an
 unstated client requirement. For example, requiring in-place
 sorting eliminated seven of eight outcomes across four declarations.
 
-\paragraph{A choice at zero and no result at NaN}
-Four identity contracts admit either sign of zero at zero.
-At NaN every return fails numeric equality. We proved both
-facts at both precisions in \qcp{}'s floating-point library.
-
-\paragraph{One physical input, two logical bindings}
-One declaration requires storing an unconstrained $v$. We
-replayed $v=0$ and $v=1$ on the same visible input. A load
-distinguishing them would exclude a common outcome. The
-missing decoding law leaves this case open.
+Four identity contracts admit either sign of zero at zero and
+no result at NaN. We proved both facts at both precisions in
+\qcp{}'s library. In another contract, changing a hidden $v$
+from 0 to 1 changes the required store. The conflict remains
+open pending a decoding law for wide loads.
 
 \paragraph{An oversized convex hull}
-Six declarations with common outcomes share a weak predicate. On input $[(0,0),(1,0),(1,1)]$ it permits replacing
-$(1,0)$ by $(2,0)$. The triangle still encloses every input point
-and doubles in area. Every input lies in the half-plane $x\le1$.
-The new vertex does not. We proved acceptance of both triangles
-in \rocq{} and checked the storage layouts separately. Requiring
-output vertices to come from the input excludes this example.
-There is a second constraint on the repair. For two coincident
-points the predicate accepts the repeated vertex and rejects
-every singleton. Adding distinctness as well as membership
-would eliminate every answer. The library's separate relation
-for deduplicated hulls accepts the singleton.
+Six declarations share a predicate permitting the triangle
+$[(0,0),(2,0),(1,1)]$ for input $[(0,0),(1,0),(1,1)]$.
+It encloses every point but exceeds the input half-plane
+$x\le1$. Requiring vertices from the input fixes this example.
+Requiring distinctness too removes all answers for two coincident
+points. The predicate rejects every singleton, including the one
+accepted by the library's deduplication relation. We proved
+these facts about the predicates in \rocq{} and checked layouts
+separately.
 
 \subsection{Which observations reduce to the finite fragment?}
 Table~\ref{tab:size} groups the 394 confirmed inputs by initial
@@ -255,12 +271,9 @@ calls 20 seconds. Quantified searches with omitted entries had
 150\,ms. We allowed 512 bytes per endpoint, 128 elements per
 list, 64 reductions and four choices per unknown length.
 Direct intersection allowed 32 bytes per graph and twelve
-bindings per conflict. All 2,225 earlier queries retained their
-verdicts. With three workers, common-outcome checks on 796
-jobs averaged 11.97\,s over two runs, down from 17.22\,s
-before sharing imports and adding interval rules. Totality
-and uniqueness together took 16.99\,s, down from 23.12\,s.
-Times exclude replay.
+bindings per conflict. Rerunning 398 declarations with and without fixed inputs preserved
+all totality, uniqueness and common-outcome decisions. Direct
+construction at fixed inputs succeeded on 327, up from 325.
 
 Paired executions had 30 seconds per input. With a six-second
 default and five workers per strategy, fixed-input runs took

@@ -1,23 +1,15 @@
 \section{What Does Each Oracle Detect?}
 \label{sec:case-studies}
-
-These controlled studies used earlier builds than the corpus study
-in Section~\ref{sec:evaluation}.
-\subsection{An arithmetic error before return}
 \label{sec:read-min}
-For \texttt{return -*p;} at $-2^{31}$, negation exceeds the signed
-32-bit range. C leaves the behavior undefined
-(C11, Section 6.5, paragraph 5~\cite{iso2011c}).
-The Fulminate-instrumented executable built with GCC exited successfully.
-\tespec{} refuted the safety condition $-2^{31}\le 2^{31}\le 2^{31}-1$.
-Both tools rejected the mutant at $-1,1,7$ and $2^{31}-1$ and
-accepted zero. Detection at the boundary depends on the build.
 
-\subsection{An omitted resource}
-Two read contracts omit the cell at return. Fulminate detected both
-defects. On 61 frozen read tests, enabling automatic spatial reasoning
-produced countermodels for all twelve tests previously refuted
-by interactive proofs and left the other 49 classifications unchanged.
+These studies used earlier builds. At $-2^{31}$, signed negation
+has undefined behavior~\cite[Sec.~6.5]{iso2011c}. The executable
+instrumented by Fulminate and compiled with GCC succeeded.
+\tespec{} refuted $-2^{31}\le 2^{31}\le 2^{31}-1$.
+Both tools rejected the mutant at $-1,1,7$ and $2^{31}-1$
+and accepted zero. Both detected two omitted cells at return.
+On 61 frozen tests, automatic spatial reasoning recovered all
+twelve interactive refutations and preserved the other 49 results.
 
 \subsection{A quantified condition after the return}
 \label{sec:root}
@@ -40,9 +32,8 @@ cannot bound $k$. Auto leaves obligations open. ITP checks all
 \]
 whose equivalence over integers we proved in \rocq{}.
 
-Figure~\ref{fig:observation} changes only the assertion before the
-store. The replacement asks for $\mathsf{LeastRoot}(13,3)$. Choosing
-$k=3$ makes the left side of the biconditional true and the right
-side false. The proof checker refutes this assertion and establishes
-the other 26 obligations. The store and return agree across variants,
-so comparing the postconditions alone would hide the difference.
+In Fig.~\ref{fig:observation} only the assertion before the
+store changes. At $k=3$ the biconditional for
+$\mathsf{LeastRoot}(13,3)$ fails. ITP refutes the assertion
+and proves the other 26 obligations. Both executions store and
+return the same value.
