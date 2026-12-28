@@ -13,6 +13,7 @@ import z3
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from tools.contract_cardinality import replay
 from tools.contract_regression import check
 from tools.contract_review import ARCHIVE, annotation, encoded
 
@@ -73,6 +74,75 @@ def validate_seed(contract, w):
         raise ValueError("invalid seed")
 
 
+def intersection_controls(job, folder, contract, args):
+    """Keep all outcomes away from one legal tuple. At that tuple each
+    binding excludes just itself. A fourth candidate restores the common exit.
+    """
+    line, _, body = annotation(job)
+    text = Path(job["source"]).read_text()
+    offset = sum(map(len, text.splitlines(keepends=True)[: line - 1]))
+    start = text.index("/*@" + body + "*/", offset) + 3
+    prefix, rest = body.split("Require")
+    pre, post = rest.split("Ensure")
+    g = "hiddenChoice"
+    if g in text or contract["with"]:
+        raise ValueError("unexpected binder")
+    x, ret = z3.Ints(g + " __return")
+    names = [*args, "__return"]
+    _, domain = review.exported(contract["require"], list(args))
+    _, relation = review.exported(contract["ensure"], names)
+    pins = z3.And([z3.Int(k) == v for k, v in args.items()])
+    results = {}
+    for name, n in (("conflict", 2), ("overlap", 3)):
+        revised = (
+            f"{prefix}With {g} Require ({pre}) && 0 <= {g} && {g} <= 2 "
+            f"Ensure (({post}) && ({guard(args, False)})) || "
+            f"(({guard(args, True)}) && 0 <= __return && __return <= {n} && __return != {g}) "
+        )
+        path = folder / (name + ".c")
+        path.write_text(text[:start] + revised + text[start + len(body) :])
+        target = folder / name
+        [r] = check(
+            dict(
+                job, source=str(path), binds=[{"id": "uniform", "check": "realizable"}]
+            ),
+            target,
+        )
+        after = exported(target, "uniform")
+        if (
+            after["args"] != contract["args"]
+            or after["return_type"] != contract["return_type"]
+            or [(d["symbol"], d["type"]) for d in after["with"]] != [(g, "Z")]
+        ):
+            raise ValueError(f"unexpected interface at {target}")
+        _, d = review.exported(after["require"], [*args, g])
+        _, e = review.exported(after["ensure"], [*names, g])
+        bad_pre = z3.Xor(d, z3.And(domain, x >= 0, x <= 2))
+        bad_post = z3.Xor(
+            e, z3.If(pins, z3.And(ret >= 0, ret <= n, ret != x), relation)
+        )
+        if review.solve(z3.Or(bad_pre, bad_post)) != "unsat":
+            raise ValueError(f"incorrect mutation at {target}")
+        results[name + "_total"] = r["pointwise"]["status"]
+        results[name] = r["status"]
+        proof = r.get("realizability", {})
+        results[name + "_method"] = proof.get("decision", "")
+        root = target / "contracts/uniform"
+        if proof.get("decision") == "disjoint":
+            replay(root, "candidate", z3.sat)
+            replay(root, "extensions", z3.unsat)
+        elif proof.get("decision") == "intersection":
+            replay(root, "relation", z3.unsat)
+        if name == "conflict":
+            family = proof.get("family", [])
+            results["conflict_family"] = encoded(sorted(w["values"][g] for w in family))
+            results["conflict_exact"] = int(
+                bool(family)
+                and all(w["args"] == args and w["initial_bytes"] == [] for w in family)
+            )
+    return results
+
+
 def study(base, folder, row, record):
     # Reject stale programs, changed exports and non-total baselines.
     audit = review.examine(base, record, io.StringIO())
@@ -114,6 +184,7 @@ def study(base, folder, row, record):
             result.update(
                 detected=encoded(found), exact=int(encoded(found) == encoded(args))
             )
+    result.update(intersection_controls(job, folder, contract, args))
     return result
 
 
@@ -140,7 +211,15 @@ def main():
         writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    for k in ("original", "delete", "control", "exact"):
+    for k in (
+        "original",
+        "delete",
+        "control",
+        "exact",
+        "conflict",
+        "overlap",
+        "conflict_exact",
+    ):
         print(k, Counter(r[k] for r in rows))
 
 

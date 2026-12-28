@@ -1,10 +1,9 @@
 \subsection{Decision on finite paths and partial reductions}
 \label{sec:bounds}
-Write $i=(\rho,h_0)$ for a complete entry and $o=(r,h_1)$ for an
-outcome. Write $C\preceq C'$ if $R_C(i)$ implies $R_{C'}(i)$ and,
-whenever $R_C(i)$ holds, $E_C(i,o)$ implies $E_{C'}(i,o)$ for every
-$o$. The entry premise lets us use a length derived from the
-precondition to reduce the postcondition.
+Write $C\preceq C'$ when $R_C(i)$ implies $R_{C'}(i)$ and
+$E_C(i,o)$ implies $E_{C'}(i,o)$ on entries satisfying $R_C$.
+This restriction lets a length from the precondition simplify
+the postcondition.
 
 \begin{theorem}[Bounds for declaration tests]
 \label{thm:bounds}
@@ -16,49 +15,67 @@ one entry. If $L\preceq C\preceq U$, then
 \]
 \end{theorem}
 \begin{proof}
-For each inclusion, keep the witnessing entry. The definition
-preserves its admissibility. Apply the exit implication once for
-membership and twice for a pair. Keeping the outcomes preserves
-both the observation and the comparison.
+Keep the witnessing entry. Apply the exit implication once
+for membership and twice for a pair, preserving the observations.
 \end{proof}
 
 \paragraph{Reversing the exit bound}
-Write $D^-,D^+$ for lower and upper bounds on entries and
-$P^-,P^+$ for bounds on the projection of exits. Then
+Let $D^\pm$ bound entries and $P^\pm$ bound projected exits.
 \[
  D^-\setminus P^+\subseteq\{i\in D\mid O(i)=\varnothing\}
  \subseteq D^+\setminus P^-.
 \]
-The left side supplies a legal entry and excludes even possible
-exits. Every actual gap lies on the right since a witnessed exit
-would contradict it.
+\paragraph{One outcome for all bindings}
+Let $V(i)$ give the arguments, global locations and initial
+byte graph. For $D_x=\{i\in D\mid V(i)=x\}$, realizability
+under normal return requires
+\begin{equation}
+\label{eq:realizable}
+ \forall x\in V(D).\ \exists o.\ \forall i\in D_x.\ o\in O(i).
+\end{equation}
+Local witnesses may vary with $i$. The intersection gives
+the largest conforming relation on active inputs. When $V$
+determines all parameters read by the exit, the sets $O(i)$
+coincide within each class and totality suffices.
+
+\begin{proposition}[Finite conflict]
+If one binding admits $n$ outcomes and the intersection is
+empty, at most $n$ more bindings witness failure.
+\end{proposition}
+\begin{proof}
+For each candidate retain one binding in $D_x$ rejecting
+it. These bindings jointly exclude all $n$ candidates.
+\end{proof}
+
+Pairwise tests miss the empty intersection of $\{a,b\}$,
+$\{b,c\}$ and $\{a,c\}$. We group paths by footprint size.
+For a proposed outcome, project each branch onto its binding
+and the shared byte graphs. A binding outside the union of
+these projections rejects the proposal. We fix the visible input
+and accumulate rejecting bindings, reopening all outcomes
+after each addition. Exhausting the search budget leaves the
+query open.
 
 \paragraph{Constructing a cover}
-For an entry clause $A$, infer guards $g_j$ and exit clauses
-$B_j$ satisfying
+For each entry clause $A$, infer guarded exits satisfying
 \[
   A(i)\land g_j(i)\ \Longrightarrow\
   \exists o,w.\ B_j(i,o,w),
 \]
 where $w$ binds local witnesses jointly. Check
 $A\Rightarrow\bigvee_j g_j$ on an overapproximation of $A$.
-For instance, $P(x)$ and $\neg P(x)$ cover all entries even
-when $P$ is opaque. Each branch must supply a representable
-result and a realizable heap.
-A matching subheap gives the simplest construction. Reserve
-each required spatial factor once and keep its values.
-If the binding fixes all shared coordinates, one legal exit
-also works for every compatible entry heap.
+Even for opaque $P$, guards $P(x)$ and $\neg P(x)$ cover
+all entries. Each branch must supply a representable result
+and heap. Subheap reuse consumes each required factor once.
+When a binding fixes all shared coordinates, one legal exit
+serves every compatible entry heap.
 
-A construction closed under each clause extends to the least
-fixed point by induction on derivations.
-For a linear recursion, each step consumes a disjoint group of
-typed cells. Opening the entry yields a multiset of these groups
-indexed by payload. If it covers the output demand, take the
-required groups, rewrite the links and fold the exit predicate.
-This permits reordering and shortening. Sorting an array instead
-permutes values at fixed addresses. A total preorder suffices
-to sort an interval while preserving its exterior.
+Induction extends clause constructions to the least fixed point.
+A linear recursion consumes disjoint groups of typed cells.
+If their multiset covers the output demand by payload, rewrite
+the links and fold the exit predicate. Sorting an array permutes
+values at fixed addresses. A total preorder suffices to sort
+an interval while preserving its exterior.
 
 For a numeric fold with base $b$, write $\delta(x,z)$ for the
 step result minus its accumulator $z$. For $n>0$, check
@@ -76,29 +93,25 @@ entry key itself is then a representable result.
 
 \rocq{} checks the cover and induction rules, the resource and
 range arguments, and the missing-output translation. The
-implementation recognizes clauses and discharges side conditions
-with SMT. Failure to construct a cover leaves projection available.
+implementation recognizes clauses, uses imported order and view
+lemmas as premises and checks arithmetic side conditions with SMT.
 
 \paragraph{Admission before solving}
-Each path has an entry guard and a list of exits. Each exit
-has a guard and an observation slot for its return and byte
-graph. A pair selects two slots, possibly the same one twice
-with fresh local variables.
-We normalize each guard and observation test to
+Each guarded entry lists guarded exits with return and byte
+slots. A pair may select one slot twice with fresh locals.
+We normalize guards and observation tests to
 \[
   F ::= \top \mid \bot \mid a\cdot x\le b
     \mid \neg F \mid F\land F \mid F\lor F \mid \mathsf{gap}_j .
 \]
-Here $x$ collects integer coordinates. A finite byte lookup uses
-conditional expressions. A fresh coordinate for a conditional
-equals the selected arm under its guard. For division by a
-constant $d>0$, add $t=dq+r$ and $0\le r<d$. These equations
-determine the new coordinates uniquely.
+Here $x$ collects integer coordinates. For a byte lookup a
+fresh coordinate equals the selected arm under its guard.
+For division by a constant $d>0$, add $t=dq+r$ and $0\le r<d$.
+Both encodings determine the fresh coordinates uniquely.
 Untranslated terms and uncovered branches leave gaps.
-Admission visits both children of every connective and accepts
-exactly the formulas without gaps. Thus $3x$ is affine, while
-$yx$ needs further reduction even if an SMT solver could find
-a model immediately.
+Admission visits every subformula and accepts exactly those
+formulas without gaps. Thus $3x$ is affine while $yx$ needs
+further reduction.
 
 \begin{theorem}[Decision on admitted paths]
 \label{thm:core}
@@ -132,15 +145,12 @@ an empty domain yields \invalid{}. The implementation sends the
 shared formulas to SMT and can report \unknown{} on timeout.
 
 \paragraph{Covering omitted cases}
-Let $K$ encode the query on retained branches. When specializing
-$n$ to values in $V$ under guard $g$, the checker records
-$g\land\bigwedge_{v\in V}(n\ne v)$ for the remainder. A failed
-reduction retains the whole outstanding guard. Let $G$ disjoin
-these guards, including omissions on either side of a comparison.
-If every witness projects to a solution of a necessary condition
-$N$, then $K\lor(G\land N)$ bounds the query from above. For $N$
-we use the original clauses, so a length chosen in $K$ never
-constrains an omitted branch.
+Let $K$ encode retained branches. Specializing $n$ to values in
+$S$ under $g$ leaves $g\land\bigwedge_{v\in S}(n\ne v)$. A failed
+reduction leaves $g$. Disjoin all remainders on either side of a
+comparison into $G$. For any necessary condition $N$ derived
+from the original clauses, $K\lor(G\land N)$ bounds the query
+from above.
 
 \paragraph{One unfolding per constructor}
 A ground fact includes a predicate, its arguments and its owned
@@ -150,10 +160,9 @@ predicates is the least fixed point of
 \[
  F(X)=\{x\mid\exists J.\ c(x,J)\land\forall y\in J.\ y\in X\}.
 \]
-For each constructor of the structural argument, we open the
-clause with fresh fields and suspend calls on direct subterms.
-The same rows support finite evaluation by substitution and
-abstract interpretation~\cite{cousot1977abstract} by induction.
+We open each constructor with fresh fields and suspend calls
+on direct subterms. Substitution yields finite evaluation,
+while induction gives abstract interpretation~\cite{cousot1977abstract}.
 
 \paragraph{Constructing an entry}
 Join premises on shared arguments and partition bytes among
@@ -228,6 +237,11 @@ gives $b_p+kd$ bytes by induction. If leaves and binary forks
 each own four bytes, $4+k=4+2\cdot4$. A 20-byte observation
 therefore fixes $d=2$. For an opaque remainder, known stores
 contribute only a lower bound.
+
+Conversely, a repeated step can witness failure. Pack a legal
+chain of rank $d$ with a fixed header. If every exit requires
+rank at least $d+1$ and $b_p+k(d+1)$ exceeds the usable
+address space, even relocating every cell cannot supply an exit.
 
 A free link can change an address while preserving the count.
 We assign a heap key only when equal inputs fix local stores and

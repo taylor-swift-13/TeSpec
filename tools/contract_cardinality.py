@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from spectest import core
 from spectest.auto_route import scoped_prelude
 from spectest.contract_branch import checked_branch
+from spectest.contract_capacity import refute
 from spectest.contract_domain import transfer
 from spectest.contract_entry import establish, incompatible_stores
 from spectest.contract_synthesis import synthesize
@@ -197,6 +198,36 @@ def audit(task):
                 counts[method] += 1
                 counts["negative_control"] += 1
                 continue
+            if method == "capacity":
+                with context(base, job, folder) as (c, rules):
+                    opened = dict(
+                        c,
+                        ensure=[
+                            *c["ensure"],
+                            {"text": "PROP[] LOCAL[] SEP[]", "exists": []},
+                        ],
+                    )
+                    proof = json.loads(json.dumps(refute(c, rules)))
+                    if (
+                        scope != "unbound"
+                        or name != "total"
+                        or item["status"] != "FAIL"
+                        or not proof
+                        or proof != block["exclusion"]
+                        or refute(contradict(c, "require"), rules)
+                        or refute(opened, rules)
+                    ):
+                        raise ValueError(f"invalid capacity exclusion at {d}")
+                empty.append(
+                    {
+                        "id": row["id"],
+                        "scope": scope,
+                        "compressed": proof,
+                        "export": sha(folder / "frontend.json"),
+                    }
+                )
+                counts[method] += 1
+                continue
             if method == "subheap":
                 source = json.loads((folder / "frontend.json").read_bytes())["contract"]
                 if not block["transport"] or transfer(source) != block["transport"]:
@@ -326,7 +357,9 @@ def main():
         writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    (dest / "empty.json").write_text(json.dumps(holes, indent=2) + "\n")
+    for name, compressed in (("capacity", True), ("empty", False)):
+        subset = [h for h in holes if ("compressed" in h) == compressed]
+        (dest / (name + ".json")).write_text(json.dumps(subset, indent=2) + "\n")
     (dest / "entries.json").write_text(
         json.dumps(entries, indent=2, sort_keys=True) + "\n"
     )

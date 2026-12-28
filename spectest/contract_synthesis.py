@@ -812,6 +812,19 @@ class Arm:
 
 
 def synthesize(contract, rules):
+    from .contract_choice import choices
+    from .contract_extended_cover import cover
+    from .contract_parametric_rethread import rethread
+
+    return (
+        _synthesize(contract, rules)
+        or choices(contract, rules)
+        or cover(contract, rules)
+        or rethread(contract, rules)
+    )
+
+
+def _synthesize(contract, rules):
     """Derive a sufficient family of witnesses on the unspecialized DNF."""
     from .contract_query import _range
 

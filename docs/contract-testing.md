@@ -43,8 +43,41 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 | `{"check":"total"}` | 每个合法入口是否至少有一个正常出口 |
 | `{"check":"unique"}` | 每个合法入口是否至多有一个可观察出口 |
 | `{"check":"function"}` | 同时检查以上两项，确认是否恰好一个 |
+| `{"check":"realizable"}` | 同一可见初态下，是否有一个所有逻辑绑定都接受的出口 |
 
 所有查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
+
+## 同一可见初态的共同出口
+
+`{"check":"realizable"}` 检查正常返回时，是否能只依据调用者交给函数的初态选择一个结果。可见初态 x 包括 C 实参、全局对象位置和入口拥有的完整字节图。字节图记录地址、初始化状态和内容，不依赖空间原子的书写顺序。不同 With 值、类型实参、分支或证明见证可以描述同一个 x。
+
+给定绑定约束后，令 D(x) 包含与 x 相容的全部合法逻辑入口，O(i) 包含入口 i 允许的所有返回值和终态字节图。只检查 D(x) 非空的 x。整个输入域为空时报告 `INVALID_INPUT`。
+
+| 查询 | 检查条件 |
+| --- | --- |
+| `total` | 对每个 x 和每个 i∈D(x)，O(i) 非空 |
+| `function` | 对每个 x 和每个 i∈D(x)，O(i) 恰有一个元素 |
+| `realizable` | 对每个 x，所有 O(i) 的交集非空 |
+
+最后一行的量词次序是 **对每个 x，存在一个出口 o，对每个适用的 i，存在各自的 Ensure 分支和局部见证使 o 合法**。它允许多个可选的共同出口。性质只涉及输入输出关系，不推断代码可表达性、可分配性策略或终止性。作业中的每个 `binds` 项单独限定输入域。若要检查某个逻辑变量的所有合法取值，请在该项的 `values` 中省略它。
+
+[共同出口示例](../examples/contracts/realizable.json)的 g 可以取 0、1、2，返回值也在该范围内且必须不同于 g。每种绑定有两个出口，任何两种绑定都能共用一个，三种一起却无解。
+
+```sh
+python3 -m spectest check examples/contracts/realizable.json --output-dir .spectest/common
+```
+
+三项依次得到 PASS、FAIL、PASS，整份作业退出 1。第二项的 `realizability.family` 列出同一初态的三个绑定。第三项固定 g=1，允许选择 0 或 2。另一个例子是要求返回值等于不可见的 g。即使每个绑定都有唯一解，只要同一初态允许两个不同的 g，就不存在共同解。
+
+### 检查步骤与边界
+
+1. 把逐绑定结果保存在 `pointwise`。一个合法入口没有出口就足以否定可实现性，记录 `pointwise_failure`。入口未确认时保留 UNKNOWN。
+2. 对逐绑定全域有解的规约，先检查出口是否只读已固定的参数，再沿相同初态中的类型化读取、构造子和可逆视图求依赖闭包。确定所有相关变量时，组内各绑定允许的出口相同。证据分别记为 `fixed_projection`、`visible_key`、`injective_view` 或 `symbolic_key`。最后一种检查两份共享可见输入的路径能否在出口需要的变量上不同。等长、同址、连续的完整整数编码可以合并为模相等约束。
+3. 还可以直接选择同一终态。例子包括保持完整入口堆的 `identity_heap`，以及沿可见链接反转次序并保持所有不透明载荷的 `shared_route`。后一条要求源定义给出唯一后继、非空根判别和分离的指针字段。
+4. 在有限整数路径上直接检查 `intersection`。以拥有的字节数分组，让每组共享可见初态。对每种出口大小，只保留一份候选返回值和终态。先消去每条出口的局部见证，再排除存在拒绝该候选的入口绑定，最后检查是否能选到候选。终态地址可以不同于初态地址。通过需要覆盖所有入口，反例则要求所选绑定没有未覆盖的出口。
+5. 若无法共用出口，固定一个可见初态，每轮加入一个拒绝当前候选的合法绑定，重新开放所有出口选择。只有联合可行性检查确认为无解才报告 `disjoint`。在查询目录重放 `candidate.smt2` 应得到 SAT，`extensions.smt2` 应得到 UNSAT。逐绑定结果的文件位于 `total/`。
+
+直接求交限于完整的构造子展开、至多 24 个入口、64 条出口路径和每端 32 个字节。冲突重放最多加入 12 个绑定。部分展开、量词消去失败或预算不足时保留 UNKNOWN。这些上限只约束搜索。若某一绑定有 n 个出口，空交集至多需要该绑定和另外 n 个绑定作证。有限枚举的完备性要求覆盖全部候选且能精确验证。见 [Rocq 证明](../paper/theory/Realizability.v)。
 
 ## 自动找出没有出口的入口
 
@@ -75,7 +108,9 @@ python3 -m spectest check examples/contracts/cardinality.json --output-dir .spec
 - `subheap` 在原始声明上对每个前件分支寻找一个后件。纯条件已在前件中，空间原子按重数取子集。允许将返回值替换为同布局实参，限空间调用的完整参数位置。按原分离分解取出对应子堆即可。
 - `fixed_extension` 要求入口到出口共享的参数和位置全部固定。出口不读取入口局部见证或未命名的入口字节，因而一个合法出口可以用于这个绑定下所有可行入口堆。
 
-**证据。** 单项在 `contracts/<id>/` 下，联合查询在其 `total/` 和 `unique/` 下。无出口证据为 `candidate.smt2` 可满足和 `extensions.smt2` 不可满足。按原始投影或见证项排除反例时分别记录 `total`、`covered_by_terms`，有需要时还检查 `coverage.smt2`。原有两条直接构造规则分别记录 `bounds.relation.transport` 或 `extension.smt2` 的正见证。`core.eligible` 只描述原始路径准入，`bounds.relation.quantified_search` 单独标示是否向求解器提交了带量词的反例查询。
+- `capacity` 从递归定义提取连续、非零根、对齐的资源块，用重复构造子、步长和首址表示一个接近地址上界的合法入口。只有证明每个允许出口的资源下界都超过可用字节数才报告失败。允许出口重排全部资源。证据在 `bounds.relation.exclusion`，只对无绑定查询启用。
+
+**证据。** 单项在 `contracts/<id>/` 下，联合查询在其 `total/` 和 `unique/` 下。直接求解的无出口证据为 `candidate.smt2` 可满足和 `extensions.smt2` 不可满足。按原始投影或见证项排除反例时分别记录 `total`、`covered_by_terms`，有需要时还检查 `coverage.smt2`。原有两条直接构造规则分别记录 `bounds.relation.transport` 或 `extension.smt2` 的正见证。`core.eligible` 只描述原始路径准入，`bounds.relation.quantified_search` 单独标示是否向求解器提交了带量词的反例查询。
 
 [OutcomeCardinality.v](../paper/theory/OutcomeCardinality.v) 证明计数、上下界和两条直接构造规则。[QCPDomain.v](../paper/theory/QCPDomain.v) 连接作用域内的原始出口和量化反例。有限仿射子集上的重验及候选集覆盖可由已验证判定器检查。直接用消元结果判定以投影在可行入口上精确为前提。Auto 没有对每次 SMT 求解进行证明重建。[398 条联合实验](../regression/qcp-398/cardinality/README.md)包含可回放反例及对照。
 

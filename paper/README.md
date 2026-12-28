@@ -44,6 +44,14 @@ for both the paper and the standalone PDF.
   The executable search is bounded. The [entry certificates](../regression/qcp-398/cardinality/entries.json)
   record its successful constructions. The replay script reloads the
   declaration, pins the same coordinates, and tests contradictory inputs.
+- [Realizability.v](theory/Realizability.v) defines the intersection over all
+  bindings with a common visible entry. It proves the visible dependency rule,
+  finite conflict bounds, complete finite scanning under coverage hypotheses,
+  graph comparison and sufficient constructions. The [replay](../tools/contract_realizability.py)
+  rechecks the keys and reconciles pointwise results. The [39 paired controls](../regression/qcp-398/cardinality/controls.csv)
+  use three pairwise compatible alternatives with empty joint intersection.
+  The formal results assume correct extraction of clauses and applicable
+  library lemmas. They do not verify the parser or the SMT solver.
 - [ExitSynthesis.v](theory/ExitSynthesis.v) proves guard coverage, induction
   over constructor derivations, separation of rewritten resources, ordered
   permutations and bounds for arbitrary-length folds. The executable rule
@@ -119,8 +127,8 @@ bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to build fourteen modules,
-run the examples and check 541 closed results. Passing a declaration
+witness differences. The second uses Coq 8.20 to build fifteen modules,
+run the examples and check 597 closed results. Passing a declaration
 batch directory as its argument also checks 78 guard equivalences
 and 39 instances of the scalar theorem generated from both source and
 exported syntax. Use `bash paper/scripts/check-float-domain.sh /path/to/qcip`

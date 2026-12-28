@@ -9,8 +9,21 @@ images, representability by fold inversion and incompatible demands on
 one physical store. [ExitSynthesis.v](ExitSynthesis.v) covers all entries
 by constructing outcomes under sufficient guards.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 541
-closed results across fourteen modules. Supplying a declaration batch
+[Realizability.v](Realizability.v) intersects the admissible outcomes of
+all legal bindings of a visible input. Its 56 results include equivalence
+to a conforming execution relation with a normal result on each active
+input, transfer by observable keys, and a finite decision procedure.
+Given an exhaustive candidate set and an exact validator, each rejected
+candidate yields a binding that excludes it. An empty intersection then
+has a finite certificate with at most one binding per candidate.
+The global decision requires representatives of all active inputs.
+A three-binding example shows why pairwise intersection can miss a
+conflict. The file also proves the byte graph test, shared rewiring
+of successor links, comparator laws sufficient for partitioning and
+sorting, and representability of bounded Bézout witnesses.
+
+The [declaration audit](../scripts/check-decision-core.sh) checks 597
+closed results across fifteen modules. Supplying a declaration batch
 also checks 117 source examples. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 

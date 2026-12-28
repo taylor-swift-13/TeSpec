@@ -503,11 +503,37 @@ def _empty_input(plan, args, logic, shared, complete, record, output, budget, co
 
 
 def decide(contract, layout, case, outcome, record, output, budget, rules):
+    if record.get("check") == "realizable":
+        from .contract_realizability import decide as uniform
+
+        return uniform(contract, layout, case, record, output, budget, rules)
     try:
         _decide(contract, layout, case, outcome, record, output, budget, rules)
     except Unsupported as exc:
         record.setdefault("core", {"eligible": False, "reason": str(exc)})
         if record.get("check") == "total":
+            if (
+                record.get("entry") == "SAT"
+                and not case.arguments
+                and not case.values
+                and not case.types
+                and case.memory is None
+                and not case.externals
+            ):
+                from .contract_capacity import refute
+
+                if proof := refute(contract, rules):
+                    record.setdefault("bounds", {})["relation"] = {
+                        "decision": "capacity",
+                        "exclusion": proof,
+                    }
+                    record.update(
+                        status="FAIL",
+                        relation="ADMITTED",
+                        stage="complete",
+                        reason="empty_fiber",
+                    )
+                    return
             if _fixed_extension(contract, layout, case, record, output, budget, rules):
                 return
         elif _retry(contract, layout, case, outcome, record, output, budget, rules):
@@ -725,6 +751,8 @@ def _decide(
 
     record["stage"] = "relation"
     if record.get("check") == "total":
+        if envelope is None:
+            rules.uniform_plan = (plan, args, logic, shared, complete, decode)
         # Reuse a subheap directly on the original, unspecialized assertion.
         # Entry feasibility has already been checked, even on this fast path.
         certificate = None
@@ -935,7 +963,7 @@ def _properties(evaluate, rec, out):
             )
         if row["status"] == "PASS":
             row["reason"] = name
-        if row["status"] == "FAIL":
+        if row["status"] == "FAIL" and name != "realizable":
             row["reason"] = "empty_fiber" if name == "total" else "multiple_outputs"
         row.setdefault("core", {"eligible": False, "reason": row["reason"]})
         parts[name] = row
@@ -1090,13 +1118,18 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             "bind": raw,
         }
         if "check" in raw:
-            if raw["check"] not in ("total", "unique", "function") or raw.keys() & {
+            if raw["check"] not in (
+                "total",
+                "unique",
+                "function",
+                "realizable",
+            ) or raw.keys() & {
                 "outcome",
                 "expect",
                 "vary",
             }:
                 raise JobError(
-                    "use check (total, unique or function) without outcome, expect or vary"
+                    "use check (total, unique, function or realizable) without outcome, expect or vary"
                 )
             rec.update(check=raw["check"], expect="reject")
         if "vary" in raw:

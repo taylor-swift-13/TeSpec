@@ -127,14 +127,18 @@ without inputs. In 41 pairs only the
 sign of zero differed. We collapse NaN payloads. Of 44 open
 queries, 15 involved function-valued inputs.
 
-\paragraph{Deleting the last output}
-For 39 integer declarations, \rocq{} checked equivalence of 78
-source and exported guards. All 39 were total. We took an admitted
-input from each and conjoined a disequality to that tuple with
-the entire postcondition. A paired control added the complementary
-case back. Withholding the chosen inputs, \tespec{} recovered all
-39 exactly and established totality for all 39 controls. Sixteen
-declarations had multiple entry or exit branches.
+\paragraph{Controlled failures}
+For 39 total integer declarations, \rocq{} checked equivalence
+of 78 source and exported guards. We chose a legal argument
+tuple in each. Deleting all its outcomes let \tespec{} recover
+all 39 tuples. Restoring them gave 39 total contracts.
+
+At the same tuples we replaced the postcondition by
+$r\in\{0,1,2\}\setminus\{g\}$ for a hidden $g\in\{0,1,2\}$.
+Elsewhere the old postcondition applied. Controls added 3 as a
+possible result at the tuple. All 78 variants remained total.
+Without receiving the tuples, \tespec{} recovered all 39
+three-binding conflicts and accepted all 39 controls.
 
 \paragraph{Contribution of predicate analysis}
 Without spatial summaries and pure dependencies, 324 queries
@@ -146,20 +150,22 @@ integer array at a given base. A linked representation of $[0]$
 admitted two heads. At eight bytes per node a 20-byte heap remains
 impossible at any depth.
 
-\paragraph{Entry and exit construction}
-Of 49 declarations without a confirmed entry, construction
-settled 45. The remaining four require contracts on function
-pointers. With fixed bindings, 38 of 42 gained an entry.
-We replayed 84 certificates with their coordinates fixed.
-Adding a contradiction to every entry clause blocked all 84.
+\paragraph{From entries to common outcomes}
+Construction established 45 of 49 missing entries. Four require
+callback contracts. Projection, subheaps and inductive or guarded
+covers gave 182, 21 and 130 total declarations. The covers used
+range bounds (58), recursive storage (27), permutations (26),
+writes (13) and complementary guards (6). Contradicting each
+exit clause blocked all 130 covers.
 
-Projection, subheaps and covers established totality for 182,
-21 and 110 declarations without bindings. The covers used range
-bounds (49), recursive storage (24), permutations (18), writes
-or reuse (13) and complementary guards (6). Contradicting every
-exit blocked all 110. Establishing entry raised totality from
-306 to 313, with 180 unique, 126 admitting choices and seven
-open for uniqueness. With bindings, totality rose from 350 to 355.
+All 333 passed \eqref{eq:realizable}. In 216 no free hidden
+parameter affected the exit. In 104 the initial storage and
+arguments determined the required parameters. Twelve could
+preserve the heap. One could reverse links by following
+visible addresses, preserving opaque payloads under every
+interpretation. Of the 333, 186 were unique per binding, 133
+allowed choices and 14 remained open for uniqueness.
+With fixed bindings 364 admitted common outcomes.
 
 \paragraph{Changing an observed result}
 Of 394 recorded outcomes, the checker admitted 317, rejected the
@@ -197,7 +203,7 @@ unstated client requirement. For example, requiring in-place
 sorting eliminated seven of eight outcomes across four declarations.
 
 \paragraph{A choice at zero and no result at NaN}
-All four missing outcomes arose in identity declarations.
+Four identity declarations lacked an outcome.
 Numeric equality admits both signs of zero at zero. Substitution
 leaves $\mathsf{eq}(x,x)$, whose negation selects NaN. At that
 input the original comparison rejects every return value.
@@ -209,7 +215,8 @@ A width test leaves $v$ free at entry and requires storing $v$
 on every exit. We replayed $v=0$ and $v=1$ on identical arguments
 and initial bytes. If a load distinguishes these values, the sets
 of physical outcomes are disjoint. A normally returning function
-cannot observe $v$ and must satisfy both obligations.
+must satisfy both obligations. The load has no supplied
+decoding law, so this case remains open.
 
 \paragraph{An oversized convex hull}
 Reviewing open queries exposed a shared predicate in six
@@ -259,9 +266,10 @@ On macOS Arm64, SMT calls had up to two seconds and \rocq{}
 calls 20 seconds. Quantified searches with omitted entries had
 150\,ms. We allowed 512 bytes per endpoint, 128 elements per
 list, 64 reductions and four choices per unknown length.
-With three workers, two runs of both cardinality tests over
-both sets of bindings took 27.0 and 34.7 seconds before replay.
-All verdicts and exit covers agreed. All 2,225 earlier queries
+Direct intersection allowed 32 bytes per graph and twelve
+bindings per conflict. With three workers, two runs over both
+input sets took 37.8 and 24.3 seconds for cardinality, 28.8 and
+19.8 for realizability, before replay. All 2,225 earlier queries
 retained their verdicts.
 
 Paired executions had 30 seconds per input. With a six-second

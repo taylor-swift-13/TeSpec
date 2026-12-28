@@ -2,8 +2,8 @@
 (set-info :status unknown)
 (declare-fun |var::x| () (_ FloatingPoint 8 24))
 (assert
- (let (($x100974 (= (_ NaN 8 24) |var::x|)))
-(let (($x98468 (or true)))
-(let (($x107856 (and $x98468)))
-(and $x107856 $x100974)))))
+ (let (($x10648 (= (_ NaN 8 24) |var::x|)))
+(let (($x24229 (or true)))
+(let (($x2810 (and $x24229)))
+(and $x2810 $x10648)))))
 (check-sat)
