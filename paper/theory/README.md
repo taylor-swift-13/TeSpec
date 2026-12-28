@@ -22,9 +22,18 @@ conflict. The file also proves the byte graph test, shared rewiring
 of successor links, comparator laws sufficient for partitioning and
 sorting, and representability of bounded Bézout witnesses.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 597
-closed results across fifteen modules. Supplying a declaration batch
-also checks 117 source examples. See the [build instructions](../README.md#build-and-checks)
+[AbstractImages.v](AbstractImages.v) proves 38 results about selecting
+outputs through a relation on a visible representation. The theorem
+`visible_image` permits private witnesses to vary across interpretations.
+`image_on_storage` eliminates an unrestricted hidden predicate even if a
+physical result admits several abstract readings. The remaining rules
+cover productive recursion, guarded folds, rank and storage bounds,
+one-hole contexts, support lower bounds, sequence effects and a prefix
+of equivalence-class representatives with a minimum in a total preorder.
+
+The [declaration audit](../scripts/check-decision-core.sh) checks 635
+closed results across sixteen modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 752. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

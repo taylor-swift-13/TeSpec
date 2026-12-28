@@ -512,28 +512,10 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
     except Unsupported as exc:
         record.setdefault("core", {"eligible": False, "reason": str(exc)})
         if record.get("check") == "total":
-            if (
-                record.get("entry") == "SAT"
-                and not case.arguments
-                and not case.values
-                and not case.types
-                and case.memory is None
-                and not case.externals
-            ):
-                from .contract_capacity import refute
+            from .contract_image import exclude
 
-                if proof := refute(contract, rules):
-                    record.setdefault("bounds", {})["relation"] = {
-                        "decision": "capacity",
-                        "exclusion": proof,
-                    }
-                    record.update(
-                        status="FAIL",
-                        relation="ADMITTED",
-                        stage="complete",
-                        reason="empty_fiber",
-                    )
-                    return
+            if exclude(contract, case, record, rules):
+                return
             if _fixed_extension(contract, layout, case, record, output, budget, rules):
                 return
         elif _retry(contract, layout, case, outcome, record, output, budget, rules):

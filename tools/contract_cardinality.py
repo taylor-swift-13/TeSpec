@@ -17,9 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from spectest import core
 from spectest.auto_route import scoped_prelude
 from spectest.contract_branch import checked_branch
-from spectest.contract_capacity import refute
 from spectest.contract_domain import transfer
 from spectest.contract_entry import establish, incompatible_stores
+from spectest.contract_image import refute
 from spectest.contract_synthesis import synthesize
 from spectest.contract_terms import Terms
 from tools.contract_regression import check

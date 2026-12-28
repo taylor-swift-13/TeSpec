@@ -2,12 +2,10 @@
 \label{sec:evaluation}
 
 \subsection{Can proposed outcomes distinguish the contracts?}
-For each prototype in Table~\ref{tab:read}, we supplied a cell at
-4096 containing $v\in\{-2^{31},-1,0,1,7,2^{31}-1\}$, leaving
-$p$ and $v$ to infer. We replaced 7 and 8 in the four proposals by
-$v$ and $v+1$ (or $v-1$ at the upper bound). All 72 decisions
-agreed with the table. Varying the return alone would have missed
-the difference between $E_1$ and $E_2$ on every input.
+We tested Table~\ref{tab:read} with cells at 4096 holding
+$-2^{31},-1,0,1,7,2^{31}-1$. Each proposal used the cell value
+and its successor (predecessor at the upper limit). All 72
+decisions agreed. Returns alone never separated $E_1,E_2$.
 
 \subsection{How often do runtime and logical tests agree?}
 \label{sec:comparison}
@@ -65,15 +63,11 @@ permission but the empty body of a zeroing routine never initializes
 the cell. All nine instrumented executions reported success.
 
 \subsection{How many existing contracts can Auto decide?}
-The body-test corpus contains 224 contracts from C verifier examples
-and 174 from the \qcp{} examples distributed with the logic library.
-The 398 contracts span 122 files and 367 combinations of source file
-and function. We used one fixed binding per contract. For 88 bindings
-we supplied explicit memory cells. The remainder use arguments, logical
-values and the precondition to construct the initial footprint.
-The two strategies confirmed identical entries for 394 contracts.
-Four require callback specifications that could not be established
-from the given addresses.
+We tested 224 contracts from C verifier examples and 174 from
+the \qcp{} distribution, spanning 367 file/function pairs in 122
+files. We fixed one binding each, supplying memory for 88.
+Both strategies confirmed the same 394 entries. Four require
+callback specifications.
 
 \begin{table}[t]
 \centering\small
@@ -128,10 +122,10 @@ sign of zero differed. We collapse NaN payloads. Of 44 open
 queries, 15 involved function-valued inputs.
 
 \paragraph{Controlled failures}
-For 39 total integer declarations, \rocq{} checked equivalence
-of 78 source and exported guards. We chose a legal argument
-tuple in each. Deleting all its outcomes let \tespec{} recover
-all 39 tuples. Restoring them gave 39 total contracts.
+For 39 total integer declarations \rocq{} checked 78 exported
+guards against their sources. After we deleted all outcomes at one
+legal tuple per declaration, \tespec{} recovered every tuple.
+Restoring those outcomes gave 39 total contracts.
 
 At the same tuples we replaced the postcondition by
 $r\in\{0,1,2\}\setminus\{g\}$ for a hidden $g\in\{0,1,2\}$.
@@ -151,21 +145,21 @@ admitted two heads. At eight bytes per node a 20-byte heap remains
 impossible at any depth.
 
 \paragraph{From entries to common outcomes}
-Construction established 45 of 49 missing entries. Four require
-callback contracts. Projection, subheaps and inductive or guarded
-covers gave 182, 21 and 130 total declarations. The covers used
-range bounds (58), recursive storage (27), permutations (26),
-writes (13) and complementary guards (6). Contradicting each
-exit clause blocked all 130 covers.
+Construction established 45 of 49 missing entries. Projection,
+subheaps and clause covers gave 182, 21 and 130 total contracts.
+All 333 admitted common outcomes.
+In 320 the visible input fixed all relevant parameters. Twelve
+preserved the heap and one rewired links.
 
-All 333 passed \eqref{eq:realizable}. In 216 no free hidden
-parameter affected the exit. In 104 the initial storage and
-arguments determined the required parameters. Twelve could
-preserve the heap. One could reverse links by following
-visible addresses, preserving opaque payloads under every
-interpretation. Of the 333, 186 were unique per binding, 133
-allowed choices and 14 remained open for uniqueness.
-With fixed bindings 364 admitted common outcomes.
+Of 48 open cases with entries, relation images settled
+20 of 21 with abstract parameters and all 11 with incomplete
+constructor analysis. The 28 constructions used inductive
+transport (12), predicate images (9) and sequence witnesses (7).
+Contradicting every exit blocked all 158 covers. Map support
+excluded three contracts. In one layout, 214,748,364 nodes fit
+but one more needs 4,294,967,304 bytes including the header.
+Overall, 361 admitted common outcomes, 16 failed and 21
+remained open. Fixed bindings gave 382, zero and 16.
 
 \paragraph{Changing an observed result}
 Of 394 recorded outcomes, the checker admitted 317, rejected the
@@ -178,22 +172,18 @@ These changes exposed 27 contracts permitting multiple outcomes.
 Self-composition found all 27 and 78 others.
 
 \subsection{Which differences expose specification errors?}
-The two searches yielded 163 and 105 pairs. We fixed each
-entry and submitted its two outcomes separately. All 536
-membership tests succeeded. We reviewed the 163 unconstrained
-pairs against task descriptions, examples and client requirements.
+Rechecking the 163 unbound and 105 fixed pairs separately
+confirmed all 536 outcomes. We compared the 163 pairs against
+task descriptions, examples and client requirements.
 
-We classified a missing result constraint as a defect when it
-admitted an answer contradicting a documented requirement. Six
-declarations met this criterion. A dictionary test must
-return false on an empty input. Its contract admits both 0 and 1.
-A second task asks how many bucket loads empty a grid of wells.
-The first example specifies six loads, but the contract admits
-seven as well. The original pair used an empty grid outside the
-stated task domain. We therefore replayed the documented examples
-on nonempty grids in both layouts. Across the two tasks, all 24
-expected answers and all 24 alternatives obtained by flipping one
-bit passed. Changing only the owned footprint failed in every case.
+Six declarations admitted answers contradicting documented
+requirements. On an empty dictionary, a test must return false
+but permits 0 and 1. A grid of wells needs six bucket loads
+to empty but permits seven. The first witness used an out-of-domain
+empty grid, so we replayed the stated examples on nonempty
+grids in both layouts. Across both tasks all 24 expected results
+and 24 one-bit alternatives passed. Changing only the owned
+footprint always failed.
 
 Of the remaining pairs, 60 fit the stated relation, including 41
 signed zeros and six choices of B\'ezout coefficients. Another 39
@@ -203,24 +193,18 @@ unstated client requirement. For example, requiring in-place
 sorting eliminated seven of eight outcomes across four declarations.
 
 \paragraph{A choice at zero and no result at NaN}
-Four identity declarations lacked an outcome.
-Numeric equality admits both signs of zero at zero. Substitution
-leaves $\mathsf{eq}(x,x)$, whose negation selects NaN. At that
-input the original comparison rejects every return value.
-We proved this characterization for both precisions in
-\qcp{}'s floating-point library.
+Four identity contracts admit either sign of zero at zero.
+At NaN every return fails numeric equality. We proved both
+facts at both precisions in \qcp{}'s floating-point library.
 
 \paragraph{One physical input, two logical bindings}
-A width test leaves $v$ free at entry and requires storing $v$
-on every exit. We replayed $v=0$ and $v=1$ on identical arguments
-and initial bytes. If a load distinguishes these values, the sets
-of physical outcomes are disjoint. A normally returning function
-must satisfy both obligations. The load has no supplied
-decoding law, so this case remains open.
+One declaration requires storing an unconstrained $v$. We
+replayed $v=0$ and $v=1$ on the same visible input. A load
+distinguishing them would exclude a common outcome. The
+missing decoding law leaves this case open.
 
 \paragraph{An oversized convex hull}
-Reviewing open queries exposed a shared predicate in six
-declarations. On input $[(0,0),(1,0),(1,1)]$ it permits replacing
+Six declarations with common outcomes share a weak predicate. On input $[(0,0),(1,0),(1,1)]$ it permits replacing
 $(1,0)$ by $(2,0)$. The triangle still encloses every input point
 and doubles in area. Every input lies in the half-plane $x\le1$.
 The new vertex does not. We proved acceptance of both triangles
@@ -268,8 +252,8 @@ calls 20 seconds. Quantified searches with omitted entries had
 list, 64 reductions and four choices per unknown length.
 Direct intersection allowed 32 bytes per graph and twelve
 bindings per conflict. With three workers, two runs over both
-input sets took 37.8 and 24.3 seconds for cardinality, 28.8 and
-19.8 for realizability, before replay. All 2,225 earlier queries
+input sets took 37.3 and 45.3 seconds for cardinality, 34.9 and
+36.1 for realizability, before replay. All 2,225 earlier queries
 retained their verdicts.
 
 Paired executions had 30 seconds per input. With a six-second

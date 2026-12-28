@@ -412,6 +412,7 @@ def establish(contract, case, rules, layout, budget, expected=None):
 
 def recover(contract, layout, case, record, output, budget, rules, reason):
     """Keep the entry decision even if the independent exit check is open."""
+    from .contract_image import exclude
     from .contract_query import construct_exit
 
     if case.externals:
@@ -446,6 +447,8 @@ def recover(contract, layout, case, record, output, budget, rules, reason):
         record.update(
             stage="complete", status="PASS", relation="REJECTED", reason="total"
         )
+        return True
+    if exclude(contract, case, record, rules):
         return True
     bounds["relation"] = {"decision": "gap", "unresolved": [reason]}
     record.update(

@@ -14,6 +14,7 @@ import z3
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from spectest import core
 from spectest.contract_extended_cover import observable
+from spectest.contract_image import derive
 from spectest.contract_observable import determine
 from spectest.contract_parametric_rethread import rethread
 from tools.contract_cardinality import context, replay
@@ -98,7 +99,9 @@ def audit(task):
             replay(folder, "key", z3.unsat)
         else:
             with context(src, job, folder) as (c, rules):
-                if decision == "shared_route":
+                if decision == "uniform_image":
+                    fresh = {"decision": decision, "image": derive(c, rules)}
+                elif decision == "shared_route":
                     fresh = {"decision": decision, "cover": rethread(c, rules)}
                 else:
                     fresh = determine(c, case, rules) or observable(c, rules)

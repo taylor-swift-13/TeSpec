@@ -52,6 +52,12 @@ for both the paper and the standalone PDF.
   use three pairwise compatible alternatives with empty joint intersection.
   The formal results assume correct extraction of clauses and applicable
   library lemmas. They do not verify the parser or the SMT solver.
+- [AbstractImages.v](theory/AbstractImages.v) factors an outcome through a
+  visible decoder, a productive relation and a physical placement. Its 38
+  results cover hidden predicates, descent and guarded ranges, transport
+  of a representation and exclusion by finite support. The [audit](scripts/audit-cardinality.py)
+  compares each new image against its common-outcome receipt and the
+  [previous verdicts](../regression/qcp-398/cardinality/abstract-baseline.csv).
 - [ExitSynthesis.v](theory/ExitSynthesis.v) proves guard coverage, induction
   over constructor derivations, separation of rewritten resources, ordered
   permutations and bounds for arbitrary-length folds. The executable rule
@@ -127,12 +133,20 @@ bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to build fifteen modules,
-run the examples and check 597 closed results. Passing a declaration
+witness differences. The second uses Coq 8.20 to build sixteen modules,
+run the examples and check 635 closed results. Passing a declaration
 batch directory as its argument also checks 78 guard equivalences
 and 39 instances of the scalar theorem generated from both source and
 exported syntax. Use `bash paper/scripts/check-float-domain.sh /path/to/qcip`
 with a compatible QCIP build for the five additional FloatLib results.
+Run `bash paper/scripts/check-image-lemmas.sh /path/to/qcip` with
+libraries built using the same Coq toolchain. It resolves the lemmas for
+abstract transport and sequence images from the archived certificates,
+checks source digests and recompiles the providers in a temporary copy.
+Of 25 referenced laws, 17 are closed. The other eight import integer
+trichotomy through a module parameter. Its type has a separate closed
+proof. One deletion lemma also uses classical excluded middle. These
+external laws are counted separately from the 752 closed project results.
 The scripts run `coqchk` and check the output of `Print Assumptions`. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.
 The full build also checks the older case studies and
 theory receipts, builds three figures, and compiles the paper using pdfLaTeX

@@ -814,6 +814,7 @@ class Arm:
 def synthesize(contract, rules):
     from .contract_choice import choices
     from .contract_extended_cover import cover
+    from .contract_image import cover as image_cover
     from .contract_parametric_rethread import rethread
 
     return (
@@ -821,6 +822,7 @@ def synthesize(contract, rules):
         or choices(contract, rules)
         or cover(contract, rules)
         or rethread(contract, rules)
+        or image_cover(contract, rules)
     )
 
 

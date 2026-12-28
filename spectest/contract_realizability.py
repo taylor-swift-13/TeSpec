@@ -321,6 +321,7 @@ def intersection(c, compiled, folder, budget, total):
 def decide(c, layout, case, record, output, budget, rules):
     """Pointwise totality is necessary. Check whether the choices agree."""
     from .contract_extended_cover import observable
+    from .contract_image import common
     from .contract_observable import determine
     from .contract_parametric_rethread import rethread
     from .contract_query import decide as run
@@ -349,6 +350,8 @@ def decide(c, layout, case, record, output, budget, rules):
     elif "conditional_conflict" in total:
         record["conditional_conflict"] = total["conditional_conflict"]
         raise Unsupported("common_load_semantics_unverified")
+    elif total["status"] == "PASS" and (result := common(total)):
+        proof = result
     elif total["status"] == "PASS" and (
         key := determine(c, case, fresh) or observable(c, fresh)
     ):

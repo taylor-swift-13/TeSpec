@@ -56,6 +56,23 @@ and accumulate rejecting bindings, reopening all outcomes
 after each addition. Exhausting the search budget leaves the
 query open.
 
+\paragraph{Factoring a choice through a relation}
+For each active $x$, decode a value $a$ from $x$, choose
+$d$ in a relation $R(a)$ and place $d$ in storage to obtain $o$.
+If each step has a successor and every such $o$ belongs to
+$O(i)$ for every $i\in D_x$, these three choices witness
+\eqref{eq:realizable}. The order matters. Suppose an entry
+binds a predicate $P$ subject to $R(a)\subseteq P$ and the
+exit asks for $P(d)$. Then
+\[
+ d\in R(a)\ \iff\ \forall P.\ R(a)\subseteq P\Rightarrow P(d).
+\]
+Take $P=R(a)$ for the reverse implication. Thus a hidden
+predicate disappears, but an empty relation still precludes an
+outcome. We prove productivity by covering the guards and
+requiring strict descent on recursive continuations. A separate
+induction bounds the storage needed for reachable results.
+
 \paragraph{Constructing a cover}
 For each entry clause $A$, infer guarded exits satisfying
 \[
@@ -70,12 +87,13 @@ and heap. Subheap reuse consumes each required factor once.
 When a binding fixes all shared coordinates, one legal exit
 serves every compatible entry heap.
 
-Induction extends clause constructions to the least fixed point.
-A linear recursion consumes disjoint groups of typed cells.
-If their multiset covers the output demand by payload, rewrite
-the links and fold the exit predicate. Sorting an array permutes
-values at fixed addresses. A total preorder suffices to sort
-an interval while preserving its exterior.
+An inductive representation $I(t)\land A(t,m)$ may hide
+an abstract value $m$. If $f$ preserves $I$ and
+$A(t,m)\Rightarrow A(f(t),g(m))$, placing $f(t)$ implements
+$g$ for every $m$ represented by the decoded $t$. We check
+all constructor rows, splitting finite fields and assuming the
+summary for a child only under its domain guard. Distinct
+tags and determined child addresses justify decoding.
 
 For a numeric fold with base $b$, write $\delta(x,z)$ for the
 step result minus its accumulator $z$. For $n>0$, check
@@ -93,8 +111,11 @@ entry key itself is then a representable result.
 
 \rocq{} checks the cover and induction rules, the resource and
 range arguments, and the missing-output translation. The
-implementation recognizes clauses, uses imported order and view
-lemmas as premises and checks arithmetic side conditions with SMT.
+implementation recognizes clauses and checks arithmetic side
+conditions with SMT. Of 25 imported laws for abstract updates
+and sequence witnesses, 17 are closed. Eight assume integer
+trichotomy, proved separately. One of these also uses excluded
+middle.
 
 \paragraph{Admission before solving}
 Each guarded entry lists guarded exits with return and byte
@@ -238,10 +259,12 @@ each own four bytes, $4+k=4+2\cdot4$. A 20-byte observation
 therefore fixes $d=2$. For an opaque remainder, known stores
 contribute only a lower bound.
 
-Conversely, a repeated step can witness failure. Pack a legal
-chain of rank $d$ with a fixed header. If every exit requires
-rank at least $d+1$ and $b_p+k(d+1)$ exceeds the usable
-address space, even relocating every cell cannot supply an exit.
+For failure we need a lower bound on every representation.
+Suppose each nonleaf contributes at most one key. Inserting
+$d$ distinct keys from empty increases rank by at most $d$,
+and support forces rank at least $d$. Pack that input. Adding
+a fresh key requires at least $b_p+k(d+1)$ bytes, regardless
+of shape. Exceeding the usable address space excludes all exits.
 
 A free link can change an address while preserving the count.
 We assign a heap key only when equal inputs fix local stores and
