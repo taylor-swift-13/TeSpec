@@ -52,6 +52,13 @@ class FloatContractTests(unittest.TestCase):
                     )
         return rec
 
+    def test_observable_values_round_trip(self):
+        for width in (32, 64):
+            for value in ("NaN", "inf", "-inf"):
+                r = self.query(contract("", width), {"x": value}, {"return": value})
+                self.assertEqual(r["witness"]["args"]["x"], value)
+                self.assertEqual(r["witness"]["return_value"], value)
+
     def test_round_to_nearest_ties_even(self):
         for width, p in [(32, 24), (64, 53)]:
             c = contract(f"retval == fp{width}_add(x, fp{width}(1.0))", width)

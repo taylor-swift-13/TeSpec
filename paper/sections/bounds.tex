@@ -22,15 +22,32 @@ membership and twice for a pair. Keeping the outcomes preserves
 both the observation and the comparison.
 \end{proof}
 
-\paragraph{Admission before solving}
-A path consists of an entry guard and a finite list of exits.
-Each exit has a guard and an observation slot for its return and
-byte graph. Two exits may write different bytes under identical
-guards. Membership selects one slot. A pair selects two slots,
-possibly the same one twice with fresh local variables. The
-entry coordinates remain fixed. For example, an existential
-list may be empty in one exit and nonempty in the other.
+\paragraph{Reversing the exit bound}
+Write $D^-,D^+$ for lower and upper bounds on entries and
+$P^-,P^+$ for bounds on the projection of exits. Then
+\[
+ D^-\setminus P^+\subseteq\{i\in D\mid O(i)=\varnothing\}
+ \subseteq D^+\setminus P^-.
+\]
+The left side supplies a legal entry and excludes even possible
+exits. Every actual gap lies on the right since a witnessed exit
+would contradict it.
+Alternatively, substitute a same-typed argument for the result.
+If the input implies the pure clauses and contains the required
+spatial factors with multiplicity, their subheap supplies an exit.
+When a binding fixes $\rho$, one exit suffices for all initial heaps.
 
+\rocq{} checks these inclusions, the subheap rule and the scoped
+translation of the missing-output query. For affine guards it
+checks a proposed entry by deciding feasibility and excluding
+the union of exits at that entry. A finite search proves coverage
+when the entry guard excludes all unlisted assignments.
+
+\paragraph{Admission before solving}
+Each path has an entry guard and a list of exits. Each exit
+has a guard and an observation slot for its return and byte
+graph. A pair selects two slots, possibly the same one twice
+with fresh local variables.
 We normalize each guard and observation test to
 \[
   F ::= \top \mid \bot \mid a\cdot x\le b

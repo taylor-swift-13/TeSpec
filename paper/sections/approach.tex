@@ -25,11 +25,8 @@ If \eqref{eq:entry} is false, the input itself is inadmissible.
 Otherwise, \eqref{eq:admit} tests the proposal. Leaving $B_1$
 unconstrained asks whether any outcome is possible.
 
-\paragraph{Keeping the entry symbolic}
-Dropping $D$ from \eqref{eq:admit} would let the solver change the
-initial $v=7$ to 8. Fixing the first entry model would also be wrong.
-With $v$ and $h_0$ open, choosing $v=7$ could spuriously exclude a
-return of 8 with $a\mapsto8$.
+We keep $D$ symbolic. Fixing $v=7$ prematurely would discard
+the entry $a\mapsto8$ when testing a return of 8.
 
 \paragraph{Constructing the constraints}
 The \qcp{} front end resolves the declaration. We translate each
@@ -44,11 +41,24 @@ elements symbolic. Section~\ref{sec:bounds} accounts for omitted
 lengths. A model gives the arguments, logical values, branches and
 bytes at both endpoints.
 
-For $E_1$ and the proposal $r=7,h_1=[a\mapsto8]$, the pure part
-after reading the two cells includes
-$v=7\land r=7\land r=v\land v=8$. For $E_2$ the exit cell instead contributes
-$w=8$, consistent with $r=v=7$. This change of binding scope accounts
-for the different results in Table~\ref{tab:read}.
+\paragraph{Searching for a missing outcome}
+Let $i=(\rho,h_0)$ and $O(i)=\{(r,h_1)\mid E(\rho,r,h_1)\}$.
+The set forgets local witnesses. Write $E_j(i,o,w)$ for branch $j$
+with witnesses $w$. The missing-output query is
+\[
+ \exists i.\ D(i)\land\neg\bigvee_j\exists o,w.\ E_j(i,o,w).
+\]
+We project each branch onto the entry, keeping even parameters
+absent from $R$. When elimination leaves quantifiers, substituting
+a candidate term for a witness gives a sufficient region of
+coverage. For example, substituting $x$ for $r$ in a comparison
+retains the test of $x$ against itself. The test may fail.
+
+We choose an uncovered entry and freeze its coordinates. We
+recheck $D$ and reopen all return values, final heaps and local
+witnesses across every branch. If an extension exists, fixing
+only its exit coordinates gives another region of covered entries.
+After three refinements we submit the quantified formula directly.
 
 \paragraph{Searching for a distinguishing observation}
 A programmer may have no example in mind. We then use
@@ -62,7 +72,8 @@ choose a return value, a heap and local witnesses. A single address
 distinguishes unequal heaps. Its observation is absence, an
 uninitialized byte or a value in $[0,255]$. The solver can try
 return or ownership differences first. Each suffices for a pair.
-Excluding a pair establishes at most one outcome per entry.
+Excluding both a pair and a missing outcome establishes exactly
+one observable outcome per legal entry.
 
 \subsection{Observing a function body}
 \label{sec:boundaries}

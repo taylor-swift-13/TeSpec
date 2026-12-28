@@ -42,22 +42,19 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-A correct implementation of a read routine can hide a contract that
-allows the routine to overwrite the cell it reads. We test what a
-separation-logic contract permits by asking for two distinguishable
-outcomes at one entry. Both outcomes share the arguments, logical
-parameters, and initial resources. Each can choose different witnesses
-and own different storage on return. Our checker, \tespec{}, looks for pairs
-in finite unfoldings. It projects both exits onto a shared system
-of shape constraints, byte counts and functional dependencies.
-For finite affine branches we verify the translation and an
-integer decision procedure in \rocq{}.
-Given 398 \qcp{} declarations without implementations, bindings or
-heaps, \tespec{} exhibited a pair for 163 and excluded a pair for
-191. It settled 168 of these 354 queries despite incomplete unfolding.
-Six declarations admit results that contradict documented examples.
-In four others the two results differ only in the sign of zero,
-yet a NaN input leaves no legal result.
+A correct read routine can hide a contract that permits overwriting
+the cell it reads. Conversely, a contract that determines the result
+may leave a legal input without any result. We test a separation-logic
+contract by searching for entries with zero or multiple observable
+outcomes. Our checker, \tespec{}, projects all postcondition branches
+onto a shared entry to find missing results. It compares two independent
+exits to expose choices in the return value or owned storage.
+We verify the finite translation and an affine decision procedure
+in \rocq{}. On 398 \qcp{} declarations without bindings, heaps or
+code, \tespec{} established output existence for 202, found a missing
+output for four, exhibited multiple outcomes for 163 and established
+exactly one outcome per entry for 115. The four declarations
+admit both signs of zero but no answer at NaN.
 When code is available, symbolic execution supplies observations
 and checks safety. On 1,505 tests paired with CN's Fulminate, inline
 and modular checking decided 1,181 and 1,320 tests. Both disagreed
@@ -76,12 +73,10 @@ Specification testing, symbolic execution, separation logic, proof checking
 \input{sections/discussion}
 \input{sections/related-work}
 \section{Conclusion}
-One implementation can hide a choice its contract leaves open.
-Sharing the entry and separating the exits exposes that choice.
-A second test asks whether each legal input has an output.
-The same floating-point contract illustrates why both questions
-matter. Numeric equality allows both signs of zero and excludes
-every answer at NaN.
+A contract can admit two outcomes on one input and none on
+another. Projecting exits finds the missing inputs. Comparing exits
+exposes choices that one implementation can hide. The same byte
+observations let clients test which choices matter to them.
 
 \section*{Data Availability}
 The materials include the paired examples, fixed inputs, individual

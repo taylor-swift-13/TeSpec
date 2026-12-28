@@ -1,0 +1,53 @@
+# 凸包与分配容量的独立复核
+
+本页记录两种现象。六份声明允许将凸包扩大，另十二份声明在 32 位地址空间接近用尽时无法正常返回。编号沿用 [398 条声明](../contracts.csv)。以下分析没有执行 C 函数体，也不计入 Auto 的判定数。
+
+## 凸包顶点可以超出输入范围
+
+取 `O=(0,0)`、`U=(1,0)`、`T=(1,1)`、`D=(2,0)`。输入为按字典序排列的 `[O,U,T]`。以 O 为极点时，尾部 `[U,T]` 也按极角排列。几何谓词同时接受 `[O,U,T]` 和 `[O,D,T]`，均返回 3，拒绝 `[O,O,T]`。**输入点都在凸半平面 x≤1 内，D 却在其外**，所以第二个三角形不可能是输入的凸包。
+
+[convex_hull_lib.v 616–618](../../../runtime/qcip/SeparationLogic/examples/Applications_human/convex_hull/convex_hull_lib.v#L616-L618) 允许正反两种顺序。[Maximality.v 1892–1899](../../../runtime/qcip/SeparationLogic/examples/Applications_human/convex_hull/Maximality.v#L1892-L1899) 要求三点转向一致，且每个输入点都落在输出包内（966–990）。这两项都允许更大的包。补上 `incl hull_out base` 可排除该见证。
+
+**意图依据有强弱之别。** 470 的题注明确要求完整凸包。481 说明去重后构造凸包。465、475 是它们通过 `where(high_level_spec)` 选取的辅助声明。Andrew 的两份声明缺少单独的任务说明，依据来自配套的数学模型。六份声明共享同一个几何谓词。仅凭数学模型更强，无法断定每个辅助接口都打算暴露全部保证。
+
+[HullReview.v](../../../paper/theory/HullReview.v) 直接用原始 Rocq 定义检查上述前提、两个许可结果、拒绝对照和半平面反证，还对任意点列证明两种数学算法只返回输入中的点。对应的模型见 [Graham_Scan_M.v 178–188](../../../runtime/qcip/SeparationLogic/examples/Applications_human/convex_hull/Graham_Scan_M.v#L178-L188) 和 [Andrew_Monotone_Chain_M.v 190–201](../../../runtime/qcip/SeparationLogic/examples/Applications_human/convex_hull/Andrew_Monotone_Chain_M.v#L190-L201)。
+
+下表行号对应 [QCIP 凸包声明](../../../runtime/qcip/QCP_examples/Applications_human/convex_hull/)。所有指针和参数保持不变。点占 8 字节，两个整数分别位于偏移 0、4（convex_hull_lib.v 41–65、2338–2347）。`hull=12288`，入口给出未初始化的输出空间，出口写前三点。有 `pts` 的行取 `pts=4096,n=3` 且数组保持原样。有单独极点的行取 `pivot=4096` 存 O，`sorted_tail=8192,tail_n=2` 存 U、T。各区间互不重叠。
+
+| 编号 | 文件及声明行号 | 人工核对的其余约束 |
+| --- | --- | --- |
+| 470 | graham_scan.c 443–473 | 输入不变满足排列，输出容量 3，长度 3 |
+| 481 | graham_scan_dedup.c 590–620 | 输入不全相同，输出长度等于容量 3 |
+| 465 | graham_scan.c 178–206、536–537 | 极点、尾数组不变，容量 3，未写后缀为空 |
+| 475 | graham_scan_dedup.c 197–228、725–726 | 同上，取 `n_full=3`，额外的区间 [3,3) 为空 |
+| 458、460 | andrew_monotone_chain.c 192–215、382–403、421–422 | 输入已排序、不全相同，保持原数组满足排列与排序要求。输出容量 6，后三点保持未初始化 |
+
+## 需要额外结点的正常出口
+
+在 32 位布局中，int 和指针都占 4 字节，地址上限为 2³²−1（[CommonAssertion.v](../../../runtime/qcip/SeparationLogic/SeparationLogic/CommonAssertion.v) 64–77、206–216、325–326、385–387）。下表地址与宽度以字节计。头部是位置固定的指针槽或队列对象。按给出的首址和步长连续放置结点。
+
+| 编号 | 头部地址 / 宽度 | 结点首址 / 步长 | 入口长度 n | 声明文件与行号 |
+| --- | --- | --- | ---: | --- |
+| 39、40 | 16 / 4 | 20 / 20 | 214748363 | bst_fp_insert.c 14–33 |
+| 42、43 | 16 / 4 | 20 / 16 | 268435454 | bst_insert.c 13–32 |
+| 45、46 | 无 | 4 / 16 | 268435455 | bst_insert_rec.c 13–32 |
+| 125、735、895 | 12 / 8 | 20 / 12 | 357913939 | dll_queue.c 19–22、25–26、23–24 |
+| 229 | 8 / 4 | 12 / 8 | 536870910 | functional_queue.c 25–28 |
+| 231 | 4 / 8 | 12 / 8 | 536870910 | functional_queue.c 50–53 |
+| 369 | 4 / 8 | 12 / 8 | 536870909，另加尾哨兵 | sll_queue.c 32–35 |
+
+**树。** 取右斜树，键为 0 到 n−1，值全为 0，左孩子均空，末尾右孩子为空。39、40 加父指针，根父亲为空。插入新键 n、值 0。39、42、45 的抽象映射恰将这些旧键映到 `Some 0`，其他键映到 `None`。严格递增保证 `SearchTree`，逐键对应满足 `Abs`。插入后，任何表示都必须为 n+1 个不同的键各保留至少一个结点。见 [BinaryTree.v](../../../runtime/qcip/SeparationLogic/auxlibs/BinaryTree.v) 580–585、862–875、1016–1017、1082–1084，以及 [QCIP 逻辑库](../../../runtime/qcip/SeparationLogic/examples/QCP_demos_LLM/) 中 bst_lib.v 195–204、300–314、373–375 和 bst_fp_lib.v 185–194、313–328、364–366。
+
+**链表。** 元素与新值均为 0，逐个链接，首尾按谓词接空指针。双链表写回前驱。231 将所有元素放在第一条链，第二条为空。369 另留一个数据和链接均为 0 的尾哨兵。见同目录 sll_lib.v 24–42、functional_queue_lib.v 22–27、sll_queue_lib.v 24–31 和 dll_queue_lib.v 34–49。735、895 来自 QCP_demos_LLM 和 QCP_demos_human，表内其余声明来自 sac/examples。
+
+**容量证明。** 结点根址非零，头部之前没有足够空间放下一个结点。设结点首址为 a，步长为 d，则最多能放 `floor((2^32−a)/d)` 个。各行恰好达到上限。即使重排全部结点，再加一个也至少要用到字节 4294967299。[CapacityReview.v](../../../paper/theory/CapacityReview.v) 证明区间容量、紧密布局的存在性、保留旧键并插入新键时的长度下界和表中六组不同的容量实例。递归谓词与区间模型的对应由人工核对。这些入口接近 4 GiB，结论依赖导出的字段偏移、有限地址和正常返回要求。部分正确性允许分配失败后不返回。
+
+## 复现
+
+使用与本机 Rocq 匹配且已编译凸包库的 QCIP，第二个参数为 [声明回归](../README.md) 的输出目录。省略第二个参数时只检查证明。
+
+```sh
+paper/scripts/check-reviews.sh "$QCIP" .spectest/first
+```
+
+脚本对照几何库源文件，检查 18 份前端布局，运行 `coqchk` 并核对 15 个命题的假设。源规约到数学条件的选择、内存构造和意图判断未由这些定理自动验证。

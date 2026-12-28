@@ -27,6 +27,22 @@ for both the paper and the standalone PDF.
   [Recorded observations](../regression/qcp-398/observations.json) are needed only
   for the membership and mutation experiments. Reproduction commands appear in
   the [QCP study](../regression/qcp-398/README.md) and [paired study](../benchmark/cn-qcp/README.md).
+- [Joint results](../regression/qcp-398/cardinality/README.md) distinguish
+  a missing output from multiple outputs. The build checks the cross-tabulations,
+  replays the pinned empty cases and joins the paired mutation controls.
+- [OutcomeCardinality.v](theory/OutcomeCardinality.v) proves the two
+  violation criteria, bounds of opposite polarity and sufficient rules for
+  reusing an exit or a subheap. [QCPDomain.v](theory/QCPDomain.v) proves
+  the scoped counterexample translation, fixed-entry rechecking and finite
+  coverage. A decision from a supplied projection assumes its exactness
+  on legal entries. Admission of the original paths does not imply
+  quantifier elimination in the executable checker.
+- [HullReview.v](theory/HullReview.v) checks the geometric counterexample
+  against the imported predicate. [CapacityReview.v](theory/CapacityReview.v)
+  proves the packing bounds for the independently reviewed resource equations.
+  Run `bash paper/scripts/check-reviews.sh /path/to/qcip /path/to/batch`
+  to check layouts and 15 closed results. The links between the declarations
+  and these separate mathematical models involve manual review.
 - [ContractBounds.v](theory/ContractBounds.v) proves the two directions of
   approximation for entry, membership and two-outcome tests, including
   partial guards, independent exit shapes and projection of observations.
@@ -90,8 +106,8 @@ bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to build ten modules,
-run the examples and check 316 closed results. Passing a declaration
+witness differences. The second uses Coq 8.20 to build twelve modules,
+run the examples and check 431 closed results. Passing a declaration
 batch directory as its argument also checks 78 guard equivalences
 and 39 instances of the scalar theorem generated from both source and
 exported syntax. Use `bash paper/scripts/check-float-domain.sh /path/to/qcip`

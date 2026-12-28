@@ -21,9 +21,8 @@ by interactive proofs and left the other 49 classifications unchanged.
 
 \subsection{A quantified condition after the return}
 \label{sec:root}
-A routine replaces an integer $n$ in $[0,100]$ with its least
-nonnegative integer square root rounded upward. Its contract requires
-the final cell to hold the result $r$ and relates $n$ and $r$ by
+For $0\le n\le100$, a routine stores and returns
+$\lceil\sqrt n\rceil$. Its contract uses
 \begin{equation}
 \label{eq:least-root}
 \begin{split}
@@ -32,18 +31,14 @@ the final cell to hold the result $r$ and relates $n$ and $r$ by
  (r\le k\Leftrightarrow n\le k^2).
 \end{split}
 \end{equation}
-At $n=13$ the program increments $r$ from 0 to 4 while $r^2<n$,
-writes 4, and returns 4. The original relation still quantifies over
-unbounded $k$. The tested CN instrumenter cannot infer an upper bound
-for $k$. The automatic \tespec{} run also leaves obligations open.
-The ITP route checks the complete group of 26 obligations in \rocq{}
-and establishes the postcondition. A finite reformulation,
+At $n=13$ the routine stores and returns 4. The CN instrumenter
+cannot bound $k$. Auto leaves obligations open. ITP checks all
+26 in \rocq{}. Fulminate accepts the finite condition
 \[
 0\le r\land n\le r^2\land
    \bigl(r=0\lor(r-1)^2<n\bigr),
 \]
-passes Fulminate on the same input. A separate \rocq{} proof shows
-equivalence over mathematical integers.
+whose equivalence over integers we proved in \rocq{}.
 
 Figure~\ref{fig:observation} changes only the assertion before the
 store. The replacement asks for $\mathsf{LeastRoot}(13,3)$. Choosing

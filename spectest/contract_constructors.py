@@ -656,7 +656,9 @@ def build_instances(
         original = {k: v for k, v in values.items() if not k.startswith(_PREFIX)}
         restored = {k: _value(v, values) for k, v in templates[values[_TAG]].items()}
         mapped = {
-            f"{s}_branch": xs[witness[f"{s}_branch"]] for s, xs in origins.items()
+            f"{s}_branch": xs[witness[f"{s}_branch"]]
+            for s, xs in origins.items()
+            if f"{s}_branch" in witness
         }
         return {**witness, **mapped, "values": original | restored}
 

@@ -66,7 +66,12 @@ def number(value, decl):
     return value
 
 
-def binding(w, contract):
+def binding(w, contract, *, representation=True):
+    """Pin an entry and any proposed exit. Optionally use logical values verbatim."""
+
+    def pin(value, decl):
+        return number(value, decl) if representation else value
+
     objects = contract.get("globals", [])
     before = bytes_map(w["initial_bytes"])
 
@@ -97,17 +102,19 @@ def binding(w, contract):
     def pinned(group, values):
         if {d["name"] for d in group} != values.keys():
             raise ValueError("incomplete model")
-        return {d["name"]: number(values[d["name"]], d) for d in group}
+        return {d["name"]: pin(values[d["name"]], d) for d in group}
 
-    return {
+    result = {
         "args": pinned(contract["args"], w["args"]),
         "values": pinned(contract["with"], w["values"]),
         "memory": typed + memory(before),
-        "outcome": {
-            "return": number(w["return_value"], contract["return_binder"]),
-            "memory": memory(bytes_map(w["final_bytes"])),
-        },
     }
+    if "return_value" in w:
+        result["outcome"] = {
+            "return": pin(w["return_value"], contract["return_binder"]),
+            "memory": memory(bytes_map(w["final_bytes"])),
+        }
+    return result
 
 
 def difference(a, b):

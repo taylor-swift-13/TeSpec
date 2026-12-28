@@ -170,30 +170,36 @@ def compare(paths, vary, result_variable):
     return left, right, projections()
 
 
-def witness(model, args, logic, paths):
+def entry_witness(model, args, logic, entry):
     def value(t):
         return model.eval(t, model_completion=True).as_long()
 
+    values = {}
+    bound = entry.context.lists
+    for name, decl in logic.items():
+        sym = decl["symbol"]
+        if sym not in bound:
+            values[name] = value(z3.Int("var::" + sym))
+        elif bound[sym] is not None:
+            values[name] = [value(Expressions().parse(x)) for x in bound[sym]]
+    return {
+        "args": {n: value(z3.Int("var::" + d["symbol"])) for n, d in args.items()},
+        "values": values,
+        "require_branch": entry.branch,
+        "initial_bytes": entry.heap.read(model),
+    }
+
+
+def witness(model, args, logic, paths):
     for p in paths:
         if z3.is_true(model.eval(p.guard, model_completion=True)):
-            values = {}
-            bound = p.entry.context.lists
-            for name, decl in logic.items():
-                sym = decl["symbol"]
-                if sym not in bound:
-                    values[name] = value(z3.Int("var::" + sym))
-                elif bound[sym] is not None:
-                    values[name] = [value(Expressions().parse(x)) for x in bound[sym]]
             return {
-                "args": {
-                    n: value(z3.Int("var::" + d["symbol"])) for n, d in args.items()
-                },
-                "values": values,
-                "require_branch": p.entry.branch,
+                **entry_witness(model, args, logic, p.entry),
                 "ensure_branch": p.branch,
-                "initial_bytes": p.entry.heap.read(model),
                 "final_bytes": p.heap.read(model),
-                "return_value": value(p.result) if p.result is not None else None,
+                "return_value": model.eval(p.result, model_completion=True).as_long()
+                if p.result is not None
+                else None,
             }
     raise Unsupported("missing_model_branch")
 
@@ -204,9 +210,11 @@ class Plan:
     paths: list[Path]
     relation: Bounds
     admission: dict
+    domain: Bounds
+    exit_gaps: dict
 
     @classmethod
-    def build(cls, entries, paths, relation):
+    def build(cls, entries, paths, relation, domain=None, exit_gaps=None):
         # The only additions made by observe and compare are equalities,
         # Boolean connectives, renaming and finite lookups (integer ITE).
         def terms():
@@ -228,4 +236,6 @@ class Plan:
                 "entries": len(entries),
                 "paths": len(paths),
             },
+            domain or relation,
+            exit_gaps or {},
         )

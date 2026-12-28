@@ -15,8 +15,10 @@ import z3
 from . import core, qcp_import
 from .contract_bounds import Bounds, Slice, scalar_guard
 from .contract_branch import checked_branch, parse_branch
+from .contract_domain import Fiber, any_of, check_total, transfer
+from .contract_domain import solve as _solve
 from .contract_footprint import compile_state, snapshot_bytes
-from .contract_ir import Entry, Plan, compare, union, witness
+from .contract_ir import Entry, Plan, compare, entry_witness, union, witness
 from .contract_ir import Path as ExitPath
 from .contract_quotient import Quotient
 from .contract_terms import Terms
@@ -134,17 +136,6 @@ def _specialize(text, numbers):
 def _type(decl):
     ty = "".join(decl["type"].split())
     return "list Z" if ty == "list(Z)" else ty
-
-
-def _solve(formula, output, name, budget, *, core=False):
-    solver = z3.SolverFor("QF_LIA") if core else z3.Solver()
-    solver.set(timeout=budget)
-    solver.add(formula)
-    (output / (name + ".smt2")).write_text(solver.to_smt2())
-    result = solver.check()
-    if result == z3.unknown:
-        raise Unsupported("solver_unknown:" + solver.reason_unknown())
-    return solver.model() if result == z3.sat else None
 
 
 def _checked_symbol(symbol):
@@ -396,8 +387,9 @@ def _entries(items, query, rules, layout, before, shared, constraints, initial):
 
 
 def _exits(contract, query, rules, layout, shared, rhs, starts):
-    paths = []
+    paths, omitted = [], {}
     for start in starts:
+        offset = len(query.gaps)
         context, i = start.context, start.branch
         bound = context.lists
         allowed = shared | _symbols(bound) | rhs
@@ -448,12 +440,55 @@ def _exits(contract, query, rules, layout, shared, rhs, starts):
                 return z3.And(*terms), final, result
 
             for _, (condition, final, result) in query.expand(
-                compile_one, item, shared, context, start.guard, allow_lists=False
+                compile_one,
+                item,
+                shared,
+                context,
+                z3.And(start.guard, scalar_guard(item, shared)),
+                allow_lists=False,
             ):
                 # A disjunct may have multiple specializations. Pair only
                 # witnesses with the very same specialized entry heap.
                 paths.append(ExitPath(condition, start, final, j, result))
-    return paths
+        if len(query.gaps) > offset:
+            omitted[start.identity] = query.gaps[offset:]
+    return paths, omitted
+
+
+def _empty_input(plan, args, logic, shared, complete, record, output, budget, contract):
+    def region(start):
+        def read(model):
+            result = entry_witness(model, args, logic, start)
+            if contract.get("globals"):
+                result["globals"] = {
+                    x["name"]: model.eval(
+                        _var(x["symbol"]), model_completion=True
+                    ).as_long()
+                    for x in contract["globals"]
+                }
+            # Assign any entirely unused sequence an explicit value.
+            for name in logic:
+                result["values"].setdefault(name, [])
+            return result
+
+        fixed = shared | _symbols(start.context.lists)
+        missing = (
+            any_of(plan.exit_gaps.get(start.identity, []))
+            if complete
+            else z3.BoolVal(True)
+        )
+        return Fiber(
+            start.guard,
+            [*map(_var, sorted(fixed)), *start.heap.witnesses],
+            [p.guard for p in plan.paths if p.entry.identity == start.identity],
+            missing,
+            read,
+        )
+
+    record["bounds"]["relation"] = plan.relation.describe()
+    return check_total(
+        map(region, plan.entries), any_of(plan.domain.gaps), record, output, budget
+    )
 
 
 def decide(contract, layout, case, outcome, record, output, budget, rules):
@@ -461,14 +496,74 @@ def decide(contract, layout, case, outcome, record, output, budget, rules):
         _decide(contract, layout, case, outcome, record, output, budget, rules)
     except Unsupported as exc:
         record.setdefault("core", {"eligible": False, "reason": str(exc)})
-        if not _retry(contract, layout, case, outcome, record, output, budget, rules):
-            raise
+        if record.get("check") == "total":
+            if _fixed_extension(contract, layout, case, record, output, budget, rules):
+                return
+        elif _retry(contract, layout, case, outcome, record, output, budget, rules):
+            return
+        raise
+
+
+def _fixed_extension(contract, layout, case, record, output, budget, rules):
+    """All coordinates shared with Ensure are fixed by this binding.
+
+    In this declaration language the only links between entry and exit
+    are parameters, With values and global locations. Entry-local
+    existentials, including the initial heap, have no scope in Ensure.
+    """
+    # A validated lvalue/address pair fixes the complete object base
+    # because field offsets are constants of the exported layout.
+    pinned = {
+        cell["lvalue"].split(".")[0]
+        for cell in case.memory or ()
+        if isinstance(cell, dict) and isinstance(cell.get("lvalue"), str)
+    }
+    if (
+        {obj["name"] for obj in contract.get("globals", ())} - pinned
+        or contract["type_parameters"]
+        or {x["name"] for x in contract["args"]} != case.arguments.keys()
+        or {x["name"] for x in contract["with"]} != case.values.keys()
+    ):
+        return False
+    with tempfile.TemporaryDirectory(dir=output) as scratch:
+        folder = Path(scratch)
+        trial = {"entry": "UNKNOWN", "stage": "entry", "expect": "admit"}
+        other = Terms(rules.layout, *rules.context[:3], trial)
+        other.entries = getattr(rules, "entries", None)
+        try:
+            decide(contract, layout, case, {}, trial, folder, budget, other)
+        except Unsupported:
+            return False
+        if trial.get("relation") != "ADMITTED":
+            return False
+        (folder / "entry.smt2").replace(output / "entry.smt2")
+        (folder / "relation.smt2").replace(output / "extension.smt2")
+        for name in (
+            "relation",
+            "candidate",
+            "coverage",
+            "extensions",
+            "entry.lower",
+            "entry.upper",
+        ):
+            (output / (name + ".smt2")).unlink(missing_ok=True)
+        record.update(
+            entry="SAT",
+            status="PASS",
+            reason="total",
+            stage="complete",
+            relation="REJECTED",
+            bounds=trial["bounds"],
+            extension=trial["witness"],
+        )
+        record["bounds"]["relation"]["decision"] = "fixed_extension"
+        return True
 
 
 def _decide(
     contract, layout, case, outcome, record, output, budget, rules, *, envelope=None
 ):
-    """Two existential questions. Output constraints never choose the entry verdict."""
+    """Test entry feasibility before any query about its outcomes."""
     _validate_names(contract)
     bits = layout["architecture_bits"]
     if bits != 32:
@@ -573,8 +668,8 @@ def _decide(
         )
         starts.sort(key=lambda s: len(s.heap.addresses))
         relation = Bounds(budget, gaps=list(domain.gaps), reasons=list(domain.reasons))
-        paths = _exits(contract, relation, rules, layout, shared, rhs, starts)
-        plan = Plan.build(starts, paths, relation)
+        paths, omitted = _exits(contract, relation, rules, layout, shared, rhs, starts)
+        plan = Plan.build(starts, paths, relation, domain, omitted)
         record["core"] = plan.admission
         entry = _bounded(
             union(starts),
@@ -595,6 +690,25 @@ def _decide(
         return
 
     record["stage"] = "relation"
+    if record.get("check") == "total":
+        # Reuse a subheap directly on the original, unspecialized assertion.
+        # Entry feasibility has already been checked, even on this fast path.
+        certificate = transfer(original) if plan.relation.gaps else None
+        if certificate:
+            record["bounds"]["relation"] = dict(
+                plan.relation.describe(), decision="subheap", transport=certificate
+            )
+            record.update(
+                stage="complete", relation="REJECTED", status="PASS", reason="total"
+            )
+        else:
+            _empty_input(
+                plan, args, logic, shared, complete, record, output, budget, contract
+            )
+            if decode is not None and "witness" in record:
+                record["witness"] = decode(record["witness"])
+        return
+
     vary = record.get("vary")
     paths = [p.observe(after, outcome) for p in plan.paths]
     preferred = next(
@@ -767,12 +881,80 @@ def _export(config, source, function, spec):
         raise JobError("requires QCP contract preflight support") from e
 
 
+def _properties(evaluate, rec, out):
+    """Interpret relation as existence of a violation of the requested property."""
+    combined = rec["check"] == "function"
+    parts = {}
+    for name in ("unique", "total") if combined else (rec["check"],):
+        folder = out / name if combined else out
+        folder.mkdir(exist_ok=True)
+        row = dict(rec, check=name)
+        if name == "unique":
+            row["vary"] = "outcome"
+        try:
+            evaluate(row, folder)
+        except (Unsupported, z3.Z3Exception, RecursionError) as e:
+            row.update(
+                status="UNKNOWN", relation="UNKNOWN", reason=str(e) or type(e).__name__
+            )
+        if row["status"] == "PASS":
+            row["reason"] = name
+        if row["status"] == "FAIL":
+            row["reason"] = "empty_fiber" if name == "total" else "multiple_outputs"
+        row.setdefault("core", {"eligible": False, "reason": row["reason"]})
+        parts[name] = row
+    if not combined:
+        rec.update(parts[rec["check"]])
+        return
+    statuses = {r["status"] for r in parts.values()}
+    status = next(
+        s for s in ("FAIL", "INVALID_INPUT", "UNKNOWN", "PASS") if s in statuses
+    )
+    chosen = next(r for r in parts.values() if r["status"] == status)
+    rec.update(
+        status=status,
+        checks=parts,
+        entry=chosen["entry"],
+        stage=chosen["stage"],
+        reason="function" if status == "PASS" else chosen["reason"],
+        relation=chosen["relation"],
+        core=next(
+            (p["core"] for p in parts.values() if not p["core"]["eligible"]),
+            chosen["core"],
+        ),
+    )
+
+
+def _request(data, source, config, imports, entries, case, outcome, budget, rec, out):
+    from .auto_route import _solver_lock, scoped_prelude
+
+    layout = {
+        k: data["target_layout"][k]
+        for k in ("architecture_bits", "byte_order", "memory_rules")
+    }
+    deps = {"qcip_root": str(config.qcip_root), "opaque_imports": imports}
+
+    def evaluate(target, folder):
+        rules = Terms(data["target_layout"], imports, source, config, target)
+        rules.entries = entries
+        decide(data["contract"], layout, case, outcome, target, folder, budget, rules)
+
+    with (
+        _solver_lock,
+        scoped_prelude(
+            {"vc": deps}, set(), [{"path": str(data["contract"]), "goal": ""}]
+        ),
+    ):
+        if "check" in rec:
+            _properties(evaluate, rec, out)
+        else:
+            evaluate(rec, out)
+
+
 def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
     from .auto_route import (
         DEFAULT_ROCQ_TIMEOUT_MS,
         DEFAULT_SMT_TIMEOUT_MS,
-        _solver_lock,
-        scoped_prelude,
         validate_timeouts,
     )
 
@@ -815,7 +997,11 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         {
             **job,
             "binds": [
-                {k: v for k, v in r.items() if k not in ("outcome", "expect", "vary")}
+                {
+                    k: v
+                    for k, v in r.items()
+                    if k not in ("outcome", "expect", "vary", "check")
+                }
                 for r in rows
             ],
         }
@@ -824,6 +1010,7 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
     text = core.source_with_local_includes(
         source, config.include_dirs, primary_source=text
     )
+    imports = core._source_coq_imports(text)
     cache = {}
     entries = {}
     results = []
@@ -831,16 +1018,21 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
     for raw, case in zip(rows, bindings, strict=True):
         out = output / "contracts" / case.case_id
         out.mkdir(parents=True, exist_ok=True)
-        for name in (
-            "entry.smt2",
-            "relation.smt2",
-            "frontend.json",
-            "entry.lower.smt2",
-            "entry.upper.smt2",
-            "relation.lower.smt2",
-            "relation.upper.smt2",
-        ):
-            (out / name).unlink(missing_ok=True)
+        (out / "frontend.json").unlink(missing_ok=True)
+        for folder in (out, out / "unique", out / "total"):
+            for name in (
+                "candidate",
+                "extensions",
+                "extension",
+                "coverage",
+                "entry",
+                "relation",
+                "entry.lower",
+                "entry.upper",
+                "relation.lower",
+                "relation.upper",
+            ):
+                (folder / (name + ".smt2")).unlink(missing_ok=True)
         expect = raw.get("expect", "admit")
         outcome = raw.get("outcome", {})
         if not isinstance(outcome, dict) or not isinstance(
@@ -861,6 +1053,16 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             "relation": "UNKNOWN",
             "bind": raw,
         }
+        if "check" in raw:
+            if raw["check"] not in ("total", "unique", "function") or raw.keys() & {
+                "outcome",
+                "expect",
+                "vary",
+            }:
+                raise JobError(
+                    "use check (total, unique or function) without outcome, expect or vary"
+                )
+            rec.update(check=raw["check"], expect="reject")
         if "vary" in raw:
             if raw["vary"] not in ("memory", "return", "outcome") or "outcome" in raw:
                 raise JobError("use vary (memory, return or outcome) without outcome")
@@ -870,26 +1072,10 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
                 cache[case.spec] = _export(config, source, function, case.spec)
             data = cache[case.spec]
             (out / "frontend.json").write_text(json.dumps(data, indent=2) + "\n")
-            layout = {
-                k: data["target_layout"][k]
-                for k in ("architecture_bits", "byte_order", "memory_rules")
-            }
-            deps = {
-                "qcip_root": str(config.qcip_root),
-                "opaque_imports": core._source_coq_imports(text),
-            }
             rec["stage"] = "entry"
-            with (
-                _solver_lock,
-                scoped_prelude(
-                    {"vc": deps}, set(), [{"path": str(data["contract"]), "goal": ""}]
-                ),
-            ):
-                rules = Terms(
-                    data["target_layout"], deps["opaque_imports"], source, config, rec
-                )
-                rules.entries = entries
-                decide(data["contract"], layout, case, outcome, rec, out, budget, rules)
+            _request(
+                data, source, config, imports, entries, case, outcome, budget, rec, out
+            )
         except (Unsupported, z3.Z3Exception, RecursionError) as e:
             rec.update(
                 status="UNKNOWN", relation="UNKNOWN", reason=str(e) or type(e).__name__

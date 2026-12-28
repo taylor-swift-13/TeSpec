@@ -40,8 +40,46 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 | `{"vary":"return"}` | 同一入口能否返回不同的结果 |
 | `{"vary":"memory"}` | 同一入口的终态能否在某个字节的所有权、初始化或内容上有差异 |
 | `{"vary":"outcome"}` | 返回值或终态内存中是否至少有一项可能不同 |
+| `{"check":"total"}` | 每个合法入口是否至少有一个正常出口 |
+| `{"check":"unique"}` | 每个合法入口是否至多有一个可观察出口 |
+| `{"check":"function"}` | 同时检查以上两项，确认是否恰好一个 |
 
-所有查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。若要断言结果唯一，先用同一输入检查存在合法结果，再用 `vary` 期望排除差异。空关系也无法产生两个输出。
+所有查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
+
+## 自动找出没有出口的入口
+
+[successor.c](../examples/contracts/successor.c) 只有声明。形参和返回值是 32 位有符号整数，后件中的加法是数学整数加法。
+
+```c
+int successor(int x)
+/*@ Require emp
+    Ensure __return == x + 1 */;
+```
+
+```sh
+python3 -m spectest check examples/contracts/cardinality.json --output-dir .spectest/domain
+```
+
+[作业](../examples/contracts/cardinality.json)先用空绑定找到一次合法调用。第二项不提供输入，`checks.unique` 为 `PASS`，而 `checks.total` 为 `FAIL`。从 `checks.total.witness.args.x` 读取 2147483647。此时需要返回 2147483648，超出声明范围。第三项只检查 x=0，两项都通过。整个示例因第二项失败退出 1。
+
+设 i 包含实参、With、全局位置和入口堆，D(i) 是绑定和 Require，Eⱼ(i,o,w) 是第 j 个 Ensure 分支。o 只含返回值和终态字节，w 是局部见证。两个局部证明或分支给出相同的 o 时只算一个出口。
+
+- 存在性反例满足 `∃i. D(i) ∧ ¬(∨ⱼ ∃o,w. Eⱼ(i,o,w))`。入口在否定外。只要有一个分支可以完成就排除这个反例。
+- 唯一性反例在同一 i 上选两份独立的出口和局部见证，要求两个 o 不同。存在性和唯一性可以在不同输入上同时失败。
+- `check` 和 `expect`、`vary`、`outcome` 互斥。查询的目标是找到**违反性质的见证**，因此 `relation=ADMITTED` 对应 `FAIL`。任一性质失败就报告联合失败，即使另一项未判定。两项都通过才报告联合通过。没有任何可行入口给出 `INVALID_INPUT`，其余未决情况给出 `UNKNOWN`。
+
+**反例验证。** 对每个保留的入口，将所有出口分别投影到共享变量上。未被 Require 引用的实参和 With 仍要固定。消元后仍有量词时，先用出口约束中出现的项作为见证，代回整个分支形成足够覆盖的区域。对候选入口，检查固定入口可行，再放开全部出口坐标。如果找到出口，把它的局部值代入原分支，一次排除一片已有出口的入口。最多细化三次后交给带量词的求解器。有未覆盖入口时，这项补充搜索最多 150 毫秒。超时保留未决。
+
+**覆盖方向。** 记 D⁻、D⁺ 为入口下界、上界，P⁻、P⁺ 为有出口的入口下界、上界。只有 D⁻ 去掉 P⁺ 后的入口可以确证无解，只有 D⁺ 去掉 P⁻ 后为空才可断言全域有解。遗漏出口时保留其必要守卫。有限展开用尽不会产生无出口结论。另有两条直接构造规则。
+
+- `subheap` 在原始声明上对每个前件分支寻找一个后件。纯条件已在前件中，空间原子按重数取子集。允许将返回值替换为同布局实参，限空间调用的完整参数位置。按原分离分解取出对应子堆即可。
+- `fixed_extension` 要求入口到出口共享的参数和位置全部固定。出口不读取入口局部见证或未命名的入口字节，因而一个合法出口可以用于这个绑定下所有可行入口堆。
+
+**证据。** 单项在 `contracts/<id>/` 下，联合查询在其 `total/` 和 `unique/` 下。无出口证据为 `candidate.smt2` 可满足和 `extensions.smt2` 不可满足。按原始投影或见证项排除反例时分别记录 `total`、`covered_by_terms`，有需要时还检查 `coverage.smt2`。直接构造规则分别记录 `bounds.relation.transport` 或 `extension.smt2` 的正见证。`core.eligible` 只描述原始路径准入，`bounds.relation.quantified_search` 单独标示是否向求解器提交了带量词的反例查询。
+
+[OutcomeCardinality.v](../paper/theory/OutcomeCardinality.v) 证明计数、上下界和两条直接构造规则。[QCPDomain.v](../paper/theory/QCPDomain.v) 连接作用域内的原始出口和量化反例。有限仿射子集上的重验及候选集覆盖可由已验证判定器检查。直接用消元结果判定以投影在可行入口上精确为前提。Auto 没有对每次 SMT 求解进行证明重建。[398 条联合实验](../regression/qcp-398/cardinality/README.md)包含可回放反例及对照。
+
+## 检查给定的出口
 
 [read.json](../examples/contracts/read.json) 展示了如何指定一对观测。假设初始内存有一个值为 7 的 int，提出返回 7 并把内容改成 8。
 
@@ -63,12 +101,12 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 - `entry=UNSAT` 给出 `INVALID_INPUT`。前置条件矛盾不能让负例通过。
 - `entry=SAT` 后，`relation=ADMITTED` 表示存在所求见证，`REJECTED` 表示所求关系不可满足。`expect` 默认是 `admit`，也可写 `reject`。满足预期给出 `PASS`，违背预期给出 `FAIL`。
 - 若语言结构或定义上下文使两侧均无法给出结论，或求解超时，给出 `UNKNOWN`，查看 `stage` 和 `reason`。无法解析的作业或前端错误由命令行报错。
-- 结果在 `report.json`。有解时查看 `witness`，找到差异时再看 `alternative`。字节按模型地址排序。每个查询在 `contracts/<id>/` 下保存前端输出和已生成的 `entry.smt2`、`relation.smt2`。
+- 结果在 `report.json`。有解时查看 `witness`，找到差异时再看 `alternative`。字节按模型地址排序。普通成员和差异查询在 `contracts/<id>/` 下保存前端输出和已生成的 `entry.smt2`、`relation.smt2`。
 - 所有声明结果都标记 `execution=NOT_RUN`。合约允许两种结果可能是有意的抽象。对实际代码的路径安全、内部断言、调用权限或可达性，使用执行测试。
 
 ## 为什么只展开一部分也能判定
 
-把一个完整入口记为 i，包括所有共享的实参、逻辑参数及入口的逻辑字节图。每个 i 可以有零个、一个或多个出口。Auto 对同一个关系提出三个存在性问题。
+把一个完整入口记为 i，包括所有共享的实参、逻辑参数及入口的逻辑字节图。每个 i 可以有零个、一个或多个出口。除上述全域存在性外，以下三个问题都是正向的存在性查询。
 
 1. 入口是否存在。
 2. 是否有一个入口和一个出口满足给定观测。

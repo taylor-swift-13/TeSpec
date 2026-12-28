@@ -158,7 +158,11 @@ def _bind(decl, given, env):
             v = z3.IntVal(given)
     elif ty in _SORTS:
         v = z3.FP("var::" + name, _SORTS[ty]())
-        if isinstance(given, str):
+        if given in ("NaN", "inf", "-inf"):
+            # Round-trip the semantic values printed by _value. These
+            # strings carry no assertion about representation payloads.
+            v = z3.FPVal(float(given), v.sort())
+        elif isinstance(given, str):
             # The executor serializes observed C returns as exact bit strings.
             # SMT floats merge all NaN payloads, so never promise one here.
             width = v.sort().ebits() + v.sort().sbits()
@@ -198,7 +202,7 @@ def _branch(item, shared):
     terms = [_term(t, env) for t in split_top(part["pure"], ";")]
     if not all(z3.is_bool(t) for t in terms):
         raise Unsupported("expected_float_proposition")
-    return z3.And(terms)
+    return z3.And(terms) if terms else z3.BoolVal(True)
 
 
 def _value(model, v):
@@ -291,7 +295,8 @@ def decide_float(contract, layout, case, outcome, record, output, budget):
                 seeds.append(z3.And(formula, *restrictions))
         return _bounded(formula, Bounds(budget), record, output, name, seeds=seeds)
 
-    entry = solve(z3.And(guards), "entry")
+    start = z3.And(guards)
+    entry = solve(start, "entry")
     record["entry"] = "SAT" if entry is not None else "UNSAT"
     if entry is None:
         record.update(status="INVALID_INPUT", reason="unsatisfiable_require")
@@ -311,6 +316,33 @@ def decide_float(contract, layout, case, outcome, record, output, budget):
     elif outcome.get("return") is not None:
         raise JobError("void function has no return value")
     post = [_branch(b, env) for b in contract["ensure"]]
+
+    def input_witness(model):
+        def values(group):
+            return {d["name"]: _value(model, env[d["symbol"]]) for d in contract[group]}
+
+        return {
+            "args": values("args"),
+            "values": values("with"),
+            "require_branch": next(
+                i
+                for i, x in enumerate(pre)
+                if z3.is_true(model.eval(x, model_completion=True))
+            ),
+            "initial_bytes": [],
+        }
+
+    if record.get("check") == "total":
+        from .contract_domain import Fiber, check_total
+
+        fiber = Fiber(
+            start,
+            free,
+            [z3.And(*guards, p) for p in post],
+            z3.BoolVal(False),
+            input_witness,
+        )
+        return check_total([fiber], z3.BoolVal(False), record, output, budget)
     guards.append(z3.Or(post))
     if vary:
         # Both runs share the same entry, including all With witnesses.
@@ -342,15 +374,9 @@ def decide_float(contract, layout, case, outcome, record, output, budget):
                     return i
             raise Unsupported("missing_float_model_branch")
 
-        def values(group):
-            return {d["name"]: _value(model, env[d["symbol"]]) for d in contract[group]}
-
         record["witness"] = {
-            "args": values("args"),
-            "values": values("with"),
-            "require_branch": branch(pre),
+            **input_witness(model),
             "ensure_branch": branch(post),
-            "initial_bytes": [],
             "final_bytes": [],
             "return_value": None if result is None else _value(model, result),
         }

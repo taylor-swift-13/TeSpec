@@ -96,19 +96,12 @@ Modular & 330 & 5 & 63 & 335 & 158\\
 \end{tabular}
 \end{table}
 
-Inline tests here check entry, safety, and return. Modular tests
-also check all boundaries. Table~\ref{tab:qcp} therefore reflects
-both the change of state representation and additional obligations.
-Auto decides 99.0\% of inline tests and 84.2\% of modular tests.
-Of the 63 open modular tests, 30 retain proof obligations, 14 lack
-read or call permissions, seven leave annotation variables unbound,
-and five lack a boundary frame. The remaining seven involve callbacks,
-missing invariants or an unsupported contract return type.
-
-In one failed postcondition the body writes three integers, as
-required, and leaves three links null. Each link still occupies
-four bytes. The postcondition accounts for the integers alone, so
-twelve bytes of owned storage remain unexplained.
+In Table~\ref{tab:qcp}, inline tests check entry, safety and return. Modular tests add
+boundaries. Among 63 open modular tests, 30 retain proof
+obligations, 14 lack permissions, seven leave variables unbound
+and five lack a frame. Seven involve callbacks, missing invariants
+or an unsupported return type. In one failed test the postcondition
+omits three null links, leaving twelve bytes unexplained.
 
 \subsection{How much of a declaration must we interpret?}
 \begin{table}[t]
@@ -140,12 +133,14 @@ without inputs. In 41 pairs only the
 sign of zero differed. We collapse NaN payloads. Of 44 open
 queries, 15 involved function-valued inputs.
 
-\paragraph{Checks against source annotations}
-For 39 pure integer declarations we read the annotations
-and the exported branches. \rocq{} checked the equivalence of all
-78 pairs of guards under arbitrary valuations. A separate integer query
-reproduced 13 pairs and 26 exclusions. It found no legal input
-without an output in these declarations.
+\paragraph{Deleting the last output}
+For 39 integer declarations, \rocq{} checked equivalence of 78
+source and exported guards. All 39 were total. We took an admitted
+input from each and conjoined a disequality to that tuple with
+the entire postcondition. A paired control added the complementary
+case back. Withholding the chosen inputs, \tespec{} recovered all
+39 exactly and established totality for all 39 controls. Sixteen
+declarations had multiple entry or exit branches.
 
 \paragraph{Contribution of predicate analysis}
 Without spatial summaries and pure dependencies, 324 queries
@@ -158,10 +153,13 @@ admitted two heads. At eight bytes per node a 20-byte heap remains
 impossible at any depth.
 
 \paragraph{Existence and uniqueness}
-With fixed inputs, 325 contracts admitted an outcome. Of these,
-105 admitted a pair, 212 allowed at most one outcome per complete
-entry and eight left uniqueness open. Another 30 excluded a pair
-while existence remained open.
+With no binding, 202 declarations admitted an outcome at every
+legal entry. Projection settled 182 and subheap reuse another 20.
+Of these 202, 115 determined the outcome and 87 allowed a choice.
+Four declarations had an empty output set at some entry. For 192
+the existence question remained open. With fixed bindings, 325
+admitted some transition, 323 covered every compatible entry
+and 212 determined an outcome at every such entry.
 
 \paragraph{Changing an observed result}
 Of 394 recorded outcomes, the checker admitted 317, rejected the
@@ -174,13 +172,10 @@ These changes exposed 27 contracts permitting multiple outcomes.
 Self-composition found all 27 and 78 others.
 
 \subsection{Which differences expose specification errors?}
-We reviewed the 163 pairs against available task descriptions,
-examples and client requirements. Repeating the experiment preserved all
-398 verdicts but changed 100 witness pairs. We resubmitted both
-outputs of every pair from both runs, fixing the arguments, logical
-values and byte maps. Of 652 proposals, 645 passed. Seven remained open because
-the interface cannot bind NaN payloads. We count declarations, including
-copies of the same exercise.
+The two searches yielded 163 and 105 pairs. We fixed each
+entry and submitted its two outcomes separately. All 536
+membership tests succeeded. We reviewed the 163 unconstrained
+pairs against task descriptions, examples and client requirements.
 
 We classified a missing result constraint as a defect when it
 admitted an answer contradicting a documented requirement. Six
@@ -201,18 +196,22 @@ covered only a limited property such as shape. Twelve needed an
 unstated client requirement. For example, requiring in-place
 sorting eliminated seven of eight outcomes across four declarations.
 
-\paragraph{An empty output set behind a valid pair}
-We also tested whether a legal call can return normally.
-For each of 91 floating-point parameters in 55 declarations we
-tried both zeros, both infinities and NaN, setting other arguments
-to positive zero. Of 455 probes, 285 failed the precondition and
-166 admitted an output. Four identity declarations admitted NaN
-but no return. Using the comparison in \qcp{}'s floating-point
-library, we proved in \rocq{} for both precisions that
-$\exists r.\,\mathsf{eq}(r,x)$ holds exactly when $x$ is
-not NaN. The same comparison permits both signs of zero.
-Thus the pair itself is legitimate. The missing case concerns
-a different input.
+\paragraph{A choice at zero and no result at NaN}
+All four missing outcomes arose in identity declarations.
+Numeric equality admits both signs of zero at zero. Substitution
+leaves $\mathsf{eq}(x,x)$, whose negation selects NaN. At that
+input the original comparison rejects every return value.
+We proved this characterization for both precisions in
+\qcp{}'s floating-point library.
+
+\paragraph{An oversized convex hull}
+Reviewing open queries exposed a shared predicate in six
+declarations. On input $[(0,0),(1,0),(1,1)]$ it permits replacing
+$(1,0)$ by $(2,0)$. The triangle still encloses every input point
+and doubles in area. Every input lies in the half-plane $x\le1$.
+The new vertex does not. We proved acceptance of both triangles
+in \rocq{} and checked the storage layouts separately. Requiring
+output vertices to come from the input excludes this example.
 
 \subsection{Which observations reduce to the finite fragment?}
 Table~\ref{tab:size} groups the 394 confirmed inputs by initial
@@ -244,23 +243,18 @@ obligations. Recovering the full set allowed twelve more finite
 checks to finish, ten positive and two negative.
 
 \paragraph{Costs and budgets}
-On macOS Arm64 we allowed two seconds per SMT query and
-20 seconds for \rocq{}. Each endpoint allowed 512 bytes,
-128 elements per list and 64 reductions with up to four choices
-per unknown length. For residual constraints we also tried small
-integer models and sequences of length at most eight. We reused
-entry checks and exit formulas across observations of one binding.
-With three workers, three batches including controls and mutations
-took 23.7--25.7 seconds. The review run took 31.5 seconds and
-preserved all 2,225 declaration verdicts.
-Fresh solvers reproduced 3,002 satisfiable and 907 unsatisfiable
-queries.
+On macOS Arm64, SMT calls had up to two seconds and \rocq{}
+calls 20 seconds. Quantified searches with omitted entries had
+150\,ms. We allowed 512 bytes per endpoint, 128 elements per
+list, 64 reductions and four choices per unknown length.
+With three workers, two runs of both cardinality tests over
+both sets of bindings took 19.5 and 35.1 seconds before replay. Replaying the earlier 2,225 declaration
+queries preserved every verdict.
 
-Paired executions used a 30-second limit. Fixed-input executions
-usually used six seconds. With five workers per strategy, inlining
-took 285 seconds and modular tests 831. We repeated seven pairs
-serially, raising three limits to 30 seconds. Two more modular tests
-completed, bringing the total to 335.
+Paired executions had 30 seconds per input. With a six-second
+default and five workers per strategy, fixed-input runs took
+285 seconds inline and 831 modular. Seven serial retries with
+three extended limits yielded two more modular decisions.
 
 \paragraph{Replaying the same obligations}
 Holding 796 batches fixed, we added local address identities

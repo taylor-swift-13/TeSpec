@@ -4,6 +4,12 @@
 
 每个原编号对应一个源文件、目标函数、原规约和一份固定输入。具名规约按原名称选择。224 条来自外部 sac 示例，174 条来自 [QCIP 示例](../../runtime/qcip/QCP_examples/)。原编号 359、360、361 的目标函数只有声明，已从现行清单移除。回归集与 [CN–QCP 主实验](../../benchmark/cn-qcp/README.md)分开统计。
 
+## 输出的存在性与唯一性
+
+[联合实验与复现命令](cardinality/README.md) · [398 条逐题结果](cardinality/results.csv) · [反例](cardinality/empty.json) · [凸包与容量复核](cardinality/review.md)
+
+不指定输入，202 条每个合法入口都有出口，4 条可构造无出口反例，192 条未决。固定参考绑定后分别为 323、0、75。两组中能确认恰好一个出口的分别为 115 和 212。旧版 2,225 项声明查询逐项一致。
+
 ## 2026-12-27 规约缺陷复核
 
 [复核报告与复现步骤](review/README.md) · [163 条逐项判断](review/pairs.csv) · [16 条算法规约的数学复核](algorithms.md)
