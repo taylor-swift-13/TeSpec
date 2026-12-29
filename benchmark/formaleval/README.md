@@ -4,7 +4,9 @@
 
 来源为 [FormalEval 7699d9d8](https://github.com/taylor-swift-13/FormalEval/tree/7699d9d863b64a90e4a24c465b9d21b068aab822)，其 QualifiedCProgramming 子模块为 `8ed089eb91746e14ab04ad99eb97e29effa4ecc6`。保留原始路径、UTF-8 字符位置、各段 SHA-256 和完整输入。复跑需要可读的外部检出及依赖。题面只读取 `raw/humaneval` 中参考实现标题之前的文本，题面摘要也仅覆盖该范围。
 
-[后续实验](finite/README.md)在同一批绑定上重跑 modular 和声明检查。下文保留原始版本，便于核对每一步的增量。
+[结构化关系实验](structured/README.md)复查了 147 道题的原始声明。364 个入口中判定 348 个，171 个指定答案中证实 117 个满足规约。
+
+[有限覆盖实验](finite/README.md)在同一批绑定上重跑 modular 和声明检查。下文保留原始版本，便于核对每一步的增量。
 
 ## 输入与对照
 

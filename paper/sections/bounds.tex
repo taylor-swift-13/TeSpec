@@ -114,21 +114,22 @@ different answers, either singleton or their union could describe
 the task.
 
 \paragraph{Checking a projected example}
-Collect predicate calls common to every branch whose arguments
-the query fixes. Resolve names in import order. Ask \rocq{} to
-prove the proposition or its negation. For a guard $G$, a
-finite list $L$ covering every $x$ with $G(x)$ suffices to
-check $\forall x.\,G(x)\Rightarrow P(x)$. We retain the guard
-at each point. Induction on lists and integer intervals gives
-the reduction, even with repeated points or dependent bounds.
-A required sequence factor also implies membership of each
-element.
+At a fixed binding, let $V_0=\mathbb{Z}$ and
+$V_{k+1}=\mathrm{List}(V_k)$. The rank comes from the
+declaration, so an empty child retains its type. Resolve names
+in import order and ask \rocq{} to prove or refute each common
+pure conjunct. For $\forall x.\,G(x)\Rightarrow P(x)$, a finite
+cover of $G$ suffices if each instance retains the guard.
+Covers include dependent intervals and every split of a list.
+Earlier closed facts can supply existential witnesses.
 
-Replace each proved conjunct by its truth value. For any local
-witnesses, all remaining guards and heap assertions agree.
-Existential projection and union over branches thus preserve
-membership. A proof using the stated return applies only at
-that return and cannot establish uniqueness.
+For a spatial call, the binding suggests a table of pointers
+and row contents. We check definitional equality with the
+library assertion before expanding the cells. The residual
+query still checks addresses, disjointness and the exact byte
+domain. Each replacement preserves truth for every remaining
+witness, hence also after projection and union. A proof at
+one return establishes membership only at that return.
 
 \subsection{Building common outcomes}
 \label{sec:covers}
@@ -152,8 +153,11 @@ For each entry clause $A$, infer guarded exits satisfying
 where $w$ binds local witnesses jointly. Check
 $A\Rightarrow\bigvee_j g_j$ on an overapproximation of $A$.
 Even for opaque $P$, guards $P(x)$ and $\neg P(x)$ cover
-all entries. Each branch must supply a representable result
-and heap. Subheap reuse consumes each required factor once.
+all entries. For finite returns, instantiate each candidate
+and replace equal products by a shared integer. Coverage
+for every valuation includes the one induced by each input.
+If coverage fails, we check the original formula.
+Subheap reuse consumes each required factor once.
 For common outcomes we also check transfer. An outcome
 chosen at $i$ must satisfy each $i'$ with $V(i)=V(i')$.
 Fixing every shared coordinate that the exit reads suffices.

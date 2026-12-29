@@ -22,6 +22,7 @@ from .contract_ir import Entry, Plan, compare, entry_witness, union, witness
 from .contract_ir import Path as ExitPath
 from .contract_quotient import Quotient
 from .contract_terms import Terms
+from .contract_values import Value
 from .errors import JobError
 from .finite_qcp_terms import reduce_term
 from .heap_encoding import (
@@ -264,11 +265,12 @@ def _bind(contract, case, bits):
             lists[symbol] = None
             if name in given:
                 seq = given[name]
-                if not isinstance(seq, list) or not all(type(x) is int for x in seq):
-                    raise JobError("integer list expected for " + name)
-                if len(seq) > 128:
+                if isinstance(seq, list) and len(seq) > 128:
                     raise Unsupported("list_budget")
-                lists[symbol] = list(map(str, seq))
+                try:
+                    lists[symbol] = [str(x.data) for x in Value.read(1, seq).data]
+                except ValueError as exc:
+                    raise JobError("integer list expected for " + name) from exc
             continue
         if _type(decl) != "Z":
             raise Unsupported("unsupported_binding_type:" + decl["type"])
@@ -1092,10 +1094,10 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         }
     )
     output.mkdir(parents=True, exist_ok=True)
-    text = core.source_with_local_includes(
+    combined = core.source_with_local_includes(
         source, config.include_dirs, primary_source=text
     )
-    imports = core._source_coq_imports(text)
+    imports = core._source_coq_imports(combined)
     cache = {}
     entries = {}
     results = []

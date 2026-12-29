@@ -11,16 +11,22 @@ import re
 from pathlib import Path
 
 from .contract_branch import checked_branch
+from .contract_values import Value, environment
 from .predicate_imports import _commands
 
 SUPPORT = Path(__file__).resolve().parents[1] / "runtime/tespec/GroundIntervals.v"
+
+
+RELATIONS = SUPPORT.with_name("GroundRelations.v")
 
 
 def terms(raw):
     bodies = {}
     constants = {}
     for cmd in _commands(raw):
-        m = re.fullmatch(r"Definition\s+(\w+)\b(.*?)\s*:=\s*(.*)", cmd, re.DOTALL)
+        m = re.fullmatch(
+            r"(?:Definition|Fixpoint)\s+(\w+)\b(.*?)\s*:=\s*(.*)", cmd, re.DOTALL
+        )
         if not m:
             continue
         if re.fullmatch(r"\s*:\s*list\s+Z", m[2]) and re.fullmatch(
@@ -42,13 +48,13 @@ def visible_terms(sources):
     reserved = set(
         re.findall(
             r"^\s*(?:Definition|Fixpoint|Lemma|Theorem)\s+(\w+)",
-            SUPPORT.read_text(),
+            SUPPORT.read_text() + RELATIONS.read_text(),
             re.MULTILINE,
         )
     )
     definitions, hints = {}, {}
     for name, data in sources.items():
-        if not re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII):
+        if not all(re.fullmatch(r"[A-Za-z_]\w*", n, re.ASCII) for n in name.split(".")):
             raise ValueError("unsupported local module")
         defs, constants = terms(data)
         definitions.update(defs)
@@ -66,10 +72,11 @@ def literal(x):
     return str(x) if x >= 0 else f"({x})"
 
 
-def atoms(c, point, defs, constants):
+def atoms(c, point, defs, constants, *, ranked=False):
     b = point.get("bind")
     if not b:
         return
+    typed = environment(c, point) if ranked else {}
     env = {
         a["symbol"]: b["args"][a["name"]] for a in c["args"] if "*" not in a["ctype"]
     }
@@ -89,6 +96,7 @@ def atoms(c, point, defs, constants):
             ):
                 continue
             env[c["result"]] = int(point["expected"])
+            typed[c["result"]] = Value.read(0, env[c["result"]])
         common = (
             set.intersection(*(set(checked_branch(br).facts) for br in c[side]))
             if c[side]
@@ -105,7 +113,8 @@ def atoms(c, point, defs, constants):
                 continue
             vals = [env[x] for x in var]
             try:
-                prop = " ".join([m[1], *map(literal, vals)])
+                args = [typed[x].rocq() for x in var] if ranked else map(literal, vals)
+                prop = " ".join([m[1], *args])
             except ValueError:
                 continue
             # A missing element of a syntactic factor is only a hint. The
@@ -146,6 +155,14 @@ Ltac by_reduction := vm_compute; intuition discriminate.
 
 def tactic(atom, sign):
     options = []
+    if sign == "CONVERT":
+        return "exact Coq.Init.Logic.eq_refl"
+    if sign == "REL":
+        return "solve [relation_closure]"
+    if sign == "JOIN":
+        return "solve [join_witnesses]"
+    if sign == "DENY":
+        return "solve [reject_interval]"
     if sign == "COVER":
         return (
             "unfold "
@@ -162,10 +179,20 @@ def tactic(atom, sign):
     return "first [" + " | ".join([*options, "by_reduction"]) + "]"
 
 
-def script(task, items, signs=None, *, closure=False):
-    chunks = [HEADER.replace("MODULE", task)]
+def script(task, items, signs=None, *, closure=False, relations=False, spatial=False):
+    header = HEADER.replace("MODULE", task)
+    if spatial:
+        header = (
+            "From SimpleC.SL Require Import Mem SeparationLogic.\n"
+            "From AUXLib Require Import ListLib.\nImport naive_C_Rules.\n" + header
+        )
+    chunks = [header]
     if signs is None or {"RANGE", "COVER"}.intersection(signs.values()):
         chunks.append("Require Import GroundIntervals.\n")
+    if relations:
+        chunks.append("Require Import GroundRelations.\n")
+    if relations and signs is None:
+        chunks.append("Goal True.")
     for i, a in enumerate(items):
         if signs is None:
             # Discovery does not emit evidence. Replay removes Abort and
@@ -173,23 +200,55 @@ def script(task, items, signs=None, *, closure=False):
             attempts = [("NO", "~"), ("YES", ""), ("RANGE", "")]
             if closure:
                 attempts.append(("COVER", ""))
-            choices = [
-                f'(assert (T : {prefix}({a["prop"]})) by (timeout 1 ({tactic(a, s)})); idtac "hit{i} {s}")'
-                for s, prefix in attempts
-            ]
+            if relations:
+                if "conversion" in a:
+                    attempts = [("CONVERT", "")]
+                else:
+                    if not a["relation"]:
+                        attempts = attempts[:2]
+                    attempts.insert(0, ("REL", ""))
+                    # A failed reduction and a refutation are distinct.
+                    attempts.insert(1, ("DENY", "~"))
+                    if a.get("dependencies"):
+                        attempts.insert(0, ("JOIN", ""))
+                    # Try a structural refutation or direct range cover
+                    # before unfolding an expensive recursive body.
+                    if a["hints"]:
+                        attempts.sort(key=lambda x: x[0] != "NO")
+                    elif a.get("universal"):
+                        attempts.sort(key=lambda x: x[0] != "RANGE")
+            name = f"T{i}" if relations else "T"
+            choices = []
+            for s, prefix in attempts:
+                seconds = 2 if s == "REL" else 1
+                clear = "clear; " if relations and s != "JOIN" else ""
+                choices.append(
+                    f'(assert ({name} : {prefix}({a["prop"]})) by ({clear}timeout {seconds} ({tactic(a, s)})); idtac "hit{i} {s}")'
+                )
+            choice = "  first [" + " | ".join(choices) + " | idtac ]."
             chunks.append(
-                "Goal True.\n  first [" + " | ".join(choices) + " | idtac ].\nAbort.\n"
+                choice if relations else "Goal True.\n" + choice + "\nAbort.\n"
             )
         elif i in signs:
             s = signs[i]
-            prefix = "~ " if s == "NO" else ""
+            prefix = "~ " if s in ("NO", "DENY") else ""
+            deps = ""
+            if s == "JOIN":
+                deps = "".join(
+                    f"pose proof observed_{j} as T{j}. "
+                    for j in sorted(signs)
+                    if j < i and signs[j] != "CONVERT"
+                )
+            audit = "" if s == "CONVERT" else f"Print Assumptions observed_{i}.\n"
             chunks.append(
-                f"Example observed_{i} : {prefix}({a['prop']}).\nProof. {tactic(a, s)}. Qed.\nPrint Assumptions observed_{i}.\n"
+                f"Example observed_{i} : {prefix}({a['prop']}).\nProof. {deps}{tactic(a, s)}. Qed.\n{audit}"
             )
+    if relations and signs is None:
+        chunks.append("Abort.")
     return "\n".join(chunks)
 
 
-def residual(contract, point, side, proofs):
+def residual(contract, point, side, proofs, *, definitions=None):
     """Replace proved ground conjuncts within a single frozen query.
 
     The caller supplies proofs already checked against the defining library.
@@ -217,8 +276,18 @@ def residual(contract, point, side, proofs):
     identities = {p["fact"].split("(")[0]: "" for p in relevant}
     current = {
         (t["side"], t["fact"]): t["prop"]
-        for t in atoms(contract, point, identities, {})
+        for t in atoms(contract, point, identities, {}, ranked=definitions is not None)
     }
+    if definitions is not None:
+        from .contract_ground_terms import observations
+
+        current.update(
+            {
+                (t["side"], t["fact"]): t["prop"]
+                for t in observations(contract, point, definitions)
+                if (t["side"], t["fact"]) not in current
+            }
+        )
     known = {}
     for p in relevant:
         key = (p["side"], p["fact"])
@@ -254,26 +323,45 @@ def residual(contract, point, side, proofs):
     return specialized, ({} if entry else {"return": int(point["expected"])})
 
 
-def prove(scope, items, folder, label, compile_file, *, closure=True):
+def prove(
+    scope,
+    items,
+    folder,
+    label,
+    compile_file,
+    *,
+    closure=True,
+    relations=False,
+    spatial=False,
+):
     """Discover tactics, then elaborate only successful statements from scratch.
 
     No log is an oracle. A discovery message can only nominate one of the
     fixed tactics. Replay fixes its original argument tuple and proposition.
     """
     probe = folder / ("Probe_" + label + ".v")
-    probe.write_text(script(scope, items, closure=closure))
+    flags = dict(relations=relations, spatial=spatial)
+    probe.write_text(script(scope, items, closure=closure, **flags))
     found = {
         int(i): s
         for i, s in re.findall(
-            r"^hit(\d+) (YES|NO|RANGE|COVER)$", compile_file(probe), re.MULTILINE
+            r"^hit(\d+) (YES|NO|RANGE|COVER|REL|CONVERT|JOIN|DENY)$",
+            compile_file(probe),
+            re.MULTILINE,
         )
     }
     if found:
         if not found.keys() <= set(range(len(items))):
             raise ValueError("unexpected ground goal")
         file = folder / ("Observe_" + label + ".v")
-        file.write_text(script(scope, items, found))
+        file.write_text(script(scope, items, found, **flags))
         text = compile_file(file)
-        if text.splitlines().count("Closed under the global context") != len(found):
+        if any(
+            (s == "CONVERT") != ("conversion" in items[i]) for i, s in found.items()
+        ):
+            raise ValueError("invalid conversion")
+        if text.splitlines().count("Closed under the global context") != sum(
+            s != "CONVERT" for s in found.values()
+        ):
             raise ValueError("assumptions")
-    return found
+    return {i: ("NO" if s == "DENY" else s) for i, s in found.items()}

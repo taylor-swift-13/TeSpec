@@ -1045,3 +1045,25 @@ Section Separation.
     now exists (pack i (choose i) h).
   Qed.
 End Separation.
+
+(* Instantiate the finite alternatives before naming repeated expressions.
+   An observation key denotes the same subterm throughout the disjunction.
+   The abstract valuation need not be realizable by an input. *)
+Section ObservationCover.
+  Context {X Y K V : Type}.
+  Variable values : list Y.
+  Variable accept : X -> Y -> Prop.
+  Variable eval_key : X -> K -> V.
+  Variable guard : X -> (K -> V) -> Y -> Prop.
+
+  Theorem observation_cover :
+    (forall x y, In y values -> guard x (eval_key x) y -> accept x y) ->
+    (forall x valuation, Exists (guard x valuation) values) ->
+    forall x, exists y, In y values /\ accept x y.
+  Proof.
+    intros sound cover x.
+    specialize (cover x (eval_key x)).
+    apply Exists_exists in cover as [y [member holds]].
+    exists y. split; [exact member | now apply sound].
+  Qed.
+End ObservationCover.

@@ -339,6 +339,45 @@ def lower(contract, rules, case=None):
         raise Unsupported("product_entry:" + str(exc)) from exc
 
 
+def _covers_outputs(instances):
+    """A cover over independent integer observations implies the original one.
+
+    Abstract only after instantiating every output. Equal products share
+    one observation across all branches. A model of this relaxation may
+    be spurious, so only unsatisfiability discharges the query.
+    """
+    import time
+    import z3
+
+    started = time.monotonic()
+    uncovered = z3.simplify(z3.Not(z3.Or(instances)))
+    products = []
+    pending, seen = [uncovered], set()
+    while pending:
+        t = pending.pop()
+        if t.get_id() in seen:
+            continue
+        seen.add(t.get_id())
+        if (
+            z3.is_int(t)
+            and z3.is_mul(t)
+            and sum(not z3.is_int_value(x) for x in t.children()) > 1
+        ):
+            products.append((t, z3.FreshInt("product")))
+        else:
+            pending.extend(t.children())
+    if products:
+        abstract = z3.Solver()
+        abstract.set(timeout=20)
+        abstract.add(z3.substitute(uncovered, *products))
+        if abstract.check() == z3.unsat:
+            return True
+    solver = z3.Solver()
+    solver.set(timeout=max(1, 150 - int(1000 * (time.monotonic() - started))))
+    solver.add(uncovered)
+    return solver.check() == z3.unsat
+
+
 def outcome(contract, rules, pre, post):
     """Check a finite set of representable result terms covers an entire relation.
 
@@ -424,12 +463,9 @@ def outcome(contract, rules, pre, post):
             )
         ]
         require(values, "unrepresentable_outputs")
-        solver = z3.Solver()
-        solver.set(timeout=150)
-        solver.add(
-            z3.Not(z3.Or([z3.substitute(formula, (ret, z3.IntVal(v))) for v in values]))
-        )
-        if solver.check() == z3.unsat:
+        if _covers_outputs(
+            [z3.substitute(formula, (ret, z3.IntVal(v))) for v in values]
+        ):
             return {
                 "rule": "finite_selector",
                 "relation": fn,

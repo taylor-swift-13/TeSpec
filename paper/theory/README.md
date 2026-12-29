@@ -23,12 +23,30 @@ applies the reduction to the original definitions at a fixed input.
 Finite lists cover membership guards even with duplicate elements. For
 separate bounds, each proposed interval must cover their conjunction.
 
+[GroundRelations.v](GroundRelations.v) adds six closed results. A value of
+rank zero is an integer. Each successor rank forms a list of values of the
+previous rank. The traversal theorem characterizes leaf tests, including
+empty branches. Separate equivalences cover strict intervals, natural
+indices, every split of a list and membership of pairs. Equality permits
+substitution into an observation at the same argument. The tactics also
+compose earlier proofs to instantiate existentials and construct explicit
+permutations. Kernel checking validates each successful application.
+The conversion of a spatial application to a qualified library predicate
+uses reflexivity in the library context. Its abstract layout parameters
+are distinct from the closed pure facts in the audit.
+
 [LoopImages.v](LoopImages.v) proves eight results about symbolic loop heads.
 Collect exits at every depth. If no further back edge is reachable, their
 union gives the full image. A symbolic overapproximation suffices to check
 all reachable states when the next layer is empty. The proof assumes
 coverage of the entry and each successor and treats safety obligations
 separately. It does not verify the C transition implementation.
+
+The `observation_cover` theorem in [OutcomeCardinality.v](OutcomeCardinality.v)
+justifies treating repeated expressions in a finite set of output guards as
+independent observations. Any real input supplies one such valuation.
+The translation must use the same key for the same expression throughout
+the disjunction. A failed abstract check gives no counterexample.
 
 [BehavioralTests.v](BehavioralTests.v) gives 42 results about required
 and permitted events. The laws cover guarded calls, universal permissions,
@@ -82,9 +100,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 787
-closed results across twenty-one modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 904. See the [build instructions](../README.md#build-and-checks)
+The [declaration audit](../scripts/check-decision-core.sh) checks 794
+closed results across twenty-two modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 911. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

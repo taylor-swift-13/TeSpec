@@ -18,6 +18,7 @@ from .auto_projection import _CELL
 from .contract_branch import parse_branch
 from .contract_inductive import environment
 from .contract_library import checked_layout
+from .contract_values import Value, rank_of
 from .finite_qcp_terms import numeral, prelude_terms, reduce_term
 from .heap_encoding import Unsupported
 
@@ -129,31 +130,19 @@ def _product_shape(contract, name):
 def _sequence(ty, value, leaves, contract, name, info):
     """Expand nested finite products while keeping every element independent."""
     require(prelude_terms.get(), "unverified_sequence_prelude")
-    depth = 0
-    while ty.startswith("list(") and ty.endswith(")"):
-        depth += 1
-        ty = ty[5:-1]
-    require(ty == "Z" and 1 <= depth <= 16, "unsupported_sequence_element")
+    depth = rank_of(ty)
+    require(depth, "unsupported_sequence_element")
+    if value is not None:
+        try:
+            return Value.read(depth, value).unpack()
+        except ValueError as exc:
+            raise Unsupported("invalid_nested_list") from exc
     shape = _product_shape(contract, name) if depth == 2 else None
-    if value is None and shape is None:
+    if shape is None:
         info["complete"] = False
         return []
-
-    def at(rank, item):
-        if rank == depth:
-            require(item is None or type(item) is int, "invalid_sequence_element")
-            return _new_leaf(leaves) if item is None else item
-        if item is None:
-            n = shape[rank]
-            require(n <= 128, "constructor_shape_budget")
-            return [at(rank + 1, None) for _ in range(n)]
-        require(
-            isinstance(item, list) and len(item) <= 128 and None not in item,
-            "invalid_nested_list",
-        )
-        return [at(rank + 1, v) for v in item]
-
-    return at(0, value)
+    require(max(shape) <= 128, "constructor_shape_budget")
+    return [[_new_leaf(leaves) for _ in range(shape[1])] for _ in range(shape[0])]
 
 
 def _literal(xs):
@@ -469,9 +458,19 @@ def _arm(item, tag, values, red, numbers, fixed):
     subst = {k: _literal(v) for k, v in values.items() if isinstance(v, list)}
     pure = [f"{_TAG} == {tag}"]
     inputs = values | fixed
+    # Inner bounds may depend on a parallel vector of sizes.
+    bounds = (
+        numbers
+        | subst
+        | {
+            k: _literal(v)
+            for k, v in fixed.items()
+            if isinstance(v, list) and all(type(x) is int for x in v)
+        }
+    )
     for fact in part.facts:
         pure.extend(
-            _forall(fact, numbers | subst)
+            _forall(fact, bounds)
             if fact.startswith("forall ")
             else [_rewrite(_predicate(fact, inputs, red), subst)]
         )

@@ -685,6 +685,7 @@ def source_with_local_includes(
     include_dirs: tuple[Path, ...] | list[Path] = (),
     *,
     primary_source: str | None = None,
+    ordered: bool = False,
 ) -> str:
     """Collect a source and recursively reachable quoted headers for analysis.
 
@@ -713,7 +714,8 @@ def source_with_local_includes(
         total_bytes += len(text.encode("utf-8", errors="replace"))
         if total_bytes > 16 * 1024 * 1024:
             raise JobError("local include analysis exceeded 16 MiB")
-        chunks.append(f"\n/* qcp-spectest source: {resolved} */\n{text}")
+        chunks.append(f"\n/* qcp-spectest source: {resolved} */\n" + ("" if ordered else text))
+        cursor = 0
 
         for match in _QUOTED_INCLUDE_RE.finditer(text):
             relative = Path(match.group("path"))
@@ -734,7 +736,12 @@ def source_with_local_includes(
             # Missing headers are left to QCP's own preprocessor.  They may be
             # system/provider headers irrelevant to With type inference.
             if included is not None:
+                if ordered:
+                    chunks.append(text[cursor:match.start()])
+                    cursor = match.end()
                 visit(included)
+        if ordered:
+            chunks.append(text[cursor:])
 
     visit(source_path, primary_source)
     return "\n".join(chunks)

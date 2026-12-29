@@ -366,7 +366,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 ## 基准与回归
 
-[与 Fulminate 的配对实验](benchmark/comparison/README.md)涵盖原有 45 组和新增的 [147 题 FormalEval](benchmark/formaleval/README.md)。[192 组索引](benchmark/comparison/tasks.csv)按组列出结果，分开统计 203 个可配对的函数目标和各自输入。新增任务还提供[仅使用声明的入口与答案检查和 modular 重跑](benchmark/formaleval/finite/README.md)。分别运行 `python3 -I -S tools/benchmark/comparison.py` 和 `python3 -I -S tools/benchmark/finite_study.py` 可离线核对原实验与扩展实验。
+[与 Fulminate 的配对实验](benchmark/comparison/README.md)涵盖原有 45 组和新增的 [147 题 FormalEval](benchmark/formaleval/README.md)。[192 组索引](benchmark/comparison/tasks.csv)按组列出结果，分开统计 203 个可配对的函数目标和各自输入。新增任务还提供[仅使用声明的入口与答案检查和 modular 重跑](benchmark/formaleval/finite/README.md)。[结构化值与递归关系复查](benchmark/formaleval/structured/README.md)在固定输入上判定 348 个入口，另有 16 个未决。分别运行 `python3 -I -S tools/benchmark/comparison.py` 和 `python3 -I -S tools/benchmark/finite_study.py` 可离线核对原实验与扩展实验。
 
 [Auto 全量重放对比](benchmark/results/auto.md)按不同 QCP 输入和策略计数。[CN–QCP 逐题结果](benchmark/README.md)按 45 个程序组列出出处、主程序验证和逐输入实测。可直接查阅 [289 个函数配对](benchmark/cn-qcp/pairs.csv)和 [1,561 个配对输入](benchmark/cn-qcp/cases.csv)。[配对说明](benchmark/cn-qcp/README.md)介绍如何核对来源、复现输入和比较两端结果。
 
