@@ -207,6 +207,17 @@ def declarations(body):
 
 
 def projection(body):
+    reference = json.loads((QCP / "references.json").read_bytes())
+    assert {(k,) for k in reference} == body.keys()
+    supplied = {k for k, x in reference.items() if "memory" in x["bind"]}
+    assert len(supplied) == 88
+    assert sum(reference[k]["bind"]["memory"] == [] for k in supplied) == 14
+    large = {
+        r["id"]
+        for r in body.values()
+        if r["inline_complete"] == "1" and int(r["initial_cells"]) >= 4
+    }
+    assert (len(large & supplied), len(large - supplied)) == (47, 45)
     data = index(rows(QCP / "projection.csv"), "id", "mode")
     assert len(data) == 796
     for m, decisions, expected in (

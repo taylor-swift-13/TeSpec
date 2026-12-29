@@ -10,8 +10,10 @@ decisions agreed. Returns alone never separated $E_1,E_2$.
 We next tested 224 declarations from C verifier examples
 and 174 from the \qcp{} distribution, spanning 367 file/function
 pairs in 122 files. For each declaration we compared a search
-with no binding to one with a fixed input. The fixed inputs
-supply owned memory in 88 cases.
+with no binding to one with a fixed input. In 88 inputs we
+specified the entire initial heap, including 14 empty heaps.
+For the rest we asked \tespec{} to construct it from the
+precondition and bindings.
 
 \subsection{How much of a declaration must we interpret?}
 \begin{table}[t]
@@ -149,8 +151,9 @@ others.
 
 Both searches found the same missing input. The task minimizes
 the largest sum over contiguous segments. For one segment the
-answer is the total. We searched up to 32 elements near precondition constants
-and recovered the example in the introduction. The declaration admits
+answer is the total. We chose the array sum as a sampling
+heuristic. Searching up to 32 elements near precondition
+constants recovered the example in the introduction. The declaration admits
 a unique common outcome on its domain. Using the original
 partition relation, we proved in \rocq{} that the cap excludes
 this input and no shorter one for any legal segment count.
@@ -331,8 +334,9 @@ One postcondition omitted three null links, leaving twelve
 bytes unexplained. Of 63 open modular tests, 30 retained proof
 obligations and 14 lacked permissions. Complete reductions
 accounted for 248 inline and 158 modular decisions. On the
-92 inputs with at least four cells these counts fell to 22
-and zero.
+92 entries with at least four cells after construction,
+these counts fell to 22 and zero. Of the 92 heaps, 47 were
+supplied and 45 constructed.
 
 \paragraph{Costs and budgets}
 On macOS Arm64, SMT calls had up to two seconds and \rocq{}
