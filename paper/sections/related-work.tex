@@ -2,28 +2,23 @@
 \label{sec:related-work}
 
 \paragraph{Specification testing}
-Runtime oracles~\cite{barr2015oracle} range from executable
-C annotations~\cite{signoles2017eacsl} to inferred footprints in
-SLICK~\cite{nguyen2008slick} and ownership checks in CN and
-Fulminate~\cite{pulte2023cn,banerjee2025fulminate}.
+Runtime oracles~\cite{barr2015oracle} check executable
+annotations~\cite{signoles2017eacsl} and inferred footprints
+in SLICK~\cite{nguyen2008slick}. Fulminate checks CN
+contracts using resource outputs as existential witnesses
+and bounded iteration~\cite{pulte2023cn,banerjee2025fulminate}.
+Our return query also admits witnesses absent from both heaps.
 COINS~\cite{yang2026coins} checks supplied pairs in \rocq{}.
-IronSpec~\cite{goldweber2024ironspec} uses proofs of expected
-properties and specification mutation to test those proofs.
-Waldrip and Mercer~\cite{waldrip2024integrity} check Dafny
-contracts for contradictions, vacuity and unconstrained outputs.
-Our common-outcome test can fail even when every logical input
-determines exactly one result. It compares the final resources
-as well as the result across bindings invisible to the function.
+IronSpec~\cite{goldweber2024ironspec} mutates specifications
+to test proofs of expected properties. Waldrip and
+Mercer~\cite{waldrip2024integrity} detect contradictions,
+vacuity and unconstrained outputs in Dafny.
 
 \paragraph{Realizability}
-Gacek et al.~\cite{gacek2015realizability} ask whether a
-component can keep meeting its guarantees for all inputs
-satisfying its assumptions. Choosing the same response on
-indistinguishable plays is a uniformity condition in
-games~\cite{maubert2013uniform}. Equation~\eqref{eq:realizable}
-is a one-step instance. The hidden information here consists
-of logical bindings. Each candidate response includes a heap,
-so a conflict can arise solely from ownership.
+Gacek et al.~\cite{gacek2015realizability} require a response
+to every admissible input. Equation~\eqref{eq:realizable}
+adds uniformity on indistinguishable plays~\cite{maubert2013uniform}.
+Two hidden bindings may conflict over ownership alone.
 
 \paragraph{Inductive predicates}
 Suter et al.~\cite{suter2011satisfiability} abstract unexplored
@@ -47,11 +42,9 @@ proof automation. We test the interface choices exposed by
 modular execution directly on declarations.
 
 \paragraph{Generating inputs}
-Property-based testing~\cite{claessen2000quickcheck,paraskevopoulou2015quickchick}
-and symbolic test generation~\cite{king1976symbolic,cadar2008klee}
-address the selection of examples. CSF builds inputs for heap-manipulating
-code~\cite{pham2019csf}. Bennet generates inputs satisfying CN
-preconditions~\cite{aamer2025bennet}, and Darcy adds SMT constraints
-to randomized generation~\cite{aamer2026workflow}. Such inputs can serve
-as starting points for tests that vary the outcome while holding the
-initial resources fixed.
+Property-based~\cite{claessen2000quickcheck,paraskevopoulou2015quickchick}
+and symbolic testing~\cite{king1976symbolic,cadar2008klee}
+supply starting points for varying outcomes. CSF generates
+heaps~\cite{pham2019csf}, Bennet satisfies CN
+preconditions~\cite{aamer2025bennet}, and Darcy adds SMT
+constraints~\cite{aamer2026workflow}.

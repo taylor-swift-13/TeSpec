@@ -42,13 +42,39 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 | `{"vary":"outcome"}` | 返回值或终态内存中是否至少有一项可能不同 |
 | `{"check":"total"}` | 每个合法入口是否至少有一个正常出口 |
 | `{"check":"unique"}` | 每个合法入口是否至多有一个可观察出口 |
+| `{"check":"unique_return","outcome":{"return":7}}` | 固定完整入口后，7 是否合法且为唯一返回值 |
 | `{"check":"function"}` | 同时检查以上两项，确认是否恰好一个 |
 | `{"check":"realizable"}` | 同一可见初态下，是否有一个所有逻辑绑定都接受的出口 |
 | `{"law":{"entry":true,"when":"arg.x == 3"}}` | 至少有一个符合指定条件的合法入口吗 |
 | `{"law":{"all":"result == arg.x"}}` | 所有选中入口的每个合法出口都满足要求吗 |
 | `{"law":{"some":"result == arg.x"}}` | 每个选中入口是否都至少有一个满足要求的出口 |
 
-所有查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
+除固定答案的唯一性检查外，查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
+
+### 固定答案后，能否返回其他值
+
+例如，要在上面的 `weak` 声明上检查返回值 7，可用下面的 bind。
+
+```json
+{
+  "id": "answer",
+  "args": {"p": 4096},
+  "values": {"v": 7},
+  "memory": [{"type": "int", "address": 4096, "value": 7}],
+  "check": "unique_return",
+  "outcome": {"return": 7},
+  "observe": "integer"
+}
+```
+
+`unique_return` 先确认指定返回值至少对应一个完整合法出口。这里 7 唯一，终态单元的内容仍可任意选择。默认 `integer` 比较原始整数。明确选择 `truth` 时按零和非零比较，并同时给出原始整数的结论。题目要求整数 0 或 1 时应使用 `integer`。两种观察都固定所有实参、With 和精确入口字节，空堆写 `memory: []`。支持有符号整数返回值，目前不接收全局对象、终态内存约束或同时指定 `law`、`expect`、`vary`。
+
+- `anchor_status` 和 `relation` 记录原答案的成员检查。指定答案已被排除或入口非法时，唯一性检查返回 `INVALID_INPUT`。无法建立合法出口时保留 `UNKNOWN`。
+- `image.integer` 和可选的 `image.truth` 分别记录 `UNIQUE`、`MULTIPLE` 或 `UNKNOWN`。顶层 `status` 对所选观察依次给出 `PASS`、`FAIL` 或 `UNKNOWN`。例如合法值 1 和 2 可以同时得到 `integer=MULTIPLE` 和 `truth=UNIQUE`。
+- 排除所有其他值有两种途径。逐个 Ensure 分支提取必要条件，保留分支的并集，在 Rocq 中证明所有返回值与已知答案的观察相等。或者在完整出口上检查 `law.all`，由约束求解器搜索不同观察。
+- 合法出口的证据在 `witness` 和 `alternative` 中。候选来自违反观察等式的模型、相邻整数和零与非零的代表。每个候选都重新检查原规约，允许重新选择终态和局部见证。穷尽这些候选本身不能证明唯一。
+
+[FormalEval 逐例结果](../benchmark/formaleval/uniqueness/README.md)展示了两种观察的区别。
 
 ### 固定输入上的数学定义
 
@@ -195,7 +221,7 @@ python3 -m spectest check examples/contracts/cardinality.json --output-dir .spec
 
 - 存在性反例满足 `∃i. D(i) ∧ ¬(∨ⱼ ∃o,w. Eⱼ(i,o,w))`。入口在否定外。只要有一个分支可以完成就排除这个反例。
 - 唯一性反例在同一 i 上选两份独立的出口和局部见证，要求两个 o 不同。存在性和唯一性可以在不同输入上同时失败。
-- `check` 和 `expect`、`vary`、`outcome` 互斥。查询的目标是找到**违反性质的见证**，因此 `relation=ADMITTED` 对应 `FAIL`。任一性质失败就报告联合失败，即使另一项未判定。两项都通过才报告联合通过。没有任何可行入口给出 `INVALID_INPUT`，其余未决情况给出 `UNKNOWN`。
+- 全域性质 `total`、`unique`、`function`、`realizable` 与 `expect`、`vary`、`outcome` 互斥。查询的目标是找到**违反性质的见证**，因此 `relation=ADMITTED` 对应 `FAIL`。任一性质失败就报告联合失败，即使另一项未判定。两项都通过才报告联合通过。没有任何可行入口给出 `INVALID_INPUT`，其余未决情况给出 `UNKNOWN`。
 
 **反例验证。** 对每个保留的入口，将所有出口分别投影到共享变量上。未被 Require 引用的实参和 With 仍要固定。消元后仍有量词时，先用出口约束中出现的项作为见证，代回整个分支形成足够覆盖的区域。对候选入口，检查固定入口可行，再放开全部出口坐标。如果找到出口，把它的局部值代入原分支，一次排除一片已有出口的入口。最多细化三次后交给带量词的求解器。有未覆盖入口时，这项补充搜索最多 150 毫秒。超时保留未决。
 

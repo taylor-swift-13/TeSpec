@@ -38,7 +38,7 @@ def category(r):
     return "budget" if k == "quantifier_expansion_budget" else "expression"
 
 
-def prepare(a):
+def prepare(a, *, alternate=True):
     from tools.benchmark.formaleval_qcp import build_index, prepare as export
 
     rows = build_index(a.root)
@@ -63,10 +63,11 @@ def prepare(a):
         str(a.jobs),
     ]
     subprocess.run(command, check=True)
-    subprocess.run([*command, "--alternate"], check=True)
+    if alternate:
+        subprocess.run([*command, "--alternate"], check=True)
 
 
-def compile_proofs(a, scripts):
+def compile_proofs(a, scripts, *, extra=()):
     """Independently recompile exactly the used modules, then check the graph."""
     from spectest import core
 
@@ -108,7 +109,7 @@ def compile_proofs(a, scripts):
                 path.name,
             )
 
-    for name in (*LIBRARIES, "OutputWitnesses.v"):
+    for name in (*LIBRARIES, "OutputWitnesses.v", *extra):
         compile_file(Path(shutil.copyfile(SUPPORT / name, out / name)))
     deps = TopologicalSorter(
         {

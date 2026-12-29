@@ -113,25 +113,30 @@ second interface alone cannot supply it. If two interfaces give
 different answers, either singleton or their union could describe
 the task.
 
-\paragraph{Checking a projected example}
-Fix the input, logical binding, footprint and return. Types
-give list ranks even for empty values. We ask \rocq{} to prove
-or refute each common pure conjunct. For $\exists x.\,G(x)\land
-P(x)$ one witness suffices. To exclude all witnesses, cover
-$G$ by a finite set and check $G(x)\Rightarrow\neg P(x)$
-at every point. For example, $d\mid n$ bounds $|d|$ by $|n|$
-when $n\ne0$. Two successive cuts cover every contiguous
-factor of a list. If a witness lists all solutions without
-repetition, filter a cover and remove duplicates. Every such
-list is a permutation of this one and has the same length.
+\paragraph{From one example to all returns}
+Fix an entry $i$ and a proposed integer $a$. To establish
+membership, prove closed conjuncts in \rocq{} and solve the
+residual constraints on witnesses, addresses and permissions.
+For $\exists x.\,G(x)\land P(x)$ one witness suffices.
+Refutation needs coverage. For example, $d\mid n$ bounds
+$|d|$ by $|n|$ when $n\ne0$. Two cuts enumerate every
+contiguous factor of a list. A proposed spatial conversion
+must equal the library assertion by definition.
 
-For $R(a,b)$, derive $R(a,z)$ with $z$ open, then check
-$z=b$. To exclude $b$ using $z\ne b$, prove functionality by
-induction on the derivation. Failed search leaves the goal open.
-A proposed array view must equal the library assertion by
-conversion. The residual query checks addresses, disjointness
-and exact byte coverage. Each replacement preserves truth for
-every remaining witness, hence also after projection and union.
+Once $a$ is legal, weaken each exit clause to a necessary
+condition on the return $z$. Let $P$ be their disjunction.
+For a client observation $h$, prove
+\[
+ P(a)\ \Longrightarrow\ \forall z.\ P(z)\Rightarrow h(z)=h(a).
+\]
+Every legal exit satisfies its clause's condition. Applying
+the implication to two exits gives equal observations even
+when their heaps and witnesses differ. Two maxima bound
+each other. Two duplicate-free lists of all solutions are
+permutations, hence have equal lengths. For an inductive
+relation we prove functionality by induction on a derivation.
+If the implication fails, a proposed $z$ must still extend to
+a full exit at $i$ before it can refute uniqueness.
 
 \subsection{Building common outcomes}
 \label{sec:covers}

@@ -19,6 +19,7 @@ SUPPORT = Path(__file__).resolve().parents[1] / "runtime/tespec/GroundIntervals.
 
 RELATIONS = SUPPORT.with_name("GroundRelations.v")
 WITNESSES = SUPPORT.with_name("OutputWitnesses.v")
+IMAGE = SUPPORT.with_name("ReturnImage.v")
 NEGATIVE = {"NO", "DENY", "REFUTE"}
 
 
@@ -161,6 +162,8 @@ Ltac by_reduction := vm_compute; intuition discriminate.
 
 def tactic(atom, sign):
     options = []
+    if sign == "IMAGE":
+        return "solve [ReturnImage.check_image]"
     if sign == "CONVERT":
         return "exact Coq.Init.Logic.eq_refl"
     if sign == "BUILD":
@@ -197,6 +200,8 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
             "From AUXLib Require Import ListLib.\nImport naive_C_Rules.\n" + header
         )
     chunks = [header]
+    if any(a.get("image") for a in items):
+        chunks.append("Require ReturnImage.\n")
     if signs is None or {"RANGE", "COVER"}.intersection(signs.values()):
         chunks.append("Require Import GroundIntervals.\n")
     if relations:
@@ -211,7 +216,9 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
             if closure:
                 attempts.append(("COVER", ""))
             if relations:
-                if "conversion" in a:
+                if a.get("image"):
+                    attempts = [("IMAGE", "")]
+                elif "conversion" in a:
                     attempts = [("CONVERT", "")]
                 else:
                     if not a["relation"]:
@@ -236,7 +243,7 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
             name = f"T{i}" if relations else "T"
             choices = []
             for s, prefix in attempts:
-                seconds = 2 if s in ("REL", "BUILD", "REFUTE") else 1
+                seconds = 2 if s in ("IMAGE", "REL", "BUILD", "REFUTE") else 1
                 clear = "clear; " if relations and s != "JOIN" else ""
                 choices.append(
                     f'(assert ({name} : {prefix}({a["prop"]})) by ({clear}timeout {seconds} ({tactic(a, s)})); idtac "hit{i} {s}")'
@@ -361,7 +368,7 @@ def prove(
     found = {
         int(i): s
         for i, s in re.findall(
-            r"^hit(\d+) (YES|NO|RANGE|COVER|REL|CONVERT|JOIN|DENY|BUILD|REFUTE)$",
+            r"^hit(\d+) (YES|NO|RANGE|COVER|REL|CONVERT|JOIN|DENY|BUILD|REFUTE|IMAGE)$",
             compile_file(probe),
             re.MULTILINE,
         )
@@ -369,6 +376,8 @@ def prove(
     if found:
         if not found.keys() <= set(range(len(items))):
             raise ValueError("unexpected ground goal")
+        if any((s == "IMAGE") != bool(items[i].get("image")) for i, s in found.items()):
+            raise ValueError("invalid image claim")
         file = folder / ("Observe_" + label + ".v")
         file.write_text(script(scope, items, found, **flags))
         text = compile_file(file)

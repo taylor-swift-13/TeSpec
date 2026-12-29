@@ -288,36 +288,45 @@ to 82. Repairing generated C after compilation failure
 brought this separate diagnostic run to 143 on 55 tasks.
 
 \paragraph{Where loop summaries matter}
-Of 367 inputs, inline checking accepted 62. Modular checking
-accepted 20 and lacked invariants on 126. With C tokens,
-contracts and inputs fixed, importing proof annotations
-resolved 20 of the 126. Exploring unannotated loops instead
-retained all baseline successes and gained 44, including
-all gains from annotations. Of the remaining 82, 56 left
-proof obligations, 16 lacked permissions, seven lacked an
-entry and three reached the bound.
+Inline accepted 62 of 367 inputs, modular 20. Of 126
+missing invariants, imported annotations resolved 20.
+With code, contracts and inputs fixed, loop exploration
+retained all successes and resolved 44, including those 20.
+The remaining 82 lacked proofs (56), permissions (16) or
+entries (7), or hit the bound (3).
 
 \paragraph{Testing the statements directly}
-Excluding three inputs with arrays of doubles left 364 entries.
-Without execution, Auto decided 30. At 20 seconds per
-declaration, closed proofs decided 249, ranked values and
-recursive evaluation 348, and witness synthesis 355. Eight
-open entries require an abstract string store and one a proof
-over all reachable states. Of seven exclusions, four examples
-use \texttt{\&\&} where the predicate requires \texttt{and},
-one violates a stated sign constraint and two supply a terminal
-zero beyond the footprint. Removing that byte admits both.
+Three examples used arrays of doubles. On the other 364
+entries, Auto alone decided 30, closed proofs 249, recursive
+evaluation 348 and witness synthesis 355. Eight need an
+abstract string store and one a reachability proof. Of seven
+exclusions, four examples use \texttt{\&\&} for \texttt{and},
+one violates a sign constraint and two supply an extra
+terminal zero. Removing that byte admits both.
 
-On 59 tasks the same three proof stages established membership
-for 94, 117 and all 171 stated scalar answers. We flipped each
-Boolean and incremented each integer at the same entry.
-The contracts excluded 167 substitutions immediately and one
-more on serial replay. Three shared a timeout. Each was
-excluded with its own 20-second budget. One substitution
-per input leaves uniqueness open.
+On 59 tasks the proof stages admitted 94, 117 and finally
+all 171 scalar answers. We proved 160 unique as integers.
+Eleven inputs across five tasks admit both 1 and 2. All
+73 Boolean examples fix $h(z)=(z\ne0)$. For primality
+at 101, comparing the result to 1 can reject a legal answer.
+
+\paragraph{What the oracle must compute}
+For 70 answers the projected relation refers to a quantified
+definition. Of 23 such tasks, 19 have CN ports and 18 of
+those define recursive logic functions. One task specifies
+the number of triples by quantifying over a complete,
+duplicate-free list. We prove its length invariant under
+permutation. The CN port computes the count with three
+recursive functions.
+
+For the eleven pairs we supplied constant returns to the
+matching CN contracts. On eight inputs Fulminate accepted
+1 and 2 and rejected 0. On three, generated C evaluated a
+recursive argument even at the base case. Expressing the
+guard as a conditional recovered all nine checks.
 
 \subsection{How does the choice of boundary affect coverage?}
-Of 398 fixed inputs, four required callback contracts.
+Four of 398 fixed inputs needed callback contracts.
 Inline checking accepted 388 and rejected six. With mandatory
 invariants, modular checking accepted 330 and rejected five.
 One postcondition omitted three null links, leaving twelve
@@ -327,21 +336,17 @@ least four cells, these counts fell to 22 and zero. We
 supplied 47 of those heaps and constructed 45.
 
 On rerun, finite exploration resolved two modular tests.
-Two earlier successes remained open under the original
-retry schedule. Rechecking every changed verdict or entry
-serially at its assigned budget recovered both, leaving
-61 open. Inline verdicts were unchanged after retries.
+Serial rechecks recovered two earlier successes, leaving
+61 open. Inline verdicts held after retries.
 
 \paragraph{Costs and budgets}
-On macOS Arm64 the default limits were two seconds for
-SMT, 20 for \rocq{} and 150\,ms for quantified searches
-with omitted entries. We allowed 512 bytes per endpoint,
-128 elements per list, 64 reductions and four choices per
-unknown length. Direct intersection allowed 32 bytes per
-graph and twelve bindings per conflict. All 398 declarations
-retained their verdicts after serial rechecks of timeouts
-and one discrepancy between totality queries.
-
-Paired runs allowed 30 seconds for execution alone and
-64 loop iterations or nested calls. One modular success
-on the CN examples remained open on rerun.
+On macOS Arm64 we allowed two seconds for SMT, 20 for
+\rocq{} and 150\,ms for quantified searches with omitted
+entries. Limits were 512 bytes per endpoint, 128 list
+elements, 64 reductions and four choices per unknown length.
+Direct intersection allowed 32 bytes per graph and twelve
+bindings per conflict. Serial rechecks of timeouts and a
+totality discrepancy confirmed all 398 declaration verdicts.
+Paired runs allowed 30 seconds for execution and 64 loop
+iterations or nested calls. One modular success on the CN
+examples remained open on rerun.

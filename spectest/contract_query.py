@@ -1080,6 +1080,11 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         or not all(isinstance(x, dict) for x in rows)
     ):
         raise JobError("binds must be a nonempty array of objects")
+    requested = rows
+    if any(r.get("check") == "unique_return" for r in rows):
+        from .contract_return_image import anchor_request, decide_images
+
+        rows = [anchor_request(r) for r in rows]
     bindings = core._job_bind_cases(
         {
             **job,
@@ -1206,6 +1211,11 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             output,
             budget,
             DEFAULT_ROCQ_TIMEOUT_MS if rocq_timeout_ms is None else rocq_timeout_ms,
+        )
+    if requested is not rows:
+        decide_images(
+            job, base, output, source, text, config, imports, cache, results,
+            budget, DEFAULT_ROCQ_TIMEOUT_MS if rocq_timeout_ms is None else rocq_timeout_ms,
         )
     counts = Counter(r["status"] for r in results)
     summary = {k: counts[k] for k in ("PASS", "FAIL", "INVALID_INPUT", "UNKNOWN")}

@@ -44,6 +44,15 @@ relation refutes an observation only after proving functionality. The
 induction proof is specific to the imported relation and is checked with
 each use. A depth limit bounds search and carries no semantic meaning.
 
+[ReturnImage.v](ReturnImage.v) adds eleven closed results. The first
+legal exit fixes the reference observation. Weakening each branch and
+retaining their union gives an upper bound on returns. Constancy on that
+bound implies uniqueness. A second full exit refutes uniqueness only
+when the observations differ. Absence from a candidate list proves
+exclusion only with coverage. The kernel checks each generated proposition.
+The link from printed QCP clauses to that proposition and the residual
+SMT judgments remain outside the kernel.
+
 [LoopImages.v](LoopImages.v) proves eight results about symbolic loop heads.
 Collect exits at every depth. If no further back edge is reachable, their
 union gives the full image. A symbolic overapproximation suffices to check
@@ -109,9 +118,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 835
-closed results across twenty-three modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 952. See the [build instructions](../README.md#build-and-checks)
+The [declaration audit](../scripts/check-decision-core.sh) checks 846
+closed results across twenty-four modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 963. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

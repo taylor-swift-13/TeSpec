@@ -56,8 +56,9 @@ common outcomes for 373 of 398 declarations. Sixteen admit
 calls with no normal outcome, four at NaN and twelve at the
 address limit. Six declarations across two tasks permit
 incorrect answers. Of 163 outcome pairs, 51 differ only in
-final storage. On FormalEval we decided 355 of 364 entries
-and established membership for all 171 stated scalar answers.
+final storage. On FormalEval all 171 stated scalar answers
+are unique at their inputs, yet eleven admit multiple C
+encodings of the same Boolean.
 We compared execution checks on 45 groups of CN examples
 and 110 programming tasks. On 209 inputs with matching
 function bodies, Fulminate detected a false postcondition on
@@ -74,18 +75,15 @@ Specification testing, symbolic execution, separation logic, proof checking
 \input{sections/discussion}
 \input{sections/related-work}
 \section{Conclusion}
-The eleven-element array exposes a loss at entry. A
-counterexample at return would miss it. Separating required
-calls from permitted outcomes lets us test both sides of a
-contract before execution and revisit them on a program.
+The partitioning example loses a required call. The primality
+example permits two encodings of one answer. Both properties
+can be tested before implementation and again on code.
 
 \section*{Data Availability}
-The materials include the paired examples, fixed inputs, individual
-outcomes, model evidence and \rocq{} proofs.
+We provide inputs, outcomes, models and \rocq{} proofs.
 \section*{Acknowledgment}
-We used OpenAI Codex~\cite{codex} to draft and revise text throughout
-the paper, prepare figures and tables, and assist with implementation
-and analysis.
+OpenAI Codex~\cite{codex} assisted with writing, figures,
+tables, implementation and analysis.
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 \end{document}

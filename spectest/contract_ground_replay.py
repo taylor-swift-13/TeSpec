@@ -13,6 +13,7 @@ import z3
 
 from . import core
 from .contract_ground_facts import (
+    IMAGE,
     RELATIONS,
     SUPPORT,
     WITNESSES,
@@ -48,6 +49,7 @@ def _context(source, config, imports):
             "GroundIntervals",
             "GroundRelations",
             "OutputWitnesses",
+            "ReturnImage",
             "Probe_Ground",
             "Observe_Ground",
         }:
@@ -88,7 +90,13 @@ _support_object = {}
 
 
 def _stage_support(work, module, support, compile_file):
-    key = (shutil.which("coqc"), SUPPORT.read_bytes(), RELATIONS.read_bytes(), support)
+    key = (
+        shutil.which("coqc"),
+        SUPPORT.read_bytes(),
+        RELATIONS.read_bytes(),
+        WITNESSES.read_bytes(),
+        support,
+    )
     path = work / module.name
     path.write_bytes(support)
     obj = path.with_suffix(".vo")
@@ -128,7 +136,8 @@ def _check(sources, imports, items, config, folder, deadline):
                     "-q",
                     *(
                         []
-                        if path.name in (SUPPORT.name, RELATIONS.name, WITNESSES.name)
+                        if path.name
+                        in (SUPPORT.name, RELATIONS.name, WITNESSES.name, IMAGE.name)
                         else flags
                     ),
                     path.name,
@@ -144,6 +153,11 @@ def _check(sources, imports, items, config, folder, deadline):
         _stage_support(work, SUPPORT, support, compile_file)
         _stage_support(work, RELATIONS, relations, compile_file)
         _stage_support(work, WITNESSES, witnesses, compile_file)
+        extra = {}
+        if any(a.get("image") for a in items):
+            image = IMAGE.read_bytes()
+            _stage_support(work, IMAGE, image, compile_file)
+            extra["image_sha256"] = hashlib.sha256(image).hexdigest()
         for module, data in sources.items():
             path = paths[module]
             path.write_bytes(data)
@@ -167,6 +181,7 @@ def _check(sources, imports, items, config, folder, deadline):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "Observe_Ground.v").write_bytes(text)
     return found, {
+        **extra,
         "proof_sha256": hashlib.sha256(text).hexdigest(),
         "witnesses_sha256": hashlib.sha256(witnesses).hexdigest(),
         "relations_sha256": hashlib.sha256(relations).hexdigest(),
@@ -233,6 +248,19 @@ def _batch(contract, candidates, defs, tokens):
     return obligations, uses
 
 
+def context(source, raw, config, imports, contract, name):
+    spec = core._find_function_spec(raw, contract["function"], name)
+    prefix = core.source_with_local_includes(
+        source, config.include_dirs, primary_source=raw[: spec.start], ordered=True
+    )
+    visible = core._source_coq_imports(prefix)
+    if not visible or set(visible) != set(imports):
+        raise ValueError("ambiguous import scope")
+    sources = _context(source, config, visible)
+    defs, tokens = visible_terms({m: sources[m] for m in visible})
+    return visible, sources, defs, tokens
+
+
 def replay(data, source, text, config, imports, pairs, output, budget, rocq_budget):
     """One proof batch per declaration. Rebuild each residual query independently."""
     from .contract_query import _request
@@ -245,18 +273,9 @@ def replay(data, source, text, config, imports, pairs, output, budget, rocq_budg
     contract = data["contract"]
     try:
         raw = text
-        spec = core._find_function_spec(
-            raw, contract["function"], candidates[0][1].spec
+        imports, sources, defs, tokens = context(
+            source, raw, config, imports, contract, candidates[0][1].spec
         )
-        prefix = core.source_with_local_includes(
-            source, config.include_dirs, primary_source=raw[: spec.start], ordered=True
-        )
-        visible = core._source_coq_imports(prefix)
-        if not visible or set(visible) != set(imports):
-            return
-        imports = visible
-        sources = _context(source, config, imports)
-        defs, tokens = visible_terms({m: sources[m] for m in imports})
         items, uses = _batch(contract, candidates, defs, tokens)
         if not items or len(items) > 256:
             return
