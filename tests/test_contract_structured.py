@@ -45,6 +45,14 @@ class StructuredTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 expression(t, {"x": "2"}, {"m": ""})
 
+    def test_diagnostic_remainder_preserves_sign_and_precedence(self):
+        self.assertEqual(
+            expression("(-v %% Zpow(2, i)) * 3", {"v": "5", "i": "2"}, {}),
+            "((Z.rem (- 5) (Z.pow 2 2)) * 3)",
+        )
+        with self.assertRaises(ValueError):
+            expression("v % 3", {"v": "5"}, {})
+
     def test_lexical_includes_do_not_leak_later_imports(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
@@ -152,3 +160,102 @@ class StructuredDeclarationTests(unittest.TestCase):
 
         rows = self.run_checks(code, bind("match", 5), bind("mismatch", 6))
         self.assertEqual([r["status"] for r in rows], ["PASS", "FAIL"])
+
+    @staticmethod
+    def answer(name, n, value):
+        return {"id": name, "args": {"n": n}, "outcome": {"return": value}}
+
+    def test_recursive_result_refutation_requires_uniqueness(self):
+        (self.root / "Paths.v").write_text("""
+          From Coq Require Import ZArith.
+          Local Open Scope Z_scope.
+          Inductive step : Z -> Z -> Prop :=
+          | halt n : n <= 0 -> step n 4
+          | next n k : 0 < n -> step (n-2) k -> step n (k+3).
+          Definition reached (n k : Z) := step n k.
+        """)
+        code = """/*@ Extern Coq (reached : Z -> Z -> Prop) */
+          /*@ Import Coq Require Import Paths */
+          int f(int n) /*@ Require emp Ensure reached(n, __return) && emp */;"""
+        rows = self.run_checks(
+            code,
+            self.answer("valid", 5, 13),
+            self.answer("other", 5, 14),
+        )
+        self.assertEqual([r["status"] for r in rows], ["PASS", "FAIL"])
+        for row, sign in zip(rows, ["YES", "NO"], strict=True):
+            receipt = row["ground_evidence"]
+            self.assertEqual(len(receipt["witnesses_sha256"]), 64)
+            self.assertEqual(receipt["claims"][0]["status"], sign)
+
+    def test_alternatives_and_empty_support(self):
+        (self.root / "Choice.v").write_text(r"""
+          From Coq Require Import ZArith List.
+          Import ListNotations.
+          Local Open Scope Z_scope.
+          Definition choose (n k : Z) : Prop :=
+            exists x, In x (if n <? 0 then [] else [n;n;n+1]) /\ k=x+x.
+        """)
+        code = """/*@ Extern Coq (choose : Z -> Z -> Prop) */
+          /*@ Import Coq Require Import Choice */
+          int f(int n) /*@ Require emp Ensure choose(n, __return) && emp */;"""
+        rows = self.run_checks(
+            code,
+            self.answer("first", 24, 48),
+            self.answer("second", 24, 50),
+            self.answer("outside", 24, 51),
+            self.answer("empty", -1, -2),
+        )
+        self.assertEqual([r["status"] for r in rows], ["PASS", "PASS", "FAIL", "FAIL"])
+
+    def test_missing_witness_is_not_a_refutation(self):
+        (self.root / "Hidden.v").write_text(r"""
+          From Coq Require Import ZArith.
+          Local Open Scope Z_scope.
+          Parameter undecided : Z -> Z -> Prop.
+          Definition possible (n k : Z) := exists x, undecided n x /\ k = x + 1.
+        """)
+        code = """/*@ Extern Coq (possible : Z -> Z -> Prop) */
+          /*@ Import Coq Require Import Hidden */
+          int f(int n) /*@ Require emp Ensure possible(n, __return) && emp */;"""
+        [row] = self.run_checks(code, self.answer("opaque", 3, 5))
+        self.assertEqual(row["status"], "UNKNOWN")
+        self.assertNotIn("ground_evidence", row)
+
+    def test_any_nonzero_dividend_can_supply_the_cover(self):
+        (self.root / "Guard.v").write_text("""
+          From Coq Require Import ZArith.
+          Local Open Scope Z_scope.
+          Definition guarded (n k : Z) :=
+            forall x, n mod x = 0 -> (-7) mod x = 0 -> x > 0 -> x <= k.
+        """)
+        code = """/*@ Extern Coq (guarded : Z -> Z -> Prop) */
+          /*@ Import Coq Require Import Guard */
+          int f(int n) /*@ Require emp Ensure guarded(n, __return) && emp */;"""
+        rows = self.run_checks(
+            code,
+            self.answer("zero", 0, 7),
+            self.answer("lower", 0, 4),
+            self.answer("negative", -3, 1),
+        )
+        self.assertEqual([r["status"] for r in rows], ["PASS", "FAIL", "PASS"])
+
+    def test_unordered_extension_must_cover_the_guard(self):
+        (self.root / "Area.v").write_text(r"""
+          From Coq Require Import List ZArith.
+          Definition area (n k : Z) :=
+            exists points : list (nat * nat),
+              (forall t, In t points -> let '(i,j) := t in i+j < Z.to_nat n) /\
+              (forall i j, i+j < Z.to_nat n -> In (i,j) points) /\
+              NoDup points /\ Z.to_nat k = length points.
+        """)
+        code = """/*@ Extern Coq (area : Z -> Z -> Prop) */
+          /*@ Import Coq Require Import Area */
+          int f(int n) /*@ Require emp Ensure area(n, __return) && emp */;"""
+        rows = self.run_checks(
+            code,
+            self.answer("area", 3, 6),
+            self.answer("bigger", 3, 7),
+            self.answer("empty", 0, 0),
+        )
+        self.assertEqual([r["status"] for r in rows], ["PASS", "FAIL", "PASS"])

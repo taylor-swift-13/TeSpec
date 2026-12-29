@@ -20,18 +20,23 @@ def work(arg):
     return run_job(job, out)
 
 
-def bindings(points, cohort):
+def bindings(points, cohort, *, alternate=False):
     mapping = {}
     for point in points:
         if "bind" not in point:
             continue
         key = point["id"]
-        mapping[key] = point["bind"] | {"law": {"entry": True}}
+        if not alternate:
+            mapping[key] = point["bind"] | {"law": {"entry": True}}
         if (key, "ensure") in cohort:
             name = key + "_answer"
+            v = point["expected"]
+            if alternate:
+                # A different candidate probes exclusion, not necessarily a defect.
+                v = int(not v) if isinstance(v, bool) else v + 1
             mapping[name] = point["bind"] | {
                 "id": name,
-                "outcome": {"return": int(point["expected"])},
+                "outcome": {"return": int(v)},
             }
     return list(mapping.values())
 
@@ -57,7 +62,9 @@ def main():
     p.add_argument("--binary", type=Path, required=True)
     p.add_argument("--runtime", type=Path, required=True)
     p.add_argument("--jobs", type=int, default=2)
+    p.add_argument("--alternate", action="store_true")
     a = p.parse_args()
+    folder = a.batch / "alternate" if a.alternate else a.batch
     base = a.batch / "qcp"
     cohort = read(a.batch / "finite/queries.jsonl")
     tasks = []
@@ -66,19 +73,21 @@ def main():
         contract = load(base / k / "source/contracts/unbound/frontend.json")["contract"]
         points = proposed(a.root, row, contract)
         queries = unique([r for r in cohort if r["task"] == k], "id", "side")
-        requests = bindings(points, queries)
+        if a.alternate:
+            queries = {key: r for key, r in queries.items() if key[1] == "ensure"}
+        requests = bindings(points, queries, alternate=a.alternate)
         check(len(requests) == len(queries), k)
         if requests:
             job = qcp_job(a.root, row, a.binary, a.runtime)
             job.update(query="contract", binds=requests)
-            tasks.append((job, a.batch / "public" / k))
+            tasks.append((job, folder / "public" / k))
     counts = Counter()
     with ProcessPoolExecutor(a.jobs) as pool:
         for results in pool.map(work, tasks):
             for r in results:
                 counts["require" if "law" in r else "ensure", r["status"]] += 1
     print(counts)
-    retry(a.batch)
+    retry(folder)
 
 
 if __name__ == "__main__":

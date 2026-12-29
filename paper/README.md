@@ -51,6 +51,8 @@ ten additional results about the split-array domain in the original library.
   goals. [GroundRelations.v](theory/GroundRelations.v) gives the ranked
   traversal and finite covers used by the [structured declaration
   study](../benchmark/formaleval/structured/README.md).
+  [OutputWitnesses.v](theory/OutputWitnesses.v) proves the witness and
+  exclusion rules for the [paired answer study](../benchmark/formaleval/outputs/README.md).
   [ExpectationSources.v](theory/ExpectationSources.v) proves preservation
   of the query at the fixed binding.
 - The [398 execution results](../regression/qcp-398/results.csv) use frozen inputs.
@@ -162,8 +164,8 @@ bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to build twenty-two modules,
-run the examples and check 794 closed results. Passing a declaration
+witness differences. The second uses Coq 8.20 to build twenty-three modules,
+run the examples and check 835 closed results. Passing a declaration
 batch directory as its argument also checks 78 guard equivalences
 and 39 instances of the scalar theorem generated from both source and
 exported syntax. Use `bash paper/scripts/check-float-domain.sh /path/to/qcip`
@@ -175,7 +177,7 @@ checks source digests and recompiles the providers in a temporary copy.
 Of 25 referenced laws, 17 are closed. The other eight import integer
 trichotomy through a module parameter. Its type has a separate closed
 proof. One deletion lemma also uses classical excluded middle. These
-external laws are counted separately from the 911 closed project results.
+external laws are counted separately from the 952 closed project results.
 Run `bash paper/scripts/check-slice-review.sh /path/to/qcip` to check
 eight additional closed results about the two substring examples.
 The scripts run `coqchk` and check the output of `Print Assumptions`. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.

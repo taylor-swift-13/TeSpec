@@ -23,6 +23,25 @@ def descriptor(src, spec):
 
 
 class SharedPlan(unittest.TestCase):
+    def test_alternate_changes_only_the_requested_return(self):
+        from tools.benchmark.formaleval_jobs import bindings
+
+        points = [
+            dict(
+                id=name,
+                expected=value,
+                bind=dict(id=name, args={"a": 3}, values={"xs": [5]}, memory=[]),
+            )
+            for name, value in [("a", True), ("b", 1), ("c", False), ("d", -1)]
+        ]
+        cohort = {(x["id"], "ensure") for x in points}
+        original = bindings(points, cohort)
+        changed = bindings(points, cohort, alternate=True)
+        self.assertEqual([r["outcome"]["return"] for r in changed], [0, 2, 1, 0])
+        for x, y in zip(original[1::2], changed, strict=True):
+            self.assertEqual(x | {"outcome": y["outcome"]}, y)
+            self.assertNotEqual(x["outcome"], y["outcome"])
+
     def test_argument_order_and_no_answer_leakage(self):
         row = {"qcp": {"signature": "int f ( char * s , int k )"}}
         e = {"args": {"k": 2, "s": "xy"}, "expected": 125}

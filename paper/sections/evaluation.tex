@@ -298,26 +298,23 @@ proof obligations, 16 lacked permissions, seven lacked an
 entry and three reached the bound.
 
 \paragraph{Testing the statements directly}
-Without running C, Auto decided 30 of 364 representable
-entries. Closed proofs in the target module raised this count
-to 89, integer intervals to 150, direct imports to 204 and
-finite covers to 257 with 65 seconds per compilation.
-With 20 seconds per declaration, the previous checker decided
-249 entries. Ranked values and recursive evaluation decided 348
-(341 admissions, seven exclusions). Of the 107 previously
-open entries, this resolved 25 of 30 blocked on function calls,
-26 of 28 on nested lists and 14 of 20 on imports.
-For 171 stated integer or Boolean answers, membership proofs
-rose from 94 to 117 under the same 20-second limit. The
-longer baseline established 98.
+Excluding three inputs with arrays of doubles left 364 entries.
+Without execution, Auto decided 30. At 20 seconds per
+declaration, closed proofs decided 249, ranked values and
+recursive evaluation 348, and witness synthesis 355. Eight
+open entries require an abstract string store and one a proof
+over all reachable states. Of seven exclusions, four examples
+use \texttt{\&\&} where the predicate requires \texttt{and},
+one violates a stated sign constraint and two supply a terminal
+zero beyond the footprint. Removing that byte admits both.
 
-The seven exclusions have three explanations. Four examples
-use \texttt{\&\&} where the predicate requires \texttt{and}.
-A fifth supplies negative integers despite an explicit
-nonnegativity requirement. In the remaining two, a byte
-count excludes the terminal zero. The input projection
-included it. Removing just this byte from the observed
-footprint admitted both entries.
+On 59 tasks the same three proof stages established membership
+for 94, 117 and all 171 stated scalar answers. We flipped each
+Boolean and incremented each integer at the same entry.
+The contracts excluded 167 substitutions immediately and one
+more on serial replay. Three shared a timeout. Each was
+excluded with its own 20-second budget. One substitution
+per input leaves uniqueness open.
 
 \subsection{How does the choice of boundary affect coverage?}
 Of 398 fixed inputs, four required callback contracts.

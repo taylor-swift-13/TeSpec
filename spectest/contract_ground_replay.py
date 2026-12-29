@@ -15,6 +15,7 @@ from . import core
 from .contract_ground_facts import (
     RELATIONS,
     SUPPORT,
+    WITNESSES,
     atoms,
     prove,
     residual,
@@ -46,6 +47,7 @@ def _context(source, config, imports):
         if not all(NAME.fullmatch(k) for k in name.split(".")) or name in {
             "GroundIntervals",
             "GroundRelations",
+            "OutputWitnesses",
             "Probe_Ground",
             "Observe_Ground",
         }:
@@ -86,7 +88,7 @@ _support_object = {}
 
 
 def _stage_support(work, module, support, compile_file):
-    key = (shutil.which("coqc"), SUPPORT.read_bytes(), support)
+    key = (shutil.which("coqc"), SUPPORT.read_bytes(), RELATIONS.read_bytes(), support)
     path = work / module.name
     path.write_bytes(support)
     obj = path.with_suffix(".vo")
@@ -102,6 +104,7 @@ def _check(sources, imports, items, config, folder, deadline):
     flags = list(core._runtime_load_paths(config.qcip_root / "SeparationLogic"))
     support = SUPPORT.read_bytes()
     relations = RELATIONS.read_bytes()
+    witnesses = WITNESSES.read_bytes()
     with TemporaryDirectory() as tmp:
         work = Path(tmp)
         paths = {}
@@ -123,7 +126,11 @@ def _check(sources, imports, items, config, folder, deadline):
                 [
                     "coqc",
                     "-q",
-                    *([] if path.name in (SUPPORT.name, RELATIONS.name) else flags),
+                    *(
+                        []
+                        if path.name in (SUPPORT.name, RELATIONS.name, WITNESSES.name)
+                        else flags
+                    ),
                     path.name,
                 ],
                 cwd=path.parent,
@@ -136,6 +143,7 @@ def _check(sources, imports, items, config, folder, deadline):
 
         _stage_support(work, SUPPORT, support, compile_file)
         _stage_support(work, RELATIONS, relations, compile_file)
+        _stage_support(work, WITNESSES, witnesses, compile_file)
         for module, data in sources.items():
             path = paths[module]
             path.write_bytes(data)
@@ -160,6 +168,7 @@ def _check(sources, imports, items, config, folder, deadline):
         (folder / "Observe_Ground.v").write_bytes(text)
     return found, {
         "proof_sha256": hashlib.sha256(text).hexdigest(),
+        "witnesses_sha256": hashlib.sha256(witnesses).hexdigest(),
         "relations_sha256": hashlib.sha256(relations).hexdigest(),
         "support_sha256": hashlib.sha256(support).hexdigest(),
         "modules": {k: hashlib.sha256(v).hexdigest() for k, v in sources.items()},

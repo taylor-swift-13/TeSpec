@@ -11,6 +11,7 @@ import re
 from . import auto_definitions as defs, qcp_import as qcp
 from .contract_branch import checked_branch
 from .contract_values import Value, environment
+from .finite_qcp_terms import normalize_diagnostic_arithmetic
 from .heap_encoding import CONSTANTS, Unsupported, type_info
 
 _BINARY = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*"}
@@ -53,6 +54,11 @@ def expression(text, env, definitions):
             return f"({emit(n.left)} {_TEST[type(n.ops[0])]} {emit(n.comparators[0])})"
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and not n.keywords:
             name = n.func.id
+            if name in ("Zpow", "__fsm_qcp_rem"):
+                if name in definitions or len(n.args) != 2:
+                    raise ValueError("ambiguous diagnostic arithmetic")
+                op = "Z.pow" if name == "Zpow" else "Z.rem"
+                return f"({op} {emit(n.args[0])} {emit(n.args[1])})"
             if name in definitions or name in ("Zlength", "Znth"):
                 return "(" + " ".join([name, *map(emit, n.args)]) + ")"
         raise ValueError("open or unsupported expression")
@@ -69,8 +75,9 @@ def expression(text, env, definitions):
             l, r = [expression(t, env, definitions) for t in pair]
             return f"({l} {target} {r})"
     text = re.sub(r"\b(Zlength|Znth)\{(?:Z|list\(Z\s*\))\}", r"\1", text)
-    if not re.fullmatch(r"[\w ,()=<>!+*-]+", text, re.ASCII):
+    if not re.fullmatch(r"[\w ,()=<>!+*%-]+", text, re.ASCII):
         raise ValueError("unsupported syntax")
+    text = normalize_diagnostic_arithmetic(text)
     return emit(ast.parse(text, mode="eval").body)
 
 
@@ -93,8 +100,11 @@ def observations(contract, point, definitions):
             names = set(re.findall(r"\b\w+\b", fact))
             if side == "ensure" and contract["result"] not in names:
                 continue
-            if not names.intersection(definitions) and (
-                "->" not in fact or "forall" in names
+            if (
+                not names.intersection(definitions)
+                and "Zpow" not in names
+                and "%%" not in fact
+                and ("->" not in fact or "forall" in names)
             ):
                 continue
             try:
@@ -146,6 +156,15 @@ def _conversion(name, args, values, definitions, memory):
     terms = [v.rocq() for v in vs]
     call = " ".join([name, *terms])
     body = definitions.get(name, "")
+    # A module alias is a hint, not authority to import a heap predicate.
+    if (
+        name.endswith(".full")
+        and ranks == [0, 0, 1]
+        and body.endswith(".full")
+        and body[:-5] in qcp.ARRAYS
+    ):
+        target = " ".join([_ROOT + body, *terms])
+        yield call, target, f"{body} ({', '.join(args)})"
     if name.endswith("PtrArray2.full") and ranks == [0, 0, 2]:
         if name.removesuffix("PtrArray2.full") + "Array" in qcp.ARRAYS:
             yield call, _ROOT + call, None

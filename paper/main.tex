@@ -42,32 +42,26 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-Checking a function on every call allowed by its contract
-can miss inputs required by the task. We found such
-a contract for array partitioning. Eleven elements suffice to
-expose the discrepancy, and we proved that no shorter array can.
+A verified function can exclude calls required by its task.
+For an array partitioning contract we found such a call on
+eleven elements and proved that no shorter array suffices.
 
-We present \tespec{}, a tool for testing separation-logic
-contracts for C. It groups legal entries by arguments and
-initial storage. An implementation that must return needs a
-common outcome for all logical bindings in each group. We
-construct entries from recursive clauses, prove coverage of
-exits by induction and test the resulting behavior against
-independent mathematical relations and examples.
-On 398 declarations without inputs or code, \tespec{} established
-common outcomes for 373. In 16 others it found a legal
-entry with no normal outcome, four at NaN and twelve at the
-address limit. Six declarations
-across two tasks permitted incorrect answers alongside the
-required ones.
-Of 163 pairs of outcomes, 51 differed only in final storage.
-On 364 inputs from a second corpus, specializing recursive
-relations increased entry decisions from 257 to 348.
-We also compared execution checks with Fulminate on 45
-groups of CN examples and 110 further programming tasks. On the latter,
-of 209 inputs with matching function bodies, Fulminate detected
-an injected false postcondition on 47, modular checking on 43
-and inline checking on 42.
+\tespec{} tests separation-logic contracts for C. On the same
+arguments and initial storage, a terminating implementation
+must satisfy all logical bindings with one outcome. We
+construct entries from recursive clauses, prove exit coverage
+by induction and test outcomes against independent models
+and examples. Without code or inputs, \tespec{} established
+common outcomes for 373 of 398 declarations. Sixteen admit
+calls with no normal outcome, four at NaN and twelve at the
+address limit. Six declarations across two tasks permit
+incorrect answers. Of 163 outcome pairs, 51 differ only in
+final storage. On FormalEval we decided 355 of 364 entries
+and established membership for all 171 stated scalar answers.
+We compared execution checks on 45 groups of CN examples
+and 110 programming tasks. On 209 inputs with matching
+function bodies, Fulminate detected a false postcondition on
+47, modular checking on 43 and inline checking on 42.
 \end{abstract}
 \begin{IEEEkeywords}
 Specification testing, symbolic execution, separation logic, proof checking

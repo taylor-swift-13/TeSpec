@@ -18,12 +18,18 @@ SUPPORT = Path(__file__).resolve().parents[1] / "runtime/tespec/GroundIntervals.
 
 
 RELATIONS = SUPPORT.with_name("GroundRelations.v")
+WITNESSES = SUPPORT.with_name("OutputWitnesses.v")
+NEGATIVE = {"NO", "DENY", "REFUTE"}
 
 
 def terms(raw):
     bodies = {}
     constants = {}
     for cmd in _commands(raw):
+        alias = re.fullmatch(r"Module\s+(\w+)\s*:=\s*(\w+)", cmd)
+        if alias:
+            bodies[alias[1] + ".full"] = alias[2] + ".full"
+            continue
         m = re.fullmatch(
             r"(?:Definition|Fixpoint)\s+(\w+)\b(.*?)\s*:=\s*(.*)", cmd, re.DOTALL
         )
@@ -48,7 +54,7 @@ def visible_terms(sources):
     reserved = set(
         re.findall(
             r"^\s*(?:Definition|Fixpoint|Lemma|Theorem)\s+(\w+)",
-            SUPPORT.read_text() + RELATIONS.read_text(),
+            SUPPORT.read_text() + RELATIONS.read_text() + WITNESSES.read_text(),
             re.MULTILINE,
         )
     )
@@ -157,6 +163,10 @@ def tactic(atom, sign):
     options = []
     if sign == "CONVERT":
         return "exact Coq.Init.Logic.eq_refl"
+    if sign == "BUILD":
+        return "solve [prove_observation]"
+    if sign == "REFUTE":
+        return "solve [deny_observation]"
     if sign == "REL":
         return "solve [relation_closure]"
     if sign == "JOIN":
@@ -190,7 +200,7 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
     if signs is None or {"RANGE", "COVER"}.intersection(signs.values()):
         chunks.append("Require Import GroundIntervals.\n")
     if relations:
-        chunks.append("Require Import GroundRelations.\n")
+        chunks.append("Require Import GroundRelations OutputWitnesses.\n")
     if relations and signs is None:
         chunks.append("Goal True.")
     for i, a in enumerate(items):
@@ -209,6 +219,12 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
                     attempts.insert(0, ("REL", ""))
                     # A failed reduction and a refutation are distinct.
                     attempts.insert(1, ("DENY", "~"))
+                    # Signed search proves the full statement in either direction.
+                    signed = [("BUILD", ""), ("REFUTE", "~")]
+                    if a["side"] == "ensure":
+                        attempts = signed + attempts
+                    else:
+                        attempts.extend(signed)
                     if a.get("dependencies"):
                         attempts.insert(0, ("JOIN", ""))
                     # Try a structural refutation or direct range cover
@@ -220,7 +236,7 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
             name = f"T{i}" if relations else "T"
             choices = []
             for s, prefix in attempts:
-                seconds = 2 if s == "REL" else 1
+                seconds = 2 if s in ("REL", "BUILD", "REFUTE") else 1
                 clear = "clear; " if relations and s != "JOIN" else ""
                 choices.append(
                     f'(assert ({name} : {prefix}({a["prop"]})) by ({clear}timeout {seconds} ({tactic(a, s)})); idtac "hit{i} {s}")'
@@ -231,7 +247,7 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
             )
         elif i in signs:
             s = signs[i]
-            prefix = "~ " if s in ("NO", "DENY") else ""
+            prefix = "~ " if s in NEGATIVE else ""
             deps = ""
             if s == "JOIN":
                 deps = "".join(
@@ -345,7 +361,7 @@ def prove(
     found = {
         int(i): s
         for i, s in re.findall(
-            r"^hit(\d+) (YES|NO|RANGE|COVER|REL|CONVERT|JOIN|DENY)$",
+            r"^hit(\d+) (YES|NO|RANGE|COVER|REL|CONVERT|JOIN|DENY|BUILD|REFUTE)$",
             compile_file(probe),
             re.MULTILINE,
         )
@@ -364,4 +380,4 @@ def prove(
             s != "CONVERT" for s in found.values()
         ):
             raise ValueError("assumptions")
-    return {i: ("NO" if s == "DENY" else s) for i, s in found.items()}
+    return {i: ("NO" if s in NEGATIVE else s) for i, s in found.items()}

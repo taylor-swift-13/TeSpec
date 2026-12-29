@@ -35,6 +35,15 @@ The conversion of a spatial application to a qualified library predicate
 uses reflexivity in the library context. Its abstract layout parameters
 are distinct from the closed pure facts in the audit.
 
+[OutputWitnesses.v](OutputWitnesses.v) adds 41 closed results for
+constructing and excluding witnesses. Finite support can come from
+membership, successive list cuts, an arithmetic guard or a product of
+finite domains. The cover must contain every solution before a filtered
+enumeration can establish cardinality. A different answer to an indexed
+relation refutes an observation only after proving functionality. The
+induction proof is specific to the imported relation and is checked with
+each use. A depth limit bounds search and carries no semantic meaning.
+
 [LoopImages.v](LoopImages.v) proves eight results about symbolic loop heads.
 Collect exits at every depth. If no further back edge is reachable, their
 union gives the full image. A symbolic overapproximation suffices to check
@@ -100,9 +109,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 794
-closed results across twenty-two modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 911. See the [build instructions](../README.md#build-and-checks)
+The [declaration audit](../scripts/check-decision-core.sh) checks 835
+closed results across twenty-three modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 952. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

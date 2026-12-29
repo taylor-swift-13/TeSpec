@@ -114,22 +114,24 @@ different answers, either singleton or their union could describe
 the task.
 
 \paragraph{Checking a projected example}
-At a fixed binding, let $V_0=\mathbb{Z}$ and
-$V_{k+1}=\mathrm{List}(V_k)$. The rank comes from the
-declaration, so an empty child retains its type. Resolve names
-in import order and ask \rocq{} to prove or refute each common
-pure conjunct. For $\forall x.\,G(x)\Rightarrow P(x)$, a finite
-cover of $G$ suffices if each instance retains the guard.
-Covers include dependent intervals and every split of a list.
-Earlier closed facts can supply existential witnesses.
+Fix the input, logical binding, footprint and return. Types
+give list ranks even for empty values. We ask \rocq{} to prove
+or refute each common pure conjunct. For $\exists x.\,G(x)\land
+P(x)$ one witness suffices. To exclude all witnesses, cover
+$G$ by a finite set and check $G(x)\Rightarrow\neg P(x)$
+at every point. For example, $d\mid n$ bounds $|d|$ by $|n|$
+when $n\ne0$. Two successive cuts cover every contiguous
+factor of a list. If a witness lists all solutions without
+repetition, filter a cover and remove duplicates. Every such
+list is a permutation of this one and has the same length.
 
-For a spatial call, the binding suggests a table of pointers
-and row contents. We check definitional equality with the
-library assertion before expanding the cells. The residual
-query still checks addresses, disjointness and the exact byte
-domain. Each replacement preserves truth for every remaining
-witness, hence also after projection and union. A proof at
-one return establishes membership only at that return.
+For $R(a,b)$, derive $R(a,z)$ with $z$ open, then check
+$z=b$. To exclude $b$ using $z\ne b$, prove functionality by
+induction on the derivation. Failed search leaves the goal open.
+A proposed array view must equal the library assertion by
+conversion. The residual query checks addresses, disjointness
+and exact byte coverage. Each replacement preserves truth for
+every remaining witness, hence also after projection and union.
 
 \subsection{Building common outcomes}
 \label{sec:covers}

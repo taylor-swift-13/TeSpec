@@ -10,6 +10,7 @@ import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from graphlib import TopologicalSorter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,7 +18,9 @@ sys.path.insert(0, str(ROOT))
 from tools.benchmark.comparison import FE, check, digest, read, unique
 from tools.benchmark.finite_study import ARCHIVE, jsonl, load, sha
 
-DEST = FE / "structured"
+LEGACY = FE / "structured"
+OUTPUTS = FE / "outputs"
+LIBRARIES = ("GroundIntervals.v", "GroundRelations.v")
 SUPPORT = ROOT / "runtime/tespec"
 KEY = ("task", "id", "side")
 
@@ -46,22 +49,21 @@ def prepare(a):
         list(pool.map(export, [(a.root, out, r, a.binary, a.runtime) for r in rows]))
     (a.batch / "finite").mkdir()
     shutil.copyfile(ARCHIVE / "queries.jsonl", a.batch / "finite/queries.jsonl")
-    subprocess.run(
-        [
-            sys.executable,
-            str(Path(__file__).with_name("formaleval_jobs.py")),
-            str(a.batch),
-            "--root",
-            str(a.root),
-            "--runtime",
-            str(a.runtime),
-            "--binary",
-            str(a.binary),
-            "--jobs",
-            str(a.jobs),
-        ],
-        check=True,
-    )
+    command = [
+        sys.executable,
+        str(Path(__file__).with_name("formaleval_jobs.py")),
+        str(a.batch),
+        "--root",
+        str(a.root),
+        "--runtime",
+        str(a.runtime),
+        "--binary",
+        str(a.binary),
+        "--jobs",
+        str(a.jobs),
+    ]
+    subprocess.run(command, check=True)
+    subprocess.run([*command, "--alternate"], check=True)
 
 
 def compile_proofs(a, scripts):
@@ -75,7 +77,7 @@ def compile_proofs(a, scripts):
     for item in scripts:
         for k, h in item["modules"].items():
             check(graph.setdefault(k, h) == h, k)
-    files = []
+    files = {}
     for k, h in graph.items():
         prefix, _, name = k.rpartition(".")
         dest = out
@@ -88,7 +90,7 @@ def compile_proofs(a, scripts):
         else:
             src = a.root / "input/humaneval" / (name + ".v")
         check(src and sha(src) == h, k)
-        files.append(Path(shutil.copyfile(src, dest / (name + ".v"))))
+        files[k] = Path(shutil.copyfile(src, dest / (name + ".v")))
 
     def compile_file(path):
         result = subprocess.run(
@@ -106,13 +108,23 @@ def compile_proofs(a, scripts):
                 path.name,
             )
 
-    for name in ("GroundIntervals.v", "GroundRelations.v"):
+    for name in (*LIBRARIES, "OutputWitnesses.v"):
         compile_file(Path(shutil.copyfile(SUPPORT / name, out / name)))
-    for path in files:
-        compile_file(path)
+    deps = TopologicalSorter(
+        {
+            name: set(core._coq_required_modules(path.read_text())) & files.keys()
+            for name, path in files.items()
+        }
+    )
+    deps.prepare()
+    with ThreadPoolExecutor(a.jobs) as pool:
+        while deps.is_active():
+            layer = deps.get_ready()
+            list(pool.map(compile_file, (files[k] for k in layer)))
+            deps.done(*layer)
     targets = []
     for item in scripts:
-        path = out / ("Checked_" + item["task"] + ".v")
+        path = out / ("Checked_" + item.get("kind", "") + item["task"] + ".v")
         path.write_text(item["script"])
         targets.append(path)
     with ThreadPoolExecutor(a.jobs) as pool:
@@ -189,7 +201,7 @@ def check_witness(result, layout):
     )
 
 
-def collect(a):
+def observations(a, alternate=False):
     from tools.benchmark.formaleval_jobs import bindings, timed_out
     from tools.benchmark.formaleval_qcp import build_index, proposed, qcp_job
 
@@ -199,6 +211,7 @@ def collect(a):
     check(sha(a.binary) == engine, "executor changed")
     baseline = read(ARCHIVE / "queries.jsonl")
     results, scripts = [], []
+    batch = a.batch / "alternate" if alternate else a.batch
     for row in population:
         k = row["task"]
         case = a.batch / "qcp" / k
@@ -207,7 +220,9 @@ def collect(a):
         pts = proposed(a.root, row, source["contract"])
         check(pts == load(case / "plan.json")["points"], k)
         cohort = unique([r for r in baseline if r["task"] == k], "id", "side")
-        requests = bindings(pts, cohort)
+        if alternate:
+            cohort = {key: r for key, r in cohort.items() if key[1] == "ensure"}
+        requests = bindings(pts, cohort, alternate=alternate)
         check(len(requests) == len(cohort), k)
         if not requests:
             continue
@@ -215,10 +230,10 @@ def collect(a):
             "query": "contract",
             "binds": requests,
         }
-        folder = a.batch / "public" / k
+        folder = batch / "public" / k
         paths = [folder]
         if timed_out(folder):
-            paths.append(a.batch / "serial" / k)
+            paths.append(batch / "serial" / k)
         decisions = {}
         used = {}
         for i, path in enumerate(paths):
@@ -231,6 +246,13 @@ def collect(a):
             )
             for b, r in zip(requests, report["results"], strict=True):
                 check(b == r["bind"] and r["execution"] == "NOT_RUN", k)
+                if "outcome" in b and r["status"] == "FAIL":
+                    check(
+                        r["entry"] == "SAT"
+                        and r["relation"] == "REJECTED"
+                        and r["reason"] == "unexpected_transition",
+                        (k, b["id"]),
+                    )
                 if r["status"] == "PASS":
                     check_witness(r, source["target_layout"])
                 pair = b["id"].removesuffix("_answer"), (
@@ -239,6 +261,16 @@ def collect(a):
                 item = decisions.setdefault(
                     pair, dict(task=k, id=pair[0], side=pair[1], binding=digest(b))
                 )
+                if "outcome" in b:
+                    item["value"] = b["outcome"]["return"]
+                    item["boolean"] = isinstance(
+                        next(pt["expected"] for pt in pts if pt["id"] == pair[0]), bool
+                    )
+                    item["input"] = digest(
+                        {k: v for k, v in b.items() if k != "outcome"}
+                    )
+                    item["entry"] = r["entry"]
+                    item["relation"] = r["relation"]
                 status = r["status"]
                 item["retry" if i else "first"] = status
                 item["reason"] = r.get("ground_attempt") or r["reason"]
@@ -246,14 +278,19 @@ def collect(a):
                     check(
                         sha(SUPPORT / "GroundIntervals.v") == proof["support_sha256"]
                         and sha(SUPPORT / "GroundRelations.v")
-                        == proof["relations_sha256"],
+                        == proof["relations_sha256"]
+                        and sha(SUPPORT / "OutputWitnesses.v")
+                        == proof["witnesses_sha256"],
                         k,
                     )
                     script = path / proof["proof"]
                     check(sha(script) == proof["proof_sha256"], k)
                     item["proof"] = proof["proof_sha256"]
                     used[item["proof"]] = dict(
-                        task=k, modules=proof["modules"], script=script.read_text()
+                        task=k,
+                        kind="alt_" if alternate else "",
+                        modules=proof["modules"],
+                        script=script.read_text(),
                     )
                     for c in proof["claims"]:
                         sign = "~ " if c["status"] == "NO" else ""
@@ -265,25 +302,79 @@ def collect(a):
         check(decisions.keys() == cohort.keys() and len(used) <= 1, k)
         scripts.extend(used.values())
         results.extend(decisions.values())
+    return results, scripts
+
+
+def isolated(a, alternatives):
+    """Give each still-open control its own job. Never replace a batch verdict."""
+    from tools.contract_regression import check as run
+
+    results, scripts = [], {}
+    for row in alternatives:
+        if final(row) != "UNKNOWN":
+            continue
+        task = row["task"]
+        job = load(a.batch / "alternate/public" / task / "job.json")
+        [b] = [b for b in job["binds"] if digest(b) == row["binding"]]
+        out = a.batch / "isolated" / task / row["id"]
+        [r] = run(job | {"binds": [b]}, out)
+        check(r["bind"] == b and r["execution"] == "NOT_RUN", task)
+        if r["status"] == "FAIL":
+            check(r["entry"] == "SAT" and r["relation"] == "REJECTED", task)
+        if r["status"] == "PASS":
+            data = load(
+                a.batch / "qcp" / task / "source/contracts/unbound/frontend.json"
+            )
+            check_witness(r, data["target_layout"])
+        item = {k: row[k] for k in (*KEY, "binding", "value")}
+        item.update(status=r["status"], entry=r["entry"], relation=r["relation"])
+        if proof := r.get("ground_evidence"):
+            path = out / proof["proof"]
+            h = sha(path)
+            check(h == proof["proof_sha256"], task)
+            for name, token in zip(
+                (*LIBRARIES, "OutputWitnesses.v"),
+                ("support", "relations", "witnesses"),
+                strict=True,
+            ):
+                check(sha(SUPPORT / name) == proof[token + "_sha256"], task)
+            item["proof"] = h
+            scripts[h] = dict(
+                task=task,
+                kind="single_" + h[:12] + "_",
+                modules=proof["modules"],
+                script=path.read_text(),
+            )
+        results.append(item)
+    return results, list(scripts.values())
+
+
+def collect(a):
+    fingerprint = {k: sha(SUPPORT / k) for k in (*LIBRARIES, "OutputWitnesses.v")}
+    results, scripts = observations(a)
+    alternatives, more = observations(a, alternate=True)
     controls = list(exclusions(a.batch))
-    compile_proofs(a, scripts)
-    DEST.mkdir(exist_ok=True)
+    singles, single_proofs = isolated(a, alternatives)
+    compile_proofs(a, scripts + more + single_proofs)
+    for k, h in fingerprint.items():
+        check(sha(SUPPORT / k) == sha(a.batch / "checked" / k) == h, k)
+    OUTPUTS.mkdir(exist_ok=True)
     for key, items in (
         ("queries", results),
         ("proofs", scripts),
         ("exclusions", controls),
+        ("alternatives", alternatives),
+        ("alternative_proofs", more),
+        ("isolated", singles),
+        ("isolated_proofs", single_proofs),
     ):
-        (DEST / (key + ".jsonl")).write_text(jsonl(items))
+        (OUTPUTS / (key + ".jsonl")).write_text(jsonl(items))
 
 
-def table():
-    old = unique(read(ARCHIVE / "queries.jsonl"), *KEY)
-    previous = unique(read(ARCHIVE / "public.jsonl"), *KEY)
-    new = unique(read(DEST / "queries.jsonl"), *KEY)
-    check(old.keys() == previous.keys() == new.keys(), "cohort")
+def audit(scripts, new):
     proofs = {}
     counts = Counter()
-    for obj in read(DEST / "proofs.jsonl"):
+    for obj in scripts:
         script = obj["script"]
         h = hashlib.sha256(script.encode()).hexdigest()
         check(
@@ -294,13 +385,98 @@ def table():
         conversion = script.count("exact Coq.Init.Logic.eq_refl.")
         check(pure + conversion == script.count("Example observed_"), h)
         counts.update(dict(pure=pure, conversions=conversion))
+    check(
+        set(proofs) == {r["proof"] for r in new.values() if "proof" in r},
+        "unused proof",
+    )
+    for key, r in new.items():
+        if "proof" in r:
+            check(proofs[r["proof"]] == key[0], key)
+    return dict(proof_modules=len(proofs), proofs=dict(counts))
+
+
+def final(r):
+    return r.get("retry", r["first"])
+
+
+def table(dest=LEGACY):
+    update = dest == OUTPUTS
+    old = unique(read(ARCHIVE / "queries.jsonl"), *KEY)
+    previous = unique(read(ARCHIVE / "public.jsonl"), *KEY)
+    new = unique(read(dest / "queries.jsonl"), *KEY)
+    check(old.keys() == previous.keys() == new.keys(), "cohort")
+    libraries = LIBRARIES
+    extra = {}
+    if update:
+        prev = unique(read(LEGACY / "queries.jsonl"), *KEY)
+        alt = unique(read(dest / "alternatives.jsonl"), *KEY)
+        check(
+            prev.keys() == new.keys()
+            and alt.keys() == {k for k in new if k[2] == "ensure"},
+            "alternative cohort",
+        )
+        libraries += ("OutputWitnesses.v",)
+        extra = audit(read(dest / "alternative_proofs.jsonl"), alt)
+        single = unique(read(dest / "isolated.jsonl"), *KEY)
+        check(
+            set(single) == {key for key, t in alt.items() if final(t) == "UNKNOWN"},
+            "isolated cohort",
+        )
+        for k, r in single.items():
+            check(
+                r["binding"] == alt[k]["binding"] and r["value"] == alt[k]["value"], k
+            )
+            if r["status"] == "FAIL":
+                check(r["entry"] == "SAT" and r["relation"] == "REJECTED", k)
+        extra["isolated"] = audit(read(dest / "isolated_proofs.jsonl"), single)
+        extra["isolated"]["status"] = dict(
+            Counter(r["status"] for r in single.values())
+        )
+        extra["boolean"] = sum(r["boolean"] for r in alt.values())
+        extra["integer"] = len(alt) - extra["boolean"]
+        extra.update(
+            first=dict(Counter(r["first"] for r in alt.values())),
+            status=dict(Counter(map(final, alt.values()))),
+            retries=len({k[0] for k, r in alt.items() if "retry" in r}),
+        )
     rows = []
     for key, query in old.items():
         r = new[key]
-        if "proof" in r:
-            check(proofs[r["proof"]] == key[0], key)
-        prev = previous[key]
         former = query["reduced"]
+        previous_public = previous[key].get("retry_status", previous[key]["status"])
+        cols = {}
+        if update:
+            check(r["binding"] == prev[key]["binding"], key)
+            former = dict(status=final(prev[key]), reason=prev[key]["reason"])
+            previous_public = prev[key]["first"]
+            cols = dict(
+                value="",
+                alternative="",
+                alternative_status="",
+                isolated=single.get(key, {}).get("status", ""),
+            )
+            if key in alt:
+                t = alt[key]
+                for record in (r, t):
+                    if final(record) == "FAIL":
+                        check(
+                            record["entry"] == "SAT"
+                            and record["relation"] == "REJECTED",
+                            key,
+                        )
+                other = 1 - r["value"] if r["boolean"] else r["value"] + 1
+                check(
+                    t["input"] == r["input"]
+                    and t["boolean"] == r["boolean"]
+                    and t["value"] == other
+                    and t["value"] != r["value"],
+                    key,
+                )
+                cols.update(
+                    value=r["value"],
+                    alternative=t["value"],
+                    alternative_status=final(t),
+                )
         rows.append(
             dict(
                 task=key[0],
@@ -308,25 +484,21 @@ def table():
                 side=key[2],
                 group=category(former),
                 previous_batch=former["status"],
-                previous_public=prev.get("retry_status", prev["status"]),
+                previous_public=previous_public,
                 first=r["first"],
                 retry=r.get("retry", ""),
                 final=r.get("retry", r["first"]),
                 reason=r["reason"],
+                **cols,
             )
         )
-    check(
-        set(proofs) == {r["proof"] for r in new.values() if "proof" in r},
-        "unused proof",
-    )
     report = dict(
-        proof_modules=len(proofs),
-        proofs=dict(counts),
+        **audit(read(dest / "proofs.jsonl"), new),
         retries=len({r["task"] for r in rows if r["retry"]}),
-        support={
-            k: sha(SUPPORT / k) for k in ("GroundIntervals.v", "GroundRelations.v")
-        },
+        support={k: sha(SUPPORT / k) for k in libraries},
     )
+    if update:
+        report["alternatives"] = extra
     for side in ("require", "ensure"):
         points = [r for r in rows if r["side"] == side]
         stages = {
@@ -346,7 +518,7 @@ def table():
                 for g in sorted({r["group"] for r in points})
             },
         }
-    excluded = unique(read(DEST / "exclusions.jsonl"), "task", "id")
+    excluded = unique(read(dest / "exclusions.jsonl"), "task", "id")
     check(
         set(excluded)
         == {
@@ -382,7 +554,13 @@ def main():
         p.add_argument("--" + field, type=Path)
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--run", action="store_true")
+    p.add_argument(
+        "--outputs",
+        action="store_true",
+        help="check the paired answer and alternate-candidate study",
+    )
     a = p.parse_args()
+    dest = OUTPUTS if a.outputs or a.run or a.batch else LEGACY
     if a.batch or a.run:
         for field in ("batch", "root", "runtime", "binary"):
             if not getattr(a, field):
@@ -391,8 +569,8 @@ def main():
         if a.run:
             prepare(a)
         collect(a)
-    for name, value in table().items():
-        path = DEST / name
+    for name, value in table(dest).items():
+        path = dest / name
         if a.batch:
             path.write_text(value)
         check(path.read_text() == value, name)
