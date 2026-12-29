@@ -30,6 +30,22 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(a["different"], 1)
         self.assertEqual(a["cn_qcp"]["open_reject"], 1)
 
+    def test_a_failure_must_reach_the_original_return(self):
+        pos = {"status": "PASS", "returns": [{"status": "VALID"}]}
+        neg = {
+            "status": "FAIL",
+            "phases": {"postcondition": "FAIL"},
+            "returns": [{"status": "INVALID", "false_in_all_branches": True}],
+        }
+        self.assertTrue(counts.control_checks(pos, neg)["detect"])
+        self.assertFalse(counts.control_checks(pos, neg)["closed_phases"])
+        self.assertFalse(counts.control_checks(pos | {"returns": []}, neg)["detect"])
+        self.assertFalse(
+            counts.control_checks(pos, neg | {"phases": {"safety": "FAIL"}})["detect"]
+        )
+        neg["returns"][0]["false_in_all_branches"] = False
+        self.assertFalse(counts.control_checks(pos, neg)["detect"])
+
     def test_detection_is_stricter_than_a_negative_verdict(self):
         rows, stats = counts.transfer()
         for m in counts.MODES:

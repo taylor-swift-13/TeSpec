@@ -50,6 +50,14 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 所有查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
 
+### 固定输入上的数学定义
+
+当普通判定留下 `UNKNOWN` 时，`law.entry` 和指定整数 `outcome.return` 的作业可自动调用 Rocq。入口只读取 Require 中的条件。对返回值的检查同时保留 Require、Ensure 和用户指定的终态约束。声明前直接导入的本地模块提供数学定义。只处理各候选分支共有的顶层纯谓词调用，参数须能从当前绑定重建为整数或列表。后件调用还须使用指定的返回值。
+
+Rocq 尝试直接计算、序列成员检查和有限范围归约。对 `forall x, G x -> P x`，候选范围必须能够覆盖全部满足 `G` 的点，逐点检查时仍保留 `G`。区间过大或无法证明覆盖时，不能从已检查的点推断全称结论。每条成功的命题或否定都需重新编译并检查依赖。只有当前作业的闭合命题可共享证明。每个绑定单独复核调用、代入真值、重新求解整条剩余规约。`check` 与 `vary` 不使用这些特化结果。
+
+这条补充路径使用 `coqc` 和作业的 Rocq 时间预算。它只处理同目录的简单模块名，最多加载 32 个本地模块，每个规约最多处理 256 个不同的闭合应用。`ground_evidence` 列出输入模块、证明摘要、命题和原始未决原因。`specialized/` 保存重算的 SMT 查询。超时、依赖缺失或重算仍不能判定时保留原结论。见[题面输入与指定答案的实测](../benchmark/formaleval/finite/README.md)。
+
 ## 按调用者的要求检查规约
 
 在 [laws.json](../examples/contracts/laws.json) 中，调用者希望 `weak` 保留单元。执行下面的命令，最后一项会按设计返回 `FAIL`。

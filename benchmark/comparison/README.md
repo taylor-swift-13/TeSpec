@@ -2,6 +2,8 @@
 
 [192 组任务](tasks.csv) · [原 45 组逐行对照](legacy.csv) · [新增 147 题逐行对照](transfer.csv) · [分层计数](summary.json) · [TeSpec 重跑](auto.csv)
 
+[新版 modular 和规约检查](../formaleval/finite/README.md)另列同一批 FormalEval 输入的前后结果。下表与原始归档配套，使用两组实验共有的同一版执行器。
+
 任务、函数、输入是三个单位。保留 45 组 CN 示例，新增 147 组 FormalEval 任务。前者有 44 组通过配对审查，组内按 CN 函数名去重后有 93 个目标。后者有 110 个带 CN 端的目标，37 个只提供 QCP。在两套实验中共能比较 **203 个目标**。构造变体、重复翻译、同一函数的多个输入均不增加这个数。另有 [398 条 QCP 声明](../../regression/qcp-398/expectations/README.md)用来检查规约本身，单独统计。字典和网格任务与新增题库有题意重合。
 
 ## 原有 45 组

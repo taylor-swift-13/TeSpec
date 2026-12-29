@@ -114,24 +114,21 @@ different answers, either singleton or their union could describe
 the task.
 
 \paragraph{Checking a projected example}
-At a fixed input, collect top-level predicate applications
-common to all alternatives. Only calls whose arguments are
-fixed by the query qualify. For a candidate integer answer
-we may also fix the return. We ask \rocq{} to prove each
-ground proposition or its negation in the defining module.
-For a bounded universal we prove equivalence to a conjunction
-by induction on interval length. A required sequence factor
-supplies a necessary membership test for each of its elements.
-Each proved call becomes its truth value in the residual query.
+Collect predicate calls common to every branch whose arguments
+the query fixes. Resolve names in import order. Ask \rocq{} to
+prove the proposition or its negation. For a guard $G$, a
+finite list $L$ covering every $x$ with $G(x)$ suffices to
+check $\forall x.\,G(x)\Rightarrow P(x)$. We retain the guard
+at each point. Induction on lists and integer intervals gives
+the reduction, even with repeated points or dependent bounds.
+A required sequence factor also implies membership of each
+element.
 
-This substitution preserves membership under the binding.
-For each branch and each assignment to its local witnesses,
-the replaced conjuncts agree with the original calls. The
-remaining guards and spatial assertions are unchanged.
-Existential projection and union over branches preserve this
-equivalence. A proof that uses a result value applies only to
-that result. Reusing it for a different answer would invalidate
-a uniqueness test.
+Replace each proved conjunct by its truth value. For any local
+witnesses, all remaining guards and heap assertions agree.
+Existential projection and union over branches thus preserve
+membership. A proof using the stated return applies only at
+that return and cannot establish uniqueness.
 
 \subsection{Building common outcomes}
 \label{sec:covers}

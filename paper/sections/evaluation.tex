@@ -185,13 +185,12 @@ separately.
 
 \subsection{Which checks reach a verdict on the same calls?}
 \label{sec:comparison}
-We fixed Fulminate at CN revision \texttt{b4a2f009}
-and used one build of \tespec{} for both suites. We count normal completion of the instrumented CN
-test as acceptance and an explicit failed check as rejection. We leave instrumentation, build and runtime
-errors separate. A \qcp{} verdict is acceptance, a refutation or
-a diagnosed safety fault. Both strategies check calls, assertions
-and invariants. We compare accept versus reject on the calls
-where both tools decide.
+We used Fulminate at CN revision \texttt{b4a2f009}.
+Normal completion counts as acceptance and an explicit failed
+check as rejection. Instrumentation, build and runtime errors
+remain open. A \qcp{} verdict is acceptance, refutation or a
+diagnosed safety fault. Both strategies check calls, assertions
+and invariants. We compare verdicts where both tools decide.
 
 \paragraph{CN examples}
 We grouped upstream examples and translations by task,
@@ -251,12 +250,10 @@ and specified six directly. An allocation plan projects the
 same objects, lengths, initialization and pointer edges into
 each target layout. The harness ignores the stated answer.
 
-For every paired call we also inserted a contradiction in the
-target postcondition. We count a detection only if the original
-passed and the new return check failed. This rules out a harness
-that never checks the intended function. It also excludes calls
-on which both checks fail. Table~\ref{tab:transfer} reports
-inputs and tasks with at least one detection.
+For each paired call we contradicted the target postcondition.
+A detection requires the original to pass and the altered
+return check to fail. Table~\ref{tab:transfer} counts inputs
+and tasks with at least one detection.
 
 \begin{table}[t]
 \centering\small
@@ -271,84 +268,85 @@ Strategy & All ports & Matching bodies\\
 Available & 273 / 110 & 209 / 82\\
 Fulminate & 80 / 35 & 47 / 19\\
 Inline & 51 / 23 & 42 / 17\\
-Modular & 19 / 7 & 19 / 7\\
-Fulminate and inline & 41 / 19 & 35 / 14\\
+Modular, invariant required & 19 / 7 & 19 / 7\\
+Modular, finite exploration & 53 / 26 & 43 / 18\\
+Fulminate and modular, finite & 40 / 19 & 35 / 14\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On matching bodies, Fulminate alone covered 12 inputs
-and inline alone seven. Neither detected the change on 155.
-Across all ports, 71 inline and 27 modular tests failed on
-the contradiction. Requiring the original to pass left 51
-and 19. Six of the 51 still had open annotation checks on the
-altered contract. Requiring all other checks to pass leaves
-45 inline and 19 modular detections.
+On matching bodies, Fulminate alone detected 12 changes
+and modular exploration alone eight. Across all ports, 53 of
+105 modular rejections passed the original. Requiring every
+other check to pass retained all 53 and reduced inline
+detections from 51 to 45.
 
-Fulminate stopped at
-instrumentation on two inputs, compilation on 149, linking on
-36 and abnormal termination on six. In a separate diagnostic
-run, supplying uniquely inferred ghost arguments raised
-detections to 82. Applying mechanical repairs to generated C
-after compilation failure brought this to 143 on 55 tasks.
-Seven additional calls failed ownership checks even on the
-original postcondition.
+Fulminate stopped at instrumentation on two inputs,
+compilation on 149, linking on 36 and abnormal termination
+on six. Supplying inferred ghost arguments raised detections
+to 82. Repairing generated C after compilation failure
+brought this separate diagnostic run to 143 on 55 tasks.
 
-Across all 367 inputs, inline checking accepted 62 and modular
-checking 20. Three require a floating-point array binding.
-Both strategies left 142 entries unresolved. Inline execution
-stopped early on 79 inputs and encountered 45 symbolic
-external calls. Modular execution needed 126 loop invariants.
-We repeated the modular test with proof annotations from a
-second distribution, retaining identical C tokens, contracts
-and inputs. All 20 successes persisted. Of the 126 calls
-missing an invariant, 20 passed, 63 left proof obligations
-and 43 lacked a frame. All gains occurred among the 135
-tasks where only internal annotations changed.
+\paragraph{Where loop summaries matter}
+Of 367 inputs, inline checking accepted 62. Modular checking
+accepted 20 and lacked invariants on 126. With C tokens,
+contracts and inputs fixed, importing proof annotations
+resolved 20 of the 126. Exploring unannotated loops instead
+retained all baseline successes and gained 44, including
+all gains from annotations. Of the remaining 82, 56 left
+proof obligations, 16 lacked permissions, seven lacked an
+entry and three reached the bound.
 
 \paragraph{Testing the statements directly}
-On the 364 representable inputs, Auto initially decided 30
-entry queries. Proving ground facts raised this to 89.
-Expanding bounded quantifiers raised it to 150 across 63
-tasks, with 146 admissions and four exclusions. In total
-\rocq{} checked 470 of 689 proposed facts or their negations.
-For 171 examples from 59 tasks we could also fix the return in
-a named predicate to the stated integer answer, encoding
-Booleans by zero and one. The same three stages established
-membership for 0, 22 and 49 answers. The other 122 remained open.
+Without running C, Auto decided 30 of 364 representable
+entries. Proving closed calls in the target module raised
+this to 89, expanding integer intervals to 150 and using
+all direct imports to 204. Finite covers raised the count
+to 257 on 99 tasks, with 253 admissions and four exclusions.
+Of 107 open entries, 28 required nested lists.
+For 171 examples from 59 tasks we fixed the stated
+integer answer, encoding Booleans by zero and one.
+The same five stages established membership for 0, 22,
+49, 66 and 98 answers.
 
-Four rejected calls come from a single task. All four
-examples separate two quantities with \texttt{\&\&}. Both
-contracts require the word \texttt{and}. The letter
-\texttt{d} occurs nowhere in any of the four inputs. We
-proved exclusion in \rocq{} using the original input
-predicate. The disagreement identifies a difference between
-the task text and its formalization. Either could need repair.
+The batch proved 651 of 773 facts or negations, allowing
+65 seconds per compilation. Sharing 20 seconds across all
+proofs for each declaration gave 249 entry decisions and
+94 answers. Retrying all six timed-out jobs serially gave
+253 and 98.
+
+The four excluded examples separate quantities with
+\texttt{\&\&}. Both contracts require \texttt{and}.
+No example contains the letter \texttt{d}. We proved
+exclusion under the original predicate in \rocq{}. The
+examples and contracts disagree on the input format.
 
 \subsection{How does the choice of boundary affect coverage?}
-Of the 398 fixed inputs, four required callback contracts.
-Inline execution checked entry, safety and return on the
-remaining 394, accepting 388 and rejecting six. Modular tests
-added calls and annotations, accepting 330 and rejecting five.
+Of 398 fixed inputs, four required callback contracts.
+Inline checking accepted 388 and rejected six. With mandatory
+invariants, modular checking accepted 330 and rejected five.
 One postcondition omitted three null links, leaving twelve
-bytes unexplained. Of 63 open modular tests, 30 retained proof
-obligations and 14 lacked permissions. Complete reductions
-accounted for 248 inline and 158 modular decisions. On the
-92 entries with at least four cells after construction,
-these counts fell to 22 and zero. Of the 92 heaps, 47 were
-supplied and 45 constructed.
+bytes unexplained. Complete reductions accounted for 248
+inline and 158 modular decisions. Among 92 entries with at
+least four cells, these counts fell to 22 and zero. We
+supplied 47 of those heaps and constructed 45.
+
+On rerun, finite exploration resolved two modular tests.
+Two earlier successes remained open under the original
+retry schedule. Rechecking every changed verdict or entry
+serially at its assigned budget recovered both, leaving
+61 open. Inline verdicts were unchanged after retries.
 
 \paragraph{Costs and budgets}
-On macOS Arm64, SMT calls had up to two seconds and \rocq{}
-calls 20 seconds. Quantified searches with omitted entries had
-150\,ms. We allowed 512 bytes per endpoint, 128 elements per
-list, 64 reductions and four choices per unknown length.
-Direct intersection allowed 32 bytes per graph and twelve
-bindings per conflict. Rerunning 398 declarations with and without fixed inputs preserved
-all totality, uniqueness and common-outcome decisions. We retried timed-out uniqueness queries once in isolation.
+On macOS Arm64 the default limits were two seconds for
+SMT, 20 for \rocq{} and 150\,ms for quantified searches
+with omitted entries. We allowed 512 bytes per endpoint,
+128 elements per list, 64 reductions and four choices per
+unknown length. Direct intersection allowed 32 bytes per
+graph and twelve bindings per conflict. All 398 declarations
+retained their verdicts after serial rechecks of timeouts
+and one discrepancy between totality queries.
 
-For the paired studies we set a 30-second executor limit,
-a loop bound of 64 and a call depth of 64. The limit applies
-to the execution step. Solving the resulting obligations takes
-additional time. One modular success from an earlier run
-of the CN examples remained open on rerun.
+Paired runs allowed 30 seconds for execution alone and
+64 loop iterations or nested calls. One modular success
+on the CN examples remained open on rerun.

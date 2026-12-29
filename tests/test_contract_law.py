@@ -255,6 +255,63 @@ class DeclarationLawTests(unittest.TestCase):
         self.assertEqual(dropped["status"], "FAIL")
         self.assertEqual(read["status"], "PASS")
 
+    @unittest.skipUnless(os.environ.get("TESPEC_COQ_INTEGRATION"), "requires Rocq")
+    def test_ground_batch_preserves_polarity_and_result_scope(self):
+        (self.root / "Domain.v").write_text(
+            "From Coq Require Import List ZArith. Import ListNotations. "
+            "Local Open Scope Z_scope. "
+            "Definition legal (x:Z) : Prop := Forall (fun n => 0 <= n < 11) [x;x+1]."
+        )
+        (self.root / "Answers.v").write_text(
+            "From Coq Require Import List ZArith. Require Import Domain. "
+            "Import ListNotations. Local Open Scope Z_scope. "
+            "Definition target (x y:Z) : Prop := y = fold_left Z.add [x;x] 0."
+        )
+        rows = self.run_checks(
+            """/*@ Extern Coq (legal : Z -> Prop) (target : Z -> Z -> Prop) */
+            /*@ Import Coq Require Import Domain */
+            /*@ Import Coq Require Import Answers */
+            int f(int x) /*@ Require legal(x) && emp
+                             Ensure target(x, __return) && emp */;""",
+            {"args": {"x": 5}, "law": {"entry": True}},
+            {"args": {"x": 5}, "outcome": {"return": 10}},
+            {"args": {"x": 5}, "outcome": {"return": 9}},
+            {"args": {"x": 5}, "check": "unique"},
+        )
+        self.assertEqual(
+            [r["status"] for r in rows], ["PASS", "PASS", "FAIL", "UNKNOWN"]
+        )
+        self.assertNotIn("ground_evidence", rows[-1])
+        first = rows[0]["ground_evidence"]["claims"][0]["theorem"]
+        for r in rows[1:3]:
+            self.assertEqual(r["ground_evidence"]["claims"][0]["theorem"], first)
+        for r in rows[:3]:
+            evidence = r["ground_evidence"]
+            self.assertEqual(set(evidence["modules"]), {"Domain", "Answers"})
+            proof = (self.root / "out" / evidence["proof"]).read_text()
+            self.assertIn("Print Assumptions", proof)
+            self.assertNotIn("Abort.", proof)
+            self.assertFalse(r["core"]["eligible"])
+        self.assertTrue(
+            all(p["side"] == "require" for p in rows[0]["ground_evidence"]["claims"])
+        )
+
+    def test_entry_ignores_only_exit_symbols(self):
+        code = """/*@ Extern Coq (p : Z -> bool -> Prop) (false : bool) */
+                  int f(int x) /*@ Require x > 0 && emp
+                        Ensure p(x, false) && emp */;"""
+        legal, excluded, answer = self.run_checks(
+            code,
+            {"args": {"x": 1}, "law": {"entry": True}},
+            {"args": {"x": 0}, "law": {"entry": True}},
+            {"args": {"x": 1}, "outcome": {"return": 1}},
+        )
+        self.assertEqual(
+            [r["status"] for r in [legal, excluded, answer]],
+            ["PASS", "FAIL", "UNKNOWN"],
+        )
+        self.assertEqual(answer["reason"], "ambiguous_symbol:false")
+
     def test_check_domain_before_lowering_postcondition(self):
         entry, outcome = self.run_checks(
             """/*@ Extern (mystery : Z -> Assertion) */ float f(int x)

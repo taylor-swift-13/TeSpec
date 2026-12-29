@@ -2622,7 +2622,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             "binding": "concrete-entry",
             "execution_strategy": config.execution_strategy,
             "execution_semantics": execution_semantics(config.execution_strategy),
-            "loops": "execute_iterations" if config.execution_strategy == "inline" else "retain_symbolic_invariant_boundaries",
+            "loops": "execute_iterations" if config.execution_strategy == "inline" else "symbolic_invariants_or_finite_frontiers",
             "defined_function_calls": "execute_bodies" if config.execution_strategy == "inline" else "retain_symbolic_contract_postconditions",
             "intermediate_boundaries": config.call_vc or config.assertion_vc,
             "declaration_calls": (

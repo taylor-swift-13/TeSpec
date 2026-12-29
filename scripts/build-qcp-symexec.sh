@@ -27,7 +27,7 @@ required = (b"--spec-test-contract", b"sac-contract/v1", b"--spec-test", b"--exe
             b"unresolved_call_permission", b"--concrete-instance",
             b"sac-concrete-instance/v1", b"--concrete-entry",
             b"checked-effects/v1", b"inline-with-concrete-models",
-            b"--call-vc", b"--assertion-vc", b"predicate_view")
+            b"--call-vc", b"--assertion-vc", b"predicate_view", b"modular-loop-frontier")
 missing = [item.decode() for item in required if item not in payload]
 if missing:
     raise SystemExit("Executor lacks required teSpec capabilities: " + ", ".join(missing))
@@ -100,6 +100,11 @@ metadata.update({
     },
     "inline_vc_flags": ["--call-vc", "--assertion-vc"],
     "modular_vcs": ["call", "assertion"],
+    "modular_boundary_policy": (
+        "Check contracts, assertions and explicit invariants symbolically. "
+        "Compute finite symbolic frontiers for unannotated loops. "
+        "A live back edge beyond the bound leaves the test incomplete."
+    ),
     "concrete_entry_strategies": ["inline", "modular"],
     "inline_concrete_declaration_policy": "checked-effects/v1",
     "sampling_policy": "none",

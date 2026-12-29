@@ -20,14 +20,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from spectest import core
-from spectest.contract_ground_facts import atoms, script, terms
+from spectest.contract_ground_facts import atoms, prove, visible_terms
 from tools.benchmark.formaleval_qcp import proposed
 from tools.benchmark.formaleval_residual import evaluate
 from tools.benchmark.formaleval_sources import DEFAULT_ROOT, build_index
 from tools.qcp_regression import sha
 
 
-def run(qcp, out, root, runtime, jobs):
+def run(qcp, out, root, runtime, jobs, closure=False):
     out.mkdir(parents=True)
     flags = core._runtime_load_paths(runtime.resolve() / "SeparationLogic")
     inventory = json.loads((qcp / "index.json").read_bytes())
@@ -88,12 +88,19 @@ def run(qcp, out, root, runtime, jobs):
             "contract"
         ]
         points = proposed(root, r, c)
-        defs, constants = terms(p.read_bytes())
+        names = core._source_coq_imports(src) if closure else [k]
+        sources = {m: (lib / (m + ".v")).read_bytes() for m in names}
+        defs, constants = visible_terms(sources)
         items = [a for e in points for a in atoms(c, e, defs, constants)]
         if items:
-            local_deps(p)
-            shutil.copyfile(p, out / p.name)
-        return k, items, sha(p)
+            for m in names:
+                file = lib / (m + ".v")
+                local_deps(file)
+                if not (out / file.name).exists():
+                    shutil.copyfile(file, out / file.name)
+                if m != k and not (out / file.with_suffix(".vo").name).exists():
+                    compile(out / file.name)
+        return k, items, (names, {m: sha(lib / (m + ".v")) for m in names})
 
     plans = [plan(row) for row in inventory]
     print(
@@ -108,35 +115,27 @@ def run(qcp, out, root, runtime, jobs):
         k, items, identity = arg
         if not items:
             return []
+        names, hashes = identity
+        scope = " ".join(names)
         signs = {}
         file = out / ("Observe_" + k + ".v")
         try:
             compile(out / (k + ".v"))
-            probe = out / ("Probe_" + k + ".v")
-            probe.write_text(script(k, items))
-            found = {
-                int(i): s
-                for i, s in re.findall(
-                    r"^hit(\d+) (YES|NO|RANGE)$", compile(probe), re.MULTILINE
-                )
-            }
-            if found:
-                file.write_text(script(k, items, found))
-                text = compile(file)
-                if text.count("Closed under the global context") != len(found):
-                    raise ValueError("assumptions")
-                signs = found
+            signs = prove(scope, items, out, k, compile, closure=closure)
         except (ValueError, subprocess.TimeoutExpired) as e:
             print(k, str(e)[:90], flush=True)
         return [
             {
                 "task": k,
-                "source_sha256": identity,
+                "source_sha256": hashes[k],
+                **({"scope": hashes, "rule": signs.get(i, "OPEN")} if closure else {}),
                 "id": a["id"],
                 "side": a["side"],
                 "fact": a["fact"],
                 "claim": a["prop"],
-                "status": "YES" if signs.get(i) == "RANGE" else signs.get(i, "OPEN"),
+                "status": "YES"
+                if signs.get(i) in ("RANGE", "COVER")
+                else signs.get(i, "OPEN"),
                 "interval": signs.get(i) == "RANGE",
                 "theorem": f"observed_{i}" if i in signs else "",
                 "proof_sha256": sha(file) if i in signs else "",
@@ -161,14 +160,22 @@ def run(qcp, out, root, runtime, jobs):
     (out / "atoms.jsonl").write_text("".join(json.dumps(r) + "\n" for r in results))
     print(Counter((r["side"], r["status"]) for r in results))
     evaluate(root, qcp, out, inventory, results)
-    # Hold the inputs and every other proof fixed in this ablation.
-    plain = [
+    ablate(root, qcp, out, inventory, results, closure)
+
+
+def ablate(root, qcp, out, inventory, results, closure):
+    # Hold the proof pool fixed. In the extended experiment remove only
+    # finite covers, retaining direct imports and simple interval proofs.
+    def omitted(r):
+        return r["rule"] == "COVER" if closure else r["interval"]
+
+    subset = [
         r
-        if not r["interval"]
+        if not omitted(r)
         else r | {"status": "OPEN", "theorem": "", "proof_sha256": ""}
         for r in results
     ]
-    evaluate(root, qcp, out / "plain", inventory, plain)
+    evaluate(root, qcp, out / ("imports" if closure else "plain"), inventory, subset)
 
 
 if __name__ == "__main__":
@@ -178,4 +185,9 @@ if __name__ == "__main__":
     p.add_argument("--runtime", type=Path, default=core.bundled_qcip_root())
     p.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     p.add_argument("--jobs", type=int, default=2)
+    p.add_argument(
+        "--closure",
+        action="store_true",
+        help="propose predicates from all direct imports and enumerate finite supports",
+    )
     run(**vars(p.parse_args()))

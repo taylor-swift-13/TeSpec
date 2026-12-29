@@ -77,11 +77,18 @@ def main():
     p.add_argument("--runtime", type=Path, default=core.bundled_qcip_root())
     p.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     p.add_argument("--jobs", type=int, default=2)
+    p.add_argument(
+        "--modes",
+        nargs="+",
+        choices=("inline", "modular"),
+        default=["inline", "modular"],
+    )
     p.add_argument("--resume", action="store_true")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=a.resume)
-    jobs = list(
-        tasks(
+    jobs = [
+        t
+        for t in tasks(
             a.root.resolve(),
             a.original,
             a.out.resolve(),
@@ -89,7 +96,8 @@ def main():
             a.runtime.resolve(),
             a.resume,
         )
-    )
+        if t[-1] in a.modes
+    ]
     print(len(jobs), "jobs", flush=True)
     counts = Counter()
     with ProcessPoolExecutor(a.jobs) as pool:

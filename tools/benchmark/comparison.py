@@ -208,6 +208,38 @@ def assess(rows):
     return a
 
 
+def control_checks(pos, neg):
+    """Use the same postcondition detection criterion in every study arm."""
+    refuted = any(
+        v["status"] == "INVALID" and v["false_in_all_branches"]
+        for v in neg.get("returns", [])
+    )
+    phases = neg.get("phases", {})
+    closed = phases == {
+        "precondition": "SAT",
+        "execution": "PASS",
+        "safety": "PASS",
+        "annotations": "PASS",
+        "postcondition": "FAIL",
+    }
+    detected = (
+        pos["status"] == "PASS"
+        and bool(pos["returns"])
+        and all(v["status"] == "VALID" for v in pos["returns"])
+        and refuted
+        and neg["status"] == "FAIL"
+        and phases.get("postcondition") == "FAIL"
+    )
+    return {
+        "return_refuted": refuted,
+        "other_open": any(
+            v == "UNKNOWN" for k, v in phases.items() if k != "postcondition"
+        ),
+        "closed_phases": closed,
+        "detect": detected,
+    }
+
+
 def transfer():
     sources = unique(read(FE / "sources.jsonl"), "task")
     meta = json.loads((FE / "alignment.json").read_bytes())
@@ -290,30 +322,8 @@ def transfer():
                 r[col + "_detect"] = t["status"] == "PASS" and t["negative_false"]
             for col in MODES:
                 neg = a["negative_" + col]
-                r[col + "_return_refuted"] = any(
-                    v["status"] == "INVALID" and v["false_in_all_branches"]
-                    for v in neg.get("returns", [])
-                )
-                r[col + "_other_open"] = any(
-                    v == "UNKNOWN"
-                    for k, v in neg.get("phases", {}).items()
-                    if k != "postcondition"
-                )
-                r[col + "_closed_phases"] = neg.get("phases") == {
-                    "precondition": "SAT",
-                    "execution": "PASS",
-                    "safety": "PASS",
-                    "annotations": "PASS",
-                    "postcondition": "FAIL",
-                }
-                r[col + "_detect"] = (
-                    a[col]["status"] == "PASS"
-                    and bool(a[col]["returns"])
-                    and all(v["status"] == "VALID" for v in a[col]["returns"])
-                    and r[col + "_return_refuted"]
-                    and neg["status"] == "FAIL"
-                    and neg.get("phases", {}).get("postcondition") == "FAIL"
-                )
+                for field, value in control_checks(a[col], neg).items():
+                    r[col + "_" + field] = value
         rows.append(r)
     check(summary.keys() == seen and len(plans) == len(sources), "missing input")
     check(

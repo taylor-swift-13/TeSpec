@@ -164,7 +164,7 @@ def _checked_symbol(symbol):
     return symbol
 
 
-def _validate_names(contract):
+def _validate_names(contract, *, entry_only=False):
     # A C constant unsupported by the QCP integer prelude can denote a user
     # declaration. Validate before computing either bound.
     unsupported = (CONSTANTS.keys() - {"INT_MIN", "INT_MAX", "UINT_MAX"}) | {
@@ -175,7 +175,14 @@ def _validate_names(contract):
         "True",
         "False",
     }
-    for item in (*contract["require"], *contract["ensure"]):
+    # A domain query never evaluates the postcondition. Symbols that
+    # occur exclusively there cannot affect legality of the input.
+    items = (
+        contract["require"]
+        if entry_only
+        else (*contract["require"], *contract["ensure"])
+    )
+    for item in items:
         if re.search(r"\b_Bool\b", item["text"]):
             raise Unsupported("unsupported_boolean_storage")
         used = unsupported.intersection(re.findall(r"\b[A-Za-z_]\w*\b", item["text"]))
@@ -185,8 +192,10 @@ def _validate_names(contract):
             _checked_symbol(local["symbol"])
         for name in re.findall(r"\b(?:forall|exists) \((\w+) :", item["text"]):
             _checked_symbol(name)
-    if contract["result"] and unsupported.intersection(
-        re.findall(r"\w+", contract["result"])
+    if (
+        not entry_only
+        and contract["result"]
+        and unsupported.intersection(re.findall(r"\w+", contract["result"]))
     ):
         raise Unsupported("unverified_result_constant")
 
@@ -620,7 +629,8 @@ def _decide(
     contract, layout, case, outcome, record, output, budget, rules, *, envelope=None
 ):
     """Test entry feasibility before any query about its outcomes."""
-    _validate_names(contract)
+    entry_only = "entry" in record.get("law", {})
+    _validate_names(contract, entry_only=entry_only)
     bits = layout["architecture_bits"]
     if bits != 32:
         raise Unsupported("contract_layout_requires_32_bits")
@@ -665,7 +675,7 @@ def _decide(
                 contract, case, decode = specialized
                 record.pop("constructor_error", None)
         if decode is not None:
-            _validate_names(contract)
+            _validate_names(contract, entry_only=entry_only)
     args, logic, constraints, shared, numbers, lists = _bind(contract, case, bits)
     if not isinstance(outcome, dict) or outcome.keys() - {"return", "memory"}:
         raise JobError("outcome accepts only return and memory")
@@ -679,7 +689,6 @@ def _decide(
         _entry_cells(case.memory, contract, rules.layout, constraints), layout
     )
     after = _snapshot(outcome.get("memory"), layout)
-    entry_only = "entry" in record.get("law", {})
     if not contract["require"] or (not entry_only and not contract["ensure"]):
         raise Unsupported("missing_assertion")
     if len(contract["require"]) * (1 if entry_only else len(contract["ensure"])) > 64:
@@ -1182,6 +1191,20 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         if "core" not in rec:
             rec["core"] = {"eligible": False, "reason": rec["reason"]}
         results.append(rec)
+    from .contract_ground_replay import replay
+
+    for name, data in cache.items():
+        replay(
+            data,
+            source,
+            text,
+            config,
+            imports,
+            [(r, c) for r, c in zip(results, bindings, strict=True) if c.spec == name],
+            output,
+            budget,
+            DEFAULT_ROCQ_TIMEOUT_MS if rocq_timeout_ms is None else rocq_timeout_ms,
+        )
     counts = Counter(r["status"] for r in results)
     summary = {k: counts[k] for k in ("PASS", "FAIL", "INVALID_INPUT", "UNKNOWN")}
     summary.update(total=len(results), duration_seconds=time.monotonic() - start)

@@ -1,13 +1,18 @@
 \subsection{Continuing from an interface}
 \label{sec:strategies}
-Modular execution checks calls and assertions. Each call consumes
-the precondition and combines the postcondition with the caller's
-disjoint remainder. Each loop checks the invariant on entry and
-on the back edge. Live variables keep their addresses. The
-continuation must work for every value the invariant permits,
-even when a list of known length becomes unbounded.
+Modular execution checks calls and assertions. A call consumes
+its precondition and combines the postcondition with the caller's
+disjoint remainder. Where a body exists, Auto also checks it
+by inline replay. The caller must handle every permitted outcome.
+An explicit loop invariant plays the same role on entry and
+on each back edge. Live variables keep their addresses.
 
-For calls with definitions, Auto also checks the callee contract
-by inline replay from the same binding. This can expose missing
-resources. The symbolic caller must still handle every permitted
-outcome.
+For an unannotated loop let $H_0$ be its entry states and
+$H_{j+1}$ the image of $H_j$ along one back edge, including
+calls interpreted by contract. Collect exits at each depth,
+including breaks and returns. If $H_{k+1}$ is empty, these
+exits through depth $k$ exhaust the loop. Indeed, a longer
+path would visit $H_{k+1}$. By induction, supersets covering
+the entry and successors suffice to establish emptiness and
+transfer safety checks to every reachable head. A live edge
+at the bound leaves the test open.

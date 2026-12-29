@@ -4,6 +4,8 @@
 
 每个原编号对应一个源文件、目标函数、原规约和一份固定输入。具名规约按原名称选择。224 条来自外部 sac 示例，174 条来自 [QCIP 示例](../../runtime/qcip/QCP_examples/)。原编号 359、360、361 的目标函数只有声明，已从现行清单移除。回归集与 [CN–QCP 主实验](../../benchmark/cn-qcp/README.md)分开统计。
 
+[新版有限循环与闭合谓词回归](finite/README.md)给出原清单和全部差异两组复核、[796 行执行对照](finite/runs.csv)以及[3,184 项声明判定](finite/declarations.csv)。以下各节保留各自原始实验的数据。
+
 ## 规约语义测试
 
 [预期语义提取和 56 条分析](expectations/README.md) · [398 条逐项结果](expectations/results.csv) · [候选来源及检查证据](expectations/claims.jsonl)

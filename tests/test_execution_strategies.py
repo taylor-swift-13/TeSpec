@@ -395,6 +395,46 @@ int sample(void)
                         self.assertTrue(any(vc["status"] == "INVALID"
                                             for vc in case["vc_results"]), case)
 
+    def test_finite_head_images_and_cutoffs(self):
+        for loop in (
+            "while (i < 3) { i++; }",
+            "for (; i < 3; i++) { if (i == 1) continue; }",
+            "do { i++; } while (i < 3);",
+            "while (i < 8) { i++; if (i == 3) break; }",
+        ):
+            src = (
+                "int sample(void) /*@ Require emp Ensure __return == 3 && emp */ "
+                "{ int i=0; " + loop + " return i; }"
+            )
+            for bound, expected in ((3, "PASS"), (2, "UNKNOWN")):
+                with self.subTest(loop=loop, bound=bound):
+                    case, _ = self.run_source(src, "modular", "all-boundaries",
+                                              loop_unroll_limit=bound)
+                    self.assertEqual(case["status"], expected, case["reason"])
+                    self.assertEqual(case["execution_completed"], bound == 3)
+                    self.assert_boundary_policy(case, "modular-loop-frontier")
+                    if bound == 2:
+                        self.assertEqual(case["reason"], "loop_unroll_limit")
+
+    def test_finite_images_retain_call_and_assertion_obligations(self):
+        src = (
+            "int choose(void) /*@ Require emp Ensure (__return == 0 || __return == 1) && emp */; "
+            "int sample(void) /*@ Require emp Ensure __return == 2 && emp */ "
+            "{ int i=0; while (i<2) { int x=choose(); if (x==0) break; i++; } return i; }"
+        )
+        case, _ = self.run_source(src, "modular", "all-boundaries", loop_unroll_limit=1)
+        self.assertEqual(case["status"], "UNKNOWN", case["reason"])
+        self.assertFalse(case["execution_completed"])
+        self.assert_boundary_policy(case, "contract-use")
+        self.assert_boundary_policy(case, "modular-loop-frontier")
+        bad = (
+            "int sample(void) /*@ Require emp Ensure __return == 1 && emp */ "
+            "{ int i=0; while(i<1) { /*@ Assert i == 1 && emp */ i++; } return i; }"
+        )
+        case, _ = self.run_source(bad, "modular", "all-boundaries", loop_unroll_limit=2)
+        self.assertEqual(case["status"], "FAIL", case["reason"])
+        self.assertTrue(any(v["status"] == "INVALID" for v in case["vc_results"]))
+
     def test_modular_loop_summary_does_not_consume_inline_iteration_budget(self):
         source = (
             "int sample(void) /*@ Require emp Ensure __return == 3 && emp */ "

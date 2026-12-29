@@ -37,11 +37,27 @@ def run(task):
 
 def replay(folder, name, expected):
     path = folder / (name + ".smt2")
-    solver = z3.Solver(ctx=z3.Context())
-    solver.set(timeout=30000)
-    solver.from_file(str(path))
-    if solver.check() != expected:
-        raise ValueError(f"failed to replay {path}, expected {expected}")
+    # Rechecking an exported formula loses the original solver's term
+    # order. Give two arithmetic engines the same formula and a shared
+    # time budget. A definitive answer (in either direction) ends replay.
+    text = path.read_text()
+    start = time.monotonic()
+    for arithmetic in (None, 2):
+        solver = z3.Solver(ctx=z3.Context())
+        # Reading SMT-LIB may initialize the solver. Set the engine first.
+        if arithmetic is not None:
+            solver.set("smt.arith.solver", arithmetic)
+        left = 30000 - int((time.monotonic() - start) * 1000)
+        if left <= 0:
+            break
+        solver.set(timeout=min(15000, left) if arithmetic is None else left)
+        solver.from_string(text)
+        answer = solver.check()
+        if answer == expected:
+            return
+        if answer != z3.unknown:
+            raise ValueError(f"replayed {path} as {answer}, expected {expected}")
+    raise ValueError(f"undecided replay of {path}, expected {expected}")
 
 
 @contextmanager

@@ -16,10 +16,19 @@ that fixing query coordinates lets us replace ground conjuncts by their
 proved truth values without dropping spatial conjuncts or local witnesses.
 A missing element refutes a required sequence factor.
 
-[GroundIntervals.v](GroundIntervals.v) proves three results about bounded
+[GroundIntervals.v](GroundIntervals.v) proves eight results about bounded
 universal quantification. Both open and closed upper bounds reduce to
 finite conjunctions, including the empty interval. The evaluation tactic
 applies the reduction to the original definitions at a fixed input.
+Finite lists cover membership guards even with duplicate elements. For
+separate bounds, each proposed interval must cover their conjunction.
+
+[LoopImages.v](LoopImages.v) proves eight results about symbolic loop heads.
+Collect exits at every depth. If no further back edge is reachable, their
+union gives the full image. A symbolic overapproximation suffices to check
+all reachable states when the next layer is empty. The proof assumes
+coverage of the entry and each successor and treats safety obligations
+separately. It does not verify the C transition implementation.
 
 [BehavioralTests.v](BehavioralTests.v) gives 42 results about required
 and permitted events. The laws cover guarded calls, universal permissions,
@@ -73,9 +82,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 774
-closed results across nineteen modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 891. See the [build instructions](../README.md#build-and-checks)
+The [declaration audit](../scripts/check-decision-core.sh) checks 787
+closed results across twenty-one modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 904. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

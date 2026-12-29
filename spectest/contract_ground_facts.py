@@ -8,9 +8,12 @@ This does not decide the other conjuncts, the heap, or other logical bindings.
 """
 
 import re
+from pathlib import Path
 
 from .contract_branch import checked_branch
 from .predicate_imports import _commands
+
+SUPPORT = Path(__file__).resolve().parents[1] / "runtime/tespec/GroundIntervals.v"
 
 
 def terms(raw):
@@ -26,6 +29,33 @@ def terms(raw):
             constants[m[1]] = list(map(int, re.findall(r"-?\d+", m[3])))
         bodies[m[1]] = m[3]
     return bodies, constants
+
+
+def visible_terms(sources):
+    """Direct Require Import order. Last import wins for a short name.
+
+    This index only proposes applications and witnesses. The proof file
+    imports the same modules and elaborates the original unqualified call.
+    """
+    # Proof support is imported after the source modules. Do not let a
+    # lemma from the support file shadow an identically named application.
+    reserved = set(
+        re.findall(
+            r"^\s*(?:Definition|Fixpoint|Lemma|Theorem)\s+(\w+)",
+            SUPPORT.read_text(),
+            re.MULTILINE,
+        )
+    )
+    definitions, hints = {}, {}
+    for name, data in sources.items():
+        if not re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII):
+            raise ValueError("unsupported local module")
+        defs, constants = terms(data)
+        definitions.update(defs)
+        for n in defs:
+            hints.pop(n, None)
+        hints.update(constants)
+    return {n: body for n, body in definitions.items() if n not in reserved}, hints
 
 
 def literal(x):
@@ -116,6 +146,12 @@ Ltac by_reduction := vm_compute; intuition discriminate.
 
 def tactic(atom, sign):
     options = []
+    if sign == "COVER":
+        return (
+            "unfold "
+            + atom["relation"]
+            + "; first [solve [finite_closure] | intros; finite_box]"
+        )
     if sign == "RANGE":
         return "check_interval " + atom["relation"]
     if sign == "NO":
@@ -126,17 +162,20 @@ def tactic(atom, sign):
     return "first [" + " | ".join([*options, "by_reduction"]) + "]"
 
 
-def script(task, items, signs=None):
+def script(task, items, signs=None, *, closure=False):
     chunks = [HEADER.replace("MODULE", task)]
-    if signs is None or "RANGE" in signs.values():
+    if signs is None or {"RANGE", "COVER"}.intersection(signs.values()):
         chunks.append("Require Import GroundIntervals.\n")
     for i, a in enumerate(items):
         if signs is None:
             # Discovery does not emit evidence. Replay removes Abort and
             # checks the exact statement, imports and dependency closure.
+            attempts = [("NO", "~"), ("YES", ""), ("RANGE", "")]
+            if closure:
+                attempts.append(("COVER", ""))
             choices = [
                 f'(assert (T : {prefix}({a["prop"]})) by (timeout 1 ({tactic(a, s)})); idtac "hit{i} {s}")'
-                for s, prefix in (("NO", "~"), ("YES", ""), ("RANGE", ""))
+                for s, prefix in attempts
             ]
             chunks.append(
                 "Goal True.\n  first [" + " | ".join(choices) + " | idtac ].\nAbort.\n"
@@ -213,3 +252,28 @@ def residual(contract, point, side, proofs):
 
     specialized = contract | {s: [rewrite(b, s) for b in contract[s]] for s in scope}
     return specialized, ({} if entry else {"return": int(point["expected"])})
+
+
+def prove(scope, items, folder, label, compile_file, *, closure=True):
+    """Discover tactics, then elaborate only successful statements from scratch.
+
+    No log is an oracle. A discovery message can only nominate one of the
+    fixed tactics. Replay fixes its original argument tuple and proposition.
+    """
+    probe = folder / ("Probe_" + label + ".v")
+    probe.write_text(script(scope, items, closure=closure))
+    found = {
+        int(i): s
+        for i, s in re.findall(
+            r"^hit(\d+) (YES|NO|RANGE|COVER)$", compile_file(probe), re.MULTILINE
+        )
+    }
+    if found:
+        if not found.keys() <= set(range(len(items))):
+            raise ValueError("unexpected ground goal")
+        file = folder / ("Observe_" + label + ".v")
+        file.write_text(script(scope, items, found))
+        text = compile_file(file)
+        if text.splitlines().count("Closed under the global context") != len(found):
+            raise ValueError("assumptions")
+    return found

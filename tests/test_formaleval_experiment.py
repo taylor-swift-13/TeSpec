@@ -3,7 +3,7 @@
 import hashlib
 import unittest
 
-from spectest.contract_ground_facts import atoms, residual, script, terms
+from spectest.contract_ground_facts import atoms, residual, script, terms, visible_terms
 from tools.benchmark.formaleval_bind import bind, call_body, project
 from tools.benchmark.formaleval_cn import negative as cn_control
 from tools.benchmark.formaleval_controls import negative as qcp_control
@@ -98,6 +98,30 @@ class SharedPlan(unittest.TestCase):
 
 
 class ConjunctTests(unittest.TestCase):
+    def test_shadowed_hints_and_support_names(self):
+        defs, hints = visible_terms(
+            {
+                "A": b"Definition t : list Z := [1; 2].\nDefinition left_ok (x:Z) := x = 1.",
+                "B": b"Definition t := 3.\nDefinition check_points (x:Z) := True.",
+            }
+        )
+        self.assertEqual(defs["t"], "3")
+        self.assertIn("left_ok", defs)
+        self.assertNotIn("check_points", defs)
+        self.assertNotIn("t", hints)
+        with self.assertRaises(ValueError):
+            visible_terms({"A. Import B": b""})
+
+    def test_coverage_discovery_and_closed_replay(self):
+        items = [{"relation": "p", "prop": "p 7", "hints": []}]
+        self.assertNotIn("finite_closure", script("A B", items))
+        self.assertIn("finite_closure", script("A B", items, closure=True))
+        proof = script("A B", items, {0: "COVER"})
+        self.assertIn("Require Import A B.", proof)
+        self.assertIn("Example observed_0 : (p 7).", proof)
+        self.assertIn("Print Assumptions observed_0.", proof)
+        self.assertNotIn("Abort.", proof)
+
     def test_intersection_and_proof_replay(self):
         c = {
             "args": [{"name": "k", "symbol": "k", "ctype": "int32"}],

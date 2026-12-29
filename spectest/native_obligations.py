@@ -169,7 +169,7 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
                     continue
             if not boundary_flags(native)[1] or case.get("annotation_policy") != "check-preserve":
                 return False
-        elif kind == "modular-loop-invariant" and fn == function:
+        elif kind in {"modular-loop-invariant", "modular-loop-frontier"} and fn == function:
             if strategy != "modular":
                 return False
             continue

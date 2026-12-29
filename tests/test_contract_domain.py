@@ -5,12 +5,14 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import z3
 
 from spectest.contract_domain import Fiber, check_total, transfer
 from spectest.core import JobError, run_job
 from spectest.heap_encoding import Unsupported
+from tools.contract_cardinality import replay as replay_query
 
 
 class DomainTests(unittest.TestCase):
@@ -31,6 +33,25 @@ class DomainTests(unittest.TestCase):
         result = {}
         check_total([f], z3.BoolVal(gap), result, self.root, 2000)
         return result
+
+    def test_replay_changes_arithmetic_only_on_unknown(self):
+        (self.root / "relation.smt2").write_text(
+            "(declare-const x Int) (assert (= (mod x 4) 3)) (check-sat)"
+        )
+        stalled = Mock()
+        stalled.check.return_value = z3.unknown
+        with patch.object(z3, "Solver", side_effect=[stalled, z3.Solver()]):
+            replay_query(self.root, "relation", z3.sat)
+        with (
+            patch.object(z3, "Solver", side_effect=[z3.Solver()]),
+            self.assertRaisesRegex(ValueError, "as sat, expected unsat"),
+        ):
+            replay_query(self.root, "relation", z3.unsat)
+        with (
+            patch.object(z3, "Solver", return_value=stalled),
+            self.assertRaisesRegex(ValueError, "undecided replay"),
+        ):
+            replay_query(self.root, "relation", z3.sat)
 
     def test_opposite_polarity_of_omissions(self):
         with self.assertRaises(Unsupported):

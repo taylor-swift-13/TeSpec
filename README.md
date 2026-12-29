@@ -352,7 +352,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 ### 执行状态与诊断
 
-两种策略从同一套具体绑定出发。inline 逐轮执行循环，有函数体的调用共享指针指向的堆，每次调用单独建立参数和局部存储。额外检查在副本上生成义务，保留当前执行状态。modular 在边界按契约、断言及不变式构造后继状态。
+两种策略从同一套具体绑定出发。inline 逐轮执行循环，有函数体的调用共享指针指向的堆，每次调用单独建立参数和局部存储。额外检查在副本上生成义务，保留当前执行状态。modular 在边界按契约、断言及不变式构造后继状态。遇到无不变式的循环，它逐层计算符号状态并收集退出路径。达到上限后仍有路径可继续时，报告 `UNKNOWN`。
 
 可添加 `--instance-trace`，或设置 `qcp.instance_trace: true`。
 该兼容选项记录逐程序点的 P、内存和纯约束；它不维护另一份可变实例状态。
@@ -366,7 +366,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 ## 基准与回归
 
-[与 Fulminate 的配对实验](benchmark/comparison/README.md)涵盖原有 45 组和新增的 [147 题 FormalEval](benchmark/formaleval/README.md)。[192 组索引](benchmark/comparison/tasks.csv)按组列出结果，分开统计 203 个可配对的函数目标和各自输入。新增任务还提供[仅使用声明的入口与答案检查](benchmark/formaleval/observations/queries.jsonl)。运行 `python3 -I -S tools/benchmark/comparison.py` 可离线核对。
+[与 Fulminate 的配对实验](benchmark/comparison/README.md)涵盖原有 45 组和新增的 [147 题 FormalEval](benchmark/formaleval/README.md)。[192 组索引](benchmark/comparison/tasks.csv)按组列出结果，分开统计 203 个可配对的函数目标和各自输入。新增任务还提供[仅使用声明的入口与答案检查和 modular 重跑](benchmark/formaleval/finite/README.md)。分别运行 `python3 -I -S tools/benchmark/comparison.py` 和 `python3 -I -S tools/benchmark/finite_study.py` 可离线核对原实验与扩展实验。
 
 [Auto 全量重放对比](benchmark/results/auto.md)按不同 QCP 输入和策略计数。[CN–QCP 逐题结果](benchmark/README.md)按 45 个程序组列出出处、主程序验证和逐输入实测。可直接查阅 [289 个函数配对](benchmark/cn-qcp/pairs.csv)和 [1,561 个配对输入](benchmark/cn-qcp/cases.csv)。[配对说明](benchmark/cn-qcp/README.md)介绍如何核对来源、复现输入和比较两端结果。
 
