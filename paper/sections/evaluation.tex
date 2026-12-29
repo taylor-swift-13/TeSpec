@@ -296,34 +296,42 @@ The remaining 82 lacked proofs (56), permissions (16) or
 entries (7), or hit the bound (3).
 
 \paragraph{Testing the statements directly}
-Three examples used arrays of doubles. On the other 364
-entries, Auto alone decided 30, closed proofs 249, recursive
-evaluation 348 and witness synthesis 355. Eight need an
-abstract string store and one a reachability proof. Of seven
-exclusions, four examples use \texttt{\&\&} for \texttt{and},
-one violates a sign constraint and two supply an extra
-terminal zero. Removing that byte admits both.
+Excluding three inputs with arrays of doubles left 364.
+Auto alone decided 30 entries, closed proofs 249, recursive
+evaluation 348 and witness synthesis 355. Of seven exclusions,
+four use \texttt{\&\&} for \texttt{and}, one violates a sign constraint
+and two supply an extra terminal zero.
 
-On 59 tasks the proof stages admitted 94, 117 and finally
-all 171 scalar answers. We proved 160 unique as integers.
-Eleven inputs across five tasks admit both 1 and 2. All
-73 Boolean examples fix $h(z)=(z\ne0)$. For primality
-at 101, comparing the result to 1 can reject a legal answer.
+On 59 tasks all 171 stated scalar answers were legal and
+unique under the task observation. Eleven inputs admit
+both 1 and 2 for true. We then removed the examples.
+Of 76 signed integer interfaces, 59 determine the integer at
+every logical entry, five admit different integers and
+twelve remain open. All five determine the Boolean.
+At the task observation, 57 of the original 59 tasks
+retain uniqueness throughout the domain.
+For 33 tasks we supplied answer laws from the statements.
+We proved both exact models, the collision count $n^2$ and
+addition, and 19 of 31 necessary conditions. All twelve
+open cases already determine an integer.
+Six of 398 regression declarations again admitted wrong answers
+to the dictionary and well tasks, this time without supplied inputs.
 
 \paragraph{What the oracle must compute}
-For 70 answers the projected relation refers to a quantified
-definition. Of 23 such tasks, 19 have CN ports and 18 of
-those define recursive logic functions. One task specifies
-the number of triples by quantifying over a complete,
-duplicate-free list. We prove its length invariant under
-permutation. The CN port computes the count with three
-recursive functions.
+One \qcp{} relation quantifies over a duplicate-free list of
+all qualifying triples. We prove the count unique by
+permutation. Its CN port computes it by three recursive functions.
 
-For the eleven pairs we supplied constant returns to the
-matching CN contracts. On eight inputs Fulminate accepted
-1 and 2 and rejected 0. On three, generated C evaluated a
-recursive argument even at the base case. Expressing the
-guard as a conditional recovered all nine checks.
+Two CN ports compare a count after mapping negative
+returns to zero. Searching for a collision found zero cars
+in each direction and a single empty well of capacity one.
+Both permit $-1$. Both \qcp{} contracts exclude it.
+We supplied constant returns to the CN monitors.
+Fulminate accepted $0,-1$ and rejected $1$ for cars. For
+wells, generated C failed to compile. Correcting an enum
+identifier and supplying ghost maps gave the same three
+verdicts. The monitor checks the proposed answer. The
+relation yields the input and the offending answer together.
 
 \subsection{How does the choice of boundary affect coverage?}
 Four of 398 fixed inputs needed callback contracts.

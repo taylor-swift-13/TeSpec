@@ -809,7 +809,9 @@ def _decide(
     paths.sort(key=lambda p: (p.entry.identity != preferred, len(p.heap.addresses)))
     seeds = ()
     if vary:
-        paths, alternatives, seeds = compare(paths, vary, list(map(_var, rhs)))
+        paths, alternatives, seeds = compare(
+            paths, vary, list(map(_var, rhs)), truth=record.get("observe") == "truth"
+        )
         formula = z3.And(union(paths), union(alternatives))
     else:
         formula = union(paths)
@@ -1080,8 +1082,13 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         or not all(isinstance(x, dict) for x in rows)
     ):
         raise JobError("binds must be a nonempty array of objects")
-    requested = rows
-    if any(r.get("check") == "unique_return" for r in rows):
+    from . import contract_refinement as domain
+
+    has_domains = any(map(domain.applies, rows))
+    has_anchors = any(r.get("check") == "unique_return" and "outcome" in r for r in rows)
+    if has_domains:
+        rows = [domain.request(r) if domain.applies(r) else r for r in rows]
+    if has_anchors:
         from .contract_return_image import anchor_request, decide_images
 
         rows = [anchor_request(r) for r in rows]
@@ -1107,7 +1114,7 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
     entries = {}
     results = []
     start = time.monotonic()
-    for raw, case in zip(rows, bindings, strict=True):
+    for original, raw, case in zip(job.get("binds", [{}]), rows, bindings, strict=True):
         out = output / "contracts" / case.case_id
         out.mkdir(parents=True, exist_ok=True)
         (out / "frontend.json").unlink(missing_ok=True)
@@ -1178,6 +1185,8 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             if raw["vary"] not in ("memory", "return", "outcome") or "outcome" in raw:
                 raise JobError("use vary (memory, return or outcome) without outcome")
             rec["vary"] = raw["vary"]
+            if domain.applies(original):
+                rec["observe"] = original.get("observe", "integer")
         try:
             if case.spec not in cache:
                 cache[case.spec] = _export(config, source, function, case.spec)
@@ -1200,6 +1209,7 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         results.append(rec)
     from .contract_ground_replay import replay
 
+    proof_limit = DEFAULT_ROCQ_TIMEOUT_MS if rocq_timeout_ms is None else rocq_timeout_ms
     for name, data in cache.items():
         replay(
             data,
@@ -1210,12 +1220,17 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             [(r, c) for r, c in zip(results, bindings, strict=True) if c.spec == name],
             output,
             budget,
-            DEFAULT_ROCQ_TIMEOUT_MS if rocq_timeout_ms is None else rocq_timeout_ms,
+            proof_limit,
         )
-    if requested is not rows:
+    if has_domains:
+        domain.decide(
+            job, source, text, imports, config, cache, results, output, proof_limit
+        )
+        domain.replay_candidates(job, base, output, cache, results, budget, proof_limit)
+    if has_anchors:
         decide_images(
             job, base, output, source, text, config, imports, cache, results,
-            budget, DEFAULT_ROCQ_TIMEOUT_MS if rocq_timeout_ms is None else rocq_timeout_ms,
+            budget, proof_limit,
         )
     counts = Counter(r["status"] for r in results)
     summary = {k: counts[k] for k in ("PASS", "FAIL", "INVALID_INPUT", "UNKNOWN")}

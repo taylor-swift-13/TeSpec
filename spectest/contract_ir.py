@@ -91,7 +91,7 @@ def union(paths):
     return z3.Or([p.guard for p in paths]) if paths else z3.BoolVal(False)
 
 
-def compare(paths, vary, result_variable):
+def compare(paths, vary, result_variable, *, truth=False):
     """Select one entry and two exits. Compare a return and/or one byte.
 
     A graph difference has a distinguishing address. The existential probe
@@ -112,7 +112,10 @@ def compare(paths, vary, result_variable):
 
         tests = []
         if vary != "memory" and p.result is not None:
-            tests.append(returned == p.result)
+            # Share an observation, but decode the two original integers.
+            tests.append(
+                (returned == 0) == (p.result == 0) if truth else returned == p.result
+            )
         if vary != "return":
             present = (
                 z3.Or([address == a for a in p.heap.addresses])

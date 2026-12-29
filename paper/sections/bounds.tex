@@ -113,30 +113,29 @@ second interface alone cannot supply it. If two interfaces give
 different answers, either singleton or their union could describe
 the task.
 
-\paragraph{From one example to all returns}
-Fix an entry $i$ and a proposed integer $a$. To establish
-membership, prove closed conjuncts in \rocq{} and solve the
-residual constraints on witnesses, addresses and permissions.
-For $\exists x.\,G(x)\land P(x)$ one witness suffices.
-Refutation needs coverage. For example, $d\mid n$ bounds
-$|d|$ by $|n|$ when $n\ne0$. Two cuts enumerate every
-contiguous factor of a list. A proposed spatial conversion
-must equal the library assertion by definition.
-
-Once $a$ is legal, weaken each exit clause to a necessary
-condition on the return $z$. Let $P$ be their disjunction.
-For a client observation $h$, prove
+\paragraph{From examples to the whole input domain}
+Let $R(i)$ denote entry and $E(i,e)$ a complete exit with
+return $z(e)$. Given an independent answer relation $T$, search for
 \[
- P(a)\ \Longrightarrow\ \forall z.\ P(z)\Rightarrow h(z)=h(a).
+ R(i)\land E(i,e)\land \neg T(i,z(e)).
 \]
-Every legal exit satisfies its clause's condition. Applying
-the implication to two exits gives equal observations even
-when their heaps and witnesses differ. Two maxima bound
-each other. Two duplicate-free lists of all solutions are
-permutations, hence have equal lengths. For an inductive
-relation we prove functionality by induction on a derivation.
-If the implication fails, a proposed $z$ must still extend to
-a full exit at $i$ before it can refute uniqueness.
+Both $i$ and $e$ are free. A deterministic contract can fail
+this test. To test determinism itself, replace the last conjunct
+by $E(i,f)\land h(z(e))\ne h(z(f))$, sharing only the entry.
+
+For exclusion, weaken each entry and exit clause, then take
+their respective disjunctions $G(i)$ and $P(i,z)$. Proving
+$G(i)\land P(i,z)\Rightarrow T(i,z)$ suffices by substitution.
+For determinism we compare two members of $P$. Two maxima
+bound each other. Two duplicate-free enumerations of all
+solutions have equal lengths, even if their orders differ.
+
+For discovery, suppose an exit measures $z$ through $h$.
+Search for $a,b$ with $h(a)=h(b)$ and $T(i,a)\land\neg T(i,b)$.
+A collision suggests a witness. We must still establish
+$R(i)\land E(i,e)$ with $z(e)=b$. We prove closed conjuncts
+in \rocq{} and solve for the remaining permissions and locals.
+A failed reconstruction leaves the question open.
 
 \subsection{Building common outcomes}
 \label{sec:covers}

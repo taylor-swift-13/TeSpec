@@ -13,6 +13,7 @@ import z3
 
 from . import core
 from .contract_ground_facts import (
+    DOMAIN,
     IMAGE,
     RELATIONS,
     SUPPORT,
@@ -50,6 +51,7 @@ def _context(source, config, imports):
             "GroundRelations",
             "OutputWitnesses",
             "ReturnImage",
+            "DomainImage",
             "Probe_Ground",
             "Observe_Ground",
         }:
@@ -95,6 +97,7 @@ def _stage_support(work, module, support, compile_file):
         SUPPORT.read_bytes(),
         RELATIONS.read_bytes(),
         WITNESSES.read_bytes(),
+        IMAGE.read_bytes() if module == DOMAIN else None,
         support,
     )
     path = work / module.name
@@ -137,7 +140,13 @@ def _check(sources, imports, items, config, folder, deadline):
                     *(
                         []
                         if path.name
-                        in (SUPPORT.name, RELATIONS.name, WITNESSES.name, IMAGE.name)
+                        in (
+                            SUPPORT.name,
+                            RELATIONS.name,
+                            WITNESSES.name,
+                            IMAGE.name,
+                            DOMAIN.name,
+                        )
                         else flags
                     ),
                     path.name,
@@ -158,6 +167,10 @@ def _check(sources, imports, items, config, folder, deadline):
             image = IMAGE.read_bytes()
             _stage_support(work, IMAGE, image, compile_file)
             extra["image_sha256"] = hashlib.sha256(image).hexdigest()
+        if any(a.get("domain") for a in items):
+            domain = DOMAIN.read_bytes()
+            _stage_support(work, DOMAIN, domain, compile_file)
+            extra["domain_sha256"] = hashlib.sha256(domain).hexdigest()
         for module, data in sources.items():
             path = paths[module]
             path.write_bytes(data)

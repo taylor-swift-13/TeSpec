@@ -22,8 +22,15 @@ def projection(contract, bind, definitions):
     if result in values or result in definitions:
         raise ValueError("ambiguous result")
     env = {k: v.rocq() for k, v in values.items()}
+    return return_predicate(contract, env, definitions)
+
+
+def return_predicate(contract, env, definitions):
+    """Lift either closed values or fresh parameters through all arms."""
+    result = contract["result"]
+    env = dict(env)
     var = "tespec_observed_result"
-    while var in definitions or var in env:
+    while var in definitions or var in env or var in env.values():
         var += "_"
     env[result] = var
     clauses = []
@@ -64,7 +71,7 @@ def statement(relation, answer, kind):
 
 
 def anchor_request(raw):
-    if raw.get("check") != "unique_return":
+    if raw.get("check") != "unique_return" or "outcome" not in raw:
         return raw
     answer = raw.get("outcome")
     if (
@@ -233,7 +240,7 @@ def decide_images(
 
     groups = {}
     for raw, r in zip(job["binds"], results, strict=True):
-        if raw.get("check") != "unique_return":
+        if raw.get("check") != "unique_return" or "outcome" not in raw:
             continue
         kind = raw.get("observe", "integer")
         anchor = r["status"]

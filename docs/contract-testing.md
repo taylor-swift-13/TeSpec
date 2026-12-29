@@ -42,14 +42,37 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 | `{"vary":"outcome"}` | 返回值或终态内存中是否至少有一项可能不同 |
 | `{"check":"total"}` | 每个合法入口是否至少有一个正常出口 |
 | `{"check":"unique"}` | 每个合法入口是否至多有一个可观察出口 |
+| `{"check":"unique_return"}` | 每个逻辑入口的合法出口是否至多有一个整数返回值 |
+| `{"check":"refines","model":"result == arg.x"}` | 所有合法出口是否都满足独立给出的返回关系 |
 | `{"check":"unique_return","outcome":{"return":7}}` | 固定完整入口后，7 是否合法且为唯一返回值 |
-| `{"check":"function"}` | 同时检查以上两项，确认是否恰好一个 |
+| `{"check":"function"}` | 同时检查 total 与 unique，确认是否恰好一个完整出口 |
 | `{"check":"realizable"}` | 同一可见初态下，是否有一个所有逻辑绑定都接受的出口 |
 | `{"law":{"entry":true,"when":"arg.x == 3"}}` | 至少有一个符合指定条件的合法入口吗 |
 | `{"law":{"all":"result == arg.x"}}` | 所有选中入口的每个合法出口都满足要求吗 |
 | `{"law":{"some":"result == arg.x"}}` | 每个选中入口是否都至少有一个满足要求的出口 |
 
-除固定答案的唯一性检查外，查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
+除 `refines` 和两种 `unique_return` 外，查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
+
+### 搜索整个输入域
+
+假设调用者要求返回 `x` 的平方。作业使用 `query: "contract"`，在 `binds` 中写入以下三项。
+
+```json
+[
+  {"id":"exists","check":"total"},
+  {"id":"integer","check":"unique_return"},
+  {"id":"square","check":"refines","model":"result == arg.x * arg.x"}
+]
+```
+
+这里没有给出固定样例。三项分别问是否总有出口、整数返回是否唯一，以及所有出口是否都符合平方关系。赋值 `result = x` 在每个输入上都唯一，却会在 `x = 2` 时答错。只有后一个查询需要独立的数学模型。用 `result >= 0` 可以排除负数，无法说明每个答案都是平方。
+
+- 全域 `unique_return` 和 `refines` 只接受可选的规约选择器 `spec` 与查询参数，不接受部分绑定。`refines` 复用 `law.all` 的整数、算术、比较及布尔连接语法，名字限于 `arg.参数名` 和 `result`。若要比较堆状态或多个调用，使用 `law`。当前全域返回查询针对有符号整数。
+- 对同一组实参、With 绑定和初态字节，`unique_return` 比较任意两个独立出口。`observe: "truth"` 比较零与非零，允许不同非零编码。两项都允许终态和存在见证不同。跨逻辑绑定的共同出口使用 `realizable`。
+- `PASS` 排除了所问的违反关系。全域性质不保证每个输入有出口，检查入口和出口是否存在需要另外使用 `law.entry` 和 `total`。`FAIL` 提供 `witness`，若检查唯一性还提供 `alternative`。未覆盖的分支、求值失败或超时会留下 `UNKNOWN`。空域可能得到 `INVALID_INPUT`。
+- Auto 先在完整关系上求解。若仍未决，可以从各分支保留必要的纯约束并生成带全称参数的 Rocq 命题。`domain_evidence` 记录成功证明。寻找反例时用弱约束提出参数和返回值，给指针和逻辑列表构造小的有类型初态。`candidates/first` 回放完整规约，`candidates/second` 仅对已接纳的入口重开第二份出口。候选耗尽不能证明性质。
+
+[两套样本、题意来源和反例](../benchmark/formaleval/domain/README.md)
 
 ### 固定答案后，能否返回其他值
 

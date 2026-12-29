@@ -20,6 +20,7 @@ SUPPORT = Path(__file__).resolve().parents[1] / "runtime/tespec/GroundIntervals.
 RELATIONS = SUPPORT.with_name("GroundRelations.v")
 WITNESSES = SUPPORT.with_name("OutputWitnesses.v")
 IMAGE = SUPPORT.with_name("ReturnImage.v")
+DOMAIN = SUPPORT.with_name("DomainImage.v")
 NEGATIVE = {"NO", "DENY", "REFUTE"}
 
 
@@ -162,6 +163,8 @@ Ltac by_reduction := vm_compute; intuition discriminate.
 
 def tactic(atom, sign):
     options = []
+    if sign == "IMAGE" and atom.get("domain"):
+        return "solve [DomainImage.prove_domain]"
     if sign == "IMAGE":
         return "solve [ReturnImage.check_image]"
     if sign == "CONVERT":
@@ -202,6 +205,8 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
     chunks = [header]
     if any(a.get("image") for a in items):
         chunks.append("Require ReturnImage.\n")
+    if any(a.get("domain") for a in items):
+        chunks.append("Require DomainImage.\n")
     if signs is None or {"RANGE", "COVER"}.intersection(signs.values()):
         chunks.append("Require Import GroundIntervals.\n")
     if relations:
@@ -244,6 +249,8 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
             choices = []
             for s, prefix in attempts:
                 seconds = 2 if s in ("IMAGE", "REL", "BUILD", "REFUTE") else 1
+                if a.get("domain"):
+                    seconds = 3
                 clear = "clear; " if relations and s != "JOIN" else ""
                 choices.append(
                     f'(assert ({name} : {prefix}({a["prop"]})) by ({clear}timeout {seconds} ({tactic(a, s)})); idtac "hit{i} {s}")'

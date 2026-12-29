@@ -6,6 +6,7 @@ python3 -I -S ../tools/benchmark/finite_study.py
 python3 -I -S ../tools/benchmark/structured_study.py
 python3 -I -S ../tools/benchmark/structured_study.py --outputs
 python3 -I -S ../tools/benchmark/return_study.py
+python3 -I -S ../tools/benchmark/domain_study.py
 python3 -I -S ../tools/benchmark/finite_regression.py
 python3 scripts/audit-measurements.py
 python3 scripts/audit-review.py
