@@ -42,30 +42,31 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-A contract can specify a unique result for every logical input
-and still require a function to return different values on
-indistinguishable calls. We test separation-logic contracts by
-grouping legal entries by arguments and initial storage. Each
-group must admit a common return value and final heap. Our
-checker, \tespec{}, constructs entries from recursive clauses,
-uses induction to cover whole families of exits, and searches for
-incompatible bindings and distinct outcomes. We prove the
-intersection criterion, construction rules and an affine
-decision procedure in \rocq{}.
-Given 398 \qcp{} declarations without bindings, heaps or code,
-\tespec{} established legal entries for 394 and common outcomes
-for 373. Sixteen had inputs without a normal outcome, four at
-NaN and twelve at the address limit. Of the 398, 163 admitted a
-choice at one logical entry. Testing a task's input bounds
-exposed a contract with a unique common outcome on its domain
-that rejected a valid 11-element array. Independent equations
-agreed with 27 single-valued declarations on 141 inputs and
-detected all 19 deliberate changes to integer results.
-When code is available, symbolic execution supplies observations
-and checks safety. On 1,505 tests paired with CN's Fulminate, inline
-and modular checking decided 1,181 and 1,320 tests. Both disagreed
-with the runtime oracle on the same nine inputs involving signed
-overflow or uninitialized storage.
+Checking a function on every call allowed by its contract
+can miss inputs required by the task. We found such
+a contract for array partitioning. Eleven elements suffice to
+expose the discrepancy, and we proved that no shorter array can.
+
+We present \tespec{}, a tool for testing separation-logic
+contracts for C. It groups legal entries by arguments and
+initial storage. An implementation that must return needs a
+common outcome for all logical bindings in each group. We
+construct entries from recursive clauses, prove coverage of
+exits by induction and test the resulting behavior against
+independent mathematical relations and examples.
+On 398 declarations without inputs or code, \tespec{} established
+common outcomes for 373 and found 16 with no normal outcome,
+four at NaN and twelve at the address limit. Six declarations
+across two tasks permitted incorrect answers alongside the
+required ones.
+Of 163 pairs of outcomes, 51 differed only in final storage.
+On 364 inputs from a second corpus, specializing predicate
+proofs increased entry decisions from 30 to 150.
+We also compared execution checks with Fulminate on 45
+groups of CN examples and 110 further programming tasks. On the latter,
+of 209 inputs with matching function bodies, Fulminate detected
+an injected false postcondition on 47 and inline checking on 42.
+Only 35 detections overlapped.
 \end{abstract}
 \begin{IEEEkeywords}
 Specification testing, symbolic execution, separation logic, proof checking
@@ -74,14 +75,14 @@ Specification testing, symbolic execution, separation logic, proof checking
 \input{sections/motivation}
 \input{sections/approach}
 \input{sections/semantics}
-\input{sections/case-studies}
 \input{sections/evaluation}
 \input{sections/discussion}
 \input{sections/related-work}
 \section{Conclusion}
-Intersecting outcomes across indistinguishable entries tells us
-what a function can return. Testing required and permitted events
-also exposes missing inputs and incorrect unique answers.
+The eleven-element array exposes a loss at entry. A
+counterexample at return would miss it. Separating required
+calls from permitted outcomes lets us test both sides of a
+contract before execution and revisit them on a program.
 
 \section*{Data Availability}
 The materials include the paired examples, fixed inputs, individual

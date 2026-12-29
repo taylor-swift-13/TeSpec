@@ -1,39 +1,11 @@
-\section{What Does Each Oracle Detect?}
-\label{sec:case-studies}
-\label{sec:read-min}
-
-These studies used earlier builds. At $-2^{31}$, signed negation
-has undefined behavior~\cite[Sec.~6.5]{iso2011c}. The executable
-instrumented by Fulminate and compiled with GCC succeeded.
-\tespec{} refuted $-2^{31}\le 2^{31}\le 2^{31}-1$.
-Both tools rejected the mutant at $-1,1,7$ and $2^{31}-1$
-and accepted zero. Both detected two omitted cells at return.
-On 61 frozen tests, automatic spatial reasoning recovered all
-twelve interactive refutations and preserved the other 49 results.
-
-\subsection{A quantified condition after the return}
+\paragraph{A quantified assertion}
 \label{sec:root}
-For $0\le n\le100$, a routine stores and returns
-$\lceil\sqrt n\rceil$. Its contract uses
-\begin{equation}
-\label{eq:least-root}
-\begin{split}
-\mathsf{LeastRoot}(n,r)\equiv{} & 0\le r\ \land\\
- &\forall k\in\mathbb Z.\,0\le k\Rightarrow
- (r\le k\Leftrightarrow n\le k^2).
-\end{split}
-\end{equation}
-At $n=13$ the routine stores and returns 4. The CN instrumenter
-cannot bound $k$. Auto leaves obligations open. ITP checks all
-26 in \rocq{}. Fulminate accepts the finite condition
-\[
-0\le r\land n\le r^2\land
-   \bigl(r=0\lor(r-1)^2<n\bigr),
-\]
-whose equivalence over integers we proved in \rocq{}.
-
-In Fig.~\ref{fig:observation} only the assertion before the
-store changes. At $k=3$ the biconditional for
-$\mathsf{LeastRoot}(13,3)$ fails. ITP refutes the assertion
-and proves the other 26 obligations. Both executions store and
-return the same value.
+In Fig.~\ref{fig:observation} the routine computes
+$\lceil\sqrt n\rceil$ for $0\le n\le100$.
+$\mathsf{LeastRoot}(n,r)$ requires $r\ge0$ and
+$r\le k\Leftrightarrow n\le k^2$ for every nonnegative
+integer $k$. At $n=13$, $k=3$ refutes the assertion for 3.
+ITP proves the other 26 obligations. In this earlier experiment
+Fulminate could not bound $k$, but accepted the equivalent
+test $0\le r\land n\le r^2\land(r=0\lor(r-1)^2<n)$.
+We proved equivalence in \rocq{}.

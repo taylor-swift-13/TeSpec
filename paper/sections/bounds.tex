@@ -1,4 +1,39 @@
-\subsection{Decision on finite paths and partial reductions}
+\subsection{One outcome for all bindings}
+Let $V(i)$ give the arguments, global locations and initial
+byte graph. For $D_x=\{i\in D\mid V(i)=x\}$, realizability
+under normal return requires
+\begin{equation}
+\label{eq:realizable}
+ \forall x\in V(D).\ \exists o.\ \forall i\in D_x.\ o\in O(i).
+\end{equation}
+For exits $\{a,b\}$ and $\{b,c\}$, the first binding admits
+$a$ in \eqref{eq:admit}. Only $b$ works for both.
+Local witnesses may vary with $i$. The intersection gives
+the largest conforming relation on active inputs. A C
+implementation would additionally have to compute such a
+response and respect the caller's disjoint resources. When $V$
+determines all parameters read by the exit, the sets $O(i)$
+coincide within each class and totality suffices. Projection
+must follow intersection when testing a common observation.
+Two bindings may both allow return 7 while requiring different
+stores at the same address. Projecting out the store first would
+wrongly certify a common answer.
+
+\begin{proposition}[Finite conflict]
+If one binding admits $n$ outcomes and the intersection is
+empty, at most $n$ more bindings witness failure.
+\end{proposition}
+\begin{proof}
+For each candidate retain one binding in $D_x$ rejecting
+it. These bindings jointly exclude all $n$ candidates.
+\end{proof}
+
+Each pair among $\{a,b\},\{b,c\},\{a,c\}$ intersects.
+At fixed input and footprint size, project each exit onto
+bindings and shared bytes. A binding outside the union rejects
+the proposed outcome. Add its constraint and solve again.
+
+\subsection{Testing expectations with partial information}
 \label{sec:bounds}
 Write $C\preceq C'$ when $R_C(i)$ implies $R_{C'}(i)$ and
 $E_C(i,o)$ implies $E_{C'}(i,o)$ on entries satisfying $R_C$.
@@ -25,8 +60,20 @@ Let $D^\pm$ bound entries and $P^\pm$ bound projected exits.
  D^-\setminus P^+\subseteq\{i\in D\mid O(i)=\varnothing\}
  \subseteq D^+\setminus P^-.
 \]
+The common-outcome test also reverses the entry bound.
+For an active $x$, assume $O^-(i)\subseteq O(i)\subseteq
+O^+(i)$ on \emph{every} legal binding. Then
+\[
+ \bigcap_{i\in D_x^+} O^-(i)
+ \subseteq \bigcap_{i\in D_x} O(i)
+ \subseteq \bigcap_{i\in D_x^-} O^+(i).
+\]
+The left inclusion follows by dropping obligations, the
+right by weakening those that remain. We check activity
+separately to exclude vacuous conflicts.
 \paragraph{Testing a client requirement}
-Take events to be calls, answers or pairs of transitions. Let $M$
+Our event tests use individual logical entries. Events can
+be calls, answers or pairs of transitions. Let $M$
 be required events, $A$ permitted events and $B$ the behavior
 admitted by the contract. The test is $M\subseteq B\subseteq A$.
 For $L\subseteq B\subseteq U$, the witnesses satisfy
@@ -66,38 +113,28 @@ second interface alone cannot supply it. If two interfaces give
 different answers, either singleton or their union could describe
 the task.
 
-\paragraph{One outcome for all bindings}
-Let $V(i)$ give the arguments, global locations and initial
-byte graph. For $D_x=\{i\in D\mid V(i)=x\}$, realizability
-under normal return requires
-\begin{equation}
-\label{eq:realizable}
- \forall x\in V(D).\ \exists o.\ \forall i\in D_x.\ o\in O(i).
-\end{equation}
-Local witnesses may vary with $i$. The intersection gives
-the largest conforming relation on active inputs. When $V$
-determines all parameters read by the exit, the sets $O(i)$
-coincide within each class and totality suffices. Projection
-must follow intersection when testing a common observation.
-Two bindings may both allow return 7 while requiring different
-stores at the same address. Projecting out the store first would
-wrongly certify a common answer.
+\paragraph{Checking a projected example}
+At a fixed input, collect top-level predicate applications
+common to all alternatives. Only calls whose arguments are
+fixed by the query qualify. For a candidate integer answer
+we may also fix the return. We ask \rocq{} to prove each
+ground proposition or its negation in the defining module.
+For a bounded universal we prove equivalence to a conjunction
+by induction on interval length. A required sequence factor
+supplies a necessary membership test for each of its elements.
+Each proved call becomes its truth value in the residual query.
 
-\begin{proposition}[Finite conflict]
-If one binding admits $n$ outcomes and the intersection is
-empty, at most $n$ more bindings witness failure.
-\end{proposition}
-\begin{proof}
-For each candidate retain one binding in $D_x$ rejecting
-it. These bindings jointly exclude all $n$ candidates.
-\end{proof}
+This substitution preserves membership under the binding.
+For each branch and each assignment to its local witnesses,
+the replaced conjuncts agree with the original calls. The
+remaining guards and spatial assertions are unchanged.
+Existential projection and union over branches preserve this
+equivalence. A proof that uses a result value applies only to
+that result. Reusing it for a different answer would invalidate
+a uniqueness test.
 
-Each pair among $\{a,b\},\{b,c\},\{a,c\}$ intersects.
-At fixed input and footprint size, project each exit onto
-bindings and shared bytes. A binding outside the union rejects
-the proposed outcome. Add its constraint and solve again.
-
-\paragraph{Factoring a choice through a relation}
+\subsection{Building common outcomes}
+\label{sec:covers}
 Decode $a$ from $x$, choose $d\in R(a)$ and store $d$ as
 $o$. If each step succeeds and $o\in O(i)$ for all $i\in D_x$,
 we have \eqref{eq:realizable}. An entry may constrain a hidden
@@ -120,8 +157,9 @@ $A\Rightarrow\bigvee_j g_j$ on an overapproximation of $A$.
 Even for opaque $P$, guards $P(x)$ and $\neg P(x)$ cover
 all entries. Each branch must supply a representable result
 and heap. Subheap reuse consumes each required factor once.
-When a binding fixes all shared coordinates, one legal exit
-serves every compatible entry heap.
+For common outcomes we also check transfer. An outcome
+chosen at $i$ must satisfy each $i'$ with $V(i)=V(i')$.
+Fixing every shared coordinate that the exit reads suffices.
 
 An inductive representation $I(t)\land A(t,m)$ may hide
 an abstract value $m$. If $f$ preserves $I$ and
@@ -141,7 +179,8 @@ checker extracts clauses and sends arithmetic to SMT. Of 25
 library laws, 17 are closed. Eight assume integer trichotomy,
 proved separately. One also uses excluded middle.
 
-\paragraph{Admission before solving}
+\subsection{A decidable core}
+\label{sec:finite}
 Each guarded entry lists guarded exits with return and byte
 slots. A pair may select one slot twice with fresh locals.
 We normalize guards and observation tests to
@@ -209,12 +248,6 @@ For example, $j\le s_j<n$ admits $s_j=j$. Changing the
 upper cut to $n-1$ rules out every positive length, since
 $j=n-1$ leaves an empty interval.
 
-For a table of maxima we prove each score set nonempty
-and bounded in $\mathbb Z$. Distinct indices in $[a,b)$ allow
-at most $b-a$ summands. To write at $rw+d$, check row
-bounds and $0\le d<w$. Quotient and remainder recover the
-indices. A slice and its score share one maximizer.
-
 \paragraph{Covering omitted cases}
 Let $K$ encode retained branches. Specializing $n$ to values in
 $S$ under $g$ leaves $g\land\bigwedge_{v\in S}(n\ne v)$. A failed
@@ -223,7 +256,7 @@ comparison into $G$. For any necessary condition $N$ derived
 from the original clauses, $K\lor(G\land N)$ bounds the query
 from above.
 
-\paragraph{One unfolding per constructor}
+\subsection{Summarizing recursive calls}
 Let $c(x,J)$ check local guards and stores for ground fact
 $x$ with child calls $J$. Mutually recursive predicates denote
 the least fixed point of
@@ -252,10 +285,7 @@ appear by some round. The next proposal of the parent succeeds.
 
 \rocq{} checks fairness for growing integer and sequence bounds.
 The checker tries finitely many shapes and solves scalar
-constraints jointly. Failure leaves entry open. For a transition
-$c(s,a,t)$ from $s$, choosing $\lambda a\,t.\,c(s,a,t)$ as
-postcondition admits every transition. A free postcondition
-can also take the constant true relation.
+constraints jointly. Failure leaves entry open.
 
 \begin{proposition}[Constructor summaries]
 A property closed under every clause holds on $\mu F$. Suppose
@@ -310,12 +340,10 @@ of shape. Exceeding the usable address space excludes all exits.
 
 A free link can change an address while preserving the count.
 We assign a heap key only when equal inputs fix local stores and
-child keys. Pure relations can also supply keys. Suppose two
-permutations of one input leave positions outside an interval
-unchanged. Cancel their common prefix and suffix. If both interiors
-are ordered at every pair of positions, each first element precedes
-the other unless they agree. Antisymmetry forces equality. Removing
-one copy and repeating proves equality of the entire sequences.
+child keys. Pure relations can also supply keys. For example,
+two ordered permutations agree at the first element by
+antisymmetry. Removing one copy and repeating determines the
+entire sequence.
 
 For each occurrence $f(x_j)$ name the result $z_j$ and impose
 $x_j=x_k\Rightarrow z_j=z_k$ across both exits and the entry.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
+python3 -I -S ../tools/benchmark/comparison.py
 python3 scripts/audit-measurements.py
 python3 scripts/audit-review.py
 python3 scripts/audit-cardinality.py

@@ -28,7 +28,11 @@ from .verdict import CASE_STATUSES, _executor_result, _executor_target_layout
 COQ_VERSION_RE = re.compile(r"\bversion 8\.20\.1(?=\s|$)")
 _C_SOURCE_ENCODINGS = ("utf-8-sig", "gb18030")
 _C_COMMENT_PATTERN = r"/\*.*?\*/|//[^\n]*(?:\n|$)"
-_C_COMMENT_TRIVIA = r"(?:(?:" + _C_COMMENT_PATTERN + r")\s*)"
+_C_LEXICAL_TRIVIA = re.compile(
+    r"""(?:'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|"""
+    + _C_COMMENT_PATTERN + r")",
+    re.DOTALL,
+)
 
 
 def _qcp_comments(text: str):
@@ -488,26 +492,29 @@ def _spec_header(spec_body: str) -> tuple[str | None, str | None]:
     return match.group("name"), match.group("base")
 
 
-def _inside_block_comment(source: str, position: int) -> bool:
-    return source.rfind("/*", 0, position) > source.rfind("*/", 0, position)
+@lru_cache(maxsize=32)
+def _code_positions(source: str) -> str:
+    """Mask non-code tokens while retaining offsets into the original file."""
+    return _C_LEXICAL_TRIVIA.sub(lambda m: " " * len(m[0]), source)
 
 
 def _function_specs(source: str, function: str) -> list[SpecCandidate]:
     if _NAME_RE.fullmatch(function) is None:
         raise JobError(f"invalid C function name: {function!r}")
-    pattern = re.compile(
-        rf"\b{re.escape(function)}\s*"
-        r"\((?P<parameters>[^;{}]*)\)\s*"
-        r"(?P<comments>" + _C_COMMENT_TRIVIA + r"+)"
-        r"(?P<terminator>[;{])",
-        re.DOTALL,
-    )
+    # A call in a prose example can precede the real declaration, with
+    # further parentheses in its imports or annotations. Match each header
+    # independently and consume exactly its balanced parameter list.
+    code = _code_positions(source)
     candidates: list[SpecCandidate] = []
-    for function_match in pattern.finditer(source):
-        if _inside_block_comment(source, function_match.start()):
+    for header in re.finditer(rf"\b{re.escape(function)}\s*\(", code):
+        try:
+            parameters, start = _consume_balanced(code, header.end() - 1, "(", ")")
+        except JobError:
             continue
-        comments_start = function_match.start("comments")
-        for comment, body in _qcp_comments(function_match.group("comments")):
+        end = re.compile(r"\s*[;{]").match(code, start)
+        if end is None:
+            continue
+        for comment, body in _qcp_comments(source[start : end.end() - 1]):
             if re.search(r"\bRequire\b", body) is None:
                 continue
             if re.search(r"\bEnsure\b", body) is None:
@@ -515,10 +522,10 @@ def _function_specs(source: str, function: str) -> list[SpecCandidate]:
             name, derived_by = _spec_header(body)
             candidates.append(
                 SpecCandidate(
-                    start=comments_start + comment.start(),
-                    end=comments_start + comment.end(),
+                    start=start + comment.start(),
+                    end=start + comment.end(),
                     body=body,
-                    parameters=function_match.group("parameters"),
+                    parameters=parameters,
                     name=name,
                     derived_by=derived_by,
                 )
@@ -1143,9 +1150,8 @@ def analyze_catalog(
     names = list(
         dict.fromkeys(
             match.group("name")
-            for match in name_pattern.finditer(source)
+            for match in name_pattern.finditer(_code_positions(source))
             if match.group("name") not in ignored
-            and not _inside_block_comment(source, match.start())
         )
     )
     functions: list[dict[str, Any]] = []

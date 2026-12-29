@@ -24,7 +24,7 @@ coordinates symbolic. We translate assertions into guarded
 alternatives sharing $\rho$, with fresh locals and distinct byte
 addresses. Exact observations must match the entire graph.
 We use 32-bit big-endian layouts. Specializing lengths leaves
-elements symbolic. Section~\ref{sec:bounds} treats omitted lengths.
+elements symbolic. Section~\ref{sec:finite} treats omitted lengths.
 
 \paragraph{Searching for a missing outcome}
 Let $i=(\rho,h_0)$ and $O(i)=\{(r,h_1)\mid E(\rho,r,h_1)\}$.
@@ -36,7 +36,7 @@ with witnesses $w$. The missing-output query is
 Project each exit onto the entry, keeping even parameters
 absent from $R$. When unfolding leaves gaps, we first try to
 construct exits directly from the original clauses
-(Section~\ref{sec:bounds}). Substituting a candidate term for
+(Section~\ref{sec:covers}). Substituting a candidate term for
 a witness also gives a sufficient region of coverage. For
 instance, substituting $x$ for $r$ in $r=x$ retains the
 comparison of $x$ against itself, which may fail for NaN.
@@ -99,4 +99,5 @@ Interactive theorem proving (ITP) can settle residual propositions
 in the original logic. The kernel checks each statement with its
 dependencies.
 
+\input{sections/case-studies}
 \input{figures/result-flow}

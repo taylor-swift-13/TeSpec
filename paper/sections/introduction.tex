@@ -1,51 +1,52 @@
 \section{Introduction}
 
-Suppose a library promises that \texttt{read(p)} returns the integer
-stored at \texttt{p} and leaves the cell intact. Here are two candidate
-postconditions, where $v$ names the initial value and $r$ the result.
-\[
-\begin{array}{ll}
- E_1 & (r=v)\land p\mapsto v\\
- E_2 & (r=v)\land(\exists w.\;p\mapsto w)
-\end{array}
-\]
-Returning \texttt{*p} satisfies both. Even exhaustive testing of
-this implementation misses the client's loss of the cell value
-under $E_2$. Conversely, requiring $r=v+1$ over mathematical
-integers permits at most one result, yet for the largest signed
-integer no value of the C return type qualifies.
+A programming task asks for a partition of an array into
+$k$ contiguous segments that minimizes the largest segment
+sum. The task allows $1\le k\le n\le10^5$ and integer
+elements in $[0,10^8)$. With one segment the answer is the
+sum. Take ten copies of $10^8-1$ and append 10. The sum is $10^9$. Change
+the last element to 11. The answer still fits in a signed
+32-bit integer and every element meets the stated bound.
+Yet a \qcp{}~\cite{wu2026qcp} contract for this task excludes
+the second input. Its precondition assumes the optimum is at most $10^9$.
 
-How can we test a separation-logic contract~\cite{reynolds2002separation}
-for missing or multiple outcomes, including changes confined to
-storage? CN and Fulminate~\cite{pulte2023cn,banerjee2025fulminate}
-check ownership at runtime. COINS~\cite{yang2026coins} tests
-supplied input/output pairs by proof. We seek the examples
-themselves, before an implementation exists.
+Even exhaustive testing on legal calls would miss the
+second input. We found it by sampling arrays whose sums lie
+near constants in the contract. We proved in \rocq{} that
+no shorter input exposes this discrepancy, for any legal $k$.
 
-Now let the entry require only permission to write the cell.
-If $v$ remains a logical parameter, $E_1$ specifies exactly
-one outcome per binding. The same call would have to store
-both 0 and 1. A function can choose an outcome only from the
-intersection over all bindings compatible with its input.
+What can we learn about a contract before we have either
+an implementation or an independent account of the task?
+A separation-logic contract~\cite{reynolds2002separation}
+describes the storage a caller must supply and the resources
+and values it can recover. Each legal entry should admit a
+normal outcome if the function must return. But a function
+cannot see all the information in the specification. For
+example, suppose a logical integer $v$ is unconstrained at
+entry and the result must equal $v$. Every binding admits a
+unique answer. On one call the function would have to return
+both 0 and 1.
 
-Even a unique common result may be wrong. On the cell
-containing 7, a contract that always returns 0 admits a
-forbidden answer and excludes the required one. We look for
-expectations in mathematical definitions, related interfaces and
-task descriptions. Only the client can settle an ambiguous match.
+We group entries by the arguments and initial storage
+available to the function. A contract has a conforming
+input/output relation exactly when every active group admits
+a common outcome. The intersection must include the final
+heap. Two bindings that agree on the return value may require
+different writes to the same cell.
 
-We present \tespec{}, built on \qcp{}~\cite{wu2026qcp}.
-\begin{itemize}
-\item We characterize realizability under normal return by
-a common outcome at each visible input. We bound the size of
-a conflict and show how to construct common outcomes even
-when storage leaves the logical parameters undetermined.
-\item We use constructor clauses in both directions. A finite
-derivation witnesses entry. Induction covers exits at arbitrary
-depth. We prove the construction rules, the translation of
-separated stores and an affine decision procedure.
-\item We connect declaration tests to inline and modular observations
-of C programs. We review all 163 pairs found in 398 declarations
-against the available requirements and compare execution tests
-with runtime checks on 259 function pairs.
-\end{itemize}
+Our tool, \tespec{}, searches for conflicts, missing outcomes
+and observable choices. It constructs entries from recursive
+clauses and proves coverage of exits by induction. A second
+test compares the resulting behavior with required calls and
+permitted answers drawn from task descriptions, related
+interfaces and mathematical definitions. This step exposes
+the missing array even though the contract already determines
+one answer on its domain.
+
+Once code is available we use the same observations to test
+inline executions and modular clients. Fulminate instruments
+CN programs to check ownership and assertions at
+runtime~\cite{pulte2023cn,banerjee2025fulminate}.
+Comparing the tools asks which obligations reach a verdict
+and where the verdicts differ. We study 398 declarations,
+45 groups of CN examples and 147 additional programming tasks.

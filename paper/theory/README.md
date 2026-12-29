@@ -2,16 +2,24 @@
 
 ## Declaration checks
 
-[ExpectationSources.v](ExpectationSources.v) contributes 34 results on
+[ExpectationSources.v](ExpectationSources.v) contributes 39 results on
 aligning an independent relation with a visible input. The source image
 includes all interpretations of a call. Disjointness transfers to a
 nonempty intended relation covered by that image. A conflict with a
 single peer cannot identify which specification to repair.
 `shared_conflict` uses uniqueness at one binding and existence of a common
 outcome. The dependency and finite-table theorems assume a correct graph
-and a complete interpretation at the chosen input. The final results
+and a complete interpretation at the chosen input. The reflection lemmas
 transport answer cardinality and realizability through a shared bijection
-and instantiate it with integer reflection.
+and instantiate it with integer reflection. The last five results show
+that fixing query coordinates lets us replace ground conjuncts by their
+proved truth values without dropping spatial conjuncts or local witnesses.
+A missing element refutes a required sequence factor.
+
+[GroundIntervals.v](GroundIntervals.v) proves three results about bounded
+universal quantification. Both open and closed upper bounds reduce to
+finite conjunctions, including the empty interval. The evaluation tactic
+applies the reduction to the original definitions at a fixed input.
 
 [BehavioralTests.v](BehavioralTests.v) gives 42 results about required
 and permitted events. The laws cover guarded calls, universal permissions,
@@ -65,9 +73,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 766
+The [declaration audit](../scripts/check-decision-core.sh) checks 774
 closed results across nineteen modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 883. See the [build instructions](../README.md#build-and-checks)
+also checks 117 source examples, bringing the total to 891. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

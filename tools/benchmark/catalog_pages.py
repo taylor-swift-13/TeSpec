@@ -136,6 +136,8 @@ def pages(bench, groups, pairs, cases, upstream, auto):
     lines = [
         "# CN–QCP 配对基准",
         "",
+        "[最新配对实验](comparison/README.md)保留本页 45 组，另有 [147 题 FormalEval](formaleval/README.md)。[逐组对照](comparison/tasks.csv)列出配对范围和判定数。",
+        "",
         (
             f"共 {len(groups)} 组、{len(pairs)} 个函数配对、{len(cases):,} 行配对输入。"
             "点击题名查看两端源码、规约出处和每条输入的预期及实测结果。点击验证结论查看主程序回执。"
@@ -216,21 +218,21 @@ def comparison(groups, cases, auto):
         "",
         "[逐题目录](../README.md) · [逐输入判定](../cn-qcp/cases.csv) · [批次摘要](auto.json)",
         "",
-        f"共 {len(groups)} 组、{len(cases):,} 行 CN 配对，去重后 {total // 2:,} 个 QCP 输入。"
-        "每个输入分别执行 inline、modular。按实际状态与对应策略预期一致计分，CRASH 还要核对故障码和原始诊断。",
+        (f"共 {len(groups)} 组、{len(cases):,} 行 CN 配对，去重后 {total // 2:,} 个 QCP 输入。"
+        "每个输入分别执行 inline、modular。按实际状态与对应策略预期一致计分，CRASH 还要核对故障码和原始诊断。"),
         "",
-        f"本轮 {auto['matches']:,}/{total:,} 次符合预期（{auto['matches']/total:.2%}），"
+        (f"本轮 {auto['matches']:,}/{total:,} 次符合预期（{auto['matches']/total:.2%}），"
         f"{auto['matching_groups']}/{len(groups)} 组全部符合预期。"
-        f"判定分布为 {outcomes}。",
+        f"判定分布为 {outcomes}。"),
         "",
         f"执行器报告执行结束 {auto['completed']:,} 次。"
         + (f"另外 {total - auto['completed']} 次提前停止，其中 {stopped}。" if stopped else "")
         + "调用前置条件反例和运行故障都可能使执行提前结束。",
         "",
-        f"使用 sac `{auto['executor']['sac_revision'][:12]}`。"
+        (f"使用 sac `{auto['executor']['sac_revision'][:12]}`。"
         f"modular 补做 {audits['replays']} 次[调用边界复核](../../docs/auto.md#调用边界复核)，"
         f"其中 {audits['refutations']} 次找到合约反例。复核不计入输入总数。"
-        "结果只覆盖给定绑定和各策略的检查范围，不能据此推断所有输入都满足规约。",
+        "结果只覆盖给定绑定和各策略的检查范围，不能据此推断所有输入都满足规约。"),
         "",
         "| 统计范围 | 符合预期 | ERROR | UNKNOWN | 其他不符 |",
         "| --- | ---: | ---: | ---: | ---: |",
@@ -249,9 +251,9 @@ def comparison(groups, cases, auto):
         line(mode, stats, stats["statuses"])
     rows.extend([
         "",
-        f"历史汇总有 {previous_groups}/{len(groups)} 组全部符合预期。"
+        (f"历史汇总有 {previous_groups}/{len(groups)} 组全部符合预期。"
         f"本轮恢复 {old['recovered']} 次，新增不符 {old['regressions']} 次。"
-        "历史列核对各组 latest_results 中的 Auto 计数和异常清单。历史补跑缺少的成功明细不作推断。",
+        "历史列核对各组 latest_results 中的 Auto 计数和异常清单。历史补跑缺少的成功明细不作推断。"),
         "",
     ])
     for status, counts_ in old["transitions"].items():
@@ -260,16 +262,16 @@ def comparison(groups, cases, auto):
     if before:
         rows.extend([
             "",
-            f"改前按相同计划在本机重放，{local_groups}/{len(groups)} 组全部符合预期，"
+            (f"改前按相同计划在本机重放，{local_groups}/{len(groups)} 组全部符合预期，"
             f"执行器报告执行结束 {before['completed']:,} 次。历史异常中已有 {before['archive_already_matched']} 次符合预期。"
             f"相对本机改前，恢复 {before['recovered']} 次，新增不符 {before['regressions']} 次。"
-            "改前保留旧路径、布局和运行环境兼容性导致的失败。",
+            "改前保留旧路径、布局和运行环境兼容性导致的失败。"),
         ])
     rows.extend([
         "",
-        f"Fulminate 沿用归档，{matched:,}/{len(cases):,} 行符合预期。"
+        (f"Fulminate 沿用归档，{matched:,}/{len(cases):,} 行符合预期。"
         "配对行保留原始 RUNTIME_FAILURE，按预期 FAIL 计分。"
-        "主程序全称验证、ITP 和历史成本单列，不计入本轮。",
+        "主程序全称验证、ITP 和历史成本单列，不计入本轮。"),
         "",
         "## 分组对比",
         "",

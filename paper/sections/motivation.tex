@@ -2,7 +2,10 @@
 \label{sec:example}
 
 In Listing~\ref{lst:read}, \texttt{With} names the initial contents
-of the cell. Both the return and final cell must equal $v$.
+of the cell. Both the return and final cell must equal $v$. Call this
+postcondition $E_1$. A weaker $E_2$ requires $r=v$ and
+$\exists w.\ p\mapsto w$. Reading the cell and returning its
+contents satisfies both contracts.
 
 \begin{lstlisting}[caption={A read contract in \qcp{}.},label={lst:read}]
 int read(int *p)
@@ -40,7 +43,7 @@ In $E_2$ only the local existential $w$ takes its value at exit.
 \paragraph{Vary the computation}
 The body \texttt{\{ return -*p; \}} returns $-7$, violating $E_1$.
 At the smallest signed integer, negation fails a safety check
-before return, even on hardware where the result equals the input.
+before return~\cite[Sec.~6.5]{iso2011c}.
 
 \paragraph{Vary the client}
 A caller asserts that the cell retains its value. Inlining

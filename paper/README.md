@@ -25,14 +25,7 @@ ten additional results about the split-array domain in the original library.
   The controlled experiment uses six initial values and checks all 72 relation
   memberships. Exclusion is a valid decision. Whether a test passes depends on
   the expectation supplied with that example.
-- Table II joins the [December 27 QCP runs](../benchmark/cn-qcp/auto-20261227.csv)
-  to the [archived CN observations](../benchmark/cn-qcp/cases.csv) on
-  `qcp_input_id`, retaining the 1,505 source-reviewed rows. The comparison keeps
-  runtime failures separate and counts open cases for each strategy.
-- Tables III and V describe [December 26 execution results](../regression/qcp-398/results.csv).
-  [Rechecking the frozen obligations](../regression/qcp-398/projection.csv) changes
-  finite coverage independently of execution verdicts.
-- Table IV in the [declaration study](../regression/qcp-398/contracts.csv) separates the
+- Table II in the [declaration study](../regression/qcp-398/contracts.csv) separates the
   search with no binding from the search with fixed inputs. The rows split
   decisions into the integer core, other complete reductions and partial
   reductions. The columns ending in `_core` give the admission decision before
@@ -41,6 +34,17 @@ ten additional results about the split-array domain in the original library.
   [Recorded observations](../regression/qcp-398/observations.json) are needed only
   for the membership and mutation experiments. Reproduction commands appear in
   the [QCP study](../regression/qcp-398/README.md) and [paired study](../benchmark/cn-qcp/README.md).
+- Tables III and IV report the [paired studies](../benchmark/comparison/README.md).
+  Table III uses 1,505 source-reviewed inputs from the [CN rerun](../benchmark/cn-qcp/replay/README.md).
+  Table IV requires both acceptance of the original and a failure at the altered
+  postcondition. The [FormalEval study](../benchmark/formaleval/README.md)
+  separates this execution experiment from ground proofs about the declarations.
+  [GroundIntervals.v](theory/GroundIntervals.v) proves the reductions for bounded
+  goals and [ExpectationSources.v](theory/ExpectationSources.v) proves preservation
+  of the query at the fixed binding.
+- The [398 execution results](../regression/qcp-398/results.csv) use frozen inputs.
+  [Rechecking their obligations](../regression/qcp-398/projection.csv) changes
+  finite coverage independently of execution verdicts.
 - [Joint results](../regression/qcp-398/cardinality/README.md) distinguish
   a missing output from multiple outputs. The build checks the cross-tabulations,
   replays the pinned empty cases and joins the paired mutation controls.
@@ -147,8 +151,8 @@ bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to build nineteen modules,
-run the examples and check 766 closed results. Passing a declaration
+witness differences. The second uses Coq 8.20 to build twenty modules,
+run the examples and check 774 closed results. Passing a declaration
 batch directory as its argument also checks 78 guard equivalences
 and 39 instances of the scalar theorem generated from both source and
 exported syntax. Use `bash paper/scripts/check-float-domain.sh /path/to/qcip`
@@ -160,7 +164,7 @@ checks source digests and recompiles the providers in a temporary copy.
 Of 25 referenced laws, 17 are closed. The other eight import integer
 trichotomy through a module parameter. Its type has a separate closed
 proof. One deletion lemma also uses classical excluded middle. These
-external laws are counted separately from the 883 closed project results.
+external laws are counted separately from the 891 closed project results.
 Run `bash paper/scripts/check-slice-review.sh /path/to/qcip` to check
 eight additional closed results about the two substring examples.
 The scripts run `coqchk` and check the output of `Print Assumptions`. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.
@@ -177,16 +181,13 @@ The [literature study](literature/fulminate-review.md) and
 [source index](literature/fulminate-sources.json) document the primary
 sources used in that revision.
 
-## October 2026 CN/Fulminate version policy
+## CN and Fulminate versions
 
-All subsequent CN verification and Fulminate tests use the same latest official
-CN build, resolved at the start of each batch and frozen for that batch.
-The upstream head checked on 2026-10-17 is `b4a2f00923`; its shared build is now
-installed and passes the CN/Fulminate positive/negative installation checks.
-Full benchmark measurements on that build remain pending. Existing read evidence uses the April 2026 build;
-least-root and divisibility use the October 7 build. The October manuscript labels
-these historical versions. See `research-protocol.md` and
-`evidence/cn-fulminate-version-policy-20261017.json` for provenance and rerun rules.
+Both paired studies use CN `b4a2f00923` and Cerberus `c8c085d471`.
+The [runtime protocol](../benchmark/formaleval/runtime/README.md) records the
+build identities and the separate diagnostic treatments. Older read,
+least-root and divisibility case studies retain their historical builds.
+See `research-protocol.md` and `evidence/cn-fulminate-version-policy-20261017.json`.
 
 ## Evidence and study protocol
 
@@ -246,6 +247,5 @@ VC generator and report certificates remain implementation interfaces.
 `evidence/verified-specification-testing-20261020/report.json` records the new
 proof, all available attempt logs and reuse of the hash-matching 12-module/
 102-statement receipt. Combined evidence covers 13 modules and 122 statements.
-The build checks both receipts. No new runtime benchmark trials were run for
-this paper revision. The older strong trace theorem is retained in
-`supplement/mode-correspondence.tex`; the verdict figure is retained.
+The build checks both receipts. The older strong trace theorem is in
+`supplement/mode-correspondence.tex`.

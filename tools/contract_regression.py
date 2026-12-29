@@ -204,12 +204,20 @@ def main():
         if set(obs) != {k for k, v in previous.items() if v["inline_complete"] == "1"}:
             raise ValueError("observations do not match completed inputs")
     tasks = prepare(manifest, rows, args.examples, args.binary, args.runtime)
+    queries = [(r, j, refs[r["id"]], obs.get(r["id"]), root) for r, j in tasks]
     with ProcessPoolExecutor(args.jobs) as pool:
-        data = list(
-            pool.map(
-                one, [(r, j, refs[r["id"]], obs.get(r["id"]), root) for r, j in tasks]
-            )
-        )
+        data = list(pool.map(one, queries))
+    # Use the same single retry as the downstream cardinality audit. Preserve
+    # the original evidence and never select a result by a prior verdict.
+    for i, row in enumerate(data):
+        if any(
+            row.get(k + "_reason") == "solver_unknown:timeout"
+            for k in ("vary", "unbound")
+        ):
+            folder = root / row["id"]
+            print("serial uniqueness retry", row["id"], flush=True)
+            folder.rename(folder.with_name(folder.name + "-first"))
+            data[i] = one(queries[i])
     with (root / "contracts.csv").open("w", newline="") as f:
         writer = csv.DictWriter(
             f,

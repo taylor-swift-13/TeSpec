@@ -1,5 +1,7 @@
 # CN–QCP 配对基准
 
+[最新配对实验](comparison/README.md)保留本页 45 组，另有 [147 题 FormalEval](formaleval/README.md)。[逐组对照](comparison/tasks.csv)列出配对范围和判定数。
+
 共 45 组、289 个函数配对、1,561 行配对输入。点击题名查看两端源码、规约出处和每条输入的预期及实测结果。点击验证结论查看主程序回执。
 
 [配对方法与重放](cn-qcp/README.md) · [程序组](cn-qcp/groups.csv) · [函数与出处](cn-qcp/pairs.csv) · [逐输入结果](cn-qcp/cases.csv) · [评测协议](protocol.json) · [证据说明](results/README.md)

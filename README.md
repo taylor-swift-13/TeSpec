@@ -16,7 +16,7 @@
 [`命令行接口`](#命令行接口) ·
 [`Binds`](#binds-输入) ·
 [`完整参考`](docs/usage-reference.md) ·
-[`CN–QCP 基准`](benchmark/README.md)
+[`与 Fulminate 对照`](benchmark/comparison/README.md)
 
 </div>
 
@@ -366,14 +366,14 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 ## 基准与回归
 
+[与 Fulminate 的配对实验](benchmark/comparison/README.md)涵盖原有 45 组和新增的 [147 题 FormalEval](benchmark/formaleval/README.md)。[192 组索引](benchmark/comparison/tasks.csv)按组列出结果，分开统计 203 个可配对的函数目标和各自输入。新增任务还提供[仅使用声明的入口与答案检查](benchmark/formaleval/observations/queries.jsonl)。运行 `python3 -I -S tools/benchmark/comparison.py` 可离线核对。
+
 [Auto 全量重放对比](benchmark/results/auto.md)按不同 QCP 输入和策略计数。[CN–QCP 逐题结果](benchmark/README.md)按 45 个程序组列出出处、主程序验证和逐输入实测。可直接查阅 [289 个函数配对](benchmark/cn-qcp/pairs.csv)和 [1,561 个配对输入](benchmark/cn-qcp/cases.csv)。[配对说明](benchmark/cn-qcp/README.md)介绍如何核对来源、复现输入和比较两端结果。
 
 [回归测试](regression/README.md)单独保存。[QCP 398 逐题对照](regression/qcp-398/results.csv)列出来源、函数、规约、两种策略的变化和参考测试结果。[复测说明](regression/qcp-398/README.md)提供逐题运行命令和[固定输入索引](regression/qcp-398/references.json)。
 
 ## Experimental baseline environment
 
-CN verification and Fulminate now share the latest upstream build checked on
-2026-10-17 (`b4a2f00923`, opam switch `tespec-cn-5.2`). The benchmark drivers lock
-the actual binary/runtime identities and reject incompatible old caches. See
-[the installed toolchain and checks](docs/experiment-toolchain.md) before starting
-a new batch; historical results retain their original build identities.
+The paired studies use CN `b4a2f00923`. See the [replay protocol](benchmark/cn-qcp/replay/README.md)
+for the pinned build and the [historical environment](docs/experiment-toolchain.md)
+for older measurements.

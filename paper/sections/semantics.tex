@@ -1,29 +1,10 @@
 \section{Instance Semantics and Guarantees}
 \label{sec:semantics}
-\subsection{Semantic objects}
-A C configuration $\sigma=\langle\ell,\nu,h,\kappa\rangle$ contains its
-control location, variable environment, owned heap, and call stack.
-Frames retain their invocation's logical entry values.
-A semantic state $z=(\sigma,\rho,\bar v)$ additionally records immutable
-root bindings $\rho$ and labelled live logical values $\bar v$.
-Auxiliary proof witnesses are not components of $z$.
-The supplied transition relation $z\to_c z'$ preserves $\rho$ and updates
-the remaining components according to execution.
-
-Assertions use the interface syntax
-\[
-\begin{split}
- A::={}&p(\bar t)\mid\mathsf{emp}\mid t\mapsto_T u
-       \mid A*A\mid A\land A\mid A\lor A\\
-      &\mid\exists x:T.\,A\mid\forall x:T.\,A .
-\end{split}
-\]
-A fixed interpretation $\Gamma$ supplies predicate definitions, typed
-resources, and layout. Write $A(z)$ for satisfaction.
-Under exact ownership, $\mathsf{emp}(h)$ means $h=\varnothing$, and
-$(A*B)(h)$ requires $h=h_1\uplus h_2$ with disjoint components satisfying
-$A$ and $B$~\cite{reynolds2002separation}.
-
+\subsection{From ownership to byte constraints}
+Fix the predicate definitions, typed resources and layout
+$\Gamma$. Empty ownership requires an empty heap. Separating
+conjunction partitions a heap into disjoint subheaps, one for
+each operand~\cite{reynolds2002separation}.
 
 \begin{proposition}[Translation of finite branches]
 \label{prop:pair}
@@ -62,162 +43,72 @@ unfolding needs the separate bounds below.
 
 \input{sections/bounds}
 
-\subsection{Body instances}
-\begin{definition}[Specification instance]
-A body instance $I=\langle c,R,E,\theta,\mathcal B,\Gamma,b\rangle$
-comprises a body, entry and return assertions, a typed binding, an
-observation schedule, an interpretation, and resource bounds. Its domain is
-\begin{equation}
-\begin{split}
-\dom=\{z=(\sigma,\rho,\bar v)\mid {}&
- \mathsf{Entry}_c(z)\land\rho\models\theta\\
- &{}\land R(z)\}.
-\end{split}
-\end{equation}
-$\mathsf{Entry}_c$ fixes the entry location and initializes the program
-and live-value environments.
-\end{definition}
-A body check quantifies over all of $\dom$ even when one
-witness suffices to establish its nonemptiness.
-
-For each source check $\alpha$, let $\mathsf{Check}_\Gamma(\alpha,z)$
-interpret its original annotation in the current invocation with the
-exact local frame.
-Resolution must produce a predicate $Q_\alpha$ satisfying
-\begin{equation}
-\label{eq:resolution}
- \forall z\in S_N.\quad
- Q_\alpha(z)\ \Longleftrightarrow\ \mathsf{Check}_\Gamma(\alpha,z).
-\end{equation}
-Here $S_N$ is the represented state set defined below. This interface
-preserves invocation bindings, all existential witness choices and their
-frames, and user-owned resources. Acceptance uses the forward direction and
-refutation uses the reverse direction.
-
-\subsection{Candidate execution and observation rules}
-A node $N=\langle\chi,P,\bar t,U,\Omega\rangle$ records a control
-and call context, assertion, live terms, pending checks and past
-obligations. Its state set is
-\[
- S_N=\{(\sigma,\rho,\bar v)\mid\sigma\sim\chi\land
- \obs_\rho(P,\bar t)(\sigma,\bar v)\},
-\]
-where $\sim$ matches contexts. When $U$ is empty, a program step
-produces children $N_i$ inheriting $\Omega$ and scheduling new checks.
-Safety, progress, and successor coverage require
-\begin{equation}
-\label{eq:coverage}
-\begin{gathered}
- \forall z\in S_N.\;
-       \mathsf{Safe}(z)\land\neg\mathsf{Final}(z),\\
- \forall z\in S_N.\;\exists z'.\,z\to_c z',\\
- \mathsf{Post}_c(S_N)\subseteq\bigcup_i S_{N_i},
-\end{gathered}
-\end{equation}
-where $\mathsf{Post}_c(S)=\{z'\mid\exists z\in S.\,z\to_c z'\}$.
-Unresolved guards retain each successor not proved infeasible.
-Coverage permits overapproximation.
-
-For a pending $\alpha$, append $e=(\alpha,S_N,Q_\alpha)$, representing
-$\forall z\in S_N.\,Q_\alpha(z)$, and remove $\alpha$ from $U$.
-The observed state set stays unchanged regardless of the check's
-truth. Normalization preserves $S_N$ by joint denotation.
-A well-founded rank decreases on each administrative step
-between program transitions. Exhausting a bound creates an
-\textsc{Unfinished} leaf. A \textsc{Done} node has no pending observations
-and must establish safety, finality, $E$, and absence of outgoing
-program transitions.
-
-\begin{definition}[Boundary completeness]
-Let $\mathsf{rec}_{\mathcal B}(z)$ list the selected pairs $(\alpha,z)$
-and let $\mathsf{Observe}_{\mathcal B}(\tau)$ concatenate them along $\tau$.
-A concrete trace embeds in a tree branch by matching program steps to
-execution edges and retaining its state across administrative edges.
-Let $\Omega^{\rm obs}_\pi$ be that branch's ordered observation records,
-counting each once. The projection $\mathsf{inst}_{\tau}$ replaces a
-record $(\alpha,S,Q)$ by $(\alpha,z_i)$ at its matching observation edge.
-The tree is boundary-complete when every complete embedded branch satisfies
-\[
- \mathsf{inst}_{\tau}(\Omega^{\rm obs}_\pi)
-       =\mathsf{Observe}_{\mathcal B}(\tau).
-\]
-\end{definition}
-List equality preserves check identity, order, and repeated loop visits.
-
-\subsection{Evidence for a body test}
+\subsection{From executions to obligations}
 \label{sec:noninterference}
-For a check $S_j\vdash A_j$, let
-$C_j=\exists z.\,S_j(z)\land\neg A_j(z)$.
-The solver receives a formula $B_j$ such that $C_j$ implies
-satisfiability of $B_j$. Hence an unsatisfiable $B_j$ establishes
-the check. To refute it, a model must yield a state satisfying $C_j$
-upon validation against the original assertion. The proof route checks
-the corresponding proposition or its negation in \rocq{} under the
-same interpretation of its dependencies.
+A state $z$ records the C configuration, immutable entry
+bindings and live logical values of each invocation. Write
+$\dom$ for the initial states satisfying the binding $\theta$
+and $R$. An execution tree starts with this set. An internal
+node represents a set $S$ of states. A program step requires
+every state in $S$ to be safe, nonfinal and able to advance.
+Its children must cover \emph{all} successors. For modular
+calls the transitions include all permitted summary outcomes.
+A terminal node must establish safety, finality, $E$ and the
+absence of successors. A resource cutoff leaves a node unfinished.
 
-The checker first establishes nonempty entry. A reachable violation
-suffices for failure. We report safety faults separately. Acceptance
-requires conclusive evidence on every obligation of a covering tree.
-The remaining cases stay open (Fig.~\ref{fig:result-flow}).
-
-A monitor emits $\mathsf{rec}_{\mathcal B}(z)$ at each visited $z$,
-concatenating the records into $\omega$.
-\begin{theorem}[Erasure and lifting]
-\label{thm:erasure}
-A state sequence $\tau$ admits a monitored derivation from $z$ to $z'$
-if and only if it is a finite $\to_c$ trace between those states.
-Every such derivation has
-$\omega=\mathsf{Observe}_{\mathcal B}(\tau)$.
-\end{theorem}
-\begin{proof}
-Induction on a trace inserts the records. Induction on a monitored
-derivation erases them and establishes the list equation, since no
-step tests an observation's truth.
-\end{proof}
-In modular mode, $\to_c$ includes summary transitions. A finite tree
-then establishes completion of the test and says nothing about
-termination of a summarized body.
+An observation edge records $\forall z\in S.\ Q_\alpha(z)$,
+then continues with $S$ unchanged. Resolution requires
+$Q_\alpha$ to agree with the original assertion at $z$ under
+$\Gamma$, including local frames. Normalization preserves the
+joint denotation of the state and its live terms. A tree is
+\emph{boundary-complete} if along every complete embedded
+trace the records instantiate to exactly the selected checks,
+in order and with repeated loop visits. Inserting records
+by induction on a trace and erasing them by induction on a
+monitored derivation preserve the state sequence.
 
 \label{sec:verdicts}
 \begin{theorem}[Nonvacuous instance acceptance]
 \label{thm:acceptance}
-Assume sound oracle evidence, a root representing exactly $\dom$, and
-valid execution, normalization, and resolution interfaces.
-If a finite boundary-complete tree without unfinished leaves receives
-\pass, then $\dom\ne\varnothing$ and every maximal execution from $\dom$
-terminates safely, satisfies $E$, and satisfies every selected observation.
+Assume sound evidence and the transition, resolution and
+normalization conditions above. If a finite boundary-complete
+tree with no unfinished leaf receives \pass{}, then
+$\dom\ne\varnothing$ and every maximal execution from $\dom$
+terminates safely, satisfies $E$ and meets all selected checks.
 \end{theorem}
 \begin{proof}
-Entry SAT supplies nonemptiness. Induct on tree height. Terminal
-obligations establish the result at a leaf. Elsewhere, progress
-excludes stuck states and coverage places each successor in a subtree.
-Administrative steps preserve the represented states. Oracle soundness
-and faithful resolution establish the recorded assertions. Tree height
-bounds execution length, and boundary completeness accounts for every
-selected observation.
+Entry satisfiability gives nonemptiness. Induct on tree height.
+Terminal obligations give the base case. Progress excludes a
+stuck state. Coverage places each successor in a subtree.
+Administrative edges preserve the state, and resolution
+transfers each proved obligation to the corresponding source
+check. Tree height bounds the execution length in the chosen
+transition relation.
 \end{proof}
 
 \begin{proposition}[Reachable refutation]
 \label{prop:reachable-refutation}
-Under faithful resolution, a validated countermodel establishes
-failure when a trace from $\dom$ reaches that state at the matched
-safety, observation, or return check.
+A validated violation at a matched safety, observation or return
+check refutes the instance if a trace from $\dom$ reaches it.
 \end{proposition}
 \begin{proof}
-The trace provides an admitted entry. Validation gives a violated
-predicate. Resolution transfers the violation to the selected check
-on that trace, contradicting the conclusion of
-Theorem~\ref{thm:acceptance}.
+The trace supplies entry and reachability. Faithful resolution
+transfers the violation to that trace.
 \end{proof}
 
-\input{sections/mode-correspondence}
+An overapproximation of $S\land\neg Q_\alpha$ suffices
+to prove a check by unsatisfiability. A model requires both
+validation and reachability to refute an execution.
+For a verified modular client, let its proof establish
+$A_\ell$ at each location, closed under every framed call
+outcome. If each generated source implies its $A_\ell$, then
+composing this implication with $A_\ell\Rightarrow Q_\alpha$
+justifies each check under either strategy.
 
 \paragraph{Mechanization}
-The \rocq{} development proves trace erasure and lifting, finite-tree
-acceptance, exact local framing, and preservation under licensed
-normalization for the reference semantics. It also proves preservation
-by legal contract transitions and the corresponding implication for
-faithfully generated obligations. The implementation relies on \qcp{}
-for C transitions and boundary generation, and on the translation
-and solver for SMT decisions. Proposition~\ref{prop:pair} gives the
-argument for the two-heap encoding at the level of the logic.
+\rocq{} checks the trace and finite-tree arguments, local
+framing and normalization in the reference semantics.
+The implementation relies on the \qcp{} frontend, C
+transitions and boundary generation, and on the translation
+and solver for SMT decisions. Completion with summaries
+concerns the client. A summarized body can still diverge.

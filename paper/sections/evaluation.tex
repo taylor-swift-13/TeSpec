@@ -7,89 +7,11 @@ $-2^{31},-1,0,1,7,2^{31}-1$. Each proposal used the cell value
 and its successor (predecessor at the upper limit). All 72
 decisions agreed. Returns alone never separated $E_1,E_2$.
 
-\subsection{How often do runtime and logical tests agree?}
-\label{sec:comparison}
-We paired 289 functions across 45 groups, 212 from CN examples
-and their translations and 77 from variants. Source review of
-contracts and resource requirements retained 1,505 of 1,561 input
-pairs across 259 functions in 44 groups. We excluded 30 inputs
-without explicit CN contracts, 21 testing only client assertions,
-three with differing initialization requirements and two requiring
-a layout restriction.
-
-We compared recorded Fulminate executions with both \tespec{}
-strategies checking calls, assertions and invariants. We grouped
-runtime failure with rejection. A \qcp{} fault required the expected
-diagnostic, such as an uninitialized read. The 1,505 pairs use
-1,493 distinct \qcp{} inputs. Thirty-six positive rows reuse six
-runtime observations after contract alignment.
-
-\begin{table}[t]
-\centering\small
-\caption{Source-reviewed inputs by \tespec{} outcome (rows) and
-Fulminate outcome (columns). RTF denotes runtime failure.}
-\label{tab:paired}
-\begin{tabular}{@{}llrrrr@{}}
-\toprule
- & & \multicolumn{3}{c}{Fulminate} & \\
-\cmidrule(lr){3-5}
-Strategy & Outcome & Accept & Reject & RTF & Total\\
-\midrule
-Inline & Accept & 770 & 0 & 0 & 770\\
- & Violation & 2 & 349 & 31 & 382\\
- & Fault & 7 & 15 & 7 & 29\\
- & Open & 316 & 8 & 0 & 324\\
-\midrule
-Modular & Accept & 901 & 0 & 0 & 901\\
- & Violation & 2 & 357 & 31 & 390\\
- & Fault & 7 & 15 & 7 & 29\\
- & Open & 185 & 0 & 0 & 185\\
-\midrule
-Either & Total & 1,095 & 372 & 38 & 1,505\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Table~\ref{tab:paired} shows agreement on 1,172 of 1,181 inline
-decisions and 1,311 of 1,320 modular decisions. Both strategies left
-150 inputs open for structures passed by value and 29 for missing
-entry heaps. Inlining also needed concrete effects for 88 external
-calls. All 29 faults matched the planned diagnostics.
-
-The nine disagreements span five function pairs. Four inputs
-overflow signed arithmetic (Section~\ref{sec:read-min}). Three
-increments read uninitialized storage. Two calls grant write
-permission but the empty body of a zeroing routine never initializes
-the cell. All nine instrumented executions reported success.
-
-\subsection{How many existing contracts can Auto decide?}
-We tested 224 contracts from C verifier examples and 174 from
-the \qcp{} distribution, spanning 367 file/function pairs in 122
-files. We fixed one binding each, supplying memory for 88.
-Both strategies confirmed the same 394 entries. Four require
-callback specifications.
-
-\begin{table}[t]
-\centering\small
-\caption{Automatic results on 398 \qcp{} contracts. A finite check
-requires a decisive answer on every reduced query.}
-\label{tab:qcp}
-\begin{tabular}{@{}lrrrrr@{}}
-\toprule
-Strategy & Pass & Fail & Open & Decided & Finite\\
-\midrule
-Inline & 388 & 6 & 4 & 394 & 248\\
-Modular & 330 & 5 & 63 & 335 & 158\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-In Table~\ref{tab:qcp}, inline tests check entry, safety and return. Modular tests add
-boundaries. Among 63 open modular tests, 30 retain proof
-obligations, 14 lack permissions, seven leave variables unbound
-and five lack a frame. Seven involve callbacks, missing invariants
-or an unsupported return type. In one failed test the postcondition
-omits three null links, leaving twelve bytes unexplained.
+We next tested 224 declarations from C verifier examples
+and 174 from the \qcp{} distribution, spanning 367 file/function
+pairs in 122 files. For each declaration we compared a search
+with no binding to one with a fixed input. The fixed inputs
+supply owned memory in 88 cases.
 
 \subsection{How much of a declaration must we interpret?}
 \begin{table}[t]
@@ -122,7 +44,8 @@ sign of zero differed. We collapse NaN payloads. Of 44 open
 queries, 15 involved function-valued inputs.
 
 \paragraph{Controlled failures}
-For 39 total integer declarations \rocq{} checked 78 exported
+On 39 total integer declarations with 20 distinct pairs of
+preconditions and postconditions, \rocq{} checked 78 exported
 guards against their sources. After we deleted all outcomes at one
 legal tuple per declaration, \tespec{} recovered every tuple.
 Restoring those outcomes gave 39 total contracts.
@@ -152,7 +75,13 @@ impossible at any depth.
 \paragraph{From entries to common outcomes}
 Construction established 45 of 49 missing entries. Projection,
 subheaps and clause covers gave 182, 21 and 170 total contracts.
-All 373 admitted common outcomes. Contradicting every exit
+Pointwise totality and existence of common outcomes agreed
+on every original declaration. Of the 373 positive results,
+216 exits read no unfixed hidden parameter, 96 recovered the
+required values from the input, 40 used abstract relations and
+21 used other sufficient conditions. Direct intersection was
+needed only in the controlled experiment.
+Contradicting every exit
 blocked all 170 covers. Sixteen contracts failed. In one layout,
 214,748,364 nodes fit but one more needs 4,294,967,304 bytes
 including the header.
@@ -166,15 +95,19 @@ With fixed bindings, 386 admitted common outcomes and 12
 remained open.
 
 \paragraph{Changing an observed result}
-Of 394 recorded outcomes, 317 passed, six failed as in inline
-execution and 71 remained open. Flipping one bit in the result
-or the first cell yielded 15 and 14 admissions. Deleting that cell
-yielded none. These tests exposed 27 declarations admitting a
-choice. Self-composition found all 27 and 78 others.
+We flipped a bit of the return or first cell, or deleted
+that cell. Of 317 admitted observations, 240 allowed at least
+one of these edits. On the same 240 inputs, self-composition
+found 86 choices, including all 27 exposed by edits. Even
+when we restrict the comparison to the 202 inputs on which
+every applicable edit was decided, the counts are 67 and 22.
 
 \subsection{Which differences expose specification errors?}
 Replay confirmed all 536 outcomes in the 163 unbound and 105
-fixed pairs. We tested preservation of ownership and of contents,
+fixed pairs. Of the 163 unbound pairs, 79 differed only
+in the return, 51 only in final storage and 33 in both. A
+return-only comparison would miss the difference in the 51.
+We tested preservation of ownership and of contents,
 and equal returns on equal arguments. Of 1,087 queries, 399 held,
 307 failed and 381 remained open. Of 190 total and single-valued
 contracts, 56 violated a hypothesis. Two deallocators accounted
@@ -205,21 +138,19 @@ witnessed target entry.
 
 \paragraph{Testing the task description}
 A parser recovered 22 input/output examples and 29 probes
-from numeric bounds. We also reviewed 46 inputs from five tasks
-by hand. Of these, 45 admitted the expected answer. Six contracts
+from numeric bounds. Of 46 separately supplied inputs from five tasks,
+45 admitted the expected answer. Six contracts
 also allowed wrong answers on all 24 dictionary and well tests,
-including all 22 extracted examples. A grid requiring six bucket
+including all 22 extracted examples. These tests repeat nine
+distinct task inputs across the six declarations. A grid requiring six bucket
 loads admits seven. For \texttt{babad}, \rocq{} confirms both
 listed longest palindromes, \texttt{bab} and \texttt{aba}, and no
 others.
 
 Both searches found the same missing input. The task minimizes
 the largest sum over contiguous segments. For one segment the
-answer is the total. We targeted precondition literals and their
-neighbors with sums of up to 32 elements within the stated
-bounds. Ten copies of $10^8-1$ followed by 10 give $10^9$,
-which passes. Changing 10 to 11 keeps the sum representable but
-violates the entry cap on the optimum. The declaration admits
+answer is the total. We searched up to 32 elements near precondition constants
+and recovered the example in the introduction. The declaration admits
 a unique common outcome on its domain. Using the original
 partition relation, we proved in \rocq{} that the cap excludes
 this input and no shorter one for any legal segment count.
@@ -249,34 +180,159 @@ accepted by the library's deduplication relation. We proved
 these facts about the predicates in \rocq{} and checked layouts
 separately.
 
-\subsection{Which observations reduce to the finite fragment?}
-Table~\ref{tab:size} groups the 394 confirmed inputs by initial
-number of typed cells.
+\subsection{Which checks reach a verdict on the same calls?}
+\label{sec:comparison}
+We fixed Fulminate at CN revision \texttt{b4a2f009}
+and used one build of \tespec{} for both suites. We count normal completion of the instrumented CN
+test as acceptance and an explicit failed check as rejection. We leave instrumentation, build and runtime
+errors separate. A \qcp{} verdict is acceptance, a refutation or
+a diagnosed safety fault. Both strategies check calls, assertions
+and invariants. We compare accept versus reject on the calls
+where both tools decide.
+
+\paragraph{CN examples}
+We grouped upstream examples and translations by task,
+then matched functions, contracts and input resources.
+Of 1,561 input pairs across 45 groups, 30 lack an explicit CN
+contract, 21 test only client assertions, three differ in
+initialization and two require a layout restriction. The other
+1,505 pairs cover 93 distinct function names within 44 groups.
+Variants and alternative translations give 259 function pairs.
+We ran every CN call and shared only identical \qcp{} jobs
+(1,493 distinct inputs). Table~\ref{tab:paired} separates 940
+upstream examples from 565 tests of constructed variants.
 
 \begin{table}[t]
 \centering\small
-\caption{Complete finite reductions by number of initial cells.
-Each entry shows decisions and percentage within the row.}
-\label{tab:size}
-\begin{tabular}{@{}lrrr@{}}
+\caption{Paired CN examples. The two right columns give joint
+verdicts with Fulminate and disagreements among them.}
+\label{tab:paired}
+\begin{tabular}{@{}llrrr@{}}
 \toprule
-Cells & Inputs & Inline & Modular\\
+Examples & CN annotations & CN verdicts & Inline & Modular\\
 \midrule
-0 & 186 & 160 (86.0\%) & 132 (71.0\%)\\
-1--3 & 116 & 66 (56.9\%) & 26 (22.4\%)\\
-4 or more & 92 & 22 (23.9\%) & 0 (0.0\%)\\
+Upstream & Original & 256 & 214 / 6 & 256 / 6\\
+(940) & Migrated & 940 & 616 / 3 & 754 / 3\\
+Variants & Original & 116 & 116 / 3 & 116 / 3\\
+(565) & Migrated & 565 & 565 / 4 & 565 / 4\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Auto decided 57 of the 92 largest modular tests. None reduced
-completely. The first obstacles were binder types (29), loading
-goals (22), incomplete execution (14), extraction limits (12)
-and unsupported operations (15).
+On the original annotations, 1,133 tests had no CN verdict.
+Many examples use an older integer notation. We therefore
+ran a second arm that rewrites annotations, including explicit
+widths and predicate order, preserving C tokens. The changes
+can affect answers. Three additions of unsigned integers fail
+the original mathematical equality but satisfy the migrated
+equality modulo $2^{32}$.
 
-In 107 modular tests, path diagnostics alone omitted 281 spatial
-obligations. Recovering the full set allowed twelve more finite
-checks to finish, ten positive and two negative.
+After migration both strategies disagreed with Fulminate
+on the same seven calls. Three upstream increments read uninitialized
+storage. Four variants overflow signed arithmetic. Each
+instrumented execution completed successfully. Each
+\qcp{} run diagnosed the corresponding fault.
+Modular tests gained 138 upstream decisions, including eight
+rejections. An external function can supply a usable summary
+even when inlining lacks a concrete effect.
+
+\paragraph{Transfer to programming tasks}
+We next took all 147 HumanEval tasks with \qcp{} contracts
+in FormalEval~\cite{formaleval}. They provide 110 primary CN ports with matching
+C signatures. For 82, the lexical tokens of the target and
+local helper bodies also agree. Preprocessor context, external
+functions and assertion languages can still differ. We used the
+statement preceding each reference implementation to extract
+310 calls, supplemented 51 by reviewing the argument mapping
+and specified six directly. An allocation plan projects the
+same objects, lengths, initialization and pointer edges into
+each target layout. The harness ignores the stated answer.
+
+For every paired call we also inserted a contradiction in the
+target postcondition. We count a detection only if the original
+passed and the new return check failed. This rules out a harness
+that never checks the intended function. It also excludes calls
+on which both checks fail. Table~\ref{tab:transfer} reports
+inputs and tasks with at least one detection.
+
+\begin{table}[t]
+\centering\small
+\caption{Original and contradictory postconditions on FormalEval.
+Each entry counts inputs / tasks. The right column restricts the
+comparison to matching body tokens.}
+\label{tab:transfer}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Strategy & All ports & Matching bodies\\
+\midrule
+Available & 273 / 110 & 209 / 82\\
+Fulminate & 80 / 35 & 47 / 19\\
+Inline & 51 / 23 & 42 / 17\\
+Modular & 19 / 7 & 19 / 7\\
+Fulminate and inline & 41 / 19 & 35 / 14\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On matching bodies, Fulminate alone covered 12 inputs
+and inline alone seven. Neither detected the change on 155.
+Across all ports, 71 inline and 27 modular tests failed on
+the contradiction. Requiring the original to pass left 51
+and 19. Six of the 51 still had open annotation checks on the
+altered contract. Requiring all other checks to pass leaves
+45 inline and 19 modular detections.
+
+Fulminate stopped at
+instrumentation on two inputs, compilation on 149, linking on
+36 and abnormal termination on six. In a separate diagnostic
+run, supplying uniquely inferred ghost arguments raised
+detections to 82. Applying mechanical repairs to generated C
+after compilation failure brought this to 143 on 55 tasks.
+Seven additional calls failed ownership checks even on the
+original postcondition.
+
+Across all 367 inputs, inline checking accepted 62 and modular
+checking 20. Three require a floating-point array binding.
+Both strategies left 142 entries unresolved. Inline execution
+stopped early on 79 inputs and encountered 45 symbolic
+external calls. Modular execution needed 126 loop invariants.
+We repeated the modular test with proof annotations from a
+second distribution, retaining identical C tokens, contracts
+and inputs. All 20 successes persisted. Of the 126 calls
+missing an invariant, 20 passed, 63 left proof obligations
+and 43 lacked a frame. All gains occurred among the 135
+tasks where only internal annotations changed.
+
+\paragraph{Testing the statements directly}
+On the 364 representable inputs, Auto initially decided 30
+entry queries. Proving ground facts raised this to 89.
+Expanding bounded quantifiers raised it to 150 across 63
+tasks, with 146 admissions and four exclusions. In total
+\rocq{} checked 470 of 689 proposed facts or their negations.
+For 171 examples from 59 tasks we could also fix the return in
+a named predicate to the stated integer answer, encoding
+Booleans by zero and one. The same three stages established
+membership for 0, 22 and 49 answers. The other 122 remained open.
+
+Four rejected calls come from a single task. All four
+examples separate two quantities with \texttt{\&\&}. Both
+contracts require the word \texttt{and}. The letter
+\texttt{d} occurs nowhere in any of the four inputs. We
+proved exclusion in \rocq{} using the original input
+predicate. The disagreement identifies a difference between
+the task text and its formalization. Either could need repair.
+
+\subsection{How does the choice of boundary affect coverage?}
+Of the 398 fixed inputs, four required callback contracts.
+Inline execution checked entry, safety and return on the
+remaining 394, accepting 388 and rejecting six. Modular tests
+added calls and annotations, accepting 330 and rejecting five.
+One postcondition omitted three null links, leaving twelve
+bytes unexplained. Of 63 open modular tests, 30 retained proof
+obligations and 14 lacked permissions. Complete reductions
+accounted for 248 inline and 158 modular decisions. On the
+92 inputs with at least four cells these counts fell to 22
+and zero.
 
 \paragraph{Costs and budgets}
 On macOS Arm64, SMT calls had up to two seconds and \rocq{}
@@ -285,18 +341,10 @@ calls 20 seconds. Quantified searches with omitted entries had
 list, 64 reductions and four choices per unknown length.
 Direct intersection allowed 32 bytes per graph and twelve
 bindings per conflict. Rerunning 398 declarations with and without fixed inputs preserved
-all totality, uniqueness and common-outcome decisions. Direct
-construction at fixed inputs succeeded on 327, up from 325.
+all totality, uniqueness and common-outcome decisions. We retried timed-out uniqueness queries once in isolation.
 
-Paired executions had 30 seconds per input. With a six-second
-default and five workers per strategy, fixed-input runs took
-285 seconds inline and 831 modular. Seven serial retries with
-three extended limits yielded two more modular decisions.
-
-\paragraph{Replaying the same obligations}
-On 796 frozen batches, adding address identities, typed cells
-and index bounds gave 249 inline and 193 modular decisions.
-Serial retries on 19 and 18 timeouts raised these to 259 and 203.
-Two modular countermodels refuted abstract obligations with
-execution still open, illustrating the reachability premise of
-Proposition~\ref{prop:reachable-refutation}.
+For the paired studies we set a 30-second executor limit,
+a loop bound of 64 and a call depth of 64. The limit applies
+to the execution step. Solving the resulting obligations takes
+additional time. One modular success from an earlier run
+of the CN examples remained open on rerun.

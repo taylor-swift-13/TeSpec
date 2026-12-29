@@ -483,3 +483,67 @@ Theorem machine_endpoints (h : Z) :
 Proof.
   split; [exists (-1)%Z | exists (h - 1)%Z]; lia.
 Qed.
+
+(* A query fixes some entry and outcome coordinates. A proof of a call
+   can be reused only at those coordinates. A branch still owns its
+   stores and chooses its private witnesses. *)
+Section GroundConjuncts.
+  Context {A V W : Type}.
+  Variable holds : V -> A -> Prop.
+  Variable known : A -> option bool.
+  Variable query : V -> Prop.
+  Hypothesis proved : forall v a b, query v -> known a = Some b ->
+    (holds v a <-> b = true).
+
+  Definition residual_atom v a :=
+    match known a with
+    | None => holds v a
+    | Some b => b = true
+    end.
+
+  Lemma residual_ground_atom v a :
+    query v -> (holds v a <-> residual_atom v a).
+  Proof.
+    intros Q. unfold residual_atom. destruct (known a) as [b|] eqn:E.
+    - exact (@proved v a b Q E).
+    - reflexivity.
+  Qed.
+
+  Lemma residual_ground_conjunction v xs :
+    query v ->
+    (Forall (holds v) xs <-> Forall (residual_atom v) xs).
+  Proof.
+    intros Q. rewrite !Forall_forall.
+    split; intros H a M; apply (@residual_ground_atom v a Q); auto.
+  Qed.
+
+  Context {B : Type}.
+  Variable selected : B -> list A.
+  Variable rest : V -> B -> W -> Prop.
+  Definition completion (eval : V -> A -> Prop) v :=
+    exists (b : B) (w : W), Forall (eval v) (selected b) /\ rest v b w.
+
+  Theorem residual_query_exact :
+    (exists v, query v /\ completion holds v) <->
+    (exists v, query v /\ completion residual_atom v).
+  Proof.
+    split; intros [v [Q [b [w [H R]]]]]; exists v; split; [exact Q| |exact Q|];
+    exists b, w; split; try exact R;
+    apply (@residual_ground_conjunction v (selected b) Q); exact H.
+  Qed.
+
+  Theorem excluded_by_common_atom v a :
+    query v -> known a = Some false ->
+    (forall b, In a (selected b)) -> ~ completion holds v.
+  Proof.
+    intros Q N M [b [w [H _]]]. rewrite Forall_forall in H.
+    pose proof (proj1 (@proved v a false Q N) (H a (M b))). discriminate.
+  Qed.
+End GroundConjuncts.
+
+Theorem missing_factor {A : Type} (a : A) (xs mid : list A) :
+  In a mid -> ~ In a xs ->
+  ~ exists l r, xs = l ++ mid ++ r.
+Proof.
+  intros I N [l [r E]]. apply N. rewrite E, !in_app_iff. auto.
+Qed.
