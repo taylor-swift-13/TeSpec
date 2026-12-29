@@ -2,6 +2,17 @@
 
 ## Declaration checks
 
+[ExpectationSources.v](ExpectationSources.v) contributes 34 results on
+aligning an independent relation with a visible input. The source image
+includes all interpretations of a call. Disjointness transfers to a
+nonempty intended relation covered by that image. A conflict with a
+single peer cannot identify which specification to repair.
+`shared_conflict` uses uniqueness at one binding and existence of a common
+outcome. The dependency and finite-table theorems assume a correct graph
+and a complete interpretation at the chosen input. The final results
+transport answer cardinality and realizability through a shared bijection
+and instantiate it with integer reflection.
+
 [BehavioralTests.v](BehavioralTests.v) gives 42 results about required
 and permitted events. The laws cover guarded calls, universal permissions,
 per-entry existence, pairs, and finite diagnosis with incomplete bounds.
@@ -54,9 +65,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 732
-closed results across eighteen modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 849. See the [build instructions](../README.md#build-and-checks)
+The [declaration audit](../scripts/check-decision-core.sh) checks 766
+closed results across nineteen modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 883. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

@@ -37,6 +37,8 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 用 [`law`](docs/contract-testing.md#按调用者的要求检查规约) 检查指定输入能否进入、规约是否允许错误答案、是否排除了正确答案。[398 条声明的语义实验](regression/qcp-398/behavior/README.md)定位了一条有唯一共同出口却拒绝题面合法输入的规约。运行[只读要求示例](examples/contracts/laws.json)可以看到，同一个入口允许保持内容和保证保持内容是两件事。
 
+[预期语义提取实验](regression/qcp-398/expectations/README.md)从数学定义、具名接口关系和题面提取待检查的观察。56 条总且唯一却违反通用假设的规约中，51 条找到了数学模型或可对照的不同声明。当前证据未确认新的唯一错误答案。
+
 [398 条声明的联合实验](regression/qcp-398/cardinality/README.md)中，未给定输入时，Auto 能为 394 条[构造合法入口](docs/contract-testing.md#从声明构造入口)。373 条对每个可见初态都有共同出口，16 条有无出口反例，9 条未决。其中 190 条对每个逻辑入口恰好有一个出口。[符号长度与量化区间](docs/contract-testing.md#符号长度与量化区间)新增 12 个共同出口证明。另见[题意与有限容量复核](regression/qcp-398/cardinality/review.md)及[此前 163 对出口的逐项分析](regression/qcp-398/review/README.md)。
 
 对有递归谓词或不透明函数的规约，Auto 用已展开的部分寻找见证，用覆盖剩余分支的必要条件排除不可能的观测。两侧都不能决定时返回 `UNKNOWN`。[判定边界](docs/contract-testing.md#为什么只展开一部分也能判定) · [递归谓词分析](docs/contract-testing.md#从递归定义推导必要条件) · [判定证明](paper/theory/ContractBounds.v) · [归纳规则证明](paper/theory/PredicateAnalysis.v) · [多类型归纳关系证明](paper/theory/InductiveRelations.v) · [符号约束证明](paper/theory/SymbolicConstraints.v) · [可判定核心](docs/contract-testing.md#可判定范围) · [准入与判定证明](paper/theory/DecisionCore.v) · [398 条规约的版本对照](regression/qcp-398/README.md)

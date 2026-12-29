@@ -134,12 +134,10 @@ possible result at the tuple. All 78 variants remained total.
 Without receiving the tuples, \tespec{} recovered all 39
 three-binding conflicts and accepted all 39 controls.
 
-For the 26 total declarations with unique answers, we changed
-one answer by flipping its low bit. All 26 still passed both
-cardinality tests. Using the original postconditions as expectations
-(nine distinct formulas), both directions of the event test
-recovered all 26 inputs. The originals and 26 equivalent rewrites
-passed. These edits measure detection given an expectation.
+Flipping one answer bit on each of 26 single-valued contracts
+preserved totality and uniqueness. Given the original formulas,
+both event tests found every edit and accepted the originals and
+26 equivalent rewrites.
 
 \paragraph{Contribution of predicate analysis}
 Without spatial summaries and pure dependencies, 324 queries
@@ -176,40 +174,55 @@ choice. Self-composition found all 27 and 78 others.
 
 \subsection{Which differences expose specification errors?}
 Replay confirmed all 536 outcomes in the 163 unbound and 105
-fixed pairs. We also tested whether calls preserve ownership,
-preserve every byte or agree on the result at equal arguments.
-Of 190 total and single-valued declarations, 56 violated at least
-one hypothesis. Both violations of ownership preservation came
-from deallocators. Across the corpus 401 of 1,087 such queries
-established a guarantee, 302 produced counterexamples and
-384 remained open. In 225 an incomplete transition relation
-prevented a universal conclusion. A task description determines which differences
-matter.
+fixed pairs. We tested preservation of ownership and of contents,
+and equal returns on equal arguments. Of 1,087 queries, 399 held,
+307 failed and 381 remained open. Of 190 total and single-valued
+contracts, 56 violated a hypothesis. Two deallocators accounted
+for both changes in ownership in this group.
 
-For instance, \rocq{} confirms both listed longest palindromes
-of \texttt{babad}, \texttt{bab} and \texttt{aba}, and no others.
+\paragraph{Independent expectations}
+We perturbed reference inputs, checked entry and decoded the
+initial bytes. We matched interface names and argument types to
+transparent \rocq{} equations on integers and sequences. We
+excluded models whose local dependencies occur in the assertions.
+Two models matched 27 of the 56 contracts. Insertion sort agreed
+on all 48 final arrays and a summation model on all 93 returns.
+To test sensitivity we replaced each integer answer $r$ by
+$L+U-r$ over its machine range $[L,U]$. This bijection preserves
+common outcomes up to renaming and has no fixed point.
+Both event tests detected all 93 changes across 19 declarations
+and accepted all double reflections. These tests share one model
+and eight distinct inputs.
+
+Across the 56, 42 had a peer with different assertions on a
+matching input. Together the two searches covered 51 contracts.
+Three sum interfaces cleared the array where fifteen preserved
+it. All returned the same sum. The model says nothing about
+writes. No independent requirement established a wrong unique
+answer. Separately, ten of 26 explicit interface links yielded
+28 transferable outcomes, all admitted. Sixteen lacked a
+witnessed target entry.
 
 \paragraph{Testing the task description}
-We encoded 46 input tests from five tasks covering nine
-declarations. For each admitted input region we asked whether
-every answer agrees with the task and whether each entry allows
-a correct answer. All 45 admitted regions passed the latter
-test. Six declarations failed the former on all 24 dictionary
-and well examples. A grid requiring six bucket loads admits
-seven. A separate replay rejected every change of footprint.
+A parser recovered 22 input/output examples and 29 probes
+from numeric bounds. We also reviewed 46 inputs from five tasks
+by hand. Of these, 45 admitted the expected answer. Six contracts
+also allowed wrong answers on all 24 dictionary and well tests,
+including all 22 extracted examples. A grid requiring six bucket
+loads admits seven. For \texttt{babad}, \rocq{} confirms both
+listed longest palindromes, \texttt{bab} and \texttt{aba}, and no
+others.
 
-The excluded input concerns splitting an array to minimize
-the largest segment sum. The declaration has exactly one outcome
-per legal entry and admits common outcomes. For one segment
-the answer must be the sum. We used integer literals in the
-precondition as targets for that sum, also testing their immediate
-neighbors. For each target we solved the task's element bounds
-at increasing lengths, up to 32. Ten copies of $10^8-1$ followed
-by 10 give $10^9$, which passes. Changing the last element to 11
-keeps the result representable but violates a cap on the optimum
-in the precondition. Using the original partition relation, we
-proved in \rocq{} that this input is excluded and that the cap
-cannot exclude any shorter input for any legal segment count.
+Both searches found the same missing input. The task minimizes
+the largest sum over contiguous segments. For one segment the
+answer is the total. We targeted precondition literals and their
+neighbors with sums of up to 32 elements within the stated
+bounds. Ten copies of $10^8-1$ followed by 10 give $10^9$,
+which passes. Changing 10 to 11 keeps the sum representable but
+violates the entry cap on the optimum. The declaration admits
+a unique common outcome on its domain. Using the original
+partition relation, we proved in \rocq{} that the cap excludes
+this input and no shorter one for any legal segment count.
 
 \paragraph{Interpreting the pairs}
 Of the other 157 unbound pairs, 60 fit the stated relation, including 41

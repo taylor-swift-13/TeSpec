@@ -6,6 +6,10 @@
 
 ## 规约语义测试
 
+[预期语义提取和 56 条分析](expectations/README.md) · [398 条逐项结果](expectations/results.csv) · [候选来源及检查证据](expectations/claims.jsonl)
+
+本轮从任务文本、数学定义和相邻接口提取要求，排除重复声明。56 条中 27 条有候选模型，42 条有不同文本的对照接口，合计覆盖 51 条。新结果与下面的手写要求实验分开统计。
+
 [实验与复现](behavior/README.md) · [逐题对比](behavior/comparison.csv) · [通用性质](behavior/behavior.csv) · [外部要求](behavior/requirements.json) · [查询证据](behavior/evidence.jsonl)
 
 398 条声明在无绑定和固定绑定下的 3,184 项原有判定保持不变。单独搜索固定输入的任一出口，578、583 从未决变为有解。新检查在 9 条声明上核对了 46 组有题面依据的输入，发现 598 拒绝一个答案可表示的合法输入，并复现 6 条声明的返回约束缺失。另用 26 条人为替换验证错误唯一答案的检出能力。

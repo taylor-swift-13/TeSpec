@@ -77,6 +77,14 @@ python3 -m spectest check examples/contracts/laws.json --output-dir .spectest/la
 
 存在性见证来自已翻译的分支。排除答案时还须排除所有可能影响结论的未展开区域。缺失定义、量化求解超时、超出两侧路径组合上限 512 或图比较预算等会得到 `UNKNOWN`。新检查复用声明的有限路径，尚未覆盖原有所有抽象证明。它单独标记为 `external_observation`，不计入原仿射核心的准入统计。参见[语义实验](../regression/qcp-398/behavior/README.md)和 [Rocq 定理](../paper/theory/BehavioralTests.v)。
 
+### 自动查找预期语义
+
+[运行说明和结果](../regression/qcp-398/expectations/README.md)给出从声明批次出发的命令。[提取器](../tools/contract_expectations.py)接受声明、基数判定、共同出口判定和新的输出目录。`--previous` 只用于事后标注复查人群，默认无需历史记录。`--samples` 限制每个已有唯一共同出口的声明的候选数量，默认 12。其他声明使用一个参考入口，外部题面另外生成输入。
+
+统一的比较单位是可见初态和需要观察的出口坐标。先用 `law.entry` 解码入口，数学求值器只接收参数、入口逻辑绑定、初态与签名。再把该次调用的坐标固定，分别问 `law.all` 和 `law.some`。求解中的自由坐标不能代替模型求值时的具体输入。只对有总性、唯一性和共同出口保证的声明报告 `unique_conflict`。`attributed` 进一步要求有直接对齐且无冲突的文档示例，且 `some` 明确排除了这个答案。示例允许的其他正确答案仍需由任务定义确定。
+
+接口比较包括声明写明的推导方向和自动猜测的候选对。两种结果分别放在 `directed.jsonl`、`interfaces.jsonl`。前者只检查观测到的转移，后者不提供裁决方向。数学定义的名字、类型以及局部依赖筛查也不足以判明作者意图。[Rocq 证明](../paper/theory/ExpectationSources.v)列出了从候选冲突推出语义缺陷所需的覆盖前提。
+
 ## 同一可见初态的共同出口
 
 `{"check":"realizable"}` 检查正常返回时，是否能只依据调用者交给函数的初态选择一个结果。可见初态 x 包括 C 实参、全局对象位置和入口拥有的完整字节图。字节图记录地址、初始化状态和内容，不依赖空间原子的书写顺序。不同 With 值、类型实参、分支或证明见证可以描述同一个 x。

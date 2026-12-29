@@ -10,7 +10,7 @@ if [ "$#" -eq 1 ]; then
     cmp "$work/scalar.csv" "$here/../../regression/qcp-398/review/scalar.csv"
 fi
 cd "$work"
-modules="ContractBounds PredicateAnalysis InductiveRelations SymbolicConstraints AffineDecision DecisionCore QCPTranslation QCPSpatial QCPInstantiation QCPNames OutcomeCardinality QCPDomain ExitSynthesis EntrySynthesis Realizability AbstractImages SymbolicIntervals BehavioralTests"
+modules="ContractBounds PredicateAnalysis InductiveRelations SymbolicConstraints AffineDecision DecisionCore QCPTranslation QCPSpatial QCPInstantiation QCPNames OutcomeCardinality QCPDomain ExitSynthesis EntrySynthesis Realizability AbstractImages SymbolicIntervals BehavioralTests ExpectationSources"
 for m in $modules DecisionExamples; do
     cp "$here/../theory/$m.v" .
     coqc -q "$m.v" >"$m.log" || { cat "$m.log" >&2; exit 1; }
@@ -32,12 +32,12 @@ for m in $modules; do
     ' "$m.v" >> Audit.v
 done
 count=$(grep -c '^Print Assumptions ' Audit.v)
-test "$count" -eq 732 || { echo "Expected 732 theorem names, got $count" >&2; exit 1; }
+test "$count" -eq 766 || { echo "Expected 766 theorem names, got $count" >&2; exit 1; }
 if [ -f SourceExamples.v ]; then
     echo 'Require SourceExamples.' >> Audit.v
     awk '$1 == "Example" {print "Print Assumptions SourceExamples." $2 "."}' SourceExamples.v >> Audit.v
     count=$(grep -c '^Print Assumptions ' Audit.v)
-    test "$count" -eq 849 || exit 1
+    test "$count" -eq 883 || exit 1
 fi
 coqc -q Audit.v > audit.log || { cat audit.log >&2; exit 1; }
 awk -v count="$count" '
