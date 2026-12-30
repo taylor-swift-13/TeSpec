@@ -1,0 +1,81 @@
+\subsection{Sharing a proof across client paths}
+\label{sec:branch-projection}
+
+Consider a client that calls a comparison operation once per element
+and takes one of two branches according to whether the result is zero.
+Four comparisons can give sixteen return VCs. Suppose the declaration
+allows any negative integer on a mismatch of a particular sign.
+No single integer represents that result for all clients. For this
+client it suffices to prove that the mismatch excludes zero. The
+same proof can discharge every path that assumes equality at that
+comparison, irrespective of the other three results.
+
+Let $R(x)$ describe the possible states after a call, including its
+logical witnesses. A branch reads $v=\pi(x)$ and tests $B(v)$.
+Let $V$ be a cover of the observations, so that $R(x)$ implies
+$\pi(x)\in V$. Only the image needs a cover. The states themselves
+may form an infinite set. For a fixed value $b$, say that
+\emph{substitution} holds if for every witness type and continuation $Q$,
+\[
+ \big(\forall x.\ R(x)\Rightarrow\exists w.\ Q(x,\pi(x),w)\big)
+ \ \Longleftrightarrow\
+ \big(\forall x.\ R(x)\Rightarrow\exists w.\ Q(x,b,w)\big).
+\]
+
+\begin{theorem}[Projection of a call relation]
+\label{thm:guard-projection}
+Substitution holds exactly when every legal state projects to $b$.
+It suffices that every member of a cover $V$ equals $b$.
+If $V$ is the exact image of $R$, then $V=\{b\}$ exactly when
+$R$ has a witness and substitution holds.
+\end{theorem}
+\begin{proof}
+For necessity use the unit witness type and take $Q(x,v,w)$ to
+be $v=b$. The right side holds, so the left side gives the required
+equality on each legal state. For sufficiency, fix a legal $x$ and
+rewrite by $\pi(x)=b$, keeping $w$ local to $x$. The cover condition
+supplies this equality. For an exact image, membership of $b$ also
+gives a legal preimage, and conversely any legal state puts $b$
+in the image under substitution.
+\end{proof}
+
+We can obtain $V$ from a finite set of candidates by discarding
+only those whose guards we refute, then projecting the survivors.
+A singleton may still describe an inconsistent relation. A path test
+needs a legal call witness. For a branch exclusion, it suffices that
+$B$ fails on the cover. For example, all negative integers project
+to false under a test for zero.
+
+\paragraph{From exclusions to VCs}
+Consider a batch of proof roots $i$ of the form
+$\forall s.\ H_i(s)\Rightarrow\exists w.\ Q_i(s,w)$.
+For each exclusion $k$ we prove once that
+$\forall v.\ R_k(v)\Rightarrow B_k(v)\Rightarrow\bot$.
+Using it at $i$ requires a derivation from $H_i(s)$ of
+$\exists v.\ R_k(v)\land B_k(v)$. The two premises must concern
+the same result. A different occurrence of the same declaration
+can return a different value.
+
+\begin{proposition}[Residual roots]
+For a fixed collection of checked exclusions and their local uses,
+remove the roots with such a use and take one copy of each remaining
+root. The conjunction is equivalent to the original one. Among
+schedules that cover a requested root by a checked exclusion or a
+direct proof of that root, this schedule minimizes the number of
+distinct roots sent for direct proof in the batch.
+\end{proposition}
+\begin{proof}
+A removed root has an impossible antecedent by composition of its
+local use with the exclusion. Thus every root with a feasible
+antecedent survives. Repetition preserves a conjunction, so the
+remaining roots suffice and are necessary under the stated coverage
+rule. Any covering schedule must contain each distinct survivor.
+\end{proof}
+
+The verifier may also present a root as $A\lor B$. Establishing an
+implication $A$ by contradiction proves the root. It says nothing
+about feasibility in $B$. For a VC with several roots we require a
+derivation of the VC from their conjunction. We require a nonempty
+list and account for every member before discharging the VC. Applying this rule at
+each pending call condition preserves the trace justification even
+when several conditions use the same proof.
