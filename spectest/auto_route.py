@@ -556,11 +556,12 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
     if guards and coverage and entry == "SAT" and all(states[i] == "VALID" for i in guards):
         # Native has already refuted the return on this exact candidate.
         # It becomes a counterexample only after all path prerequisites hold.
-        if deferred is not None and (phases["safety"] == phases["annotations"] == "PASS"
-                and all(s == "VALID" for i, s in enumerate(states) if i != deferred)):
+        replay = (deferred is not None and phases["safety"] == phases["annotations"] == "PASS"
+                  and all(s == "VALID" for i, s in enumerate(states) if i != deferred))
+        if replay:
             status, reason = "FAIL", "invalid_path_vc"
             info["replayed_return_vc"] = deferred
-        if deferred is None or "replayed_return_vc" in info:
+        if deferred is None or replay:
             instance.pop("pending_effect_vcs")
             instance["complete"] = True
     if instance.get("pending_effect_vcs"):

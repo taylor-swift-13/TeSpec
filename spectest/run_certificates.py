@@ -356,11 +356,12 @@ def prepare_run_certificates(
         refute = refute_entry or refute_vc
         origin = _decision_binding(case) if task and not refute else None
         selected = _decision_roots(case, task["goals"], origin) if task and not refute else None
-        if not refute and guarded_return_index(case) is not None:
-            # A full-group fallback would try to prove the failed Ensure.
-            # Only accept the exact mapped prerequisites of this execution.
-            if not selected or any(origin[1].get(root) == guarded_return_index(case) for root in selected):
-                continue
+        # A full-group fallback would try to prove the failed Ensure.
+        # Only accept the exact mapped prerequisites of this execution.
+        deferred = guarded_return_index(case)
+        if (not refute and deferred is not None
+                and (not selected or any(origin[1].get(root) == deferred for root in selected))):
+            continue
         prepared = prepare_certificate(
             original, output / f"case_{index:04d}", refute=refute,
             only={refute} if refute is not None else selected,
@@ -537,6 +538,9 @@ def check_run_certificates(
         if proved_unsat:
             reason = "precondition_refutation_checked"
             label = "CHECKED_PRECONDITION_REFUTATION"
+        elif deferred is not None:
+            reason = "invalid_path_vc"
+            label = "CHECKED_RETURN_PREREQUISITES"
         elif selected:
             reason = "decision_vcs_checked"
             label = "CHECKED_DECISION_VCS"
@@ -547,8 +551,7 @@ def check_run_certificates(
             status=status,
             overall=status,
             satisfied=not (proved_unsat or previous_fail),
-            reason="invalid_path_vc" if deferred is not None and not proved_unsat
-            else case["reason"] if previous_fail else reason,
+            reason=case["reason"] if previous_fail else reason,
         )
         case["phases"]["precondition"] = "UNSAT" if proved_unsat else "SAT"
         case["precondition_result"] = "UNSAT" if proved_unsat else "SAT"
@@ -587,6 +590,8 @@ def check_run_certificates(
         }
         if selected:
             case["evidence"]["kernel_checked_goals"] = selected
+        if deferred is not None and not proved_unsat:
+            case["evidence"]["replayed_return_vc"] = deferred
         if proved_unsat:
             case["evidence"]["refuted_goal"] = refute
             case["evidence"]["initial_domain"] = "EMPTY"

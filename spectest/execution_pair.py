@@ -16,6 +16,7 @@ from .auto_route import (
 )
 from .concrete_memory import Memory
 from .errors import JobError
+from .itp_schedule import guarded_return_index
 from .main_export import export_driver
 from .routes import read, run_residual_itp, write
 from .verdict import CASE_STATUSES
@@ -268,11 +269,14 @@ def run_pair(path, raw, job, output, smt_ms, rocq_ms):
             else {"status": "NOT_RUN", "reason": "no_concrete_entry"}
         )
         same, replay = matches[name], replays[name]
-        if left["itp_status"] == "PASS" and instance.get("pending_effect_vcs"):
+        if instance.get("pending_effect_vcs") and (
+            left["itp_status"] == "PASS"
+            or left["itp_status"] == "FAIL" and guarded_return_index(case) is not None
+        ):
             instance = dict(instance, complete=True)
             instance.pop("pending_effect_vcs")
             case = dict(case, instance=instance)
-            replay = _replay(instance, outcomes.get(name))
+            replays[name] = replay = _replay(instance, outcomes.get(name))
         status, reason = _verdict(left, right, same, instance, replay)
         driver = {}
         if instance.get("complete") and status != "ERROR":

@@ -14,7 +14,7 @@ import time
 from .auto_route import DEFAULT_ROCQ_TIMEOUT_MS, DEFAULT_SMT_TIMEOUT_MS, validate_timeouts
 from .errors import JobError
 from .native_obligations import native_cases
-from .itp_schedule import route_case_ids
+from .itp_schedule import guarded_return_index, route_case_ids
 from .verdict import CASE_STATUSES
 
 
@@ -224,7 +224,14 @@ def _validate_itp_result(report, cases, stats, verdicts, generate):
             "CHECKED_COMPLETE_VC_GROUP": ("PASS", "positive"),
             "CHECKED_DECISION_VCS": ("PASS", "positive"),
             "CHECKED_PRECONDITION_REFUTATION": ("FAIL", "negative"),
+            "CHECKED_RETURN_PREREQUISITES": ("FAIL", "positive"),
         }[evidence["certificate"]]
+        deferred = guarded_return_index(cases[key])
+        replay = evidence["certificate"] == "CHECKED_RETURN_PREREQUISITES"
+        if (replay != (deferred is not None) or replay and (
+                evidence.get("replayed_return_vc") != deferred
+                or case.get("instance", {}).get("complete") is not True)):
+            raise JobError("ITP result does not establish the guarded return")
         goal = cases[key]["vc"]["immutable_sha256"]["goal"]
         if (status != verdicts[key] or case["status"] != status
                 or (key, evidence["manifest_sha256"], goal, polarity) not in checked):

@@ -113,8 +113,9 @@ def native_negative_for_test(case, original, owners):
 def _native_decision_goals(case):
     records = case.get("vc_results", [])
     if (guarded_return_index(case) is None
-            and case.get("reason") not in {"invalid_path_vc", "invalid_safety_vc"}
-            or not any(v.get("proof_roots") and v.get("status") == "INVALID" for v in records)):
+            and case.get("reason") not in {"invalid_path_vc", "invalid_safety_vc"}):
+        return None
+    if not any(v.get("proof_roots") and v.get("status") == "INVALID" for v in records):
         return None
     from .native_obligations import _checked_events, _obligation_artifacts
     try:

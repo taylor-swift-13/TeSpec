@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -515,6 +516,108 @@ class ConcreteInstanceTests(unittest.TestCase):
                             for root in row["auto_route"]["decision_goals"]
                         )
                     )
+
+    def test_refuted_return_is_replayed_only_after_proving_the_call(self):
+        from spectest.routes import _validate_itp_result
+        from spectest.run_certificates import (
+            check_run_certificates,
+            prepare_run_certificates,
+        )
+
+        compiler = shutil.which(os.environ.get("COQC", "coqc"))
+        if not compiler or "version 8.20" not in subprocess.check_output(
+            [compiler, "-v"], text=True
+        ):
+            self.skipTest("requires the QCP Coq 8.20 environment")
+        program = """
+        void put(int *p)
+        /*@ Require data_at(p,int,4)
+            Ensure (forall x, x*x >= 0) && data_at(p,int,8) */;
+        int f(int *p)
+        /*@ Require data_at(p,int,4) Ensure __return == 9 && data_at(p,int,8) */
+        { put(p); return *p; }
+        """
+        with patch.dict(os.environ, COQC=compiler):
+            [case] = self.execute(
+                program,
+                "f",
+                config={"call_vc": True, "qcip_root": str(ROOT / "runtime/qcip")},
+                binds=[{"args": {"p": 4096}}],
+            )
+        report = self.out / "native/report.json"
+        raw = json.loads(report.read_text())
+        [native] = raw["results"]
+        self.assertEqual(native["status"], "UNKNOWN")
+        self.assertFalse(native["instance"]["complete"])
+        [guard] = native["instance"]["pending_effect_vcs"]
+        self.assertEqual(native["vc_results"][guard]["status"], "UNKNOWN")
+        self.assertEqual(case["vc_results"][guard]["status"], "VALID")
+        failure = case["auto_route"]["replayed_return_vc"]
+        self.assertEqual(native["vc_results"][failure]["kind"], "return")
+        self.assertEqual(native["vc_results"][failure]["status"], "INVALID")
+        self.assertEqual(case["status"], "FAIL")
+        self.assertTrue(case["instance"]["complete"])
+        self.assertEqual(case["instance"]["return_value"], 8)
+        self.assertFalse(case["auto_route"]["itp_required"])
+        # ITP on the original execution should only need to establish feasibility.
+        request = prepare_run_certificates(
+            report, self.base / "itp", decision_only=True
+        )
+        [entry] = json.loads(Path(request["manifest"]).read_text())["certificates"]
+        self.assertEqual(set(entry["decision_parent_owners"].values()), {guard})
+
+        # A positive guard certificate confirms the failed return. Only
+        # replace the expensive kernel replay here, after checking the roots.
+        receipt = {
+            "status": "PASS",
+            "duration_seconds": 0,
+            "polarity": "positive",
+            "proof_status": "VALID",
+            "manifest_sha256": entry["manifest_sha256"],
+            "original_goal_sha256": native["vc"]["immutable_sha256"]["goal"],
+        }
+        with patch("spectest.run_certificates.check_certificate", return_value=receipt):
+            checked = check_run_certificates(
+                Path(request["manifest"]), request["manifest_sha256"]
+            )
+        [result] = checked["results"]
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(result["instance"]["complete"])
+        key = native["id"]
+        checked["proof_completion"]["agent"] = {
+            "attempts": [{"case_id": key, "check": receipt}]
+        }
+        Path(checked["report"]).write_text(json.dumps(checked))
+        stats = {"report": checked["report"], "model_calls": 0}
+        verdicts = {key: result["status"]}
+        _validate_itp_result(raw, {key: native}, stats, verdicts, False)
+
+        # Replay the observed value and heap again once ITP has established the trace.
+        job = json.loads(self.job.read_text())
+        job["qcp"] = {"execution": "both", "binary": str(BINARY)}
+        job["binds"] = [
+            {
+                "id": key,
+                "args": {"p": 4096},
+                "memory": [{"address": 4096, "type": "int", "value": 4}],
+                "outcome": {
+                    "return": 8,
+                    "memory": [{"address": 4096, "type": "int", "value": 8}],
+                },
+            }
+        ]
+        self.job.write_text(json.dumps(job))
+        raw["report"] = str(report)
+        with (
+            patch("spectest.execution_pair._check_pair", return_value=(raw, None)),
+            patch(
+                "spectest.execution_pair.run_residual_itp",
+                return_value=(stats, verdicts),
+            ),
+        ):
+            paired = run_job(self.job, self.base / "paired")
+        self.assertEqual(paired["results"][0]["status"], "FAIL")
+        self.assertEqual(paired["summary"]["replays"], {"MATCHED": 1})
 
     def test_guard_indices_are_injective_and_bound_to_their_vc_family(self):
         from spectest.instance import _effect_guards
