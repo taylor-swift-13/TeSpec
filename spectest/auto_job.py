@@ -304,9 +304,6 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
         checked = replay_owned_entries(checked, owned, rocq_timeout_ms)
     for case in checked["results"]:
         check_logic_inputs(case, rocq_timeout_ms)
-    checked["summary"]["concrete_executions"] = sum(
-        case.get("instance", {}).get("complete") is True for case in checked["results"]
-    )
     match_seconds = time.monotonic() - match_started
     report = auto_route.run_auto(
         checked,

@@ -657,6 +657,10 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
         **native_report.get("summary", {}), "total": len(report["results"]),
         **{s: counts[s] for s in CASE_STATUSES}, "attempted": len(selected),
         "duration_seconds": time.monotonic() - started,
+        # A pending call becomes a concrete exit only after its guards close.
+        "concrete_executions": sum(
+            (c.get("instance") or {}).get("complete") is True for c in report["results"]
+        ),
         "support": dict(Counter(c["support"]["status"] for c in report["results"])),
         "support_seconds": sum(c["support"]["wall_seconds"] for c in report["results"]),
     }
