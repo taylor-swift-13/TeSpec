@@ -2492,7 +2492,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                                        expected_vcs=(config.call_vc, config.assertion_vc, config.invariant_vc))
             try:
                 check_observation(verdict, completed.stdout, generated)
-                if memory is not None:
+                if memory is not None and verdict.get("status") != "ERROR":
                     actual = verdict.get("instance", {}).get("initial_memory")
                     info["exact_memory_match"] = memory.matches(actual)
                     if (case.memory is not None and verdict.get("precondition_result") == "SAT"

@@ -133,6 +133,58 @@ class RecordCapture(unittest.TestCase):
         self.assertEqual(row["status"], "FAIL")
         self.assertEqual(row["instance"]["return_value"]["fields"][1]["value"], 23)
 
+    def test_record_assignment_keeps_c_result_type(self):
+        direct = self.observe(SOURCE, BODY)
+        self.assertEqual(
+            direct,
+            self.observe(
+                SOURCE, BODY.replace("change(e);", "struct Entry z=change(e);")
+            ),
+        )
+
+    @unittest.skipUnless(BINARY.is_file(), "requires QCP")
+    def test_marked_original_never_aliases_the_by_value_copy(self):
+        program = """struct X {int v;};
+        int change(struct X x,int *p)
+        /*@ Require x.v == 3 && emp Ensure __return == EXPECTED && emp */
+        { return &x.v == p; }"""
+        body = 'struct X x={3}; TESPEC_CELL(4096,x.v,1,"int"); change(x,&x.v);'
+        for answer, expected in (("1", "FAIL"), ("0", "PASS")):
+            with self.subTest(expected=expected):
+                entry = self.observe(program.replace("EXPECTED", answer), body)
+                self.assertNotEqual(entry["args"]["x"], entry["args"]["p"])
+                row = self.run_entry(entry)["results"][0]
+                self.assertEqual(row["status"], expected)
+                self.assertEqual(row["instance"]["return_value"], 0)
+
+    @unittest.skipUnless(BINARY.is_file(), "requires QCP")
+    def test_private_copy_does_not_collide_with_external_allocation(self):
+        entry = self.observe(
+            """struct X {int v;};
+          int *get(void) /*@ Require emp Ensure data_at(__return,int,7) */;
+          void done(int *p) /*@ Require data_at(p,int,7) Ensure emp */;
+          int change(struct X x) /*@ Require x.v == 3 && emp Ensure __return == 0 && emp */
+          {int *p = get(); int a = (p == &x.v); done(p); return a;}""",
+            "struct X x={3};change(x);",
+        )
+        row = self.run_entry(entry)["results"][0]
+        self.assertEqual(row["status"], "PASS")
+        self.assertEqual(row["instance"]["return_value"], 0)
+
+    @unittest.skipUnless(BINARY.is_file(), "requires QCP")
+    def test_missing_native_observation_cannot_abort_the_batch(self):
+        entry = self.observe(
+            """struct S{char c;};
+            int change(struct S s)
+            /*@ With v Require s.c == v && emp Ensure __return == -1 && emp */
+            {return s.c;}""",
+            "struct S s = {-1};change(s);",
+        )
+        row = self.run_entry(entry)["results"][0]
+        self.assertIn(row["status"], ("ERROR", "UNKNOWN", "PASS"))
+        if row["status"] == "PASS":
+            self.assertEqual(row["instance"]["return_value"], -1)
+
 
 class RecordValidation(unittest.TestCase):
     def test_missing_duplicate_wrong_type_and_displaced_fields(self):

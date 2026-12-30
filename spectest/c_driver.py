@@ -23,13 +23,13 @@ extern void __ts_slot(unsigned, unsigned, const void *, unsigned, unsigned,
 """
 
 
-def _wrapper(function, parameters, shapes=None):
+def _wrapper(function, parameters, shapes):
     declarations, actuals, records = [], [], []
     for i, p in enumerate(parameters):
         decl, name = p.declaration, p.name
         arg = f"__ts_a{i}"
         aggregate = not p.pointer_like and re.search(r"\b(struct|union)\b", decl)
-        if aggregate and shapes is not None:
+        if aggregate:
             tag = re.search(r"\bstruct\s+(\w+)\b", decl)
             fields = shapes.get(tag[1]) if tag else None
             if not fields:
@@ -39,18 +39,14 @@ def _wrapper(function, parameters, shapes=None):
             declarations.append(decl)
             actuals.append(arg)
             records.extend(
-                record_marks(0x10000000 + i * 4096, name, fields, range(len(fields)))
+                record_marks(0x08000000 + i * 4096, name, fields, range(len(fields)))
             )
             records.append(f"const void *__ts_copy{i} = &{name};")
             records.append(
                 f'__ts_slot(2,{i},&__ts_copy{i},sizeof(void*),1,"void*","{name}");'
             )
             continue
-        if aggregate:
-            # QCP receives a by-value aggregate through its storage address.
-            decl = re.sub(rf"\b{re.escape(name)}\b", "*" + name, decl)
-            arg = f"&({arg})"
-        if p.pointer_like or aggregate:
+        if p.pointer_like:
             kind = "void*"
         elif re.search(r"\b(float|double)\b", decl):
             kind = "double" if "double" in decl else "float"
@@ -62,6 +58,8 @@ def _wrapper(function, parameters, shapes=None):
         declarations.append(decl)
         actuals.append(arg)
         records.append(f'__ts_slot(2,{i},&{name},sizeof({name}),1,"{kind}","{name}");')
+    # The unevaluated continuation preserves the true C return type even
+    # for aggregate initializers. __ts_entry cannot return to the caller.
     formal = ",".join(f"__ts_a{i}" for i in range(len(parameters)))
     return (
         "static _Noreturn void __ts_entry("
@@ -69,7 +67,7 @@ def _wrapper(function, parameters, shapes=None):
         + "){\n"
         + "\n".join(records)
         + '\n__ts_slot(3,0,0,0,0,"","");__builtin_trap();}\n'
-        + f"#define {function}({formal}) (__ts_entry({','.join(actuals)}),0)\n"
+        + f"#define {function}({formal}) (__ts_entry({','.join(actuals)}),{function}({formal}))\n"
     )
 
 
@@ -256,19 +254,18 @@ def capture(
     masked = core._C_LEXICAL_TRIVIA.sub(lambda m: " " * len(m[0]), driver)
     _, end = core._consume_balanced(masked, head.start("body"), "{", "}")
     prefix, body = driver[: split.start()], driver[split.start() : end]
-    shapes = None
+    if main != source and not re.search(rf"\b{re.escape(function)}\s*\(", prefix):
+        prefix = text + "\n" + prefix
+    shapes = {}
+    if re.search(r"\bstruct\b", body) or any(
+        not p.pointer_like and re.search(r"\bstruct\b", p.declaration)
+        for p in parameters
+    ):
+        shapes = record_shapes(prefix)
     if not re.search(
         r"\bTESPEC_(CELL|REGION)\s*\(", core._C_LEXICAL_TRIVIA.sub("", body)
     ):
-        if re.search(r"\bstruct\b", body) or any(
-            not p.pointer_like and "struct " in p.declaration for p in parameters
-        ):
-            shapes = record_shapes(
-                prefix if re.search(r"\bstruct\s+\w+\s*\{", prefix) else text
-            )
         body = instrument(body, function, shapes=shapes)
-    if main != source and not re.search(rf"\b{re.escape(function)}\s*\(", prefix):
-        prefix = text + "\n" + prefix
     # Keep later definitions intact and limit call interception to main.
     tail = driver[end:]
     if tail.strip():
