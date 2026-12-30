@@ -61,6 +61,24 @@ def stages(rows):
     return {k: round(v, 6) for k, v in sorted(timings.items())}
 
 
+def launched_workload(rows, jobs):
+    """Only compare entire jobs. A joint QCP duration cannot be split by call."""
+    eligible = defaultdict(list)
+    for row in rows:
+        key = row["task"], row["id"]
+        if row["same_code"] and jobs[key]["stage"] == "execute":
+            check(cn_outcome(jobs[key]) == row["cn"], key)
+            eligible[key[0]].append(key)
+    sizes = Counter(row["task"] for row in rows)
+    keys = sorted(
+        key for task, group in eligible.items() if len(group) == sizes[task] for key in group
+    )
+    return [
+        {"task": t, "id": i, "stage_seconds": stages([jobs[t, i]])}
+        for t, i in keys
+    ]
+
+
 def check_prepared_source(job, report):
     """Recreate relocated includes and layout-specific module imports."""
     from tempfile import TemporaryDirectory
@@ -349,6 +367,14 @@ def formaleval(base, root, receipt, builds):
         if r["cn"] != "no_cn"
     }
     cost["cn_stage_seconds"] = stages(cn_jobs.values())
+    launches = launched_workload(output, cn_jobs)
+    cost["matching_c_launches"] = launches
+    launched = {r["task"] for r in launches}
+    for name, run in builds.items():
+        cost[name]["launched_job_seconds"] = round(sum(
+            read(run / "fe" / task / "report.json")["summary"]["duration_seconds"]
+            for task in sorted(launched)
+        ), 6)
     for label, key in (("aligned", "cn"), ("same_code", "same_code")):
         tasks = {r["task"] for r in output if r["cn"] != "no_cn" and r[key]}
         if label == "same_code":

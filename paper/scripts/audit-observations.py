@@ -109,7 +109,37 @@ def decode(rows):
         }
 
 
-def verify_fe(base, folder, main, binaries):
+def verify_launched(rows, runs, costs):
+    # Keep abnormal terminations in the cost comparison. Count the joint
+    # duration once even when one function has several different inputs.
+    stopped = {"no_cn", "instrument_failed", "compile_failed", "link_failed"}
+    excluded = {
+        t for (t, _), r in rows.items()
+        if r["same_code"] != "True" or r["cn"] in stopped
+    }
+    expected = {k for k in rows if k[0] not in excluded}
+    totals = Counter()
+    for item in costs["matching_c_launches"]:
+        k = item["task"], item["id"]
+        check(k in expected, k)
+        expected.remove(k)
+        seconds = item["stage_seconds"]
+        check(
+            set(seconds) == {"instrument", "compile", "link", "execute"}
+            and all(0 <= v < float("inf") for v in seconds.values()), k
+        )
+        totals.update(seconds)
+    check(not expected, "missing matching launches")
+    same = costs["cn_same_code_stage_seconds"]
+    check(all(v <= same[k] + 1e-4 for k, v in totals.items()), "CN stage totals")
+    for tag, arm in (("control", "before"), ("latest", "after")):
+        seconds = sum(
+            r[arm + "_job_seconds"] for (t, _), r in runs.items() if t not in excluded
+        )
+        check(round(seconds, 6) == costs[tag]["launched_job_seconds"], tag)
+
+
+def verify_fe(base, folder, main, binaries, *, launches=False):
     keys = ("task", "id")
     rows = table(folder / "formaleval.csv", *keys)
     before = table(base / "formaleval.csv", *keys)
@@ -138,6 +168,8 @@ def verify_fe(base, folder, main, binaries):
         )
         check(overlap == set(r["intersection"].split()), k)
     result = read(folder / "formaleval.json")
+    if launches:
+        verify_launched(rows, runs, result["costs"])
     arms = ("control", "latest")
     check(
         result["strata"] == comparison.summary(list(decode(rows.values())), arms),
@@ -500,7 +532,7 @@ def main():
     folder = data / "benchmark/comparison" / series
     binary = totals["binary_sha256"][1]
     ablations = verify_reuse(data, calls, binary, series)
-    links = verify_fe(base, folder, calls, totals["binary_sha256"])
+    links = verify_fe(base, folder, calls, totals["binary_sha256"], launches=series == "relations")
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
     if series in REVERSE_SERIES:
         results.update(verify_replays(data, base, folder, calls, binary, series))
