@@ -6,6 +6,11 @@ from .errors import JobError
 from .layout import BASIC_BYTES, IDENTIFIER, validated_layout
 
 
+def copy_base(index):
+    """Transport address of an ABI copy, separate from ordinary external pages."""
+    return 0x08000000 + index * 4096
+
+
 def storage_type(desc):
     if desc["kind"] == "pointer":
         return "void*"

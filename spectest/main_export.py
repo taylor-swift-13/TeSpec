@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import core
 from .concrete_memory import Memory
+from .record_values import copy_base, storage_type
 
 PREAMBLE = """#ifndef TESPEC_CELL
 #define TESPEC_CELL(address, lvalue, defined, type) ((void)0)
@@ -108,7 +109,10 @@ class Driver:
         if kind == "pointer":
             return self.ctype(desc["target"]) + " *"
         if kind == "basic":
-            return spelling(desc["name"])
+            try:
+                return storage_type(desc)
+            except ValueError as error:
+                raise Unsupported(str(error)) from error
         if kind == "enum":
             return "int"
         if kind in ("struct", "union"):
@@ -135,6 +139,24 @@ class Driver:
                 if 0 <= value < len(fields):
                     return fields[value]
 
+    def member(self, addr, expr, desc, size, tag):
+        if desc["kind"] != "array":
+            self.visit(addr, self.ctype(desc), expr, desc, tag)
+            return
+        count = desc["length"]
+        if (
+            type(count) is not int
+            or not 0 < count <= 256
+            or not 0 < size <= 4096
+            or size % count
+        ):
+            raise Unsupported("unsupported array field extent")
+        step = size // count
+        for index in range(count):
+            self.member(
+                addr + index * step, f"{expr}[{index}]", desc["element"], step, tag
+            )
+
     def visit(self, addr, t, expr, desc=None, tag=None):
         self.names[addr, t] = expr
         if t in self.types:
@@ -152,7 +174,9 @@ class Driver:
             for field in fields:
                 off = addr + field["offset"]
                 ft = field["type"]
-                self.visit(off, self.ctype(ft), expr + "." + field["name"], ft, tag)
+                self.member(
+                    off, expr + "." + field["name"], ft, field.get("size", 0), tag
+                )
                 if ft["kind"] == "enum" and off in self.cells:
                     tag = self.enum_tag(field["name"], self.cells[off][1])
             return
@@ -244,6 +268,21 @@ class Driver:
                 for i in range(count):
                     self.visit(addr + i * step, t, f"{name}[{i}]")
         roots = [self.argument(p, args[p.name]) for p in parameters]
+        private = set()
+        for index, root in enumerate(roots):
+            if isinstance(root, str) or root[1]:
+                continue
+            addr, typ = root[0]
+            if addr != copy_base(index):
+                continue
+            # Construct the actual argument. The interception wrapper records
+            # its separate ABI copy, so emitting a marker here would record
+            # two distinct objects at the same address.
+            name = f"test_arg_{index}"
+            self.declarations.append(f"{typ} {name};")
+            before = set(self.writes)
+            self.visit(addr, typ, name)
+            private.update(self.writes.keys() - before)
         while self.pending:
             self.pending.sort(reverse=True)
             self.allocate(*self.pending.pop())
@@ -257,6 +296,10 @@ class Driver:
                     "&" + self.names[v, pointee(t)] if v and pointee(t) else literal(v)
                 )
                 code.append(f"{expr} = {rhs};")
+            if addr in private:
+                if v is None:
+                    raise Unsupported("uninitialized by-value parameter")
+                continue
             ty = json.dumps(self.cells[addr][0])
             marks.append(f"TESPEC_CELL({addr}, {expr}, {int(v is not None)}, {ty});")
         actuals = [

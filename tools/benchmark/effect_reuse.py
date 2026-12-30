@@ -100,6 +100,43 @@ class Meter:
                     self.goals[f"{goal}/{outcome}"] += 1
 
 
+def source_identity(pair):
+    """Validate relocated source bytes before removing the unique staging path."""
+    from spectest import core
+    from tools.benchmark.effects_comparison import check_prepared_source, read
+
+    job = read(Path(pair["job"]))
+    prov = pair["provenance"]
+    source = Path(job["source"])
+    if study.sha(source) == prov["source_sha256"]:
+        return prov
+    check_prepared_source(job, pair)
+    directory = Path(pair["branches"]["inline"]["report"]).parents[1] / "layout"
+    staged = read(directory / "job.json")
+    if staged.get("spec_file"):
+        raise ValueError("cannot compare relocated sidecar specs")
+    active = Path(staged["source"])
+    src = core.read_source_text(active)
+    cfg = core._parse_qcp_config(staged, directory, active.parent)
+    includes = core.source_with_local_includes(
+        active, cfg.include_dirs, primary_source=src
+    )
+    if sha256(includes.encode()).hexdigest() != prov["included_source_sha256"]:
+        raise ValueError("changed expanded source")
+
+    def fingerprint(text):
+        return sha256(
+            text.replace(str(directory / "frontend"), "@checked-frontend@").encode()
+        ).hexdigest()
+
+    return dict(
+        prov,
+        source_sha256=study.sha(source),
+        relocated_source_sha256=fingerprint(src),
+        included_source_sha256=fingerprint(includes),
+    )
+
+
 def observations(trial):
     key = trial["task"]
     if any(p.get("capture") != "ok" for p in trial["inputs"]):
@@ -137,16 +174,19 @@ def observations(trial):
                 for v in route.get("results", [])
             ]
         rows.append(record)
+    source = source_identity(pair)
     return {
         "provenance": {
-            k: pair["provenance"][k]
+            k: source[k]
             for k in (
                 "source_sha256",
                 "included_source_sha256",
+                "relocated_source_sha256",
                 "spec_sha256",
                 "runtime_source_sha256",
                 "binary_sha256",
             )
+            if k in source
         },
         "cases": rows,
     }

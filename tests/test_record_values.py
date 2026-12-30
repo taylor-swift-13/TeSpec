@@ -98,6 +98,9 @@ class RecordCapture(unittest.TestCase):
         row = report["results"][0]
         self.assertEqual(row["status"], "PASS")
         self.assertEqual(row["bindings"], {"key0": 22, "tag0": 3})
+        driver = row["driver"]
+        self.assertEqual(driver["status"], "EXPORTED", driver)
+        self.assertEqual(capture(self.source, "change", Path(driver["path"])), entry)
         inline = json.loads(Path(report["branches"]["inline"]["report"]).read_bytes())[
             "results"
         ][0]

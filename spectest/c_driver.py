@@ -13,6 +13,7 @@ from . import core
 from .concrete_memory import _STORAGE, Unrepresentable, scalar_type
 from .driver_storage import instrument, record_marks, record_shapes
 from .errors import JobError
+from .record_values import copy_base
 
 _HEADER = r"""
 __attribute__((import_module("tespec"), import_name("slot")))
@@ -38,9 +39,7 @@ def _wrapper(function, parameters, shapes):
             # must still point to the original object, even for f(x, &x).
             declarations.append(decl)
             actuals.append(arg)
-            records.extend(
-                record_marks(0x08000000 + i * 4096, name, fields, range(len(fields)))
-            )
+            records.extend(record_marks(copy_base(i), name, fields, range(len(fields))))
             records.append(f"const void *__ts_copy{i} = &{name};")
             records.append(
                 f'__ts_slot(2,{i},&__ts_copy{i},sizeof(void*),1,"void*","{name}");'
