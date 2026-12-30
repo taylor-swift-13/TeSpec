@@ -1,0 +1,135 @@
+\subsection{Comparison with Fulminate}
+\label{sec:cn}
+
+We use two comparisons to separate coverage of the input language
+from differences in the checks that run. Fulminate instruments C
+with runtime checks for CN specifications~\cite{fulminate,cnworkflow}.
+We run the instrumented code natively. In \sys{} the C initialization
+runs on a 32-bit target and QCP checks the function. We use the same
+input values, object extents and pointer relationships. Our stricter
+stratum requires matching C tokens for the function signatures,
+bodies and local helper definitions after removing annotations, white
+space and preprocessing directives. This condition controls for
+different algorithms. It leaves possible differences in annotations,
+headers and machine arithmetic.
+
+\paragraph{Can the input reach a verdict?}
+FormalEval supplies both languages for 110 of the 147 tasks. These
+account for 273 of the 367 calls. The remaining 94 calls do not
+enter any comparison with CN. Of the paired calls, 209 across 82
+tasks have matching code. We count instrumentation, compilation,
+linking and execution separately. A build failure prevents an
+end-to-end verdict. It gives no evidence about whether the logical
+condition would have been decidable at run time.
+
+The original CN annotations yield 80 completed checks. To verify
+that the target actually carried a check, we repeat each successful
+call with a contradictory postcondition at the target. All 80
+repetitions detect that contradiction. Of the other inputs, 2 stop
+at instrumentation, 149 at compilation and 36 at linking. Four
+terminate by signal and two exit abnormally. A supplementary
+configuration supplies inferable integer ghost arguments and retries
+selected compilation failures after repairing generated code. It
+produces 143 checked successes and seven check failures.
+\input{effect-cross-table}
+
+\paragraph{What do successful launches check?}
+A second study starts with 45 groups of C examples carrying paired
+CN and QCP specifications. Across 1,561 invocations, 1,505 satisfy
+the pairing criteria. We select the 372 invocations for which the
+original CN instrumentation reached execution and use the same
+invocations for all QCP configurations. This deliberately selects
+cases within Fulminate's operational coverage. It provides a test of
+agreement and access diagnostics. It cannot estimate Fulminate's
+coverage of a random QCP contract.
+
+\begin{table}[t]
+\caption{QCP results on the 372 calls selected by CN execution.
+A fault is an access or safety diagnostic. Error denotes a failed
+check of the testing setup. Exit counts complete inline returns.}
+\label{tab:paired}
+\centering\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Configuration & Pass & Fail & Fault & Error & Open & Exit \\
+\midrule
+Baseline, joint & 220 & 81 & 7 & 28 & 36 & 298 \\
+Intermediate, joint & 220 & 81 & 23 & 12 & 36 & 298 \\
+Full, inline & 263 & 80 & 23 & 0 & 6 & 346 \\
+Full, modular & 263 & 86 & 23 & 0 & 0 & --- \\
+Full, joint & 263 & 86 & 23 & 0 & 0 & 346 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:paired} isolates two issues in matching resources.
+An intermediate configuration separates missing permissions from
+inconsistent inputs when diagnosing an access fault, but still
+requires exact initialization tags at external calls and an exact
+entry footprint for successful runs. In all 36 open cases an
+initialized cell had to satisfy a permission-only demand. Each
+call consumes one cell and returns none. Forgetting its value
+in that direction resolves the call. In the other 12 cases a
+driver supplies six cells and the callee owns one. Separating the
+other five cells lets seven checks succeed and exposes five failures.
+In six cases the inline check cannot name a returned local address,
+while the modular check refutes the exit. These outcomes explain why
+the joint result contains fewer open cases than the inline result.
+
+Of the 372 calls, 282 have matching C code. Among the 259 for which
+both tools report contract success or failure, 256 agree. In the
+three disagreements the CN postcondition fails for an unsigned sum
+that wraps around. Making reduction modulo $2^{32}$ explicit in the
+annotation gives agreement. A further 17 CN access failures correspond
+exactly to missing read or write permissions reported by \sys{}.
+The remaining six invocations complete the CN checks and trigger
+safety diagnostics in \sys{}. There are four distinct drivers.
+Re-executing three with the undefined-behavior sanitizer confirms
+signed overflow. Clang's static analyzer reports an uninitialized
+read in the fourth, which occurs three times in the comparison.
+
+\paragraph{Removing the selection on execution}
+We also run \sys{} on all 1,505 eligible pairs, including those
+outside the operational coverage of the original CN configuration.
+The pairs contain 1,493 distinct QCP calls. Counting by pair,
+\sys{} yields 767 successes, 390 failures, 223 open checks, 96
+errors and 29 safety diagnostics. The original CN configuration
+has 1,126 instrumentation failures and seven link failures in
+addition to the 372 executions. A separate port of the CN
+annotations to the installed checker gives 1,093 successes and
+412 failures. The port and \sys{} agree on every one of their
+1,157 common contract verdicts. The port therefore gives wider
+coverage here. On the 1,033 pairs with matching C, \sys{} gives
+976 verdicts, 28 open checks and 29 safety diagnostics.
+
+The largest gap is at the boundary of the C driver. Of 223 open
+checks, 198 stop at entry. In 141 cases the binding must recover
+projections of a structure passed by value. A second issue concerns
+addresses. In 66 of the errors, renaming internal objects suffices
+to align the two observed heaps. Identifying such heaps would
+require a proof that all relevant observations respect the renaming.
+A C expression that converts an address to an integer may violate
+this premise. We retain those errors.
+
+\paragraph{What changes with a proposition-valued contract?}
+An executable check can obtain a pointer or a permutation by running
+a library. A relational declaration can describe its acceptable
+effects without specifying how to compute them. In the sequence
+example the client is testable with no implementation of the
+reordering operation. The relation and the proof of membership
+supply the missing step. In a different example a character search
+declaration gives only a nullness equivalence and preserves the
+string. For a character present in the string, every nonzero
+representable pointer satisfies the return condition. The client
+tests only for null. The modular VC can use the equivalence, while
+a concrete result requires a choice that the implementation leaves
+open.
+
+On the three tests of the sequence client,
+the original CN instrumentation produces C that fails to compile.
+With the generated C repaired, the linker reports the missing
+reordering operation. The QCP proof on the five-element inputs
+uses its mathematical specification. In the other direction, the
+supplementary CN configuration completes all four character-search
+tests with the library available. All four inline QCP executions
+remain open at the pointer choice.

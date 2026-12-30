@@ -1,6 +1,8 @@
 # TeSpec 与 Fulminate 的配对实验
 
-[执行引导实例化复跑](../formaleval/guided/README.md)给出本轮结果，以下链接保留原始实验。
+[本轮使用同一 C 调用复测的结果、失败阶段及安全复查](effects/README.md)
+
+[执行引导实例化复跑](../formaleval/guided/README.md)和以下链接保留早期实验。
 
 [192 组任务](tasks.csv) · [原 45 组逐行对照](legacy.csv) · [新增 147 题逐行对照](transfer.csv) · [分层计数](summary.json) · [TeSpec 重跑](auto.csv)
 

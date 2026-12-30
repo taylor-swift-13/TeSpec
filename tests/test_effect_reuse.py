@@ -1,0 +1,87 @@
+"""The ablation changes dependency reuse in both arms, never goal checks."""
+
+import subprocess
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Barrier
+from unittest.mock import Mock, patch
+
+from spectest import coq_objects
+from tools.benchmark import effect_reuse as reuse
+
+
+class EffectReuseTests(unittest.TestCase):
+    def test_switch_reaches_both_workers_and_restores_caller(self):
+        barrier = Barrier(2, timeout=5)
+
+        @coq_objects.entry_dependency_cache()
+        def read():
+            barrier.wait()
+            return coq_objects.enabled.get()
+
+        original = coq_objects.enabled
+        for enabled in (True, False):
+            with (
+                patch.object(coq_objects, "enabled", reuse.Switch(enabled)),
+                ThreadPoolExecutor(max_workers=2) as pool,
+            ):
+                jobs = [pool.submit(read) for _ in range(2)]
+                self.assertEqual([j.result() for j in jobs], [enabled] * 2)
+            self.assertIs(coq_objects.enabled, original)
+            self.assertFalse(original.get())
+
+    def test_profiles_exact_compiler_inputs_including_rejected_proof(self):
+        with TemporaryDirectory() as folder:
+            meter = reuse.Meter()
+            meter.run = Mock(return_value=subprocess.CompletedProcess([], 0))
+            for file in ("GroundIntervals.v", "Visibility.v", "A.v", "--version"):
+                meter(["/bin/coqc", file])
+            meter(["cc", "a.c"])
+            goal = Path(folder, "input_goal.v")
+            goal.write_text("Goal True.")
+            meter(["coqc", goal.name], cwd=folder)
+            goal.write_text("Goal False.")
+            meter.run.side_effect = subprocess.CalledProcessError(1, [])
+            with self.assertRaises(subprocess.CalledProcessError):
+                meter(["opam", "exec", "--", "coqc", goal.name], cwd=folder)
+            self.assertEqual(
+                meter.calls,
+                {
+                    "goal": 2,
+                    "definition": 1,
+                    "proof_library": 1,
+                    "namespace_probe": 1,
+                    "compiler_query": 1,
+                },
+            )
+            self.assertEqual(len(meter.goals), 2)
+            self.assertEqual(meter.goals[reuse.study.sha(goal) + "/1"], 1)
+
+    def test_compare_requires_same_observations_and_goal_multiset(self):
+        evidence = {"results": {"case": "PASS"}, "goal_compile_multiset": {"hash/0": 2}}
+        first = {
+            "enabled": False,
+            "coqc": {"goal": 2, "proof_library": 3},
+            "wall_seconds": 2,
+            "cpu_seconds": 3,
+        }
+        second = dict(first, enabled=True, coqc={"goal": 2, "proof_library": 1})
+        report = reuse.compare([(first, evidence), (second, evidence)])
+        self.assertEqual(report["summary"]["enabled"]["auxiliary_compiles"], 1)
+        for change in [
+            {"results": {"case": "UNKNOWN"}},
+            {"goal_compile_multiset": {"hash/0": 1}},
+            {"goal_compile_multiset": {"other/0": 2}},
+        ]:
+            with self.assertRaises(ValueError):
+                reuse.compare([(first, evidence), (second, evidence | change)])
+
+    def test_failed_capture_cannot_vanish_from_results(self):
+        with self.assertRaisesRegex(ValueError, "incomplete C main capture"):
+            reuse.observations({"task": "example", "inputs": [{"capture": "error"}]})
+
+
+if __name__ == "__main__":
+    unittest.main()

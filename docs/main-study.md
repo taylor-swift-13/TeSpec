@@ -1,5 +1,7 @@
 # 从 C main 测试 QCP 规约
 
+本页保存上一轮循环检查实验。当前无提示的双路结果及两版对照见[外部调用与 VC 实例化](effect-study.md)。
+
 [398 条 QCP 规约](../regression/qcp-398/main-study.csv) · [FormalEval 147 题的 367 个输入](../benchmark/formaleval/main-study.csv) · [驱动输入范围](usage-reference.md#用-c-main-提供入口)
 
 ## 一次测试要回答什么

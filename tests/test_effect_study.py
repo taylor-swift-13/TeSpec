@@ -1,0 +1,121 @@
+"""No post-hoc cohort selection or dependence on successful ITP replays."""
+
+import unittest
+
+from tools.benchmark.effect_lifetimes import instrument
+from tools.benchmark.effect_limits import selected
+from tools.benchmark.effect_links import undefined
+from tools.benchmark.effect_study import join, measurements, observed, summary
+
+
+class EffectStudyTests(unittest.TestCase):
+    def test_local_cleanup_matches_registration_and_lexical_scope(self):
+        init = "(c_add_to_ghost_state((&idx), sizeof(unsigned long), get_cn_stack_depth()), 1)"
+        edits = [{"kind": "for_initializer", "line": 3, "after": init}]
+        code = f"#include <cn-executable/utils.h>\nfor (\nunsigned long idx = {init};\n"
+        output, count = instrument(code, edits)
+        self.assertEqual(count, 1)
+        self.assertIn("unsigned long idx __attribute__((cleanup(", output)
+        self.assertIn("c_remove_from_ghost_state(p, sizeof(*p))", output)
+        self.assertIn(init, output)
+        for corrupted in (code.replace("for (", "if ("), code.replace("idx =", "j =")):
+            with self.assertRaises(ValueError):
+                instrument(corrupted, edits)
+
+    def test_link_audit_never_counts_callers_as_missing_symbols(self):
+        log = """Undefined symbols for architecture arm64:
+            "_declared", referenced from:
+                _client in case.o
+            "__with_prefix", referenced from:
+                _client in case.o
+        """
+        self.assertEqual(undefined(log), {"declared", "_with_prefix"})
+        self.assertEqual(
+            undefined("client.o: undefined reference to 'external'"), {"external"}
+        )
+        self.assertEqual(undefined("unused function '_unused'"), set())
+
+    def sample(self):
+        case = {
+            "id": "a",
+            "same_entry": True,
+            "replay": "CAPTURE",
+            "inline": {"auto_status": "UNKNOWN", "itp_status": "PASS"},
+            "modular": {"auto_status": "PASS"},
+            "status": "PASS",
+        }
+        left = {
+            "status": "UNKNOWN",
+            "reason": "unverified_external_call",
+            "instance": {"complete": False, "pending_effect_vcs": [1]},
+        }
+        right = {"status": "PASS", "reason": "valid"}
+        return measurements(case, left, right)
+
+    def test_counts_auto_once_per_input_and_time_once_per_job(self):
+        raw = self.sample()
+        self.assertEqual(raw["paired"], "UNKNOWN")
+        a = {
+            i: (
+                {"task": "f", "main_sha256": "x"},
+                dict(raw, job_seconds=2 if i == 1 else ""),
+            )
+            for i in (1, 2)
+        }
+        cohort = {
+            key: {
+                "main_sha256": "x",
+                "unassisted_reason": "inline_symbolic_external_call",
+            }
+            for key in a
+        }
+        rows = list(join(a, a, cohort))
+        self.assertEqual([r["external_cohort"] for r in rows], [1, 1])
+        total = summary(rows)
+        self.assertEqual(total["after"]["job_seconds"], 2)
+        self.assertEqual(total["after"]["pending_inputs"], 2)
+        self.assertEqual(total["before"]["paired"], {"UNKNOWN": 2})
+        self.assertEqual(total["tasks"], 1)
+        with self.assertRaises(ValueError):
+            list(join(a, {1: a[1]}, cohort))
+        with self.assertRaises(ValueError):
+            list(join(a, {**a, 2: ({"task": "g"}, raw)}, cohort))
+
+    def test_outcomes_include_return_and_frame_and_ignore_order(self):
+        a, b = [{"address": v, "type": "int", "value": v} for v in (8, 16)]
+        inst = {"complete": True, "return_value": 4, "final_memory": [a]}
+        expected = observed({"instance": inst, "memory_search": {"caller_frame": [b]}})
+        self.assertEqual(
+            expected, observed({"instance": dict(inst, final_memory=[b, a])})
+        )
+        self.assertNotEqual(expected, observed({"instance": inst}))
+        self.assertNotEqual(
+            expected,
+            observed({"instance": dict(inst, return_value=3, final_memory=[b, a])}),
+        )
+
+    def test_cutoffs_cover_either_version_and_either_arm(self):
+        rows = []
+        for n, key in enumerate(
+            (
+                "before_inline_reason",
+                "after_modular_reason",
+                "after_inline_reason",
+                "before_modular_reason",
+            )
+        ):
+            row = {"suite": "fe", "task": "t", "input": str(n), "entry": "C"}
+            for run in ("before", "after"):
+                for mode in ("inline", "modular"):
+                    row[run + "_" + mode + "_reason"] = "residual_vc_requires_proof"
+            rows.append(
+                {**row, key: "loop_unroll_limit" if n % 2 else "call_depth_limit"}
+            )
+        entries = selected(
+            [
+                *rows,
+                dict(row, input="no-cutoff"),
+                dict(rows[0], input="fallback", entry="callback"),
+            ]
+        )
+        self.assertEqual(set(entries), {("fe/t", str(i)) for i in range(4)})

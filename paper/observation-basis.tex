@@ -1,0 +1,60 @@
+\subsection{Which call outcomes must a test suite cover?}
+\label{sec:observation-basis}
+
+Fix the entry binding $\sigma$, a precondition witness, and its frame.
+Let $S$ be the nonempty set of legal successors for this split.
+A client observes a return $r$ and the entire owned heap $K$ after
+reattaching the frame. Write $o\models_\sigma Q$ when $Q$ holds
+at $o=(r,K)$ for all completions of $\sigma$, with the return
+coordinate set to $r$. Two outcomes satisfy $o\sim_{\mathrm{obs}}o'$
+if their returns agree and their heaps differ only in cell order.
+This observation retains addresses, layouts, and initialization
+states. The local witnesses used to obtain the outcome are hidden.
+
+\paragraph{A test for one outcome}
+For a cell $c$, write $\mathsf{cell}(c)$ for the assertion owning
+exactly its slot with its recorded data. For $o=(r,K)$ define
+\[
+  \begin{aligned}
+  \chi_o &=(\mathsf{ret}=r)\land D(K),\\
+  D([])&=\mathsf{emp},\\
+  D(c::K)&=\mathsf{cell}(c)*D(K).
+  \end{aligned}
+\]
+Induction on $K$ shows that $D(K)$ holds exactly on well-formed
+permutations of $K$. The first conjunct of the separating product
+takes one occurrence of $c$ and the base case forces the remainder
+to be empty. Conversely, a permutation supplies each required split.
+Hence $o'\models_\sigma\chi_o$ exactly when $o'\sim_{\mathrm{obs}}o$.
+Induction on assertions shows that every VC respects permutation.
+Thus two legal outcomes agree on all VCs if and only if they
+agree on the return and the owned heap up to cell order.
+
+\begin{theorem}[Finite observation basis]
+\label{thm:observation-basis}
+For a finite sample $B\subseteq S$, the following are equivalent.
+\begin{enumerate}
+\item For every VC $Q$, if $b\models_\sigma Q$ for all $b\in B$,
+      then $o\models_\sigma Q$ for all $o\in S$.
+\item Every $o\in S$ has a representative $b\in B$ with
+      $o\sim_{\mathrm{obs}}b$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Representatives transfer each VC by permutation invariance.
+For necessity, take the single VC $\bigvee_{b\in B}\chi_b$,
+using $\bot$ for the empty disjunction. Every sampled outcome
+satisfies it. Each disjunct reads only the return and heap, so
+its truth is independent of how $\sigma$ is completed. The VC
+therefore excludes exactly the outcomes with no representative.
+\end{proof}
+
+One legal sample suffices for every client VC exactly when all
+permitted outcomes agree on the return and the owned heap.
+For a fixed VC we can weaken this test. A pure assertion ignores
+the heap. An assertion whose free variables omit the return
+ignores its value. These bounds are exact for the respective
+fragments, as witnessed by $\mathsf{ret}=r$ and $D(K)$.
+For example, two allocations at distinct addresses can agree on
+the pure test $\mathsf{ret}\ne 0$ while a client testing equality
+to one of the addresses distinguishes them.

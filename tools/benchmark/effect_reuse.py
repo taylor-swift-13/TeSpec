@@ -1,0 +1,281 @@
+"""Measure process-local Coq dependency reuse on fresh C main captures.
+
+Each arm starts one fresh process. Its ordinary inline and modular tasks share
+the same dependency setting. Repetitions reverse arm order to balance warm-up.
+The portable JSON includes only digests, counts and verdicts. Detailed evidence
+is retained beside it in a fresh directory with the same stem.
+"""
+
+import argparse
+import json
+import multiprocessing
+import os
+import platform
+import subprocess
+import sys
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+from statistics import median
+from threading import Lock
+from time import monotonic
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from spectest import coq_objects
+from spectest.auto_original_arm import _GROUND_MODULES, _decision_compiler
+from tools.benchmark import main_study as study
+
+PROBES = {"Visibility", "TeSpecLayoutCheck", "TeSpecInspectOpaqueImports"}
+
+
+def digest(value):
+    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+class Switch:
+    """Constrain the context variable at the point each worker enters Auto."""
+
+    def __init__(self, enabled):
+        self.original = coq_objects.enabled
+        self.enabled = enabled
+
+    def set(self, value):
+        return self.original.set(value and self.enabled)
+
+    def reset(self, token):
+        self.original.reset(token)
+
+    def get(self):
+        return self.original.get() and self.enabled
+
+
+def category(command):
+    if not isinstance(command, (list, tuple)) or not command:
+        return None
+    if not any(Path(str(s)).name in ("coqc", "coqc.exe") for s in command[:5]):
+        return None
+    unit = Path(command[-1])
+    if unit.suffix != ".v":
+        return "compiler_query"
+    if unit.stem == "input_goal":
+        return "goal"
+    if unit.stem in PROBES:
+        return "namespace_probe"
+    if unit.stem in _GROUND_MODULES:
+        return "proof_library"
+    return "definition"
+
+
+class Meter:
+    def __init__(self):
+        self.calls = Counter()
+        self.goals = Counter()
+        self.run = subprocess.run
+        self.lock = Lock()
+
+    def __call__(self, command, *args, **kwargs):
+        kind = category(command)
+        if not kind:
+            return self.run(command, *args, **kwargs)
+        goal = None
+        if kind == "goal":
+            # Hash the exact compiler input, including the attempted proof.
+            goal = study.sha(Path(kwargs.get("cwd") or ".") / command[-1])
+        outcome = "exception"
+        try:
+            result = self.run(command, *args, **kwargs)
+            outcome = result.returncode
+            return result
+        except subprocess.CalledProcessError as error:
+            outcome = error.returncode
+            raise
+        finally:
+            with self.lock:
+                self.calls[kind] += 1
+                if goal:
+                    self.goals[f"{goal}/{outcome}"] += 1
+
+
+def observations(trial):
+    key = trial["task"]
+    if any(p.get("capture") != "ok" for p in trial["inputs"]):
+        raise ValueError(f"incomplete C main capture for {key}")
+    if "report" not in trial.get("paired", {}):
+        raise ValueError(f"missing paired report for {key}: {trial.get('paired')}")
+    pair = json.loads(Path(trial["paired"]["report"]).read_bytes())
+    arms = {
+        name: json.loads(Path(pair["branches"][name]["report"]).read_bytes())
+        for name in ("inline", "modular")
+    }
+    rows = []
+    for i, (point, case) in enumerate(
+        zip(trial["inputs"], pair["results"], strict=True)
+    ):
+        if (
+            case["id"] != point["id"]
+            or not case["same_entry"]
+            or case["status"] not in ("PASS", "FAIL", "UNKNOWN")
+        ):
+            raise ValueError(f"incomparable execution {key}/{point['id']}")
+        record = {
+            k: case[k] for k in ("id", "status", "inline", "modular", "same_entry")
+        }
+        record["main_sha256"] = point["main_sha256"]
+        record["entry_sha256"] = point["entry_sha256"]
+        record["instance_sha256"] = digest(case["instance"])
+        for name, arm in arms.items():
+            result = arm["results"][i]
+            if result["id"] != point["id"]:
+                raise ValueError("arm input order changed")
+            route = result.get("auto_route", {})
+            record[name]["vcs"] = [
+                [v.get(k) for k in ("vc_index", "status", "certificate")]
+                for v in route.get("results", [])
+            ]
+        rows.append(record)
+    return {
+        "provenance": {
+            k: pair["provenance"][k]
+            for k in (
+                "source_sha256",
+                "included_source_sha256",
+                "spec_sha256",
+                "runtime_source_sha256",
+                "binary_sha256",
+            )
+        },
+        "cases": rows,
+    }
+
+
+def cpu():
+    t = os.times()
+    return t.user + t.system + t.children_user + t.children_system
+
+
+def arm(enabled, groups, folder):
+    folder.mkdir()
+    meter = Meter()
+    started, before = monotonic(), cpu()
+    with (
+        patch.object(coq_objects, "enabled", Switch(enabled)),
+        patch.object(subprocess, "run", meter),
+    ):
+        trials = [study.trial(group, out=folder) for group in groups]
+    metrics = {
+        "enabled": enabled,
+        "wall_seconds": round(monotonic() - started, 6),
+        "cpu_seconds": round(cpu() - before, 6),
+        "coqc": dict(sorted(meter.calls.items())),
+    }
+    evidence = {
+        "results": {t["task"]: observations(t) for t in trials},
+        "goal_compile_multiset": dict(sorted(meter.goals.items())),
+    }
+    study.save(folder / "metrics.json", dict(metrics, **evidence))
+    return metrics, evidence
+
+
+def compare(samples):
+    _, baseline = samples[0]
+    if not baseline["goal_compile_multiset"]:
+        raise ValueError("no original goals compiled")
+    if any(evidence != baseline for _, evidence in samples):
+        raise ValueError("C inputs, results or original goal compilations changed")
+    summary = {}
+    for enabled in (False, True):
+        rows = [s for s, _ in samples if s["enabled"] == enabled]
+        if not rows or any(r["coqc"] != rows[0]["coqc"] for r in rows):
+            raise ValueError("inconsistent compiler counts across repetitions")
+        counts = rows[0]["coqc"]
+        summary["enabled" if enabled else "disabled"] = {
+            "median_wall_seconds": median(r["wall_seconds"] for r in rows),
+            "median_cpu_seconds": median(r["cpu_seconds"] for r in rows),
+            "auxiliary_compiles": sum(
+                counts.get(k, 0)
+                for k in ("definition", "proof_library", "namespace_probe")
+            ),
+            "coqc": counts,
+        }
+    return {
+        "samples": [s for s, _ in samples],
+        "summary": summary,
+        "goal_compile_multiset_sha256": digest(baseline["goal_compile_multiset"]),
+        "results": baseline["results"],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--fe", type=Path)
+    parser.add_argument("--qcp", type=Path)
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--runtime", type=Path, required=True)
+    parser.add_argument("--tasks", nargs="+", required=True, help="suite/task IDs")
+    parser.add_argument("--repeats", type=int, default=2)
+    args = parser.parse_args()
+    if args.repeats < 1 or len(set(args.tasks)) != len(args.tasks):
+        parser.error("use positive repeats and distinct task IDs")
+    tasks = dict(
+        study.tasks(
+            args.qcp,
+            args.fe,
+            args.binary.resolve(strict=True),
+            args.runtime.resolve(strict=True),
+            without_hints=True,
+        )
+    )
+    if unknown := set(args.tasks) - tasks.keys():
+        parser.error(f"unknown task IDs: {sorted(unknown)}")
+    groups = [(key, tasks[key]) for key in args.tasks]
+    out = args.output.resolve()
+    if out.suffix != ".json" or out.exists():
+        parser.error("supply a new .json output path")
+    folder = out.with_suffix("")
+    folder.mkdir(parents=True)
+    compiler = _decision_compiler(monotonic() + 20, folder, os.environ.copy())
+    compiler.pop("path")
+    metadata = {
+        "schema": "tespec-effect-reuse/v1",
+        "tasks": args.tasks,
+        "workers": 1,
+        "fresh_process_per_arm": True,
+        "without_hints": True,
+        "repeats": args.repeats,
+        "compiler": compiler,
+        "cpu_scope": "worker and waited children, user plus system, os.times",
+        "timing_scope": "C main capture through paired report, excluding worker startup",
+        "machine": [platform.system(), platform.machine(), platform.python_version()],
+        "manifest_sha256": {
+            n: study.sha(path)
+            for n, path in (("fe", args.fe), ("qcp", args.qcp))
+            if path
+        },
+        "implementation_sha256": digest(
+            {
+                str(p.relative_to(ROOT)): study.sha(p)
+                for loc in (
+                    "spectest/*.py",
+                    "runtime/tespec/*.v",
+                    "tools/benchmark/main_study.py",
+                )
+                for p in ROOT.glob(loc)
+            }
+        ),
+    }
+    samples = []
+    with multiprocessing.get_context("spawn").Pool(1, maxtasksperchild=1) as pool:
+        for i in range(args.repeats):
+            for enabled in (False, True)[:: 1 if i % 2 == 0 else -1]:
+                sample = pool.apply(arm, (enabled, groups, folder / str(len(samples))))
+                samples.append(sample)
+                print(sample[0], flush=True)
+    study.save(out, dict(metadata, **compare(samples)))
+
+
+if __name__ == "__main__":
+    main()

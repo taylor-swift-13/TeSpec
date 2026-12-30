@@ -1,0 +1,683 @@
+\documentclass[review,acmsmall,anonymous,nonacm,screen]{acmart}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{listings}
+\lstset{language=C,basicstyle=\small\ttfamily,columns=fullflexible,keepspaces=true,
+  showstringspaces=false,commentstyle=\color{black},aboveskip=4pt,belowskip=4pt}
+\newcommand{\sys}{\textsc{TeSpec}}
+\newcommand{\req}{\textsf{Require}}
+\newcommand{\ens}{\textsf{Ensure}}
+\newcommand{\unk}{\textsc{Unknown}}
+\newcommand{\res}{\mathcal{R}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\points}{\mathrel{\mapsto}}
+\newcommand{\pass}{\textsc{Pass}}
+\newcommand{\fail}{\textsc{Fail}}
+\title{Which Call Outcomes Must a Contract Test Cover?}
+\author{Anonymous Author(s)}
+
+\begin{document}
+\begin{abstract}
+A C test can fix every argument and every byte of the input and still
+leave a call unresolved. An external declaration can admit several
+changes of ownership, quantify over mathematical values, and hide the
+relation between the two. We study how much of this relation a test
+must realize. A test of one path needs a legal outcome at each call.
+A client proof needs coverage of the outcomes allowed by the contract.
+For a fixed precondition match, we characterize exactly when a finite
+set of outcomes suffices for every continuation in a separation logic.
+We give an algorithm that constructs a candidate execution and submits
+its outstanding conditions to the program verifier as separate proof
+obligations. A candidate can guide both construction and refutation.
+Neither conclusion is released until the call conditions hold.
+We mechanize the characterization and the justification of conditional
+executions in Rocq. We implement the method over QCP and evaluate it
+on C tests for 398 contracts and 147 programming problems.
+\input{effect-abstract}
+\end{abstract}
+\keywords{separation logic, specification testing, contract-based execution,
+verification conditions}
+\maketitle
+
+\section{Introduction}
+
+Suppose an integer array has an initialized prefix of length $k$.
+A library operation rearranges that prefix and initializes the remaining
+cells. Its contract requires a sorted permutation on the prefix and
+says nothing about the values in the suffix. A client scans the prefix
+for the second distinct element. Another client scans to the end of the
+allocation. A test harness that fills the suffix with zeros gives both
+clients perfectly definite answers. Which of those answers can the
+programmer rely on?
+
+There are three pieces of evidence to collect. The library must have
+permission to access the array. The particular contents read by the
+test must be possible under the declaration. Finally, a client that
+depends only on the declaration must tolerate every permitted suffix.
+An ordinary C driver supplies none of these facts. The distinction
+matters even for a library operation that returns \code{void}.
+
+The problem arises in testing separation-logic specifications.
+Fulminate compiles CN specifications into checks that run with C
+code~\cite{fulminate}. A checked implementation supplies the concrete
+writes and the return value. CN's distinction between inputs and
+outputs of a resource predicate guides recovery of the remaining
+mathematical values~\cite{cn}. We consider the case where a call can
+have a precise mathematical specification but no executable body.
+An assertion might quantify over all indices of a sequence, use a
+recursively defined relation on that sequence, or say that there
+\emph{exists} a permutation satisfying two further relations.
+A declaration supplies a logical constraint on results. Making one of
+its results available to a C load takes additional work.
+
+We build on an observation about verification conditions (VCs).
+A VC generator already knows which proof obligation justifies a call,
+what ownership the caller retains, and which information belongs to
+the callee's postcondition. A concrete test can specialize these
+obligations. In the array example we observe a particular prefix $x$
+and propose a particular sequence $y$ for the output. The declaration
+now asks, among other things, for a proof of $\mathit{Permutation}(x,y)$.
+A proof can use the constructors of that relation directly. It need
+never turn a proposition over pairs of sequences into a function
+that computes the second sequence from the first.
+
+There is a subtlety in letting the client continue before this proof
+is available. If the proposed $y$ violates the declaration, a later
+read can lead to a spurious counterexample. If the declaration itself
+is inconsistent, assuming its postcondition can prove every client
+check. Our method runs the continuation on the concrete candidate
+and maintains the callee's membership obligations separately. A
+failed obligation eliminates a candidate. A refuted client VC counts
+as a counterexample only after the obligations for reaching it have
+been justified.
+
+This separation of obligations leads to a question about the power
+of a test. At a call with several possible outcomes, when can checking
+a finite set of examples replace checking the contract? The answer
+depends on the observations available to the continuation. Our logic
+can describe an exact heap. In that logic a finite test set suffices
+for \emph{every} continuation precisely when it covers every reachable
+return and owned heap up to permutation. A single VC may demand far
+less information. For example, a pure condition on the returned scalar
+ignores the heap entirely. This gives a principled reason to keep a
+symbolic check running alongside an example, even after finding a
+concrete continuation.
+
+Our contributions are a characterization of outcome coverage, a
+construction that turns outstanding call conditions into VCs while
+retaining their logical scope, and an implementation over QCP's
+separation-logic VC generator~\cite{qcp}. We prove the results for
+a calculus of resolved assertions and finite call trees in Rocq. We
+study where the construction helps on two bodies of QCP contracts
+and compare it to executing CN checks on shared C inputs. In the
+experiments we distinguish the ability to reach a check from the
+ability to resolve it once reached.
+
+\section{An Example with Two Boundaries}
+\label{sec:running}
+
+Figure~\ref{fig:min} is a test with two boundaries. The outer
+boundary is the call of \code{client} by \code{main}. The inner one
+is a call of \code{minimum}, for which we have a declaration. We use
+a simple postcondition so that the reader can check each obligation.
+The mathematical minimum of $x^2$ over the integers is zero. The
+postcondition writes that value and gives a universal lower bound.
+The quantifier ranges over mathematical integers, so enumeration of
+machine integers would miss most of its domain.
+
+\begin{figure}[t]
+\begin{minipage}[t]{.62\linewidth}
+\begin{lstlisting}
+void minimum(int *p)
+/*@ Require undef_data_at(p, int)
+    Ensure (forall x, 0 <= x * x)
+        && data_at(p, int, 0) */;
+
+int client(int *p)
+/*@ Require data_at(p, int, 4)
+    Ensure __return == 0
+        && data_at(p, int, 0) */
+{
+    minimum(p);
+    return *p;
+}
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{.36\linewidth}
+\begin{lstlisting}
+int main(void) {
+    int a[] = {7, 4, 5};
+    return client(a + 1);
+}
+\end{lstlisting}
+\smallskip
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Owner & $p-1$ & $p$ & $p+1$\\
+\midrule
+Driver & 7 & 4 & 5\\
+Client & & 4 &\\
+After call & & 0 &\\
+Driver & 7 & 0 & 5\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{The driver fixes three integers. The client owns one. The
+declaration takes a writable slot and produces an initialized slot.
+Addresses in the table use pointer arithmetic.}
+\Description{A C client passes the middle of a three-element array to
+a declared operation. Only the middle element changes, from four to zero.}
+\label{fig:min}
+\end{figure}
+
+\paragraph{Selecting the entry}
+Executing the driver up to the outer call gives a pointer $p$ into
+the array. If we interpret all three cells as the resources of
+\code{client}, the exact precondition $p\points 4$ fails. Conversely,
+giving the client access to all allocated cells would justify a read
+of \code{p[1]} forbidden by the contract. We decompose the observed
+heap as
+\[
+   H_{\mathit{main}} =
+     \underbrace{\{p\points4\}}_{D}
+       \uplus
+     \underbrace{\{p-1\points7,\,p+1\points5\}}_{F}.
+\]
+We check the client in $D$ and keep $F$ outside its verification
+state. The driver's final heap is obtained by adjoining $F$ to the
+client's result. This split also explains why an access violation
+can be meaningful for a C program that never dereferences a dangling
+or out-of-bounds pointer.
+
+\paragraph{Giving up information}
+At the inner boundary the callee requires an integer slot without
+inspecting its value. The caller has an initialized slot. A typed
+store entails the corresponding permission, so matching the demand
+can forget the value. The converse entailment fails. Recording the
+actual slot before applying the entailment matters when checking
+the frame. Otherwise an unknown initial value could later be
+mistaken for a known zero, or an alias could be used twice.
+
+\paragraph{Continuing under a condition}
+The spatial postcondition supplies a candidate write. The client can
+load zero and return, but one pending proposition remains,
+$\forall x\in\mathbb Z.\ 0\leq x^2$. The verifier discharges it
+without hypotheses about the client's return. For this program
+\sys{} reconstructs the full array $[7,0,5]$ and checks both the
+concrete return and the modular continuation.
+
+Changing the client's expected return to one gives a particularly
+useful test of an implementation. The return VC is immediately
+false. It would be easy to stop here and lose the outstanding proof
+of membership. If the bound instead said $\forall x.\ 0<x^2$, the
+two runs would reach the same failing return VC, but the second
+declaration would admit no such call. The order of discovery of
+these two obligations cannot determine the verdict. We ran all four combinations of the two bounds and
+two client assertions on the driver in Figure~\ref{fig:min}. With
+the weak inequality the joint check accepts the expected zero and
+rejects the expected one. With the strict inequality both joint
+checks stay open. In particular, the modular proof of a zero return
+still succeeds, and the concrete arm withholds the unsupported
+execution.
+
+\paragraph{Two uses of the same entry}
+A path through the body tests what the client actually does on this
+entry. A modular check asks how the body behaves when calls obey
+their specifications and loops are cut at their invariants. The
+distinction is visible even in a program with no declarations.
+Consider an implemented helper that always stores $0$, with a contract
+allowing either $0$ or $1$. The concrete read agrees with the expected
+zero. The specification alone cannot justify the read's value.
+Conversely, a caller proof can go through even when the helper's body
+violates its own contract. Each test starts both checks with the same
+arguments, logical input and owned memory.
+
+\section{What a Test Establishes}
+\label{sec:semantics}
+
+We fix a program point and reason about the boundary as seen by a
+client. The interpretation of all relation symbols is fixed throughout.
+In particular the VC may use an inductively defined mathematical
+relation even when there is no procedure to decide all its instances.
+We separate the choice of a precondition match, the outcomes of the
+call, and the choice of witnesses in the client's assertion.
+
+\subsection{Call relations and the order of choices}
+
+Let $H$ be the currently owned heap. A precondition match
+$w=(\beta,D,F)$ fixes the logical input $\beta$, a demanded part
+$D$, and a frame $F$, with $H=D\uplus F$. Let $M(H)$ contain the
+matches that satisfy the precondition at the current arguments. Write
+$\res_w$ for the pairs $(r,K)$ allowed by the postcondition with this
+choice of $w$. Each $K$ includes the same $F$. A postcondition of
+the form $\exists y.\,B(\beta,y,r,P)$ contributes $(r,P\uplus F)$
+when some $y$ satisfies $B$ and the spatial compatibility conditions
+hold. A different witness for the same pair gives the client the same
+observation.
+
+For a continuation $Q$ on observations, the two local questions are
+\begin{align}
+  \mathsf{Path}(H,Q)
+    &\equiv \exists w\in M(H).\ \exists o\in\res_w.\ Q(o),
+       \label{eq:path}\\
+  \mathsf{Strategy}(H,Q)
+    &\equiv \exists w\in M(H).\ \res_w\ne\varnothing
+                      \land \forall o\in\res_w.\ Q(o).
+       \label{eq:game}
+\end{align}
+The same precondition match precedes the universal quantifier in
+Equation~\eqref{eq:game}. Choosing the match after observing an
+outcome would let the caller change its retained memory to make
+a later check succeed. The nonemptiness premise rules out a proof
+based on an impossible callee. In a tree of calls, $Q$ at each
+internal node asks the corresponding question of its successor.
+The match at the \emph{next} call may depend on earlier outcomes.
+
+A counterexample to a client condition on one path instantiates
+Equation~\eqref{eq:path} with its negation. It need not refute
+every strategy when there are several initial matches. In particular
+a dead end in witness search provides neither a proof of emptiness
+nor a counterexample. The implementation obtains the universal part
+of Equation~\eqref{eq:game} from modular VCs. A validated path
+supplies a nonemptiness witness at the calls it visits. Modular
+partial correctness at unvisited states carries the usual conditional
+meaning of a Hoare triple.
+
+\subsection{Observers and valuations}
+The resolved assertion language has integer coordinates, literals,
+and interpreted binary operators. A proposition may be an interpreted
+binary relation on terms, an exact singleton store with an optional
+datum, the empty heap, separating conjunction, conjunction,
+disjunction, implication, or an integer quantification. An optional
+datum records the actual initialization state of the selected slot.
+A demand that permits forgetting a value is matched to that actual
+slot before entering the calculus. A store denotes exactly one cell.
+An assertion $A*B$ requires a legal split into heaps satisfying
+$A$ and $B$. A pure relation ignores the heap. These observations
+can distinguish losing ownership from a write that happens to
+preserve a bit pattern.
+
+We use a separate coordinate for each bound variable. If the current
+coordinate type is $X$, entering a quantifier changes it to
+$1+X$. The new summand names the quantified integer. The return
+coordinate at a call is introduced in the same way, but is assigned
+the proposed value. The construction permits arbitrary interpretations
+of operators and relations. In the examples, a finite mathematical
+sequence can live in the interpretation of a relation once the
+corresponding arguments have been fixed. The implementation also
+operates on typed Gallina terms directly.
+
+\input{call-effects}
+\input{observation-basis}
+
+
+\section{Constructing Outcomes from a VC Generator}
+\label{sec:algorithm}
+
+We now give an algorithm for finding members of $\res_w$ and using
+them in a test. It takes an annotated function, a C driver, and a
+choice of contract when several contracts are declared. The algorithm
+obtains evidence at three times. At the entry it captures C values.
+At a call it uses the precondition match and frame computed by the
+VC generator. At a check it uses the formula in its original logical
+context. Conflating the three can turn a plausible simplification into
+an invalid proof.
+
+\subsection{From the driver to an owned heap}
+
+We compile the driver for a 32-bit target and run its initialization
+code in WebAssembly. An interception at the selected call records the
+evaluated arguments and the registered objects. This run ends before
+the body of the function under test. Pointer relocation uses a single
+map from objects to address intervals. An interior pointer is
+represented by the image of the base plus its original byte offset.
+Two aliases therefore continue to name the same slot. We preserve the
+difference between an uninitialized object and an object containing
+zero. A driver that requires an unavailable function pointer target
+cannot be recovered from its recorded numeric address alone.
+
+The C type and layout determine the view of each requested cell. A
+match may recover a logical scalar, a sequence over a finite interval,
+or a further address to dereference. A second occurrence of a recovered
+variable imposes an equality. We collect observations before attempting
+to solve the remaining scalar equations so that changing the order
+of spatial conjuncts need not change the recovered length. Arithmetic
+solvers may suggest assignments. A proposed valuation still has to
+satisfy the original $\req$ on the selected cells. If this takes a
+proof, we check the entry goal, run the specialized entry, and compare
+the resulting arguments, bindings, layout and imported definitions.
+This prevents a proof of one interpretation of a name from admitting
+execution under another.
+
+An entry heap must be a typed subheap of the capture. The complement
+stays with the driver. For instance, a match of a single element of
+an array may use that element's initialized value, but cannot read
+its neighbor by referring to the driver's copy. We verify disjointness
+when recombining the final heap. Fresh allocation in the presence of a
+hidden driver frame also requires disjointness \emph{during} the
+execution. Our current check conservatively declines that combination.
+Even a correct final split could mask a temporary collision followed
+by deallocation.
+
+\subsection{From a call witness to a successor}
+\label{sec:search}
+
+QCP supplies a call witness containing the assertion at the call,
+the instantiated declaration, a proposed retained frame, and the
+outgoing assertion~\cite{qcp}. We work on copies. Figure~\ref{fig:search}
+gives the construction for a single precondition match. An unresolved
+spatial condition can leave a useful symbolic state for the modular
+check even when there is no result for the concrete path.
+
+\begin{figure}[t]
+\small
+\begin{tabbing}
+\quad\=\quad\=\quad\=\quad\=\kill
+\textsc{Realize}$(H,w,B)$ \quad
+   \emph{current heap, call witness, search budget}\\
+\> $D,F,\beta \gets \textsc{Match}(H,w.\mathit{pre})$\\
+\> require $F$ agrees with $w.\mathit{frame}$ and the call VC is retained\\
+\> \textbf{for} $(r,P,\theta)$ \textbf{in}
+   $\textsc{Propose}(w.\mathit{post},D,\beta,B)$ \textbf{do}\\
+\>\> require a typed $r$, compatible slots, and a legal split $K=P\uplus F$\\
+\>\> $G \gets$ the precondition obligations still open for this match\\
+\>\> $\Phi \gets I_{\beta,\theta,r}(\mathit{pure}(w.\mathit{post}))$\\
+\>\> \textbf{if} any conjunct reduces to false \textbf{then continue}\\
+\>\> \textbf{if} a conjunct remains unresolved \textbf{then}
+   $G\gets G\cup\{\vdash\Phi\}$\\
+\>\> \textbf{if} every element of $G$ has an original VC identity
+    \textbf{then return} $(r,K,G)$\\
+\> \textbf{return} unresolved
+\end{tabbing}
+\caption{Proposing a successor without assuming its membership
+conditions. A failed requirement rejects the current proposal. The
+concrete implementation can retain one outstanding guard per call.
+All other call VCs remain in the caller's proof obligations.}
+\Description{Pseudocode for checking resource separation and retaining
+the unresolved logical conditions of a proposed successor.}
+\label{fig:search}
+\end{figure}
+
+\paragraph{Consume}
+A slot key comprises an address and a resolved storage type. We
+normalize a pointer expression to a base and a byte offset when the
+layout permits it. The same construction works for a local object
+identified by its stack slot. Matching consumes one distinct cell,
+even if the same value occurs at several addresses. A demand for a
+known integer checks that value or binds its still-open logical
+coordinate. A permission-only demand accepts either initialization
+state. Finally, we compare the remainder to QCP's frame. Checking
+just that all the requested cells occurred would allow a proposal to
+silently discard unrelated ownership.
+
+\paragraph{Propose}
+We propagate equalities, read values from typed intervals, and use
+the resulting concrete extents to construct finite witnesses. A
+closed equation may determine a scalar return. A pointer result can
+name an existing object or a new region when a produced spatial atom
+requires storage rooted at that pointer. A nonzero constraint alone
+supplies no storage. An interval equation $y[i:j]=x$ with fixed
+lengths suggests filling those positions from $x$ and trying zeros
+elsewhere. An equation that leaves a region unchanged suggests its
+old contents. For a binary relation connecting a closed sequence to
+an unknown one we can try the lexicographically least rearrangement
+of the known sequence. This proposal is useful even when the
+relation is defined inductively. It carries no assumption that the
+relation respects rearrangement.
+
+\paragraph{Produce}
+Each returned slot must either agree in type and location with an
+unspent consumed slot or belong to an independently fresh region.
+The check rejects partial overlaps and repeated ownership. Dropping
+a slot and returning a slot with unknown data have different effects
+on the next write. For an opaque predicate with identical spatial
+arguments on both sides, the reuse argument in
+Section~\ref{sec:call-effects} gives a third option. We retain the
+same subheap and require a proof of the original split. Changing a
+logical argument would invalidate that argument even if the predicate
+name and root pointer stayed the same.
+
+
+\paragraph{Authorize}
+For effects checked entirely by reduction, the record identifies the
+realized slots and the result. When matching needs a logical fact, we
+retain the call-site proof of $\req$. When an instantiated
+postcondition remains open, we ask QCP to emit a fresh goal for
+\emph{all} its pure conjuncts in an empty context. Only the spatial
+observations and the proposed result reach the continuation. Each
+guard has a distinct index in the original obligation sequence.
+A successful answer for an unrelated VC, or for just one disjunct
+of its parent, cannot close that guard.
+
+The current search handles an individual call with a single selected
+precondition and postcondition branch. It considers at most eight
+opened output binders and 96 recursive search nodes. We materialize
+finite spans of up to 1,024 cells, try rearrangements of at most
+128 integer elements, and reserve one disjoint 4,096-byte region for
+a fresh result. The implementation can defer a precondition or a
+postcondition for a call with spatial evidence. It leaves simultaneous
+unresolved guards at the same call symbolic. These bounds concern
+proposal generation. A bound on the size of proposed lists does not
+bound a universal quantifier in a guard.
+
+\subsection{The two executions}
+
+The inline check follows the bodies of available functions, including
+nested callees. It checks their call boundaries. For a declaration it
+uses the construction above. At each reached invariant it emits a VC
+from a copy of the current assertion and then discards the copy.
+This matters when checking a false invariant. Assuming an inconsistent
+assertion at iteration $i$ would make the absence of a failure at
+$i+1$ vacuous. The check includes the first loop head for a loop
+whose initial test is false. A break creates no extra visit. The
+inline policy ignores ordinary intermediate assertions.
+
+The modular check starts from the same entry and uses the callee
+contract at each call. It also checks intermediate assertions and the
+initialization, preservation, and exit conditions of annotated loops.
+For loops without an invariant the executor has a finite unfolding
+budget. Neither the chosen return nor the final heap from the other
+check is a premise of this reasoning. At a join, the two reports must
+agree on the input binding and ownership split. A joint success
+requires both successes and an observed complete inline return. A
+valid counterexample on either side can diagnose a problem while the
+other side is unresolved.
+
+\subsection{Closing the remaining propositions}
+
+The first attempt uses QCP's native solvers. Auto receives the
+remaining original goals, the VC indices, and an association between
+generated proof roots and their parent checks. It can simplify a
+ground expression, split a finite quantified interval, match typed
+stores, or produce a Rocq proof of an original goal. The interval
+procedure justifies both endpoints before inspecting the finitely
+many values in between. A bound depending on an outer binder is
+computed in the scope of that binder. For a recursive relation,
+constructor proofs reduce the obligation on the observed values.
+For example, a sortedness check on $a::b::t$ can expose the edge
+between $a$ and $b$ and a smaller obligation about $b::t$.
+A permutation proof accounts for multiplicity even when the proposed
+witness was constructed by ordering its input.
+
+An existential in the conclusion admits a proposed witness. A
+universally quantified variable in a hypothesis or conclusion remains
+in scope. In particular, the inference from $p\points4$ to the
+assertion $\forall x,y.\, x+y=4\Rightarrow Q(x,y)$ cannot fix
+$x=y=2$. A procedure that evaluates the assertion at that pair
+loses the decompositions $(0,4)$ and $(4,0)$. Arithmetic search
+can still use either pair to suggest a counterexample, provided
+the parent goal, its scope, and the path conditions are checked.
+
+The dependency between guards and the final check affects both proof
+and refutation. Suppose QCP has already refuted the original return
+VC while an earlier postcondition guard remains open. We schedule the
+prerequisites of the return. We recover the failure only with a
+confirmed entry, a complete path, and evidence for the other
+obligations on that path. A failed candidate guard invalidates the
+path as evidence. This rule handles a false postcondition at the
+caller without treating a guess at the callee as an assumption.
+Residual obligations with recoverable proof identities can go to an
+interactive prover. The automation measurements below end before
+this fallback.
+
+\subsection{Sharing the fixed part of a proof}
+
+A batch of tests can change the arguments and heap much more
+frequently than the logical definitions. Name resolution still
+depends on scope. Two imports with the same basename can provide
+different predicates. We index parsed declarations by their source
+contents and namespace and check their transitive imports. A
+missing definition leaves the goal unresolved. A compiled dependency
+is reusable only with matching logical load paths, compiler identity,
+runtime objects, and source digests for the dependency closure.
+A change in a generated module invalidates this key even if the C
+signature stays the same.
+
+Concurrent workers in a process elect a single builder per closure.
+Other threads wait within their own deadlines. A failed compilation
+publishes no entry. Successful builds are held in a bounded
+process-local cache and restored into private proof directories.
+The original goal is compiled separately on each request. Sharing
+a compiled library thus requires no equality test on the clients'
+heaps. Sharing a \emph{verdict} would require the additional
+conditions on observations and valuations developed in
+Section~\ref{sec:observation-basis}.
+
+\paragraph{Scope of the mechanization}
+The Rocq development starts with resolved slots, interpretations of
+logical operators, a call relation and a continuation. It proves
+the finite matcher correct in both directions, preservation under
+instantiation, the coverage theorem, and soundness of guarded traces.
+Moving to a source declaration requires inclusion of realized outcomes
+in the source relation. Moving a universal result to that declaration
+also requires coverage. The development makes both premises explicit.
+Our implementation relies on QCP for C semantics, layout, VC
+generation and the identification of spatial predicates, and on the
+driver instrumentation for the captured values. The dedicated Rocq
+proofs check the individual goals submitted to the kernel. Native
+decisions and solver results retain their own evidence labels.
+
+\section{Evaluation}
+\label{sec:evaluation}
+
+How often does a relational declaration lead to a checkable execution?
+When it does, how often can the verifier establish the client obligations?
+We measure the two separately. We also examine the cost of repeatedly
+loading a mathematical development and compare the checking of QCP and
+CN annotations on shared C tests.
+
+\subsection{Experimental design}
+The first corpus contains 398 function contracts from C verifier
+examples, 224 from one collection and 174 from a second. Named
+contracts on one function are distinct tests. We take one fixed input
+per contract. The second corpus consists of 147 programming tasks from
+FormalEval~\cite{formaleval}, with 367 driver calls extracted from task
+examples. The examples determine inputs. The expected answers play
+no role in proving the postconditions. Both corpora include complete
+C functions whose callees may have only declarations.
+
+We paired two runs entry by entry. Both use the same driver code, the
+same program and contract, and identical captured arguments and
+typed cells. Neither receives archived assignments to logical values
+or types. We retain the six supplied external bodies among the
+first corpus's drivers. We report four additional bindings with
+missing callback symbols separately. Their archived pointer values
+do not identify a callable symbol from which to reconstruct a C
+driver. They contribute to the 398-contract total but to no
+driver-only result.
+
+The baseline uses the same two checking policies and a narrower
+concrete evaluator for declarations. The treatment combines the
+resource match, proposed outcomes and guards, the caller frame,
+relation proofs and dependency sharing. We fix a subset of 169
+FormalEval calls whose earlier inline run stopped at a symbolic
+external result. Membership is defined before the comparison.
+We use these calls to measure how often an external step ceases
+to block a test, then evaluate the change on the complete corpora.
+
+We keep the limits fixed across versions for each input.
+For FormalEval the unfolding and call-depth bounds are 64, with
+30 seconds for native execution. The verifier examples use depth
+16 and an unfolding bound of 16, raised to 128 in four cases.
+The time limit there is six seconds except for two inputs with
+limits of 60 and 180 seconds. Each configuration
+runs with three worker processes. The two arms of a fixed test can
+run concurrently. We count a completed execution only when the inline
+arm has a realized return and a final memory, with no unproved guard
+on the selected external outcomes. A complete execution can still
+have an open client VC. We distinguish \pass{}, \fail{}, a safety
+diagnostic, an inadmissible input, an execution error and \unk{}.
+A joint \fail{} can arise from one arm even if the other is open.
+All tables use Auto decisions before optional proof replay.
+
+\input{effect-results}
+
+\subsection{What the proof sees}
+
+Consider a FormalEval client that must find the second distinct
+element of a sequence. The helper has the specification discussed
+in the introduction. If the input prefix is $x$, the two existential
+sequences $u,v$ have to satisfy
+\[
+ |u|=k,\quad |v|=n,\quad v[0:k]=u,\quad
+ \mathit{Sorted}(u),\quad \mathit{Permutation}(x,u).
+\]
+The helper returns ownership of the array containing $v$. For
+$x=[5,1,4,3,2]$ we have $k=n=5$. The proposal fills $u$ with
+$[1,2,3,4,5]$ and copies it into $v$. The five consumed cells and
+five returned cells agree in location and type. The postcondition
+guard checks the whole conjunction, including multiplicity of elements
+and the order imposed by the supplied comparison direction.
+The inline client returns 2. The modular check also establishes the
+contract. With $x=[1,1]$ the same mechanism discharges the helper's
+guard and the client returns $-1$. The proof of the client's exit
+remains open. The two executions thus illustrate a distinction that
+a count of realized array writes would obscure.
+
+\subsection{Cost of logical dependencies}
+
+We isolate library reuse on two tasks, the sequence client and a
+greatest-common-divisor computation. Five C drivers cover the two
+tasks. We run each configuration twice in fresh processes with one
+worker, reversing the order in the second repetition. We compare the
+multisets of original goal files including their proof scripts and
+compiler outcomes, together with all input states, observed exits
+and VC results. These agree across the four runs. Table~\ref{tab:reuse}
+reports invocation counts per run and median times. Of 96 auxiliary
+compiler invocations, six remain. All 33 invocations for original
+goals remain. This experiment holds the set of proofs fixed. The
+full comparison also charges the treatment for proof obligations
+that the baseline never reaches.
+
+\begin{table}[t]
+\caption{Cost of checking five C calls, with the same proof attempts.
+CPU time includes child processes.}
+\label{tab:reuse}
+\centering
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Reuse & Definitions & Proof libraries & Name queries & Goals & Wall (s) & CPU (s) \\
+\midrule
+Off & 35 & 59 & 2 & 33 & 74.90 & 86.66 \\
+On  &  2 &  3 & 1 & 33 & 38.05 & 42.34 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\input{effect-comparison}
+\input{effect-related}
+
+\section{Conclusion}
+A concrete call resolves some choices and creates others. The logic
+of the continuation determines which choices matter. For observers
+that can describe exact heaps, an adequate finite test set must
+represent every permitted return and owned successor. For a single
+path, membership of its outcomes suffices. Keeping those membership
+conditions as explicit goals lets a test use concrete values early
+and justify them later. It also gives a checkable explanation of why
+a failed client assertion is reachable.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{effect-related}
+\end{document}

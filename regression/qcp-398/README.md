@@ -1,5 +1,7 @@
 # 398 条 QCP 规约的固定输入回归
 
+[最新双路 Auto 对照](effects.csv) · [394 个 C main 和 4 个回调绑定的统计](../../docs/effect-study.md)
+
 [从 C main 启动双路检查](../../docs/main-study.md) · [398 条规约逐项对照](main-study.csv) · [此前的跨调用资源组合实验](composition/README.md)
 
 [逐题结果](results.csv) · [固定输入](references.json) · [统计和构建摘要](results.json) · [来源清单](../qcp-401/manifest.json)

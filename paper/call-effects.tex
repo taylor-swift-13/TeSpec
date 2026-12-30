@@ -1,0 +1,162 @@
+\subsection{When does one call outcome suffice?}
+\label{sec:call-effects}
+
+Consider a declaration that borrows an integer cell at $p$,
+writes either $0$ or $1$ there, and returns $0$. The client checks
+$*p=0$. One legal call makes the check succeed and another makes it
+fail. Even a proof that the return is unique leaves the client check
+open. We separate the evidence for taking one step from the evidence
+for closing the call in a modular proof.
+
+\paragraph{Reconstructing a step}
+Fix a call site, its evaluated arguments, and one witness $w$ for
+matching the precondition. Consider a branch whose spatial predicates
+have been resolved to finite typed cells. A cell consists of a slot
+and its data. The slot gives the resolved type, byte address, width
+and alignment. The data may be uninitialized. Matching a permission
+selects the actual cell, including its initialization state.
+Write $\uplus$ for union defined only on well-formed heaps with
+disjoint byte intervals. Addresses are positive and aligned, and the
+exclusive end of every interval lies within the address space.
+
+Let $D$ contain the cells taken by $w$. A candidate $b$ supplies
+a postcondition branch, its local witnesses, a return $r_b$ and cells
+$P_b$. Let $G_b$ express the instantiated guards and scalar ranges.
+Write $D\sim P_b$ when intersecting cells across the two heaps have
+identical slots. Cells designated as fresh must have no slot in $D$.
+The rule constructs a successor $H_b$ of the caller heap $H$:
+\[
+\frac{H = D\uplus F \quad G_b \quad D\sim P_b
+      \quad H_b=P_b\uplus F}
+     {H \xrightarrow{\,w,b\,} (r_b,H_b)} .
+\]
+Equality of heaps ignores enumeration order. A slot common to $D$
+and $P_b$ may change value. An omitted cell leaves the caller's
+ownership. Returning the same cells with the same data preserves $H$.
+
+\begin{theorem}[Exact check of a ground effect]
+\label{thm:ground-effect}
+For fixed $w,b$, removing one occurrence of each demanded cell,
+checking the guards and slot conditions, and adjoining $P_b$ to the
+remainder succeeds exactly when the rule applies. The remainder is
+unique up to permutation. Every newly introduced slot is disjoint
+from all of $H$.
+\end{theorem}
+\begin{proof}
+Induct on $D$. Each removal puts the selected cell first in a
+permutation of the current heap. Conversely, in a valid split that
+cell must occur. Cancel the occurrence and apply induction to the
+remaining demand. Cancelling the whole demand establishes uniqueness.
+A new slot avoids $D$ by compatibility and $F$ by final separation.
+The same argument in reverse shows that a relinquished slot cannot
+overlap a returned cell or the frame.
+\end{proof}
+
+Search tries candidates before inspecting the client check. Exhausting
+a finite list rules out exactly its members.
+
+\paragraph{Returning an opaque resource}
+Suppose a call borrows a resource $R_\beta$ under a fixed logical
+binding $\beta$. Let $A$ describe the caller, $E$ the pure precondition
+and $T$ the frame assertion. QCP generates the obligation
+\[
+                    A\vdash E\land (R_\beta * T).
+\]
+If the spatial postcondition is the same $R_\beta$, the original
+split gives a candidate without unfolding $R$. Indeed, for any
+$H\models A$, a proof of this obligation supplies $H=D\uplus F$
+with $D\models R_\beta$ and $F\models T$. Take $P_b=D$. Every slot
+of $D$ agrees with itself and is disjoint from every other slot,
+so $D\sim D$ and $H_b=H$. The argument works for each possible
+split, even if $R_\beta$ describes several subheaps of $H$.
+Once the pure postcondition holds, this establishes the legality of
+returning the very same cells. The contract may also permit writes
+that preserve $R_\beta$.
+
+\paragraph{Instantiating the continuation}
+Let $Q$ be an original verification condition, including its hypotheses,
+and let $\sigma$ be a partial valuation of its free coordinates. For a
+chosen step, extend $\sigma$ with the return of that step. Instantiation
+$I_\sigma$ replaces known variables and evaluates ground operators.
+Under a quantifier the new coordinate remains unassigned and old
+coordinates shift by one. Write $\rho\supseteq\sigma$ for agreement
+at every assigned coordinate.
+
+\begin{theorem}[Residual obligations]
+\label{thm:residual-effects}
+For a fixed interpretation of the operators and predicates and
+a fixed heap $K$,
+\[
+ \bigl(\forall\eta.\ (\eta,K)\models I_\sigma Q\bigr)
+ \ \Longleftrightarrow\
+ \bigl(\forall\rho\supseteq\sigma.\ (\rho,K)\models Q\bigr).
+\]
+The residual is unchanged when $\sigma$ changes only outside
+the free coordinates of $Q$.
+\end{theorem}
+\begin{proof}
+Fill the unassigned coordinates of $\sigma$ from $\eta$.
+Term induction preserves each value under this completion.
+Assertion induction uses the same heap split on the two sides of
+a separating conjunction. For either quantifier, filling the lifted
+valuation commutes with extending the environment by the bound value.
+Thus the two formulas agree pointwise, and completions range over all
+extensions of $\sigma$. The same induction, collecting the coordinates
+read by each term and removing bound coordinates, proves the reuse claim.
+\end{proof}
+
+\paragraph{Composing calls}
+The generator can propose any sequence of candidates. At each call
+we retain the original precondition VC and reconstruct the
+\emph{entire} pure postcondition $\Phi_b$ from the declaration,
+including any abstract relations, using the proposed local witnesses.
+For the binding $\sigma_b$ extended by the proposed return, the
+second obligation is
+\[
+                    \vdash I_{\sigma_b}\Phi_b .
+\]
+This judgment has no hypotheses. We evaluate it on the empty heap.
+The continuation receives the proposed return and resumed heap.
+It never takes $\Phi_b$ as a hypothesis. Thus a later call may
+depend on a guessed value while its justification is pending.
+
+\begin{theorem}[Conditional traces]
+\label{thm:guarded-effects}
+Consider a finite sequence of calls with checked spatial effects
+or unchanged resources as above. If both obligations at every
+call hold, the declared contracts admit that sequence of outcomes.
+A proof of the final residual establishes the original client VC
+for all completions of the recorded binding on this trace.
+A valuation refuting the residual gives a completion refuting the VC
+on the same trace.
+\end{theorem}
+\begin{proof}
+Pure formulas are independent of the heap by induction on their
+construction, including both quantifiers. Hence the second obligation
+and Theorem~\ref{thm:residual-effects} give the pure postcondition
+on the resumed heap. The first obligation justifies the call.
+The spatial check or the reuse argument supplies the same frame
+on entry and return. Together these facts justify the first transition.
+Apply induction to the suffix starting in its resumed heap. At the
+leaf use Theorem~\ref{thm:residual-effects} for success. For failure,
+fill the unassigned coordinates with the refuting valuation and
+use the pointwise equivalence in its proof.
+\end{proof}
+
+For example, let two calls each return an integer $r$ satisfying
+$0\le r\land r^2=r$, and let the client require their sum to be
+zero. Both $(0,1)$ and $(0,2)$ falsify the sum check. Only $(0,1)$
+is a counterexample under the contract. The second guard rejects
+$2$ even though the range check succeeds. Any pending guard leaves
+the trace open. A validated trace witnesses an execution with a
+model of the external calls. Attributing it to a particular
+implementation requires evidence that it produced those outcomes.
+
+Inline checking can follow $(0,0)$ and succeed. Modular checking
+fixes a precondition witness and frame at each call, then requires
+a nonempty set of permitted outcomes and checks the continuation
+for every one. A successful strategy therefore yields at least
+one successful trace by induction, choosing any permitted outcome
+at each step. The example disproves the converse. A single residual
+suffices when the represented outcomes cover the contract and all
+agree on the return and the produced heap under the fixed split.
