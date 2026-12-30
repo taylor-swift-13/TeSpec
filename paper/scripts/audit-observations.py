@@ -493,7 +493,11 @@ def verify_replays(data, base, folder, calls, binary, series):
         projection["projection"] = verify_projection(
             evidence, forward, meta["binary_sha256"][0]
         )
-        from tools.benchmark import branch_queries
+        from tools.benchmark import branch_queries, entry_recovery
+
+        new = read(evidence / "relations-entries.json")
+        check(new["summary"] == entry_recovery.summarize(calls, new["inputs"]), "new entries")
+        projection["new_entries"] = new["summary"]
 
         path = evidence / "relations-queries.csv"
         report = read(path.with_suffix(".json"))
