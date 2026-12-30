@@ -199,6 +199,13 @@ def _reexports(raw):
             yield from _modules(match)
 
 
+def _needs_integer_scope(body, *, inferred):
+    # Avoid treating separation, points-to, match arms and logical connectives
+    # as arithmetic. A bare numeral is also ambiguous as an inferred result.
+    terms = re.sub(r"\*\*|->|=>|<>|/\\", " ", body)
+    return bool(re.search(r"[+*%<>-]", terms) or (inferred and re.search(r"\b[0-9]+\b", terms)))
+
+
 def _relation_names(command):
     """Reserve a plain inductive relation without interpreting its rules."""
     match = re.fullmatch(rf"Inductive ({ID})\b[^|]*\bProp\s*:=\s*\|(.+)", command)
@@ -231,6 +238,9 @@ def parse_library(source, module_exports):
         "GeneratedLayout" in known_modules
         and "Import GeneratedLayout.AddressNotations" in commands
     )
+    # Rocq starts with nat arithmetic. Record the interpretation at the
+    # declaration, never at a later use in a goal that opens Z_scope.
+    integer_scope = False
     opaque_scope = False
     for command in commands:
         if not command:
@@ -342,6 +352,11 @@ def parse_library(source, module_exports):
                 set(modules) <= allowed | known_modules, "unverified_definition_import"
             )
             for module in modules:
+                # Imports can reopen scopes, including via re-exports.
+                # VCPrelude globally opens Z_scope. The two generated
+                # layout libraries have no exported numeric scope changes.
+                if module not in {"GeneratedLayout", "LayoutAddress"}:
+                    integer_scope = module == "SimpleC.Verification.VCPrelude"
                 if module in allowed:
                     imported.clear()
                 else:
@@ -364,9 +379,10 @@ def parse_library(source, module_exports):
             continue
         m = re.fullmatch(r"(?:Local )?Open Scope (\w+)", command)
         if m and m[1] in SCOPES | {"string", "Z", "nat_scope", "bool_scope"}:
-            # Preserve the name inventory after opening an overloading scope.
-            # Only the kernel can disambiguate subsequent operator uses.
-            opaque_scope |= m[1] in {"nat_scope", "bool_scope"}
+            if m[1] in {"Z", "Z_scope", "nat_scope"}:
+                integer_scope = m[1] in {"Z", "Z_scope"}
+            # Reopening numeric notation does not disambiguate && and ||.
+            opaque_scope |= m[1] == "bool_scope"
             continue
         if opaque_scope and declared and ":=" in command:
             definitions[name] = opaque
@@ -381,6 +397,15 @@ def parse_library(source, module_exports):
             definitions[name] = opaque
             continue
         require(m, "unsupported_definition_context:" + command[:65])
+        # An explicit Z result supplies a numeric scope even when nat is
+        # open. Assertion guards and polymorphic list elements need their
+        # own scope, independent of the surrounding type.
+        if (
+            not integer_scope and m[4] != "Z"
+            and _needs_integer_scope(m[5], inferred=m[4] is None)
+        ):
+            definitions[name] = opaque
+            continue
         if any(
             unparen(arg[2].strip()) not in {"Z", "list Z"}
             for arg in re.finditer(r"\(([^():]+):([^()]*)\)", m[3])
