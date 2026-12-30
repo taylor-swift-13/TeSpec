@@ -102,7 +102,7 @@ python3 -m tools.qcp_fragment .spectest/modular/runs/*/report.json
 | inline | 展开可用函数体和循环，记录一次返回及终态堆 | 在该次执行和报告列出的外部效果下，安全性和出口检查通过 |
 | modular | 在调用、断言、循环处使用契约或不变式推演，保留未修改的堆 | 在该入口及边界假设下，所选范围的义务成立 |
 
-两种策略都检查入口、运行安全和出口。双路检查中 inline 验证调用契约并忽略断言和循环不变式。单独的 inline 可用 `--call-vc` 和 `--assertion-vc` 分别开启两项检查。modular 固定检查两项。modular 设置 `entry_only=true`，接纳入口后设置 `entry_confirmed=true`。它的 `execution_completed` 反映符号推演是否结束，`instance.complete` 始终为假。缺少可用的不变式分支、边界变量超出作用域或无法确认剩余堆时，保留未决原因。
+两种策略都检查入口、运行安全和出口。双路检查中 inline 验证调用契约、跳过普通断言，并逐次检查适用的循环不变式。每次访问在独立副本上调用 QCP 的断言检查，保留 VC，丢弃检查得到的后继状态。部分注解可用未消费的资源补齐目标，原有值约束仍要证明。对有分支名的不变式，沿用 QCP 的标签选择。未覆盖的分支可以退出，实际进入循环时必须有对应的义务。守卫只执行一次。`while` 和 `for` 包含最后一次条件为假的访问，`do-while` 在循环体后检查，`break` 或 `return` 不增加虚拟访问。单独的 inline 可分别设置 `--call-vc`、`--assertion-vc` 和 `--[no-]invariant-vc`。modular 固定开启三项检查。modular 设置 `entry_only=true`，接纳入口后设置 `entry_confirmed=true`。它的 `execution_completed` 反映符号推演是否结束，`instance.complete` 始终为假。缺少可用的不变式分支、边界变量超出作用域或无法确认剩余堆时，保留未决原因。
 
 无显式不变式的 `while`、`do`、`for` 共享循环处理规则。逐轮保留所有可达的符号状态，合并条件为假、`break` 和返回产生的出口。`continue` 进入下一轮测试。调用仍使用契约，断言和安全义务照常检查。`modular-loop-frontier` 记录访问次数。有一条路径能退出并不足以确认整个循环已结束。循环预算耗尽仍有存活路径时，`execution_completed=false`，原因是 `loop_unroll_limit`。已有显式不变式时仍按归纳规则处理。
 

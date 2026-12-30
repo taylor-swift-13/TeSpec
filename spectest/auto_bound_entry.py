@@ -500,6 +500,25 @@ def _finite_data(value):
     return type(value) in (int, bool)
 
 
+def _cell_assertion(address, ctype, value):
+    """Preserve exact floating storage, including the sign bit of zero."""
+    width = {"float": 32, "double": 64}.get(ctype)
+    require(width or ctype in _STORES, f"unsupported_entry_cell:{ctype}")
+    store = "store_" + (ctype if width else _STORES[ctype])
+    if value is None:
+        return f"(naive_C_Rules.undef_{store} ({address}))"
+    if width:
+        require(
+            isinstance(value, str)
+            and re.fullmatch(rf"fp{width}:0x[0-9a-f]{{{width // 4}}}", value),
+            "invalid_floating_cell",
+        )
+        value = f"fp{width}_of_bits {int(value.split(':')[1], 16)}"
+    else:
+        require(type(value) is int, "non_integer_cell")
+    return f"(naive_C_Rules.{store} ({address}) ({value}))"
+
+
 def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=False):
     (root,) = roots
     cells = []
@@ -508,16 +527,9 @@ def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=Fals
     for address, (ctype, value) in sorted(
         memory.cells.items(), key=lambda slot: (finite and slot[1][0] != "void*", slot[0])
     ):
-        store = "store_" + _STORES[ctype]
-        require(
-            type(address) is int and (value is None or type(value) is int),
-            "non_integer_cell",
-        )
+        require(type(address) is int, "non_integer_cell")
         address = (addresses or {}).get(address, address)
-        if value is None:
-            cells.append(f"(naive_C_Rules.undef_{store} ({address}))")
-        else:
-            cells.append(f"(naive_C_Rules.{store} ({address}) ({value}))")
+        cells.append(_cell_assertion(address, ctype, value))
     # Array predicates unfold to a right-associated chain.
     heap = (
         "("
@@ -754,7 +766,14 @@ def _admit(original, pending, timeout_ms):
         alternatives = []
     for index, candidate in enumerate([initial, *alternatives]):
         _, _, memory = candidate
-        if memory is None or memory.skipped or time.monotonic() >= deadline:
+        # A skipped view can leave a synthesized heap incomplete. For an
+        # observed heap it only limits inference. The entire snapshot must
+        # still entail the original entry and match the subsequent readback.
+        if (
+            memory is None
+            or (memory.skipped and not memory.fixed)
+            or time.monotonic() >= deadline
+        ):
             continue
         attempt = {"candidate": index}
         attempts.append(attempt)

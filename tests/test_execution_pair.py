@@ -61,6 +61,7 @@ class ExecutionPairTests(unittest.TestCase):
         for mode, event in (("inline", "contract-check"), ("modular", "contract-use")):
             branch = report["branches"][mode]
             self.assertTrue(branch["vc_policy"]["call_vc"])
+            self.assertTrue(branch["vc_policy"]["invariant_vc"])
             self.assertEqual(branch["vc_policy"]["assertion_vc"], mode == "modular")
             self.assertEqual(branch["itp"]["status"], "NOT_RUN")
             events = read(branch["report"])["results"][0]["abstraction_events"]
@@ -86,10 +87,13 @@ class ExecutionPairTests(unittest.TestCase):
         self.assertIsNone(entry["final_memory"])
         self.assertEqual(report["results"][0]["instance"]["return_value"], 0)
 
-    def test_assertions_and_invariants_are_modular_only(self):
-        for body in (
-            "int i=3; /*@ Assert i == 4 && emp */ return i;",
-            "int i=0; /*@ Inv 1<=i && i<=3 && emp */ while(i<3){i++;} return i;",
+    def test_only_modular_checks_ordinary_assertions_and_both_check_invariants(self):
+        for body, expected in (
+            ("int i=3; /*@ Assert i == 4 && emp */ return i;", "PASS/FAIL"),
+            (
+                "int i=0; /*@ Inv 1<=i && i<=3 && emp */ while(i<3){i++;} return i;",
+                "FAIL/FAIL",
+            ),
         ):
             with self.subTest(body=body):
                 report = self.run_program(
@@ -97,7 +101,36 @@ class ExecutionPairTests(unittest.TestCase):
                     + body
                     + "}"
                 )
-                self.assertEqual(report["summary"]["paired_outcomes"], {"PASS/FAIL": 1})
+                self.assertEqual(report["summary"]["paired_outcomes"], {expected: 1})
+                self.assertEqual(report["results"][0]["instance"]["return_value"], 3)
+
+    def test_inline_callee_checks_each_head_against_a_private_snapshot(self):
+        source = """int count(int n)
+        /*@ With k Require n == k && k == 2 && emp Ensure __return == k && emp */
+        { int i=0;
+          /*@ Assert i == 42 && emp */
+          /*@ Inv n@pre == k && 0 <= i && i <= LIMIT && emp */
+          while(i<n) { i++; }
+          return i;
+        }
+        int caller(int x) /*@ Require x == 2 && emp Ensure __return == 2 && emp */
+        { return count(x); }"""
+        for limit, status in (("k", "PASS"), ("1", "FAIL")):
+            with self.subTest(limit=limit):
+                report = self.run_program(
+                    source.replace("LIMIT", limit), [{"args": {"x": 2}, "memory": []}]
+                )
+                self.assertEqual(
+                    report["summary"]["paired_outcomes"], {status + "/PASS": 1}
+                )
+                case = read(report["branches"]["inline"]["report"])["results"][0]
+                self.assertEqual(case["instance"]["return_value"], 2)
+                self.assertEqual(case["phases"]["postcondition"], "PASS")
+                events = case["abstraction_events"]
+                self.assertIn(
+                    {"kind": "loop-invariant", "function": "count", "count": 3}, events
+                )
+                self.assertFalse(any(e["kind"] == "annotation-check" for e in events))
 
     def test_capture_and_replay_are_exact_for_heap_and_return(self):
         source = """int caller(int *p)
@@ -179,6 +212,8 @@ class ExecutionPairTests(unittest.TestCase):
                 self.run_program(src, [row])
         with self.assertRaisesRegex(core.JobError, "boundary policies"):
             self.run_program(src, execution="both", assertion_vc=True)
+        with self.assertRaisesRegex(core.JobError, "boundary policies"):
+            self.run_program(src, execution="both", invariant_vc=False)
 
     def test_unrelated_entries_or_missing_traces_cannot_jointly_pass(self):
         first = {"instance": {"initial_memory": [cell(4)]}, "bindings": {"n": 4}}

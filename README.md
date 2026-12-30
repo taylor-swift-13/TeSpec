@@ -46,16 +46,21 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 ## 有函数体时
 
-默认一次提交，同时检查实现和调用规约。[执行样例](examples/increment-execution.json)给出指针实参、初始内存、返回值和终态内存。地址 4096 的整数从 7 变到 8。Auto 从初态推得 `With v = 7`，用原始 Require 和 Ensure 检查这次执行。
+写一个普通的 C `main`，指定要测试的函数。下面的[驱动](examples/drivers/reverse.c)用数组 `{1, 2, 3}` 调用原地反转函数。TeSpec 从调用点恢复逻辑列表，检查 Require，再从同一个入口启动两路 QCP。
 
 ```sh
-python3 -m spectest check examples/increment-execution.json --output-dir .spectest/increment
+python3 -m pip install -e '.[driver]'
+python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
+  --function array_reverse_in_place --main examples/drivers/reverse.c \
+  -I QCP_examples/QCP_demos_human --output-dir .spectest/from-main
 ```
 
-| 检查 | 调用时 | 断言和循环不变式 |
-| --- | --- | --- |
-| inline | 展开被调函数体，核对调用的前后条件 | 忽略 |
-| modular | 检查调用前提，按被调函数规约允许的结果继续推演 | 检查 |
+| 检查 | 调用时 | 普通断言 | 显式循环不变式 |
+| --- | --- | --- | --- |
+| inline | 展开函数体，核对调用前后条件 | 忽略 | 在实际访问点检查，包括被调函数内部 |
+| modular | 检查调用前提，按规约允许的结果继续推演 | 检查 | 检查初始化、保持和出口 |
+
+`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/main-study.md)。
 
 两路共用实参、逻辑绑定和初始堆。实测返回值与终态只用于核对 inline 执行。若实现恰好返回 0，而它的规约允许 0 和 1，要求返回 0 的调用者可能得到 inline PASS、modular FAIL。
 
@@ -63,7 +68,7 @@ python3 -m spectest check examples/increment-execution.json --output-dir .specte
 
 ## 直接测试一条规约
 
-在仓库根目录运行下面的例子。省略 `--binds` 时，TeSpec 从指定规约的 Require 生成一个候选初态，用 QCP 检查整个前置条件，然后在 QCP 内联执行器中运行函数体，再用同一入口检查 modular 义务。多个规约共用一个函数时，用 `--spec 名称` 选定目标。
+在仓库根目录运行下面的例子。省略 `--main` 和 `--binds` 时，TeSpec 从指定规约的 Require 生成一个候选初态，用 QCP 检查整个前置条件，然后在 QCP 内联执行器中运行函数体，再用同一入口检查 modular 义务。多个规约共用一个函数时，用 `--spec 名称` 选定目标。
 
 ```bash
 python3 -m pip install -e .
@@ -98,12 +103,13 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 | 选项 | 作业中的字段 | 行为 |
 | --- | --- | --- |
 | `--execution both`（Auto 默认） | `qcp.execution` | 对同一入口执行上表中的两项检查，固定边界策略 |
-| `--execution inline` | `qcp.execution` | 执行函数体和循环，默认关闭两项中间检查 |
+| `--execution inline` | `qcp.execution` | 执行函数体和循环，默认检查显式不变式 |
 | `--call-vc` | `qcp.call_vc` | 额外检查 inline 调用边界的契约 |
-| `--assertion-vc` | `qcp.assertion_vc` | 额外检查 inline 访问的断言和循环不变式 |
-| `--execution modular` | `qcp.execution` | 固定检查两类边界，按契约、断言和循环不变式继续符号推演 |
+| `--assertion-vc` | `qcp.assertion_vc` | 额外检查 inline 访问的普通断言 |
+| `--[no-]invariant-vc` | `qcp.invariant_vc` | 单独运行 inline 时控制逐轮检查，默认开启 |
+| `--execution modular` | `qcp.execution` | 固定开启三项检查，按契约、断言和循环不变式继续符号推演 |
 
-单独运行 inline 可独立打开任一项或同时打开两项，检查保留当前执行状态。只有声明的调用可能使用经契约检查的具体模型，见 `instance.external_calls`。modular 不允许将任一项设为 `false`，报告的 `instance.entry_only=true` 表示只观察了初态。仅单独运行 modular 时，Auto 对通过的用例中有定义的被调函数补做同绑定 inline 检查，详见[边界复核](docs/auto.md#调用边界复核)。
+单独运行 inline 时三个开关相互独立，所有中间检查都在状态副本上进行。只有声明的调用可能使用经契约检查的具体模型，见 `instance.external_calls`。modular 不允许将任一项设为 `false`，报告的 `instance.entry_only=true` 表示只观察了初态。仅单独运行 modular 时，Auto 对通过的用例中有定义的被调函数补做同绑定 inline 检查，详见[边界复核](docs/auto.md#调用边界复核)。
 
 `result_scope` 区分 `concrete-execution`、`inline-with-concrete-models`、`inline-with-symbolic-contracts` 和 `contract-and-invariant-symbolic`。只有前两类可计入完整具体执行。作为测试目标的函数缺少实现时，无法从声明得到实际终态。判定细节见[调用和入口策略](docs/auto.md#两种策略共用具体入口)和 [398 条规约对照](regression/qcp-398/README.md)。
 

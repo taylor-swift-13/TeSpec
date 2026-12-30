@@ -1,4 +1,4 @@
-"""The inline call and assertion switches check different obligations."""
+"""The inline call, assertion and invariant switches check different obligations."""
 
 import contextlib
 import io
@@ -16,22 +16,42 @@ from spectest.core import (
     _qcp_command,
     run_job,
 )
+from spectest.native_obligations import _checked_events
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ExecutionModeTests(unittest.TestCase):
     def test_independent_boundary_flags(self):
-        for calls, assertions in itertools.product((False, True), repeat=2):
+        for calls, assertions, invariants in itertools.product((False, True), repeat=3):
             cfg = _parse_qcp_config(
-                {"qcp": {"call_vc": calls, "assertion_vc": assertions}}, ROOT, ROOT
+                {
+                    "qcp": {
+                        "call_vc": calls,
+                        "assertion_vc": assertions,
+                        "invariant_vc": invariants,
+                    }
+                },
+                ROOT,
+                ROOT,
             )
             cmd = _qcp_command(cfg, ROOT / "input.c", "sample", None, ROOT / "vc")
-            flags = [arg for arg in cmd if arg in ("--call-vc", "--assertion-vc")]
+            self.assertEqual("--invariant-vc" in cmd, invariants)
+            flags = [
+                arg
+                for arg in cmd
+                if arg in ("--call-vc", "--assertion-vc", "--invariant-vc")
+            ]
+            if not invariants:
+                flags.append("--no-invariant-vc")
             args = _run_parser().parse_args(["input.c", "--function", "sample", *flags])
-            self.assertEqual((args.call_vc, args.assertion_vc), (calls, assertions))
+            self.assertEqual(
+                (args.call_vc, args.assertion_vc, args.invariant_vc),
+                (calls, assertions, invariants),
+            )
         for strategy in ("inline", "modular"):
             cfg = _parse_qcp_config({"qcp": {"execution": strategy}}, ROOT, ROOT)
+            self.assertTrue(cfg.invariant_vc)
             self.assertEqual(
                 (cfg.call_vc, cfg.assertion_vc), (strategy == "modular",) * 2
             )
@@ -40,7 +60,7 @@ class ExecutionModeTests(unittest.TestCase):
         for key in ("vc_scope", "execution_mode", "annotation_policy", "auto_bind"):
             with self.assertRaisesRegex(JobError, "removed"):
                 _parse_qcp_config({"qcp": {key: "entry-exit"}}, ROOT, ROOT)
-        for key in ("call_vc", "assertion_vc"):
+        for key in ("call_vc", "assertion_vc", "invariant_vc"):
             for bad in (0, None, "false", []):
                 with self.assertRaises(JobError):
                     _parse_qcp_config({"qcp": {key: bad}}, ROOT, ROOT)
@@ -117,6 +137,109 @@ int sample(int x) /*@ Require x == 2 && emp Ensure __return == 2 && emp */
                         "FAIL" if (calls if bad_call else assertions) else "PASS",
                         case["reason"],
                     )
+
+    def test_invariant_event_requires_a_checked_reachable_function(self):
+        events = [
+            {"kind": "inline-call", "function": "step", "count": 1},
+            {"kind": "loop-invariant", "function": "step", "count": 3},
+        ]
+        case = {
+            "call_vc": False,
+            "assertion_vc": False,
+            "invariant_vc": True,
+            "mode": "entry-exit",
+            "execution_strategy": "inline",
+            "execution_semantics": "inline-preserve/v1",
+            "annotation_policy": "ignore",
+            "result_scope": "concrete-execution",
+            "completed": True,
+            "scope": "execution",
+            "abstraction_events": events,
+        }
+        self.assertTrue(_checked_events(case, case, "caller"))
+        self.assertFalse(
+            _checked_events(dict(case, invariant_vc=False), case, "caller")
+        )
+        disabled = dict(case, invariant_vc=False)
+        self.assertFalse(_checked_events(disabled, disabled, "caller"))
+        events[1]["kind"] = "annotation-check"
+        self.assertFalse(_checked_events(case, case, "caller"))
+        events[1].update(kind="loop-invariant", function="unreached")
+        self.assertFalse(_checked_events(case, case, "caller"))
+
+    def test_inline_invariant_counts_only_reached_control_points(self):
+        cases = (
+            ("if (i!=0) { INV while(i<2) {i++;} }", 0, 0),
+            ("INV while(i<0) {i++;}", 1, 0),
+            ("INV while(i<3) {i++; if(i==2) break;}", 2, 2),
+            ("INV for(;i<3;i++) {if(i==1) continue;}", 4, 3),
+            ("do {i++;} INV while(i<3);", 3, 3),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            job = root / "job.json"
+            job.write_text(
+                json.dumps(
+                    {
+                        "source": "input.c",
+                        "function": "sample",
+                        "qcp": {"execution": "inline"},
+                        "binds": [{"args": {}, "memory": []}],
+                    }
+                )
+            )
+            for idx, (body, visits, value) in enumerate(cases):
+                with self.subTest(body=body):
+                    loop = body.replace("INV", "/*@ Inv 0<=i && i<=3 && emp */")
+                    (root / "input.c").write_text(
+                        "int sample(void) /*@ Require emp Ensure emp */ "
+                        "{ int i=0; " + loop + " return i; }"
+                    )
+                    (case,) = run_job(job, root / str(idx), backend="native")["results"]
+                    self.assertEqual(case["status"], "PASS", case["reason"])
+                    self.assertEqual(case["instance"]["return_value"], value)
+                    self.assertEqual(
+                        case["abstraction_events"],
+                        []
+                        if not visits
+                        else [
+                            {
+                                "kind": "loop-invariant",
+                                "function": "sample",
+                                "count": visits,
+                            }
+                        ],
+                    )
+
+    def test_invariant_case_applies_only_on_its_branch(self):
+        # The uncovered branch may exit the loop. On a true guard it
+        # remains unverified. The guard's side effect occurs exactly once.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            job = root / "job.json"
+            job.write_text(json.dumps({
+                "source": "input.c", "function": "sample",
+                "qcp": {"execution": "inline"},
+                "binds": [{"args": {"x": n}, "memory": []} for n in (0, 1, 2)],
+            }))
+            (root / "input.c").write_text("""
+                int sample(int x) /*@ Require 0 <= x && x <= 2 && emp
+                                        Ensure emp */ {
+                    /*@ Branch name small: x == 0; other: x > 0 */
+                    /*@ Inv small: x == 0 */
+                    while (x++ < 2) { break; }
+                    return x;
+                }
+            """)
+            cases = run_job(job, root / "out", backend="native")["results"]
+            active, missing, skipped = cases
+            self.assertEqual(active["status"], "PASS")
+            self.assertEqual(active["abstraction_events"][0]["count"], 1)
+            self.assertEqual(missing["status"], "UNKNOWN")
+            self.assertEqual(missing["reason"], "inline_invariant_coverage_unknown")
+            self.assertEqual(skipped["status"], "PASS")
+            self.assertFalse(skipped["abstraction_events"])
+            self.assertEqual([c["instance"]["return_value"] for c in cases], [1, 2, 3])
 
     def test_inline_callee_snapshot_keeps_entry_values_and_contract_scope(self):
         with tempfile.TemporaryDirectory() as directory:

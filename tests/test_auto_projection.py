@@ -158,7 +158,8 @@ class FixedMemoryTests(unittest.TestCase):
             [x, dict(x, address=4098, type="short")],
             [dict(x, value=True)],
             [dict(x, address=0)],
-            [dict(x, type="float")],
+            [dict(x, type="float", value=2**24 + 1)],
+            [dict(x, type="int*")],
             [dict(x, value=2**31)],
             [dict(x, unverified=True)],
         ):

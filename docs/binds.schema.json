@@ -56,9 +56,23 @@
           "properties": {
             "address": { "type": "integer", "minimum": 1 },
             "lvalue": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*[.][A-Za-z_][A-Za-z0-9_]*$" },
-            "type": { "enum": ["char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long long", "unsigned long long", "void*"] },
-            "value": { "type": ["integer", "null"] }
-          }
+            "type": { "enum": ["char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long long", "unsigned long long", "void*", "float", "double", "long double", "I128", "U128"] },
+            "value": {}
+          },
+          "allOf": [
+            {
+              "if": {"properties": {"type": {"enum": ["float", "double"]}}},
+              "then": {"properties": {"value": {"anyOf": [
+                {"type": ["number", "null"]},
+                {"type": "string", "pattern": "^fp(32:0x[0-9a-f]{8}|64:0x[0-9a-f]{16})$"}
+              ]}}},
+              "else": {
+                "if": {"properties": {"type": {"enum": ["long double", "I128", "U128"]}}},
+                "then": {"properties": {"value": {"type": "null"}}},
+                "else": {"properties": {"value": {"type": ["integer", "null"]}}}
+              }
+            }
+          ]
         }
       }
     }

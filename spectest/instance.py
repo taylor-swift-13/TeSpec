@@ -181,8 +181,9 @@ def propose(
         if kind in (None, "*"):
             types.setdefault(name, "Z")
     generated = [name for name in types if name not in case.types]
-    if case.memory is not None and generated:
-        raise JobError("a fixed memory binding requires complete type bindings")
+    # A concrete heap fixes C storage, not erased type parameters. Use the
+    # same proposed instantiation as for other partial inputs. It is recorded
+    # in generated_inputs and must pass Require and the exact heap check.
     case = replace(case, types=types)
     body = _instantiate_spec_type_variables(spec.body, info.types, types)
     info = _with_analysis(body, signatures)
@@ -269,6 +270,16 @@ def propose(
                 and ("qcp" in explicit[name] or "rocq" in explicit[name])
             ):
                 continue
+            # An observed entry carries no evidence for the domain of an
+            # untyped ghost absent from Require. Inventing a Z here can make
+            # a well-typed source fail to type-check after specialization.
+            if (
+                case.memory is not None
+                and not fixed
+                and ty is None
+                and not re.search(rf"\b{re.escape(name)}\b", require)
+            ):
+                raise NoInstance(f"untyped With variable absent from Require: {name}")
             if ty == "option Z" and not fixed:
                 some = re.search(
                     rf"\b{re.escape(name)}\s*==\s*Some\(\s*(-?\d+)\s*\)", require

@@ -190,7 +190,7 @@ class ContractInstantiationTests(unittest.TestCase):
                  "--no-strategy-gen", "--emit-residual-vc",
                  "--coq-output-dir=" + str(Path(temporary) / "vc"),
                  "--arch=32", "--execution-strategy=" + strategy,
-                 "--annotation-policy=" + policy],
+                 *(["--annotation-policy=" + policy] if policy else [])],
                 capture_output=True, text=True, timeout=20,
             )
             self.assertIn(result.returncode, (0, 1, 3) if name == "opaque_frame" else (0, 1), result.stderr)
@@ -199,7 +199,10 @@ class ContractInstantiationTests(unittest.TestCase):
             report = json.loads(result.stdout)
             native = report["spec_test"]
             self.assertEqual(native["execution_strategy"], strategy)
-            self.assertEqual(native["annotation_policy"], policy)
+            self.assertEqual(native["annotation_policy"], policy or "check-preserve")
+            if strategy == "modular":
+                for key in ("call_vc", "assertion_vc", "invariant_vc"):
+                    self.assertIs(native[key], True)
             self.assertEqual(native["declaration_call_policy"], "contract-symbolic/v1")
             return native, report
 
@@ -218,7 +221,7 @@ class ContractInstantiationTests(unittest.TestCase):
     def variants(self, name):
         results = []
         for strategy in ("inline", "modular"):
-            for policy in ("ignore", "check-preserve"):
+            for policy in ("ignore" if strategy == "inline" else None, "check-preserve"):
                 with self.subTest(fixture=name, strategy=strategy, policy=policy):
                     results.append(self.run_fixture(name, strategy, policy))
         return results

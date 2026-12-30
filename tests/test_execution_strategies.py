@@ -62,6 +62,7 @@ class ExecutionStrategyTests(unittest.TestCase):
         command = _qcp_command(config, ROOT / "input.c", "sample", None, ROOT / "vc")
         self.assertIn("--call-vc",command)
         self.assertIn("--assertion-vc",command)
+        self.assertIn("--invariant-vc",command)
         self.assertEqual(command[command.index("--execution-strategy") + 1], "modular")
 
     def test_default_inline_preserves_legacy_command_and_invalid_values_fail(self):
@@ -86,7 +87,7 @@ class ExecutionStrategyTests(unittest.TestCase):
             with self.assertRaisesRegex(JobError, "conflicting"):
                 _parse_qcp_config(job, ROOT, ROOT)
 
-    def test_cli_persists_both_independent_parameters(self):
+    def test_cli_persists_all_boundary_flags(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, binds = root / "input.c", root / "binds.json"
@@ -101,6 +102,7 @@ class ExecutionStrategyTests(unittest.TestCase):
                         self.assertEqual(job["qcp"]["execution"], strategy)
                         self.assertEqual(job["qcp"]["call_vc"], strategy == "modular" or mode == "all-boundaries")
                         self.assertEqual(job["qcp"]["assertion_vc"], job["qcp"]["call_vc"])
+                        self.assertTrue(job["qcp"]["invariant_vc"])
                         self.assertEqual(override, output.resolve())
                         return {"summary": {"PASS": 1, "total": 1}}
                     with self.subTest(strategy=strategy, mode=mode),                          patch("spectest.cli.run_job", side_effect=check_job),                          patch("sys.stdout", new_callable=io.StringIO):
@@ -194,7 +196,12 @@ class ExecutionStrategyTests(unittest.TestCase):
     def test_executor_cannot_drop_a_requested_boundary(self):
         payload = native_result()
         payload["spec_test"].update(call_vc=False, assertion_vc=False)
-        result = _executor_result(json.dumps(payload), 0, VC, expected_vcs=(True, False))
+        for flags in ({}, {"invariant_vc": False}, {"invariant_vc": 1}):
+            payload["spec_test"].update(flags)
+            result = _executor_result(json.dumps(payload), 0, VC, expected_vcs=(False, False, True))
+            self.assertEqual(result["reason"], "executor_vc_policy_mismatch")
+        payload["spec_test"]["invariant_vc"] = True
+        result = _executor_result(json.dumps(payload), 0, VC, expected_vcs=(True, False, True))
         self.assertEqual(result["reason"], "executor_vc_policy_mismatch")
 
 CANDIDATE = os.environ.get("SAC_SYMEXEC")

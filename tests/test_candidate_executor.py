@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 import os
 from pathlib import Path
@@ -902,7 +903,7 @@ end."""
             for mode in ("entry-exit", "all-boundaries"):
                 with self.subTest(annotation=annotation, mode=mode):
                     result = self.run_source(source, mode)
-                    wrong_checked = annotation == "i==0 || i==1" and mode == "all-boundaries"
+                    wrong_checked = annotation == "i==0 || i==1"
                     self.assertEqual(
                         result["status"], "FAIL" if wrong_checked else "PASS", result
                     )
@@ -1003,7 +1004,7 @@ end."""
                     self.assertEqual(events["contract-check"], 3)
                     self.assertEqual(events["loop-invariant"], 4)
                 else:
-                    self.assertEqual(events, {"inline-call": 3})
+                    self.assertEqual(events, {"inline-call": 3, "loop-invariant": 4})
                 execution = json.loads(Path(result["stdout"]).read_text())
                 returns = [
                     item["goal"]
@@ -1042,11 +1043,7 @@ end."""
                     self.assertRegex(return_vc[side], cell)
                 self.assertTrue(all("is_square" not in p["P"] for p in runtime_points))
                 copied_points = [p for p in trace if p["state_role"] == "boundary-copy"]
-                if mode == "all-boundaries":
-                    self.assertTrue(copied_points)
-                    self.assertTrue(any("is_square" in p["P"] for p in copied_points))
-                else:
-                    self.assertFalse(copied_points)
+                self.assertTrue(any("is_square" in p["P"] for p in copied_points))
 
     def test_closed_sublist_matches_qcp_negative_and_clamped_bounds(self):
         cases = [
@@ -1170,7 +1167,7 @@ end."""
                         self.assertEqual(
                             result["phases"]["postcondition"], "PASS", result
                         )
-                        if mode == "entry-exit" or valid:
+                        if valid:
                             self.assertEqual(result["status"], "PASS", result)
                         else:
                             self.assertEqual(result["status"], "FAIL", result)
@@ -1449,10 +1446,10 @@ end."""
                 "{ int i = 0; /*@ Inv " + invariant + " */ "
                 "while (i < 2) { i++; } return i; }"
             )
-            for mode in ("entry-exit", "all-boundaries"):
-                with self.subTest(correct=correct, mode=mode):
-                    result = self.run_source(source, mode)
-                    expected = "FAIL" if not correct and mode == "all-boundaries" else "PASS"
+            for mode, checked in itertools.product(("entry-exit", "all-boundaries"), (False, True)):
+                with self.subTest(correct=correct, mode=mode, checked=checked):
+                    result = self.run_source(source, mode, invariant_vc=checked)
+                    expected = "FAIL" if not correct and checked else "PASS"
                     self.assertEqual(result["status"], expected, result)
 
     def test_shape_array_goal_does_not_fix_existential_contents_to_zero(self):

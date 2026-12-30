@@ -1369,17 +1369,17 @@ class ConcreteLoopEndToEndTests(unittest.TestCase):
             self.assertEqual(result["phases"]["precondition"], "SAT")
             self.assertEqual(result["phases"]["execution"], "PASS")
 
-    def test_uchar_checksum_loop_ignores_source_invariant(self) -> None:
+    def test_uchar_checksum_loop_records_every_unresolved_invariant(self) -> None:
         report = self._run("cases/ip_check_cal08/job.json")
         self.assertEqual(report["summary"]["UNKNOWN"], 3)
         for result in report["results"]:
             with self.subTest(case=result["id"]):
                 self._assert_manual_residual(result)
-                self.assertTrue(
-                    all(
-                        "CheckCal08Inv" not in goal
-                        for goal in result["vc"]["residual_goals"]
-                    )
+                self.assertEqual(result["phases"]["annotations"], "UNKNOWN")
+                self.assertIn(
+                    {"kind": "loop-invariant", "function": "CheckCal08Fun",
+                     "count": result["bindings"]["len"] + 1},
+                    result["abstraction_events"],
                 )
 
     def test_unconfirmed_fp64_entry_never_invents_a_return(self) -> None:

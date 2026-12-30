@@ -27,7 +27,7 @@ required = (b"--spec-test-contract", b"sac-contract/v1", b"--spec-test", b"--exe
             b"unresolved_call_permission", b"--concrete-instance",
             b"sac-concrete-instance/v1", b"--concrete-entry",
             b"checked-effects/v1", b"inline-with-concrete-models",
-            b"--call-vc", b"--assertion-vc", b"predicate_view", b"modular-loop-frontier", b"resource_transfers")
+            b"--call-vc", b"--assertion-vc", b"--invariant-vc", b"predicate_view", b"modular-loop-frontier", b"resource_transfers")
 missing = [item.decode() for item in required if item not in payload]
 if missing:
     raise SystemExit("Executor lacks required teSpec capabilities: " + ", ".join(missing))
@@ -99,8 +99,8 @@ metadata.update({
     "declaration_call_policy_by_strategy": {
         "inline": "contract-symbolic/v1", "modular": "contract-symbolic/v1"
     },
-    "inline_vc_flags": ["--call-vc", "--assertion-vc"],
-    "modular_vcs": ["call", "assertion"],
+    "inline_vc_flags": ["--call-vc", "--assertion-vc", "--invariant-vc"],
+    "modular_vcs": ["call", "assertion", "invariant"],
     "modular_boundary_policy": (
         "Check contracts, assertions and explicit invariants symbolically. "
         "Compute finite symbolic frontiers for unannotated loops. "

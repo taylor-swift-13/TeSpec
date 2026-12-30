@@ -207,6 +207,7 @@ class QcpConfig:
     timeout_seconds: float
     call_vc: bool
     assertion_vc: bool
+    invariant_vc: bool
     instance_trace: bool
     loop_unroll_limit: int
     call_depth_limit: int
@@ -1525,12 +1526,12 @@ def _parse_qcp_config(job: dict[str, Any], base: Path, source_dir: Path) -> QcpC
             raise JobError(f"qcp.{name}: {error}") from error
         raise JobError(f"conflicting qcp.{name} and qcp.{legacy}")
 
-    for misplaced in ("call_vc", "assertion_vc", "execution"):
+    for misplaced in ("call_vc", "assertion_vc", "invariant_vc", "execution"):
         if misplaced in job:
             raise JobError(f"Use qcp.{misplaced} inside the job")
     for old in ("vc_scope", "execution_mode", "annotation_policy", "auto_bind"):
         if old in raw or old in job:
-            raise JobError(f"qcp.{old} was removed. Use qcp.call_vc and qcp.assertion_vc for inline")
+            raise JobError(f"qcp.{old} was removed. Use qcp.call_vc, qcp.assertion_vc and qcp.invariant_vc for inline")
     execution_strategy = setting("execution", "execution_strategy", normalize_execution_strategy, "inline")
     if "modular_instantiation" in raw:
         raise JobError("qcp.modular_instantiation was removed; select qcp.execution=modular")
@@ -1544,7 +1545,7 @@ def _parse_qcp_config(job: dict[str, Any], base: Path, source_dir: Path) -> QcpC
     if not isinstance(instance_trace, bool):
         raise JobError("qcp.instance_trace must be a boolean")
     modular = execution_strategy == "modular"
-    for key in ("call_vc", "assertion_vc"):
+    for key in ("call_vc", "assertion_vc", "invariant_vc"):
         if key in raw and type(raw[key]) is not bool:
             raise JobError(f"qcp.{key} must be a boolean")
         if modular and raw.get(key) is False:
@@ -1573,6 +1574,7 @@ def _parse_qcp_config(job: dict[str, Any], base: Path, source_dir: Path) -> QcpC
         call_vc=raw.get("call_vc", modular),
         execution_strategy=execution_strategy,
         assertion_vc=raw.get("assertion_vc", modular),
+        invariant_vc=raw.get("invariant_vc", True),
         instance_trace=instance_trace,
         loop_unroll_limit=loop_unroll_limit,
         call_depth_limit=call_depth_limit,
@@ -1609,6 +1611,8 @@ def _qcp_command(
         command.append("--call-vc")
     if config.assertion_vc:
         command.append("--assertion-vc")
+    if config.invariant_vc:
+        command.append("--invariant-vc")
     if config.instance_trace:
         command.append("--instance-trace")
     if spec_name is not None:
@@ -2288,7 +2292,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
     execution = config.get("execution", config.get("execution_strategy"))
     if execution == "both" or (
         backend == "auto" and not config.keys() & {
-            "execution", "execution_strategy", "call_vc", "assertion_vc"
+            "execution", "execution_strategy", "call_vc", "assertion_vc", "invariant_vc"
         }
     ):
         if backend != "auto":
@@ -2472,7 +2476,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             )
             verdict = _executor_result(completed.stdout, completed.returncode, vc,
                                        expected_strategy=config.execution_strategy,
-                                       expected_vcs=(config.call_vc, config.assertion_vc))
+                                       expected_vcs=(config.call_vc, config.assertion_vc, config.invariant_vc))
             try:
                 check_observation(verdict, completed.stdout, generated)
                 if memory is not None:
@@ -2605,6 +2609,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
         case_result.setdefault("mode", vc_label(config.call_vc, config.assertion_vc))
         case_result.setdefault("call_vc", config.call_vc)
         case_result.setdefault("assertion_vc", config.assertion_vc)
+        case_result.setdefault("invariant_vc", config.invariant_vc)
         case_result.setdefault("requested_execution_strategy", config.execution_strategy)
         case_result.setdefault(
             "evidence", {"decision_backend": "qcp-smt", "certificate": "NOT_CHECKED"}
@@ -2665,12 +2670,13 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             "mode": vc_label(config.call_vc, config.assertion_vc),
             "call_vc": config.call_vc,
             "assertion_vc": config.assertion_vc,
+            "invariant_vc": config.invariant_vc,
             "binding": "concrete-entry",
             "execution_strategy": config.execution_strategy,
             "execution_semantics": execution_semantics(config.execution_strategy),
             "loops": "execute_iterations" if config.execution_strategy == "inline" else "symbolic_invariants_or_finite_frontiers",
             "defined_function_calls": "execute_bodies" if config.execution_strategy == "inline" else "retain_symbolic_contract_postconditions",
-            "intermediate_boundaries": config.call_vc or config.assertion_vc,
+            "intermediate_boundaries": config.call_vc or config.assertion_vc or config.invariant_vc,
             "declaration_calls": (
                 "checked_concrete_models_or_symbolic"
                 if any(result.get("declaration_call_policy") == "checked-effects/v1" for result in results)

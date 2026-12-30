@@ -71,7 +71,7 @@ def symbolic_case(path, folder, job, *, query_only=False):
         proc.returncode,
         manifest,
         expected_strategy=config.execution_strategy,
-        expected_vcs=(config.call_vc, config.assertion_vc),
+        expected_vcs=(config.call_vc, config.assertion_vc, config.invariant_vc),
     )
     return dict(
         result,

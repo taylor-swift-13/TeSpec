@@ -1,6 +1,6 @@
 # 398 条 QCP 规约的固定输入回归
 
-[跨调用资源组合复跑](composition/README.md)给出本轮结果，以下链接保留原始实验。
+[从 C main 启动双路检查](../../docs/main-study.md) · [398 条规约逐项对照](main-study.csv) · [此前的跨调用资源组合实验](composition/README.md)
 
 [逐题结果](results.csv) · [固定输入](references.json) · [统计和构建摘要](results.json) · [来源清单](../qcp-401/manifest.json)
 

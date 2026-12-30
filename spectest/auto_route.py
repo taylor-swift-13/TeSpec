@@ -17,6 +17,7 @@ from .itp_schedule import (
 from .rocq_predicates import _strip_outer_parens
 from .auto_vc import _has_unmapped_local_scope, _refine_records, _solve_record
 from .native_obligations import _checked_events, _obligation_artifacts, native_cases
+from .modes import boundary_flags
 from .verdict import CASE_STATUSES, _executor_result
 
 
@@ -545,7 +546,7 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
               and (not execution or (
                   phases["execution"] == phases["safety"] == phases["postcondition"] == "PASS"
                   and (phases["annotations"] == "PASS" or
-                       (case["mode"] == "entry-exit" and phases["annotations"] == "NOT_RUN"))))):
+                       (not any(boundary_flags(case)) and phases["annotations"] == "NOT_RUN"))))):
             status, reason = "PASS", "auto_original_obligations_valid"
     if status != original_status:
         attempts = info["results"] + ([info["entry"]] if "entry" in info else [])

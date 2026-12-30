@@ -16,6 +16,7 @@ from .auto_route import (
 )
 from .concrete_memory import Memory
 from .errors import JobError
+from .main_export import export_driver
 from .routes import read, run_residual_itp, write
 from .verdict import CASE_STATUSES
 
@@ -124,7 +125,7 @@ def _prepare(path, job):
     for key in ("execution", "execution_strategy"):
         if qcp.pop(key, "both") != "both":
             raise JobError("conflicting qcp.execution and qcp.execution_strategy")
-    if qcp.keys() & {"call_vc", "assertion_vc"}:
+    if qcp.keys() & {"call_vc", "assertion_vc", "invariant_vc"}:
         raise JobError("paired execution fixes both boundary policies")
     itp = core._require_object(job.pop("itp", {}), "itp")
     if (
@@ -166,6 +167,7 @@ def _check_pair(job, binds, work, smt_ms, rocq_ms):
             execution=strategy,
             call_vc=True,
             assertion_vc=strategy == "modular",
+            invariant_vc=True,
         )
         write(branch, dict(prepared, qcp=policy, binds=rows, output_dir=str(folder)))
         return run_auto_job(branch, folder, smt_ms, rocq_ms, paired_layout=layout)
@@ -251,7 +253,9 @@ def run_pair(path, raw, job, output, smt_ms, rocq_ms):
         )
         same, replay = matches[name], replays[name]
         status, reason = _verdict(left, right, same, instance, replay)
+        driver = {}
         if instance.get("complete") and status != "ERROR":
+            driver["driver"] = export_driver(work / "drivers", job, case)
             executions.append(
                 dict(
                     _entry(case),
@@ -271,6 +275,7 @@ def run_pair(path, raw, job, output, smt_ms, rocq_ms):
                 "same_entry": same,
                 "instance": instance,
                 "replay": replay,
+                **driver,
                 **{
                     k: case[k]
                     for k in (

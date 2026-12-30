@@ -4,7 +4,7 @@ EXECUTION_MODES = ("entry-exit", "all-boundaries", "calls", "assertions")
 
 
 def vc_label(calls: bool, assertions: bool) -> str:
-    """The label is derived for report readers. Only the flags configure execution."""
+    """Legacy two-switch label. Use boundary_flags to recover all obligations."""
     if calls and assertions:
         return "all-boundaries"
     if calls:
@@ -12,18 +12,19 @@ def vc_label(calls: bool, assertions: bool) -> str:
     return "assertions" if assertions else "entry-exit"
 
 
-def boundary_flags(record):
-    if "call_vc" in record or "assertion_vc" in record:
-        flags = record["call_vc"], record["assertion_vc"]
+def boundary_flags(record) -> tuple[bool, bool, bool]:
+    """Return calls, ordinary assertions and invariants in that order."""
+    if "call_vc" in record or "assertion_vc" in record or "invariant_vc" in record:
+        # Older executors used the assertion switch for both annotations.
+        assertions = record["assertion_vc"]
+        flags = record["call_vc"], assertions, record.get("invariant_vc", assertions)
         if any(type(v) is not bool for v in flags):
             raise ValueError("invalid boundary flags")
         return flags
     # Archived reports used a single switch.
     label = normalize_execution_mode(record.get("mode"))
-    return label in ("calls", "all-boundaries"), label in (
-        "assertions",
-        "all-boundaries",
-    )
+    assertions = label in ("assertions", "all-boundaries")
+    return label in ("calls", "all-boundaries"), assertions, assertions
 
 
 EXECUTION_STRATEGIES = ("inline", "modular")

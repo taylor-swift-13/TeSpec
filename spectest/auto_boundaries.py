@@ -13,7 +13,7 @@ def _defined_calls(case):
     if (
         case.get("execution_strategy") != "modular"
         or case.get("status") != "PASS"
-        or boundary_flags(case) != (True, True)
+        or not all(boundary_flags(case))
         or not case.get("execution_completed")
     ):
         return set()
@@ -120,7 +120,7 @@ def audit_boundaries(report, job, output, timeout_ms, rocq_timeout_ms):
     config.pop("execution_strategy", None)
     # Modular has already checked the caller's assertions. This extra run
     # tests defined callees against the contracts used at the calls.
-    config.update(execution="inline", call_vc=True, assertion_vc=False)
+    config.update(execution="inline", call_vc=True, assertion_vc=False, invariant_vc=False)
     path = folder / "job.json"
     path.write_text(json.dumps(plain) + "\n")
     native = _run_job(path, folder / "native", backend="native")

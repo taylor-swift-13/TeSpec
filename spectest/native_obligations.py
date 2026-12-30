@@ -51,7 +51,7 @@ def _checked_contract_samples(case: dict, native: dict) -> bool:
     ):
         return False
     try:
-        if vc_label(*boundary_flags(native)) != case.get("mode"):
+        if vc_label(*boundary_flags(native)[:2]) != case.get("mode"):
             return False
     except (KeyError, ValueError):
         return False
@@ -108,6 +108,22 @@ def _checked_contract_samples(case: dict, native: dict) -> bool:
     return counts == sampled_counts and calls == sampled_counts["contract"]
 
 
+def _checked_annotation(kind, fn, function, native, events):
+    """Only the root and an actually inlined callee can contribute observations."""
+    _, assertions, invariants = boundary_flags(native)
+    if kind == "loop-invariant" and "invariant_vc" in native:
+        if not invariants:
+            return False
+    elif not assertions or native.get("annotation_policy") != "check-preserve":
+        return False
+    return fn == function or (
+        native.get("execution_strategy") == "inline" and any(
+            isinstance(e, dict) and e.get("kind") == "inline-call" and e.get("function") == fn
+            for e in events
+        )
+    )
+
+
 def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> bool:
     """Validate symbolic boundary provenance for the execution verdict only."""
     strategy = native.get("execution_strategy")
@@ -128,7 +144,7 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
     if native.get("annotation_policy") != case.get("annotation_policy"):
         return False
     try:
-        if vc_label(*boundary_flags(native)) != case.get("mode"):
+        if vc_label(*boundary_flags(native)[:2]) != case.get("mode"):
             return False
     except (KeyError, ValueError):
         return False
@@ -153,20 +169,19 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
             states += count
         elif strategy == "inline" and "call_vc" in native and kind in {"inline-call", "contract-check"}:
             (inline_calls if kind == "inline-call" else inline_contracts)[fn] += count
-        elif kind == "annotation-check" and fn == function:
-            if not boundary_flags(native)[1] or case.get("annotation_policy") != "check-preserve":
+        elif kind in {"annotation-check", "loop-invariant"}:
+            if not _checked_annotation(kind, fn, function, native, events):
                 return False
-        elif kind in {"modular-assertion", "loop-invariant"} and fn == function:
-            if kind == "modular-assertion":
-                if strategy != "modular":
-                    return False
-                # Entry-exit still transfers the assertion's symbolic state.
-                # It cannot supply evidence for checking that boundary.
-                if (case.get("mode") == "entry-exit" and case.get("annotation_policy") == "ignore"
-                        and case.get("phases", {}).get("annotations") == "NOT_RUN"
-                        and case.get("instance", {}).get("entry_confirmed") is True
-                        and native.get("instance", {}).get("entry_only") is True):
-                    continue
+        elif kind == "modular-assertion" and fn == function:
+            if strategy != "modular":
+                return False
+            # Historical entry-only runs transferred the assertion's symbolic
+            # state, without evidence that they checked the boundary.
+            if (case.get("mode") == "entry-exit" and case.get("annotation_policy") == "ignore"
+                    and case.get("phases", {}).get("annotations") == "NOT_RUN"
+                    and case.get("instance", {}).get("entry_confirmed") is True
+                    and native.get("instance", {}).get("entry_only") is True):
+                continue
             if not boundary_flags(native)[1] or case.get("annotation_policy") != "check-preserve":
                 return False
         elif kind in {"modular-loop-invariant", "modular-loop-frontier"} and fn == function:
@@ -194,9 +209,15 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
 def _checked_events(case: dict, native: dict, function: str) -> bool:
     """Admit concrete traces, validated samples or checked symbolic boundaries."""
     try:
-        check_calls, check_assertions = boundary_flags(native)
+        flags = boundary_flags(native)
+        check_calls, check_assertions, _ = flags
+        if ("invariant_vc" in native) != ("invariant_vc" in case):
+            return False
+        if ("invariant_vc" in native and native.get("execution_strategy") == "modular"
+                and not all(flags)):
+            return False
         if "call_vc" in native and (
-            boundary_flags(case) != (check_calls, check_assertions)
+            boundary_flags(case) != flags
             or case.get("mode") != vc_label(check_calls, check_assertions)
             or case.get("annotation_policy") != native.get("annotation_policy")
             or native.get("annotation_policy") != ("check-preserve" if check_assertions else "ignore")
@@ -253,16 +274,11 @@ def _checked_events(case: dict, native: dict, function: str) -> bool:
         ):
             return False
         seen.add((kind, fn))
-        if kind in {"annotation-check", "loop-invariant"}:
-            if (not check_assertions
-                    or native.get("annotation_policy") != "check-preserve"
-                    or case.get("annotation_policy") != "check-preserve"):
-                return False
-            if fn != function and not any(
-                isinstance(e, dict) and e.get("kind") == "inline-call" and e.get("function") == fn
-                for e in events
-            ):
-                return False
+        if kind in {"annotation-check", "loop-invariant"} and (
+            case.get("annotation_policy") != native.get("annotation_policy")
+            or not _checked_annotation(kind, fn, function, native, events)
+        ):
+            return False
         if kind == "inline-call":
             calls[fn] += count
         elif kind == "contract-check":

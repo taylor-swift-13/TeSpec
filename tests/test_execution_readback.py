@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from spectest import core
 from spectest.concrete_search import search
-from spectest.instance import propose
+from spectest.instance import NoInstance, propose
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,6 +34,28 @@ def read(source, args, memory, *, values=None, types=None, layout=None):
 
 
 class FixedEntryTests(unittest.TestCase):
+    def test_no_default_integer_for_a_hidden_untyped_result(self):
+        src = """int f(int n)
+          /*@ With secret Require emp Ensure __return == secret && emp */
+          { return n; }"""
+        with self.assertRaisesRegex(NoInstance, "absent from Require: secret"):
+            read(src, {"n": 2}, [])
+        case, generated, _ = read(src, {"n": 2}, [], values={"secret": 17})
+        self.assertEqual(case.values["secret"], 17)
+        self.assertFalse(generated)
+
+    def test_erased_type_is_a_recorded_candidate_on_a_fixed_heap(self):
+        src = """int f(int *p)
+          /*@ With {A :: *} (v: A)
+              Require *p == v
+              Ensure emp */ { return 0; }"""
+        cells = [cell(256, -12)]
+        result, generated, heap = read(src, {"p": 256}, cells)
+        self.assertEqual(result.types, {"A": "Z"})
+        self.assertEqual(result.values, {"v": -12})
+        self.assertCountEqual(generated, ["A", "v"])
+        self.assertEqual(heap.snapshot(), cells)
+
     def test_scalar_facts_propagate_to_other_logical_inputs(self):
         src = """int f(int *p)
           /*@ With (x: Z) (y: Z)
@@ -113,12 +135,14 @@ class FixedEntryTests(unittest.TestCase):
         self.assertEqual(generated, [])
         self.assertEqual(heap.snapshot(), cells)
 
-    def test_never_fill_missing_c_arguments_or_types(self):
+    def test_never_fill_missing_c_arguments_and_preserve_explicit_types(self):
         src = """int f(int n)
           /*@ With {A :: *} (x: A) Require n == x && emp Ensure emp */
           { return n; }"""
-        with self.assertRaisesRegex(core.JobError, "type bindings"):
-            read(src, {"n": 7}, [])
+        inferred, generated, _ = read(src, {"n": 7}, [])
+        self.assertEqual(inferred.types, {"A": "Z"})
+        self.assertEqual(inferred.values, {"x": 7})
+        self.assertCountEqual(generated, ["A", "x"])
         for args in ({}, {"n": {"symbolic": True}}):
             with self.assertRaisesRegex(core.JobError, "complete args"):
                 read(src, args, [], types={"A": "Z"})

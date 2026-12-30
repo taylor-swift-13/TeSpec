@@ -15,24 +15,19 @@ runtime; the packaged default is 32-bit.
 
 ## Inputs and execution
 
-1. Identify the source, function, optional named specification, and binds.
-   Preserve user-supplied inputs. For a separate specification, pass
-   `--spec-file`; the deterministic tool assembles it with the implementation.
-2. Run `python3 -m spectest analyze SOURCE --function FUNCTION --write-binds BINDS`.
-   Add `--spec-file SPEC` when appropriate. Read
-   [binding rules](references/binds.md) when constructing or interpreting binds.
-   Supply only the C arguments, logical values or type parameters to fix.
-   Both strategies infer missing inputs and check the original Require.
-3. The default `inline` strategy follows available bodies and loop iterations.
-   Enable `--call-vc` for call contracts and `--assertion-vc` for assertions
-   and loop invariants. Both are off by default. The `modular` strategy
-   always checks both and continues from symbolic boundary states.
-4. Execute all binds:
-
-   ```bash
-   python3 -m spectest run SOURCE --function FUNCTION --binds BINDS \
-     --call-vc --assertion-vc --output-dir OUTPUT
-   ```
+1. Identify the source, target function and optional named specification.
+   Preserve supplied C drivers and bindings. Pass `--spec-file` for a separate specification.
+2. With a concrete C test, install `pip install -e '.[driver]'` and use
+   `python3 -m spectest run SOURCE --function FUNCTION --main DRIVER.c`.
+   The driver runs up to the selected call. QCP takes over from its entry.
+   With no driver, omit inputs for generation or use
+   [binding rules](references/binds.md) to supply specific values.
+3. Auto runs both strategies by default. Inline checks call contracts and
+   reached loop invariants in private states, including inside callees.
+   Modular checks contracts, ordinary assertions and inductive loop obligations.
+   Standalone inline enables invariants by default and has separate
+   `--call-vc`, `--assertion-vc` and `--[no-]invariant-vc` controls.
+4. To replay bindings use `python3 -m spectest run SOURCE --function FUNCTION --binds BINDS --output-dir OUTPUT`.
 
    A declaration-only target lacks an observable exit. Loop/call limits
    and unresolved symbolic operations retain the status reported by the executor. Increase

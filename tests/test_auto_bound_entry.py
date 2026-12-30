@@ -8,11 +8,47 @@ import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import Mock, patch
 
-from spectest.auto_bound_entry import _layout_sizes, _validate_run
+from spectest.auto_bound_entry import _admit, _cell_assertion, _layout_sizes, _validate_run
 from spectest.concrete_memory import Memory
 from spectest.core import run_job
 from spectest.heap_encoding import Unsupported
+
+
+class CellAssertionTests(unittest.TestCase):
+    def test_incomplete_projection_still_checks_the_entire_observed_heap(self):
+        for fixed in (True, False):
+            memory = Memory.from_binding(32, []) if fixed else Memory(32)
+            memory.skipped.append("nonintegral extent")
+            execute = Mock()
+            pending = (execute, Path("."), (None, [], memory), [])
+            with (
+                self.subTest(fixed=fixed),
+                patch("spectest.auto_bound_entry._eligible", return_value=True),
+                patch("spectest.auto_bound_entry._check", side_effect=Unsupported("unknown")) as check,
+            ):
+                result = _admit({"generated_inputs": ["v"]}, pending, 1000)
+                self.assertEqual(check.call_count, int(fixed))
+                self.assertEqual(result["entry_match"]["status"], "UNKNOWN")
+                execute.assert_not_called()
+
+    def test_native_bits_remain_typed_in_the_entry_obligation(self):
+        for kind, bits in [("float", 32), ("double", 64)]:
+            h = Memory(32)
+            h.put(128, kind, -0.0)
+            self.assertEqual(
+                _cell_assertion(128, *h.cells[128]),
+                f"(naive_C_Rules.store_{kind} (128) (fp{bits}_of_bits {1 << (bits-1)}))",
+            )
+            self.assertEqual(
+                _cell_assertion(128, kind, None),
+                f"(naive_C_Rules.undef_store_{kind} (128))",
+            )
+            with self.assertRaisesRegex(Unsupported, "invalid_floating_cell"):
+                _cell_assertion(128, kind, "fp32:0x0")
+        with self.assertRaisesRegex(Unsupported, "unsupported_entry_cell"):
+            _cell_assertion(128, "I128", None)
 
 
 class BoundEntryTests(unittest.TestCase):

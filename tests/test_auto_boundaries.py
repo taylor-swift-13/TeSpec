@@ -55,6 +55,7 @@ class BoundaryIntegrationTests(unittest.TestCase):
                 replay = json.loads(Path(audit["report"]).read_text())
                 self.assertTrue(replay["vc_policy"]["call_vc"])
                 self.assertFalse(replay["vc_policy"]["assertion_vc"])
+                self.assertFalse(replay["vc_policy"]["invariant_vc"])
                 self.assertEqual(replay["results"][0]["generated_inputs"], [])
 
 

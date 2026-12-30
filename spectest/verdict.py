@@ -65,7 +65,7 @@ def _executor_target_layout(output: str | None) -> dict[str, Any] | None:
 def _executor_result(
     output: str, returncode: int, vc: dict[str, Any], *,
     expected_strategy: str | None = None,
-    expected_vcs: tuple[bool, bool] | None = None,
+    expected_vcs: tuple[bool, bool, bool] | None = None,
 ) -> dict[str, Any]:
     """Consume executor JSON. Missing fields are explicitly unknown, not success."""
     # GNU time encodes a signal as 128 + signum. Neither form is a target crash.
@@ -124,14 +124,14 @@ def _executor_result(
     try:
         flags = boundary_flags(result)
         if expected_vcs is not None and (
-            "call_vc" not in result or flags != expected_vcs
+            "invariant_vc" not in result or flags != expected_vcs
             or result.get("annotation_policy") != ("check-preserve" if flags[1] else "ignore")
         ):
             raise ValueError("executor boundary flags differ from the request")
     except (KeyError, ValueError):
         return {"status": "ERROR", "overall": "ERROR", "satisfied": None,
                 "reason": "executor_vc_policy_mismatch"}
-    result = dict(result, mode=vc_label(*flags))
+    result = dict(result, mode=vc_label(*flags[:2]))
     # A legacy inline executor is usable by default; it must never silently
     # satisfy a modular request. New executors must bind strategy and semantics.
     strategy = result.get("execution_strategy", "inline")
@@ -252,7 +252,7 @@ def _executor_result(
                 and (
                     phases["annotations"] == "PASS"
                     or (
-                        result["mode"] == "entry-exit"
+                        not any(flags)
                         and result.get("annotation_policy") in (None, "ignore")
                         and phases["annotations"] == "NOT_RUN"
                     )
@@ -333,6 +333,7 @@ def _executor_result(
         "mode": result["mode"],
         "call_vc": flags[0],
         "assertion_vc": flags[1],
+        **({"invariant_vc": flags[2]} if "invariant_vc" in result else {}),
         "execution_semantics": result.get("execution_semantics"),
         "execution_strategy": strategy,
         "requested_execution_strategy": expected_strategy,

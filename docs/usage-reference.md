@@ -6,10 +6,26 @@
 2. spec 引用的本地 QCP headers/strategies，以及 `Import Coq` 对应的 `.v`
    definitions（若有）；
 3. 目标函数及可选的 named spec；
-4. 可选的 `binds`，每组 bind 对应一条测试用例。
+4. 可选的 C `main` 或 `binds`，各自提供具体测试入口。
 
 输出按 bind 给出 `PASS / FAIL / CRASH / UNKNOWN / ERROR / INVALID`，并保存特化源文件、QCP
 日志和 Coq VC。默认仅在本机检查，需要生成 ITP 候选时可显式启用证明代理。
+
+## 用 C main 提供入口
+
+```sh
+python3 -m pip install -e '.[driver]'
+python3 -m spectest run cases/add_one/add_one.c --function add_one \
+  --main examples/drivers/increment.c --output-dir .spectest/main
+```
+
+驱动在 C 中计算 `x + 1`，把 7 交给 `add_one`。工具推得 `With v = 7`，从 QCP 记录目标函数的返回值 8。`main` 自己返回的 0 不参与判定。可以重复 `--main` 传入多份驱动，每份驱动对应一个独立输入。`--main` 与 `--binds` 互斥。
+
+- 驱动使用 `int main(void)` 和一次直接调用。可以只写调用前的局部初始化、赋值和调用，也可以在文件开头给出目标原型与所需的类型声明。目标源码另由 `run SOURCE` 指定。Zig 编译驱动，Wasmtime 在 32 位线性内存中执行前缀。入口传递后不执行 `main` 的后缀。驱动应来自可信源码。
+- 自动识别单作用域、直线初始化、取地址的标量、定长数组、指针表、常量下标写入和未初始化槽位。保留空指针、别名、内部偏移及有符号性。普通驱动最多 256 个单元。间接写入、作用域不确定、越界下标或无法定位的指针会导致采集失败。自动标记时也会拒绝将指针转换为数值，以免重定位改变地址关系。
+- 自动导出的驱动可以用 `TESPEC_CELL` 标注结构体字段、全局对象、未初始化状态与目标地址。`TESPEC_REGION` 给没有可读单元的对象保留地址。标注由生成器提供，属于输入。值和指针边取自调用时的内存，Require 仍要在完整入口上验证。无可解析符号的函数指针不能从一个数字恢复。
+- `artifacts/job.json` 保存驱动路径、摘要和实际捕获的入口。双路报告的 `results[].driver.path` 可再次交给 `--main`。导出只重建 C 存储，可能还需要原规约的类型参数、逻辑见证或外部模型。要逐项核对已有返回值和终态，可用[完整记录](../examples/increment-execution.json)重放。
+- 兼容 32 位整数、指针和有限的二进制浮点存储，浮点值按位核对。128 位整数和 `long double` 只允许导入未初始化存储。入口可编码及逻辑值可恢复，不保证递归谓词、数组谓词和高阶关系都能在 Auto 中证明。
 
 ## 自动构造具体初态
 
@@ -30,7 +46,7 @@
 
 Auto 默认采用 `qcp.execution = "both"`。已有完整初始堆时同时启动两路 QCP VCG。需要生成输入时先执行 inline，再固定同一组实参、逻辑变量、类型和观测到的堆运行 modular。两路共用一份目标布局和导入库。汇总前按用例 ID 核对入口，堆按地址、类型和值匹配。
 
-- inline 展开被调函数体，检查调用时的 Require 及其返回时的 Ensure，忽略中间断言和循环不变式。
+- inline 展开被调函数体，检查调用时的 Require 及其返回时的 Ensure，忽略普通断言，在每个实际到达的循环头上检查适用的不变式，包括被调函数内部。
 - modular 检查调用所需的条件与资源，按契约允许的后继状态检查调用者，并检查断言和循环不变式。实测返回值和终态不会进入这些假设。
 
 下面的输入可以直接保存成 `--binds` 文件，用于 [increment_cell](../cases/increment_cell/increment_cell.c)。这里 `return` 为 `null` 表示函数返回 `void`。
@@ -51,7 +67,7 @@ Auto 默认采用 `qcp.execution = "both"`。已有完整初始堆时同时启�
 
 `report.json` 中的 `results[].replay` 记录 `MATCHED`、`MISMATCH` 或 `INCOMPLETE`，省略 `outcome` 时记录 `CAPTURE`。重放不符报 `ERROR / execution_mismatch`，入口不同报 `ERROR / different_entries`。完整执行、入口相同、两路都通过且重放相符时，汇总判定才是 PASS。使用 `executions` 路径下的数组可重放已确认的执行，包括规约被违反的执行。
 
-`results[].inline` 和 `results[].modular` 各自保留 `auto_status`、`itp_status`、最终 `status` 和原因。双路设置固定，不能额外指定边界开关。诊断时可单独选择 `inline` 或 `modular`。单独的 inline 两项默认关闭，`--call-vc` 和 `--assertion-vc` 分别启用调用和断言检查。只给边界开关的旧作业仍按 inline 处理。单独的 modular 固定开启两项。原生基线用单路策略。
+`results[].inline` 和 `results[].modular` 各自保留 `auto_status`、`itp_status`、最终 `status` 和原因。双路设置固定，不能额外指定边界开关。诊断时可单独选择 `inline` 或 `modular`。单独的 inline 默认检查循环不变式，可用 `--no-invariant-vc` 关闭。`--call-vc` 和 `--assertion-vc` 分别启用调用和断言检查。只给边界开关的旧作业仍按 inline 处理。单独的 modular 固定开启三项。原生基线用单路策略。
 
 
 ```json
@@ -77,7 +93,7 @@ Auto 默认采用 `qcp.execution = "both"`。已有完整初始堆时同时启�
 }]
 ```
 
-使用 `memory` 时须给齐 C 参数和类型参数。逻辑变量可留空，工具从给定单元和 Require 提取候选值。每个单元的地址为正整数，类型采用 [JSON Schema](binds.schema.json) 中的 C 拼写。指针类型写作 `void*`，空指针值写作 `0`，未初始化单元的值写作 `null`。空数组表示空堆。最多 256 个单元，按目标字长检查对齐、范围与重叠。Auto 仍要验证原 Require，实际入口必须逐地址、类型和值一致。原生执行器自行建立的入口与指定堆不一致时，报告 `invalid_instance_observation`。经完整堆检查确认的绑定会在 `resolved-binds.json` 保存该堆。
+使用 `memory` 时须给齐 C 参数。未指定的普通类型参数优先尝试 `Z`，本次检查只覆盖实际选定的类型实例。工具沿已初始化的指针逐层读取单元，结合 Require 为缺失的逻辑变量提取候选值。每个单元的地址为正整数，类型采用 [JSON Schema](binds.schema.json) 中的 C 拼写。指针类型写作 `void*`，空指针值写作 `0`，未初始化单元的值写作 `null`。空数组表示空堆。最多 256 个单元，按目标字长检查对齐、范围与重叠。Auto 仍要验证原 Require，实际入口必须逐地址、类型和值一致。原生执行器自行建立的入口与指定堆不一致时，报告 `invalid_instance_observation`。经完整堆检查确认的绑定会在 `resolved-binds.json` 保存该堆。
 
 对按值传递的 `struct`，`args` 里的数字表示参数副本的地址。用 `memory` 固定每个字段，退出作用域后参数副本会被释放。对全局结构体，单元还可带 `"lvalue": "origin.x"`。入口证明沿用 QCP 为该全局量生成的符号地址和目标布局偏移，回放按 `&origin.x` 取址，并核对实际数值地址。换执行器或改动源文件后需重新核对地址。
 
@@ -85,7 +101,7 @@ Auto 默认采用 `qcp.execution = "both"`。已有完整初始堆时同时启�
 
 如果原程序只声明了带规约的被调函数，可以在同一份绑定里提供依赖的测试实现。例如对 `int step(int x)` 写 `"externals": {"step": "return x + 1;"}`。工具把语句放在该声明的原规约后，只允许补充唯一的声明，禁止覆盖目标或已有实现。两种策略均使用这份翻译单元。inline 执行依赖的语句，modular 依据调用契约生成义务。测试结论取决于所给依赖，不能据此断言依赖对所有输入都符合自己的规约。高阶项与外部语句均应来自可信输入。
 
-1. 生成器从 Require 提取整数比较、加减乘、合取与析取、列表长度、部分下标约束和数组长度关系。Z3 首次求解限时 750 毫秒。仅当结果为 unknown 时，保留全部约束和偏好再试一次，限时 1500 毫秒。自动列表长度上限为 64。默认偏好短列表和互异、对齐的地址。未指定的普通类型参数可尝试 `Z`，浮点输入可用数值或 `fp32(...)`、`fp64(...)` 字面量。未约束的 With 也会选值，包括仅在 Ensure 中出现的预期值。生成器不会用 Ensure 反推这些值。
+1. 生成器从 Require 提取整数比较、加减乘、合取与析取、列表长度、部分下标约束和数组长度关系。Z3 首次求解限时 750 毫秒。仅当结果为 unknown 时，保留全部约束和偏好再试一次，限时 1500 毫秒。自动列表长度上限为 64。默认偏好短列表和互异、对齐的地址。未指定的普通类型参数可尝试 `Z`，浮点输入可用数值或 `fp32(...)`、`fp64(...)` 字面量。类型已知的未约束 With 可以选取一个候选值。对于固定入口，如果无法确定 With 变量的类型，且它未出现在 Require 中，则报告缺失的变量名。生成器不会从返回值或 Ensure 反推这些输入。
 2. 新入口把绑定与完整 Require 合取，保留原始规约供递归调用。每个析取分支最多搜索 256 个节点，深度达到 64 就停止该路径。整数存在量和隐式全局变量可以从等式、区间端点和小整数中选值。指针可尝试空指针或不同的对齐地址。执行器检验整个分支的纯条件、值域、存储范围和分离性，无法确认具体堆时跳过函数体。
 3. inline 执行器在代入 Ensure 之前记录实际返回值和终态堆。原 QCP 返回检查器把该值代入 `__return`，在实际终态上检查原 Ensure 和资源归属。内存是 QCP 目标机的逻辑内存，按地址比较，未初始化单元的值为 `null`。单精度与双精度保留 IEEE 位串，例如 `fp32:0x3f800000`。目标长双精度字面量以 `fp128:round(1.25)` 记录舍入的原参数，避免依赖宿主机的 `long double` 精度。这里没有编译并运行宿主机的 C 程序。
 4. 查看 `results[].generated_inputs` 和 `results[].instance`。后者包含入口分支序号、初末内存、返回次数和返回值。`predicate_unfolds` 统计成功入口路径上用于构造堆的谓词展开次数，包括形状数组和多维数组，不计失败分支。`summary.concrete_executions` 统计完整执行，包含 Ensure 未决的执行。将报告中 `resolved_binds` 指向的文件交给 `--binds` 可重放候选输入。分支选择、局部存在量和隐式全局变量由同一版本的执行器重算。无候选的用例不会写入重放列表。

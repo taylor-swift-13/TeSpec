@@ -5,18 +5,45 @@ of execution, never a replacement contract or a proof of the user's Require.
 """
 
 import ast
+import math
 import operator
 import re
+import struct
 from dataclasses import dataclass, field
 
 from .core import JobError, _consume_balanced, _list_element_type, _split_top_level
 
 _WIDTH = {"char": 1, "short": 2, "int": 4, "long long": 8}
+_FLOAT = {"float": ">f", "double": ">d"}
+_STORAGE = {**_WIDTH, "float": 4, "double": 8, "I128": 16, "U128": 16, "long double": 16}
+_C_TYPE = {"I128": "_BitInt(128)", "U128": "unsigned _BitInt(128)"}
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul}
 
 
 class Unrepresentable(ValueError):
     pass
+
+
+def _fp_cell(t, value):
+    """Keep exact machine bits in the heap, including the sign of zero."""
+    fmt = _FLOAT[t]
+    prefix = f"fp{8 * _STORAGE[t]}:0x"
+    try:
+        if type(value) in (int, float):
+            raw = struct.pack(fmt, value)
+            if struct.unpack(fmt, raw)[0] != value:
+                raise Unrepresentable("inexact floating cell")
+        elif isinstance(value, str) and re.fullmatch(prefix + r"[0-9a-f]+", value):
+            raw = bytes.fromhex(value[len(prefix):])
+        else:
+            raise Unrepresentable("expected a floating cell")
+        if math.isfinite(struct.unpack(fmt, raw)[0]):
+            return prefix + raw.hex()
+    except (OverflowError, struct.error):
+        pass
+    except ValueError as exc:
+        raise Unrepresentable(str(exc)) from exc
+    raise Unrepresentable("invalid or non-finite floating cell")
 
 
 def extent(text, values):
@@ -85,7 +112,7 @@ class Memory:
     def from_binding(cls, bits, cells):
         """An explicit heap is exact, including its negative space and aliases."""
         memory = cls(bits)
-        types = set(_WIDTH) | {"unsigned " + t for t in _WIDTH} | {"void*"}
+        types = set(_STORAGE) | {"unsigned " + t for t in _WIDTH} | {"void*"}
         for cell in cells:
             if (
                 not isinstance(cell, dict)
@@ -122,7 +149,11 @@ class Memory:
 
     def put(self, address, ctype, value):
         pointer = ctype == "void*"
-        width = self.bits // 8 if pointer else _WIDTH[ctype.removeprefix("unsigned ")]
+        width = self.bits // 8 if pointer else _STORAGE[ctype.removeprefix("unsigned ")]
+        if value is not None and ctype in _FLOAT:
+            value = _fp_cell(ctype, value)
+        if value is not None and ctype in ("long double", "I128", "U128"):
+            raise Unrepresentable("only uninitialized wide storage can be imported")
         unsigned = pointer or ctype.startswith("unsigned ")
         low = 0 if unsigned else -(1 << (8 * width - 1))
         if (
@@ -132,6 +163,7 @@ class Memory:
             or address + width > 2**self.bits
             or (
                 value is not None
+                and ctype not in _FLOAT
                 and (
                     type(value) is not int
                     or not low <= value < low + (1 << (8 * width))
@@ -153,6 +185,8 @@ class Memory:
             raise Unrepresentable("mistyped input cell")
         if value is None:
             raise Unrepresentable("read from uninitialized cell")
+        if actual in _FLOAT:
+            return struct.unpack(_FLOAT[actual], bytes.fromhex(value.split("0x")[1]))[0]
         return value
 
     def bind(self, name, addresses, value):
@@ -180,9 +214,11 @@ class Memory:
 
         return (
             " * ".join(
-                f"data_at({address(a)},{t},{v})"
+                f"data_at({address(a)},{t},fp{8 * _STORAGE[t]}({self.read(a)}))"
+                if v is not None and t in _FLOAT
+                else f"data_at({address(a)},{t},{v})"
                 if v is not None
-                else f"undef_data_at({address(a)},{t})"
+                else f"undef_data_at({address(a)},{_C_TYPE.get(t, t)})"
                 for a, (t, v) in sorted(self.cells.items())
             )
             or "emp"
@@ -204,7 +240,7 @@ class Memory:
         seen = cls._observed(raw)
         if len(seen) != len(raw):
             raise JobError("duplicate address in the observed heap")
-        return [dict(address=a, type=t, value=v) for a, (t, v) in sorted(seen.items())]
+        return [{"address": a, "type": t, "value": v} for a, (t, v) in sorted(seen.items())]
 
     def matches(self, actual):
         return (
@@ -533,6 +569,47 @@ def _list_header(mem, base, desc, structs, seq, types, sizes, generated, shape):
     return True
 
 
+def _project_sequence(memory, root, element, *, limit=None):
+    """Read one finite list shape. A nested list consumes a pointer level.
+
+    Stop at a non-contiguous run or a different type. Repeated references are
+    copied as values; the footprint records the actual cells, including edges.
+    This proposes a witness only. Require and exact entry equality still decide.
+    """
+    footprint = set()
+    budget = 256
+
+    def walk(base, item, count=None):
+        nonlocal budget
+        child = _list_element_type(item)
+        if not child and item not in {"Z", "int", "nat", "A"}:
+            raise Unrepresentable("abstract array element")
+        if base not in memory.cells:
+            raise Unrepresentable("no recorded sequence at that address")
+        ty = memory.cells[base][0]
+        if child and ty != "void*":
+            raise Unrepresentable("nested sequence needs pointer storage")
+        step = memory.bits // 8 if ty == "void*" else _WIDTH[ty.removeprefix("unsigned ")]
+        result = []
+        start = base
+        while (base in memory.cells and memory.cells[base][0] == ty
+               and (count is None or len(result) < count)):
+            if not budget:
+                raise Unrepresentable("sequence projection budget")
+            budget -= 1
+            footprint.add(base)
+            memory.blocks.setdefault(base, start)
+            value = memory.read(base)
+            result.append(walk(value, child) if child else value)
+            base += step
+        if count is not None and len(result) != count:
+            raise Unrepresentable("short sequence")
+        return result
+
+    data = walk(root, element, limit)
+    return data, sorted(footprint)
+
+
 def _flat_views(mem, require, types, signatures, sizes, generated):
     """Propose record lists from an already read scalar array in the same call."""
     for _, parts in calls(require):
@@ -620,11 +697,24 @@ def plan(
             continue
         root = re.escape(pointer)
         if mem.fixed:
-            for left, right in re.findall(
-                rf"\*\s*\b{root}\b\s*==\s*(\w+)\b|(\w+)\s*==\s*\*\s*\b{root}\b",
-                require,
+            # Follow every intermediate pointer in a direct equality. Matching
+            # just the last star in **p would propose an address as the value.
+            load = rf"((?:\*\s*)+)\b{root}\b"
+            for lhs, right, left, rhs in re.findall(
+                rf"{load}\s*==\s*(\w+)\b|(\w+)\s*==\s*{load}", require
             ):
-                scalar(left or right, values[pointer])
+                name = left or right
+                if name not in generated:
+                    continue
+                path = [values[pointer]]
+                try:
+                    for _ in range((lhs or rhs).count("*") - 1):
+                        path.append(mem.read(path[-1], "void*"))
+                    value = mem.read(path[-1])
+                    mem.bind(name, path, value)
+                    values[name] = value
+                except (KeyError, Unrepresentable) as exc:
+                    mem.unbound.append(str(exc))
         if not tag or tag[1] not in structs:
             continue
         desc = structs[tag[1]]
@@ -716,6 +806,20 @@ def plan(
             )
             segment = op.endswith(("::seg", "::undef_seg"))
             uninitialized = op.endswith(("::undef_full", "::undef_seg"))
+            if mem.fixed and not tag and decl.count("*") > 1 and not parts[0].startswith("*"):
+                # One region can expose both raw addresses and their contents.
+                # Use the logical element type to select the projection.
+                for name in parts[1:]:
+                    if name not in generated or name not in sizes:
+                        continue
+                    element_type = _list_element_type(types.get(name))
+                    if not element_type:
+                        continue
+                    count = values.get(parts[1]) if parts[1] not in generated else None
+                    data, footprint = _project_sequence(memory, base, element_type, limit=count)
+                    mem.bind(name, footprint, data)
+                if array and seq in mem.bindings:
+                    continue
             if tag and tag[1] in structs:
                 desc = structs[tag[1]]
                 if not array and _tagged_view(
@@ -841,14 +945,17 @@ def plan(
                     mem.put(base + width, ty, 0)
                 views.append(("array", seq, list(range(base, base + width))))
             elif array and len(parts) in (2, 3, 4):
+                pointee = re.sub(r"\b(const|volatile)\b", "", decl.split("*")[0]).strip()
+                fp = mem.fixed and pointee in _FLOAT
+                item_types = (f"fp{_STORAGE[pointee] * 8}",) if fp else ("Z", "int", "nat", "A")
                 if (
                     decl.count("*") > 1
-                    or (item and item not in ("Z", "int", "nat", "A"))
+                    or (item and item not in item_types)
                     or (len(parts) == 4 and not op.endswith("::seg"))
                 ):
                     raise Unrepresentable("nested or abstract array")
-                ty = scalar_type(decl.split("*")[0])
-                width = _WIDTH[ty.removeprefix("unsigned ")]
+                ty = pointee if fp else scalar_type(pointee)
+                width = _STORAGE[ty.removeprefix("unsigned ")]
                 start = extent(parts[1], values) if segment else 0
                 stop = extent(parts[2] if segment else parts[1], values)
                 if not 0 <= start <= stop or stop - start > 128:
@@ -858,6 +965,17 @@ def plan(
                 )
                 if tail:
                     seq = tail[1]
+                if (mem.fixed and not segment and not uninitialized and seq in generated
+                        and set(re.findall(r"\b\w+\b", parts[1])).intersection(generated)):
+                    # The SMT length is a preference. Observe the physical run
+                    # before re-solving length equations with this list pinned.
+                    data, footprint = _project_sequence(mem, base, item or _list_element_type(types.get(seq)))
+                    if tail:
+                        if not data or data[-1] != 0:
+                            raise Unrepresentable("missing sequence terminator")
+                        data = data[:-1]
+                    mem.bind(seq, footprint, data)
+                    continue
                 addresses = []
                 for i in range(stop - start):
                     addr = base + (start + i) * width

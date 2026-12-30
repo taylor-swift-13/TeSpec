@@ -177,7 +177,12 @@ def _run_parser() -> argparse.ArgumentParser:
         type=Path,
         help="separate QCP spec body to attach before execution",
     )
-    parser.add_argument(
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument(
+        "--main", type=Path, action="append", metavar="DRIVER.c",
+        help="Run a C main to the target call and infer its QCP entry. Repeat for multiple tests.",
+    )
+    inputs.add_argument(
         "--binds",
         type=Path,
         help="JSON bindings array. Fix supplied inputs and infer missing values from Require.",
@@ -190,7 +195,10 @@ def _run_parser() -> argparse.ArgumentParser:
     parser.add_argument("--call-vc", action="store_true",
                         help="Check inline function-call boundaries (always on in modular)")
     parser.add_argument("--assertion-vc", action="store_true",
-                        help="Check inline assertions and loop invariants (always on in modular)")
+                        help="Check ordinary inline assertions (always on in modular)")
+    parser.add_argument("--invariant-vc", action=argparse.BooleanOptionalAction,
+                        help="Check invariants at every reached inline loop head "
+                             "(default on, always inductive in modular)")
     parser.add_argument(
         "--execution", "--execution-strategy", dest="execution_strategy",
         choices=(*EXECUTION_STRATEGIES, "both"),
@@ -255,8 +263,9 @@ def _run_source(argv: list[str]) -> int:
             else (Path.cwd() / ".spectest" / f"{source.stem}-{args.function}").resolve()
         )
         output_dir.mkdir(parents=True, exist_ok=True)
+        custom_policy = args.call_vc or args.assertion_vc or args.invariant_vc is not None
         strategy = args.execution_strategy or (
-            "inline" if args.backend == "native" or args.call_vc or args.assertion_vc else "both"
+            "inline" if args.backend == "native" or custom_policy else "both"
         )
         job = {
             "source": str(source),
@@ -274,9 +283,10 @@ def _run_source(argv: list[str]) -> int:
                 "timeout_seconds": args.timeout,
             },
         }
-        if strategy != "both" or args.call_vc or args.assertion_vc:
+        if strategy != "both" or custom_policy:
             job["qcp"].update(call_vc=args.call_vc or strategy == "modular",
-                              assertion_vc=args.assertion_vc or strategy == "modular")
+                              assertion_vc=args.assertion_vc or strategy == "modular",
+                              invariant_vc=args.invariant_vc is not False)
         if args.itp_generate or args.proof_cache:
             job["itp"] = {"generate": args.itp_generate}
             if args.proof_cache:
@@ -290,6 +300,27 @@ def _run_source(argv: list[str]) -> int:
             job["spec_file"] = str(args.spec_file.expanduser().resolve())
         if args.spec is not None:
             job["spec"] = args.spec
+        if args.main:
+            from .c_driver import capture
+            from .core import _sha256
+
+            (output_dir / "report.json").unlink(missing_ok=True)
+            includes = [Path(job["qcp"]["qcip_root"]) / d for d in args.include_dir]
+            job["binds"] = []
+            job["drivers"] = []
+            for index, path in enumerate(args.main, start=1):
+                path = path.expanduser().resolve()
+                digest = _sha256(path)
+                entry = capture(
+                    source, args.function, path, spec=args.spec,
+                    spec_file=job.get("spec_file"), include_dirs=includes,
+                    architecture_bits=args.architecture_bits,
+                )
+                if _sha256(path) != digest:
+                    raise JobError(f"C main changed during capture: {path}")
+                name = f"main_{index}"
+                job["drivers"].append(dict(id=name, path=str(path), sha256=digest))
+                job["binds"].append(dict(id=name, **entry))
         job_path = output_dir / "artifacts" / "job.json"
         job_path.parent.mkdir(parents=True, exist_ok=True)
         job_path.write_text(
