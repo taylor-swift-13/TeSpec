@@ -6,6 +6,7 @@ countermodel cannot silently remove an unfinished obligation.
 """
 
 import argparse
+import csv
 import json
 import sys
 from collections import Counter
@@ -13,7 +14,17 @@ from hashlib import sha256
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.benchmark.effect_study import MODES, SUITES, check, read, rows_at, sha
+from tools.benchmark.effect_study import (
+    MODES,
+    PREVIOUS,
+    REVERSE_SERIES,
+    SUITES,
+    check,
+    read,
+    rows_at,
+    sha,
+    unique,
+)
 from tools.benchmark.vc_transitions import cases, records
 
 ARMS = MODES[:2]
@@ -51,7 +62,15 @@ def pending(calls):
                     yield (*key, mode)
 
 
-def extract(folder, calls):
+def reverse_index(path):
+    with path.open() as f:
+        return unique(
+            csv.DictReader(f),
+            lambda r: (r["suite"], r["task"], r["input"], r["arm"], int(r["index"])),
+        )
+
+
+def extract(folder, calls, *, reverse=None):
     rows = {}
     missing = set(pending(calls))
     for key, _, case in cases(folder):
@@ -70,9 +89,21 @@ def extract(folder, calls):
         if proof := checked_timeout(case):
             rows[key]["timeout_after_proof"] = proof
     check(not missing, "missing Auto reports")
+    ledger = reverse_index(reverse) if reverse else {}
     for key, vc in records(folder):
+        if reverse:
+            item = ledger.pop(key, None)
+            check(
+                item
+                and item["before_identity"] == vc["identity"]
+                and item["original_goal_sha256"] == vc["goal"]
+                and item["before_local"] == vc["local"]
+                and all(item[f] == vc[f] for f in ("kind", "roots", "reason")),
+                (key, "reverse VC receipt"),
+            )
         if key[:-1] in rows:
             rows[key[:-1]]["queries"][vc["kind"]] += 1
+    check(not ledger, "missing reverse VC receipts")
     return [rows[k] for k in sorted(rows)]
 
 
@@ -168,14 +199,11 @@ def repeated_proofs(directory, calls, binary, reverse):
 
 
 def timeout_targets(reverse):
-    import csv
-
-    with reverse.open() as f:
-        return {
-            (r["suite"], r["task"], r["input"], r["arm"], int(r["index"])): r
-            for r in csv.DictReader(f)
-            if r["result"] == "VALID" and r["proof_sha256"] and r["reason"] == "timeout"
-        }
+    return {
+        k: r
+        for k, r in reverse_index(reverse).items()
+        if r["result"] == "VALID" and r["proof_sha256"] and r["reason"] == "timeout"
+    }
 
 
 def main():
@@ -184,7 +212,7 @@ def main():
     parser.add_argument(
         "data", type=Path, help="directory containing the exported tables"
     )
-    parser.add_argument("--series", default="footprints")
+    parser.add_argument("--series", choices=tuple(PREVIOUS), default="footprints")
     parser.add_argument(
         "--repeat", type=Path, help="serial repeat of jobs with reopened proofs"
     )
@@ -194,10 +222,18 @@ def main():
         for directory in SUITES.values()
         for r in rows_at(args.data / directory / (args.series + ".csv"))
     }
-    rows = extract(args.folder, calls)
     evidence = args.data / "paper/evidence"
+    binary = read(args.folder / "run.json")["binary_sha256"]
+    meta = read(evidence / (args.series + ".json"))
+    check(binary == meta["binary_sha256"][1], "diagnostic executor")
+    reverse = evidence / (args.series + "-reverse.csv")
+    if args.series in REVERSE_SERIES:
+        check(sha(reverse) == meta["reverse_vcs"]["csv_sha256"], reverse)
+    rows = extract(
+        args.folder, calls, reverse=reverse if args.series in REVERSE_SERIES else None
+    )
     result = {
-        "binary_sha256": read(args.folder / "run.json")["binary_sha256"],
+        "binary_sha256": binary,
         "summary": summarize(calls, rows),
         "arms": rows,
     }
@@ -206,7 +242,7 @@ def main():
             args.repeat,
             calls,
             result["binary_sha256"],
-            evidence / (args.series + "-reverse.csv"),
+            reverse,
         )
     (evidence / (args.series + "-automation.json")).write_text(
         json.dumps(result, indent=2) + "\n"

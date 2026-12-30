@@ -23,6 +23,13 @@ from tools.qcp_regression import sha
 
 SUITES = {"qcp": "regression/qcp-398", "fe": "benchmark/formaleval"}
 MODES = ("inline", "modular", "paired")
+PREVIOUS = {
+    "observations": "effects",
+    "instantiation": "observations",
+    "footprints": "instantiation",
+    "relations": "footprints",
+}
+REVERSE_SERIES = ("footprints", "relations")
 
 
 def digest(obj):
@@ -108,7 +115,53 @@ def measurements(report, left, right):
     return row
 
 
-def collect(folder, *, driver_pairing=False):
+def record_policy(policies, mode, branch, data, settings):
+    """Pin the requested checks even when an execution ends before a VC."""
+    policy = branch["vc_policy"]
+    check(
+        policy == data["vc_policy"]
+        and policy["execution_strategy"] == mode
+        and policy["backend"] == "auto",
+        mode,
+    )
+    for limit in ("call_depth_limit", "loop_unroll_limit"):
+        check(policy[limit] == settings[limit], limit)
+    for case in data["results"]:
+        for k in (
+            "call_vc",
+            "assertion_vc",
+            "invariant_vc",
+            "execution_strategy",
+            "execution_semantics",
+        ):
+            if k in case:
+                check(case[k] == policy[k], (mode, case["id"], k))
+    # The declaration summary records observed calls, which can change with
+    # a new executor. The table pins both bounds separately for each job.
+    fixed = {
+        k: v
+        for k, v in policy.items()
+        if k not in ("declaration_calls", "call_depth_limit", "loop_unroll_limit")
+    }
+    check(policies.setdefault(mode, fixed) == fixed, (mode, "mixed policies"))
+
+
+def check_policies(before, after):
+    check(
+        before.keys() == set(MODES[:2]) and before == after, "changed execution policy"
+    )
+    for arm, policy in before.items():
+        check(
+            policy["execution_strategy"] == arm
+            and policy["backend"] == "auto"
+            and policy["call_vc"] is True
+            and policy["invariant_vc"] is True
+            and policy["assertion_vc"] is (arm == "modular"),
+            (arm, "unexpected VC policy"),
+        )
+
+
+def collect(folder, *, driver_pairing=False, policies=None):
     meta = read(folder / "run.json")
     binary = meta["binary_sha256"]
     check(meta["without_hints"] and meta["callback_fallback"], folder)
@@ -154,6 +207,8 @@ def collect(folder, *, driver_pairing=False):
             check(not branch["itp"].get("model_calls"), work)
             data = read(Path(branch["report"]))
             check(data["provenance"]["binary_sha256"] == binary, work)
+            if policies is not None:
+                record_policy(policies, mode, branch, data, settings)
             layout = data.get("layout") or {}
             check(
                 sha(Path(data["source"]))
@@ -415,14 +470,19 @@ def main():
     )
     parser.add_argument(
         "--series",
-        choices=("observations", "instantiation", "footprints"),
+        choices=tuple(PREVIOUS),
         help="Name of the paired study to export (implies --driver-pairing)",
     )
     args = parser.parse_args()
     if args.series:
         args.driver_pairing = True
-    a, old = collect(args.before, driver_pairing=args.driver_pairing)
-    b, new = collect(args.after, driver_pairing=args.driver_pairing)
+    policies = {"before": {}, "after": {}} if PREVIOUS.get(args.series) in REVERSE_SERIES else {}
+    a, old = collect(
+        args.before, driver_pairing=args.driver_pairing, policies=policies.get("before")
+    )
+    b, new = collect(
+        args.after, driver_pairing=args.driver_pairing, policies=policies.get("after")
+    )
     check(
         sorted(a["manifests"].values()) == sorted(b["manifests"].values()), "manifests"
     )
@@ -432,6 +492,10 @@ def main():
         "binary_sha256": [x["binary_sha256"] for x in (a, b)],
         "timing": [timing(args.before_time), timing(args.after_time)],
     }
+    if policies:
+        check_policies(**policies)
+        check(not any(r["recaptured"] for r in rows), "changed driver capture")
+        report["policies"] = policies
     for suite, directory in SUITES.items():
         subset = [r for r in rows if r["suite"] == suite]
         path = args.out / directory / (basename + ".csv")
@@ -453,15 +517,17 @@ def main():
     report["external_cohort"] = summary(
         [r for r in rows if r["external_cohort"]], whole_jobs=False
     )
-    if args.series in ("instantiation", "footprints"):
+    if args.series == "instantiation" or args.series in REVERSE_SERIES:
         from tools.benchmark.vc_transitions import export
 
         report["open_vcs"] = export(
             args.before, args.after, args.out / "paper/evidence" / f"{basename}-vcs.csv"
         )
-        if args.series == "footprints":
+        if args.series in REVERSE_SERIES:
             report["reverse_vcs"] = export(
-                args.after, args.before, args.out / "paper/evidence" / f"{basename}-reverse.csv"
+                args.after,
+                args.before,
+                args.out / "paper/evidence" / f"{basename}-reverse.csv",
             )
     path = (
         args.out

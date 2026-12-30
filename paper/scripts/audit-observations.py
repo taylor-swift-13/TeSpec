@@ -14,19 +14,20 @@ from tools.benchmark import definition_reuse, effect_reuse, vc_transitions
 from tools.benchmark import effect_study as study
 from tools.benchmark import effects_comparison as comparison
 from tools.benchmark import effects_coverage as coverage
-from tools.benchmark.effect_study import check, read, rows_at, sha, unique
+from tools.benchmark.effect_study import (
+    PREVIOUS,
+    REVERSE_SERIES,
+    check,
+    read,
+    rows_at,
+    sha,
+    unique,
+)
 
 
 def table(path, *keys):
     with path.open() as f:
         return unique(csv.DictReader(f), lambda row: tuple(row[k] for k in keys))
-
-
-PREVIOUS = {
-    "observations": "effects",
-    "instantiation": "observations",
-    "footprints": "instantiation",
-}
 
 
 def main_results(data, series):
@@ -39,6 +40,8 @@ def main_results(data, series):
         == read(ROOT / "paper/evidence" / (baseline + ".json"))["binary_sha256"][1],
         "baseline binary",
     )
+    if earlier in REVERSE_SERIES:
+        study.check_policies(**totals["policies"])
     prior = study.historical()
     main = {}
     for suite, folder in study.SUITES.items():
@@ -265,47 +268,102 @@ def verify_reuse(data, main, binary, series):
     return counts
 
 
-def verify_replays(data, base, folder, calls, binary):
+def verify_projection(evidence, forward, baseline_binary):
+    """Bind each timed query to its baseline goal, roots and context."""
+    from tools.benchmark.guard_study import DEFAULT_ROCQ_TIMEOUT_MS, summarize
+
+    data = read(evidence / "relations-projection.json")
+    check(data["baseline_binary_sha256"] == baseline_binary, "projection executor")
+    check(data["timeout_ms"] == DEFAULT_ROCQ_TIMEOUT_MS, "projection budget")
+    rows = data["batches"]
+    check(rows and data["summary"] == summarize(rows), "projection results")
+    check(
+        data["cohort_sha256"]
+        == study.digest([{k: v for k, v in r.items() if k != "runs"} for r in rows]),
+        "projection workload",
+    )
+    for batch in rows:
+        for idx, identity, roots in zip(
+            batch["indices"], batch["identities"], batch["roots"], strict=True
+        ):
+            key = (*batch["arm"], str(idx))
+            parent = forward[key]
+            check(
+                parent["before_identity"] == identity
+                and parent["kind"] == batch["kind"]
+                and parent["original_goal_sha256"] == batch["goal_sha256"]
+                and parent["roots"].split() == roots,
+                key,
+            )
+    return data["summary"]
+
+
+def verify_replays(data, base, folder, calls, binary, series):
     """Cross-check the controls against the released input ledgers."""
     from tools.benchmark.automation import summarize, timeout_targets
     from tools.benchmark.depth_study import cohort
     from tools.benchmark.word_controls import summary
 
     evidence = data / "paper/evidence"
-    diagnostics = read(evidence / "footprints-automation.json")
+    diagnostics = read(evidence / f"{series}-automation.json")
     check(diagnostics["binary_sha256"] == binary, "diagnostic executor")
     check(summarize(calls, diagnostics["arms"]) == diagnostics["summary"], "open arms")
     keys = ("suite", "task", "input", "arm", "index")
-    rev = evidence / "footprints-reverse.csv"
+    rev = evidence / f"{series}-reverse.csv"
     reverse = table(rev, *keys)
     counts = vc_transitions.summary(list(reverse.values()))
-    meta = read(evidence / "footprints.json")
+    meta = read(evidence / f"{series}.json")
     check(meta["reverse_vcs"] == {"csv_sha256": sha(rev), "counts": counts}, rev)
     check(
-        Counter(key[:4] for key in reverse if calls[key[:3]]["after_paired"] == "UNKNOWN")
+        Counter(
+            (*key[:4], row["kind"])
+            for key, row in reverse.items()
+            if calls[key[:3]]["after_paired"] == "UNKNOWN"
+        )
         == Counter({
-            tuple(r[k] for k in keys[:4]): sum(r["queries"].values())
+            (*(r[k] for k in keys[:4]), kind): count
             for r in diagnostics["arms"]
+            for kind, count in r["queries"].items()
         }),
-        "open queries by input and arm",
+        "open queries by input, arm and kind",
     )
-    forward = table(evidence / "footprints-vcs.csv", *keys)
+    forward = table(evidence / f"{series}-vcs.csv", *keys)
     check(
         {key: r["before_identity"] for key, r in reverse.items() if r["result"] == "UNKNOWN"}
         == {key: r["after_identity"] for key, r in forward.items() if r["result"] == "UNKNOWN"},
         "unchanged open queries",
     )
-    earlier_repeat = table(ROOT / "paper/evidence/instantiation-repeat.csv", *keys)
+    baseline = PREVIOUS[series]
+    previous = ROOT / "paper/evidence"
+    if baseline in REVERSE_SERIES:
+        # Last round's unresolved ledger must be precisely the cohort
+        # studied in the forward direction, including absent/changed VCs.
+        prior = table(previous / f"{baseline}-reverse.csv", *keys)
+        check(prior.keys() == forward.keys(), "baseline open query population")
+        for key, row in prior.items():
+            for field in ("before_identity", "original_goal_sha256", "before_local",
+                          "kind", "roots", "reason"):
+                check(row[field] == forward[key][field], (key, field))
+    retry_path = previous / f"{baseline}-repeat.csv"
+    earlier_repeat = (
+        table(retry_path, *keys)
+        if baseline not in REVERSE_SERIES or retry_path.exists() else {}
+    )
     recovered = 0
+    proofs = Counter()
     for key, row in reverse.items():
         check(calls[key[:3]]["after_" + key[3]] == "UNKNOWN", key)
+        if row["proof_sha256"]:
+            proofs[key[:4]] += 1
         if row["result"] == "ABSENT" and key in earlier_repeat:
             old = earlier_repeat[key]
             check(old["after_identity"] == row["before_identity"], key)
             check(old["result"] == "UNKNOWN", key)
             recovered += 1
+    for key, n in proofs.items():
+        check(n <= calls[key[:3]]["before_" + key[3] + "_kernel_vcs"], key)
     repeated = diagnostics.get("repeated", [])
-    if repeated:
+    if "repeated" in diagnostics:
         targets = timeout_targets(rev)
         for item in repeated:
             key = tuple(item[k] for k in keys)
@@ -316,7 +374,7 @@ def verify_replays(data, base, folder, calls, binary):
                 check(len(item["proof_sha256"]) == 64, key)
         check(not targets, "all reopened timeouts")
     selected = cohort()
-    depth = read(evidence / "footprints-depth.json")
+    depth = read(evidence / f"{series}-depth.json")
     check(depth["binary_sha256"] == binary and depth["factor"] > 1, "depth trial")
     check(depth["paired"] == Counter(r["paired"] for r in depth["inputs"]), "depth counts")
     timed = set()
@@ -336,7 +394,7 @@ def verify_replays(data, base, folder, calls, binary):
         if row["paired"] == "PASS":
             check(row["complete"] and row["inline"] == row["modular"] == "PASS", task)
     check(not selected and timed == {r["task"] for r in depth["inputs"]}, "depth inputs")
-    words = read(evidence / "footprints-words.json")
+    words = read(evidence / f"{series}-words.json")
     check(summary(words["inputs"]) == words["summary"], "proposal counts")
     checked = set()
     for row in words["inputs"]:
@@ -364,12 +422,26 @@ def verify_replays(data, base, folder, calls, binary):
             "entry_" + r["qcp_input_id"]: r
             for r in table(directory / "legacy.csv", "pair_id", "case_id").values()
         })
-    owned = read(evidence / "footprints-owned.json")
+    owned = read(evidence / f"{series}-owned.json")
+    prior_replays = {}
+    if baseline in REVERSE_SERIES:
+        prior_replays = unique(
+            read(previous / f"{baseline}-owned.json")["evidence"],
+            lambda r: (r["id"], r["arm"]),
+        )
     ids = set()
     for row in owned["evidence"]:
         uid, arm = row["id"], row["arm"]
         check((uid, arm) not in ids, "duplicate entry replay")
         ids.add((uid, arm))
+        if prior_view := prior_replays.get((uid, arm)):
+            for field in ("entry_proof_sha256", "replay_goal_sha256"):
+                check(row["before_" + field] == prior_view[field], (uid, field))
+            for field in ("source_sha256", "driver_sha256", "original_goal_sha256",
+                          "owned_cells", "frame_cells", "checks", "annotation_policy"):
+                check(row[field] == prior_view[field], (uid, field))
+        else:
+            check("before_replay_goal_sha256" not in row, (uid, "unlinked prior replay"))
         for tag, group in zip(("before", "after"), pairs):
             original = group[uid]
             for field in ("main_sha256", "entry_sha256"):
@@ -384,7 +456,26 @@ def verify_replays(data, base, folder, calls, binary):
             uid,
         )
     check(owned["verified"] == len(ids), "owned replay count")
+    projection = {}
+    if series == "relations":
+        projection["projection"] = verify_projection(
+            evidence, forward, meta["binary_sha256"][0]
+        )
+        from tools.benchmark import branch_queries
+
+        path = evidence / "relations-queries.csv"
+        report = read(path.with_suffix(".json"))
+        with path.open() as f:
+            summary_counts = branch_queries.summarize(csv.DictReader(f), calls)
+        check(
+            report["binary_sha256"] == meta["binary_sha256"]
+            and report["csv_sha256"] == sha(path)
+            and report["summary"] == summary_counts,
+            "native branch counts",
+        )
+        projection["branch_queries"] = summary_counts["all"]
     return {
+        **projection,
         "recovered_from_prior_repeat": recovered,
         "currently_open_vcs": counts,
         "reopened_repeat": Counter(item["result"] for item in repeated),
@@ -411,8 +502,8 @@ def main():
     ablations = verify_reuse(data, calls, binary, series)
     links = verify_fe(base, folder, calls, totals["binary_sha256"])
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
-    if series == "footprints":
-        results.update(verify_replays(data, base, folder, calls, binary))
+    if series in REVERSE_SERIES:
+        results.update(verify_replays(data, base, folder, calls, binary, series))
     if stage:
         loader = read(data / "paper/evidence" / f"{series}-definitions.json")
         check(loader["binary_sha256"] == binary, "definition replay executor")

@@ -165,7 +165,7 @@ def continuation(source, case):
     )
 
 
-def receipt(key, attempt, orig, owned, previous):
+def receipt(key, attempt, orig, owned):
     """Match the entry theorem and its cells to the original immutable goal."""
     proof = attempt["proof"]
     program = proof["proof_program"]
@@ -182,8 +182,7 @@ def receipt(key, attempt, orig, owned, previous):
         and f"unfold {pre['goal']} in {pre['goal']} in required_at state r" in program
         and proof["proof_program_sha256"] == sha256(program.encode()).hexdigest()
         and proof["manifest_sha256"] == sha(Path(orig["vc"]["manifest"]))
-        and proof["goal_sha256"] == goal
-        and all(c["vc"]["immutable_sha256"]["goal"] == goal for c in previous),
+        and proof["goal_sha256"] == goal,
         f"{key} original Require receipt",
     )
     return proof["proof_program_sha256"], goal
@@ -244,14 +243,17 @@ def obligations(key, attempt, orig, strategy, new, goal):
     return fresh
 
 
-def verify(before, after, key, arm):
-    hashes, entry, old, baseline, previous = capture(before, key, arm)
-    updated, current, new, report, pair = capture(after, key, arm)
-    check(updated == hashes and current == entry, f"{key} changed driver or entry")
-    check(report["vc_policy"] == baseline["vc_policy"], f"{key} changed VC policy")
-    original_run = index(read(Path(baseline["native_report"]))["results"])[key]
+def replayed(case):
+    attempts = (case.get("entry_match") or {}).get("attempts", [])
+    matched = any(m.get("kind") == "owned-heap-replay" for m in attempts)
+    projected = Path(case.get("generated_source") or "").parent.name == "owned"
+    check(matched == projected, (case["id"], "missing replay evidence"))
+    return matched
+
+
+def verify_run(key, arm, entry, new, report, orig):
+    """Check one replay against its own native report, independent of version."""
     (attempt,) = new["entry_match"]["attempts"]
-    orig = index(read(Path(report["native_report"]))["results"])[key]
     path = Path(attempt["strategy_manifest"])
     strategy = index(read(path.parents[3] / "report.json")["results"])[key]
     check(
@@ -272,7 +274,7 @@ def verify(before, after, key, arm):
     owned = Memory.from_binding(full.bits, attempt["owned_cells"])
     frame = full.caller_frame(owned.snapshot())
     check(frame is not None and frame == attempt["caller_frame"], f"{key} caller frame")
-    for case in (old, original_run, orig, strategy, new):
+    for case in (orig, strategy, new):
         search = case["memory_search"]
         check(
             case["execution_strategy"] == arm
@@ -284,25 +286,79 @@ def verify(before, after, key, arm):
             and search.get("caller_frame", []) == frame,
             f"{key} changed entry, call resources or annotations",
         )
-    old_src, src, guarded, replay = [
-        native(c, owned, owned if c is new else full)
-        for c in (original_run, orig, strategy, new)
+    src, guarded, replay = [
+        native(c, owned, owned if c is new else full) for c in (orig, strategy, new)
     ]
     check(
-        old_src.replace(
-            str(Path(baseline["report"]).parents[1]),
-            str(Path(report["report"]).parents[1]),
-        )
-        == src
-        and guarded.startswith(src)
+        guarded.startswith(src)
         and re.fullmatch(
             r'(?:\s*/\*@ include strategies "[^"]+" \*/\s*)*', guarded[len(src) :]
         )
         and continuation(guarded, strategy) == continuation(replay, new),
         f"{key} changed program outside Require",
     )
-    program_hash, goal = receipt(key, attempt, orig, owned, (old, original_run))
+    program_hash, goal = receipt(key, attempt, orig, owned)
     fresh = obligations(key, attempt, orig, strategy, new, goal)
+    return (
+        src,
+        full,
+        owned,
+        {
+            "owned_cells": len(owned.cells),
+            "frame_cells": len(frame),
+            "transfers": len(new["resource_transfers"]),
+            "annotation_policy": new["annotation_policy"],
+            "checks": [k for k in FLAGS if new[k]],
+            "entry_proof_sha256": program_hash,
+            "original_goal_sha256": goal,
+            "replay_goal_sha256": fresh,
+            "original_open_roots": len(attempt["original_roots"]),
+            "replay_vcs": len(new["vc_results"]),
+        },
+    )
+
+
+def verify(before, after, key, arm):
+    hashes, entry, old, baseline, previous = capture(before, key, arm)
+    updated, current, new, report, pair = capture(after, key, arm)
+    check(updated == hashes and current == entry, f"{key} changed driver or entry")
+    check(report["vc_policy"] == baseline["vc_policy"], f"{key} changed VC policy")
+    original_run = index(read(Path(baseline["native_report"]))["results"])[key]
+    orig = index(read(Path(report["native_report"]))["results"])[key]
+    src, full, owned, evidence = verify_run(key, arm, entry, new, report, orig)
+    if replayed(old):
+        old_src, _, previous_owned, prior = verify_run(
+            key, arm, entry, old, baseline, original_run
+        )
+        check(previous_owned.snapshot() == owned.snapshot(), (key, "changed footprint"))
+        for field in ("entry_proof_sha256", "replay_goal_sha256"):
+            evidence["before_" + field] = prior[field]
+    else:
+        old_src = native(original_run, owned, full)
+        check(
+            old["vc"]["immutable_sha256"]["goal"] == evidence["original_goal_sha256"],
+            (key, "baseline goal"),
+        )
+    for case in (old, original_run):
+        search = case["memory_search"]
+        check(
+            all(case[k] == orig[k] for k in POLICY + ENTRY)
+            and search["fixed"]
+            and search["plan"] == orig["memory_search"]["plan"]
+            and search.get("caller_frame", [])
+            == orig["memory_search"].get("caller_frame", []),
+            f"{key} changed baseline entry, call resources or annotations",
+        )
+    check(
+        old_src.replace(
+            str(Path(baseline["report"]).parents[1]),
+            str(Path(report["report"]).parents[1]),
+        )
+        == src
+        and original_run["vc"]["immutable_sha256"]["goal"]
+        == evidence["original_goal_sha256"],
+        (key, "changed original source or VC"),
+    )
     return {
         "id": key,
         "arm": arm,
@@ -311,16 +367,7 @@ def verify(before, after, key, arm):
         "paired_before": previous["status"],
         "paired_after": pair["status"],
         **hashes,
-        "owned_cells": len(owned.cells),
-        "frame_cells": len(frame),
-        "transfers": len(new["resource_transfers"]),
-        "annotation_policy": new["annotation_policy"],
-        "checks": [k for k in FLAGS if new[k]],
-        "entry_proof_sha256": program_hash,
-        "original_goal_sha256": goal,
-        "replay_goal_sha256": fresh,
-        "original_open_roots": len(attempt["original_roots"]),
-        "replay_vcs": len(new["vc_results"]),
+        **evidence,
     }
 
 
@@ -338,13 +385,7 @@ def audit(baseline, latest):
                 if "owned_replay" in case:
                     check(case["owned_replay"]["status"] == "INCONCLUSIVE", key)
                     unresolved[arm] += 1
-                matches = (case.get("entry_match") or {}).get("attempts", [])
-                matched = any(m.get("kind") == "owned-heap-replay" for m in matches)
-                projected = (
-                    Path(case.get("generated_source") or "").parent.name == "owned"
-                )
-                check(matched == projected, f"{key} missing replay evidence")
-                if matched:
+                if replayed(case):
                     rows.append(verify(old[task], folder, key, arm))
     return {
         "trials": len(new),

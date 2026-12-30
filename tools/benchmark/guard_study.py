@@ -1,0 +1,165 @@
+"""Isolate branch projection on every applicable, previously open batch.
+
+Use the archived executor goals and their own inputs in both arms of the
+experiment. Only the generator of shared exclusions is switched off. Each
+measurement starts with empty compiled dependency caches. No proof attempt
+is carried over, even when the same batch recurs in the second order.
+"""
+
+import argparse
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from time import monotonic
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from spectest import auto_path_guards, coq_objects
+from spectest.auto_decide import _proof_units, _use_post_views, prove_original_batch
+from spectest.auto_root_witnesses import root_bodies
+from spectest.auto_route import DEFAULT_ROCQ_TIMEOUT_MS
+from spectest.auto_vc import path_record
+from tools.benchmark.effect_study import check, digest, read, sha
+from tools.benchmark.vc_transitions import cases, inventory, records
+
+ORDER = (False, True, True, False)
+
+
+def eligible(folder):
+    """Reassemble same-kind batches from earlier unresolved parent queries."""
+    ledger = inventory(records(folder))
+    for key, _, case in cases(folder):
+        groups = defaultdict(list)
+        queries, indices = [], []
+        for d in case.get("auto_route", {}).get("results", []):
+            idx = d["vc_index"]
+            if (*key, idx) not in ledger:
+                continue
+            source = case["vc_results"][idx]
+            path = Path(d["artifact"])
+            check(sha(path) == d["sha256"], path)
+            query = read(path)["input"]
+            check(query == path_record(case["target_layout"], query["vc"]), path)
+            groups[query["check_mode"], source["kind"]].append(len(queries))
+            queries.append(query)
+            indices.append(idx)
+        for (mode, kind), group in groups.items():
+            if kind not in ("return", "partial_solve"):
+                continue
+            for unit, names, _ in _proof_units(queries, [group], DEFAULT_ROCQ_TIMEOUT_MS):
+                if len(names) < 2:
+                    continue
+                raw = Path(case["vc"]["files"]["goal"]).read_bytes()
+                if not _use_post_views(case, raw, is_return=True):
+                    continue
+                source, uses = auto_path_guards.projections(root_bodies(raw, names))
+                if not uses:
+                    continue
+                subset = [queries[i] for i in unit]
+                ids = [indices[i] for i in unit]
+                yield case, subset, {
+                    "arm": list(key), "mode": mode, "kind": kind,
+                    "goal_sha256": case["vc"]["immutable_sha256"]["goal"],
+                    "indices": ids,
+                    "identities": [ledger[(*key, i)]["identity"] for i in ids],
+                    "roots": [q["vc"]["proof_roots"] for q in subset],
+                    "proposals": source.count("Definition projected_"),
+                    "uses": sum(s.count("exact (projected_") for s in uses.values()),
+                    "affected": len(uses),
+                }
+
+
+def run(case, queries, enabled):
+    fn = auto_path_guards.projections if enabled else lambda bodies: ("", {})
+    notes = [{} for _ in queries]
+    token = coq_objects.enabled.set(False)
+    try:
+        with patch.object(auto_path_guards, "projections", fn):
+            start = monotonic()
+            answers = prove_original_batch(
+                case, queries, DEFAULT_ROCQ_TIMEOUT_MS, diagnostics=notes
+            )
+            elapsed = monotonic() - start
+    finally:
+        coq_objects.enabled.reset(token)
+    checked = []
+    programs = set()
+    for i, (q, result) in enumerate(zip(queries, answers, strict=True)):
+        if result is None:
+            continue
+        check(
+            result["certificate"] == "KERNEL_CHECKED" and result["status"] == "VALID"
+            and result["proof_roots"] == q["vc"]["proof_roots"]
+            and result["goal_sha256"] == case["vc"]["immutable_sha256"]["goal"]
+            and ("Definition projected_0 :=" in result["proof_program"]) == enabled,
+            "unexpected proof receipt",
+        )
+        checked.append(i)
+        programs.add(result["proof_program_sha256"])
+    return {
+        "enabled": enabled, "seconds": round(elapsed, 6), "checked": checked,
+        "programs": sorted(programs), "open": dict(Counter(
+            n["reason"] for n, a in zip(notes, answers, strict=True) if a is None
+        )),
+    }
+
+
+def summarize(rows):
+    totals = Counter()
+    ids = set()
+    for entry in rows:
+        n = len(entry["indices"])
+        check(len(entry["roots"]) == n == len(entry["identities"]), "query list")
+        roots = {r for group in entry["roots"] for r in group}
+        check(0 < entry["affected"] <= len(roots), "root list")
+        check(2 * entry["proposals"] <= entry["uses"], "repeated guard")
+        for idx in entry["indices"]:
+            key = (*entry["arm"], idx)
+            check(key not in ids, "duplicate VC")
+            ids.add(key)
+        check(tuple(s["enabled"] for s in entry["runs"]) == ORDER, "run order")
+        totals.update(batches=1, queries=n, roots=len(roots), proposals=entry["proposals"],
+                      uses=entry["uses"], affected=entry["affected"])
+        for s in entry["runs"]:
+            check(s["checked"] == sorted(set(s["checked"])), "duplicate result")
+            check(set(s["checked"]) <= set(range(n)), "foreign query")
+            check(len(s["checked"]) + sum(s["open"].values()) == n, "missing query")
+            check(len(s["programs"]) == int(bool(s["checked"])), "proof programs")
+            check(all(len(d) == 64 for d in s["programs"]), "proof digest")
+        for name, (first, second) in (("off", (0, 3)), ("on", (1, 2))):
+            a, b = (entry["runs"][i] for i in (first, second))
+            totals[name + "_both"] += len(set(a["checked"]) & set(b["checked"]))
+            totals[name + "_either"] += len(set(a["checked"]) | set(b["checked"]))
+            totals[name + "_seconds"] += (a["seconds"] + b["seconds"]) / 2
+    return dict(totals)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("before", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    rows = []
+    for case, queries, row in eligible(args.before):
+        print(row["arm"], row["kind"], len(queries), flush=True)
+        row["runs"] = []
+        for enabled in ORDER:
+            sample = run(case, queries, enabled)
+            row["runs"].append(sample)
+            print(enabled, sample["seconds"], len(sample["checked"]), sample["open"], flush=True)
+        rows.append(row)
+    check(rows, "no applicable batches")
+    data = {
+        "baseline_binary_sha256": read(args.before / "run.json")["binary_sha256"],
+        "timeout_ms": DEFAULT_ROCQ_TIMEOUT_MS,
+        "cohort_sha256": digest([{k: v for k, v in r.items() if k != "runs"} for r in rows]),
+        "summary": summarize(rows), "batches": rows,
+    }
+    args.output.parent.mkdir(exist_ok=True, parents=True)
+    args.output.write_text(json.dumps(data, indent=2) + "\n")
+    print(data["summary"])
+
+
+if __name__ == "__main__":
+    main()
