@@ -112,6 +112,7 @@ def export_program_preflight(
         case, _ = propose(
             source, _extern_logic_signatures(signature_source), function,
             case, config.architecture_bits,
+            logic_context=(signature_source, source_path, config),
         )
     except NoInstance as exc:
         raise JobError(f"no concrete candidate for preflight: {exc}") from exc

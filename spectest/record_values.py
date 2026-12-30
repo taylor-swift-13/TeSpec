@@ -78,7 +78,14 @@ def leaves(layout, record_id):
 
 def projections(layout, params, arguments, memory):
     """Only a store at the declared offset and type can suggest a binding."""
-    result = {}
+    # A named global field in the captured input has the same projection
+    # semantics as a by-value field. Never let it shadow a C parameter.
+    result = {
+        path: (addr, memory.cells[addr][1])
+        for addr, path in memory.lvalues.items()
+        if path.split(".", 1)[0] not in params
+        and addr in memory.cells and type(memory.cells[addr][1]) is int
+    }
     if not layout or layout.get("architecture_bits") != memory.bits:
         return result
     for name, p in params.items():

@@ -109,6 +109,9 @@ class Memory:
     fixed: bool = False
     # Hints for an inner existential in Require. These do not enter With.
     local_witnesses: tuple = ()
+    # Additional logical views are tried only after rejection of the first
+    # proposal. Each view refers to the same captured C cells.
+    alternate_views: list = field(default_factory=list)
 
     @classmethod
     def from_binding(cls, bits, cells):
@@ -671,6 +674,19 @@ def _list_header(mem, base, desc, structs, seq, types, sizes, generated, shape):
         return False
     if mem.fixed:
         head = mem.read(base + links[0]["offset"], "void*")
+        # A second endpoint can denote the last element or the first
+        # excluded address. Preserve both interpretations until Require.
+        if len(links) == 2:
+            try:
+                stop = mem.read(base + links[1]["offset"], "void*")
+                if stop:
+                    view = Memory(mem.bits, cells=mem.cells, fixed=True)
+                    _record_views(
+                        view, head, node, None, seq, "Z", None, generated, stop=stop
+                    )
+                    mem.alternate_views.append((view.bindings, view.sources))
+            except (Unrepresentable, KeyError):
+                pass
         _record_views(mem, head, node, None, seq, "Z", None, generated)
         return True
     count = sizes[tail] + int(bool(cons))

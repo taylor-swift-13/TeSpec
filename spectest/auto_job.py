@@ -112,7 +112,21 @@ def _entry_scope(case, audit):
     precedence here. Separate explicit imports give a proposed ordering.
     The actual reference still has to be confirmed by the compiled VC.
     """
-    if case.get("generated_inputs") != [] or not case.get("memory_search", {}).get("fixed"):
+    # Inferred With values specialize Require on an observed C entry. They
+    # still need a proof, but do not change the meaning of its imports.
+    # Never infer scope for sampled C arguments or generated type parameters.
+    generated = case.get("generated_inputs")
+    if (
+        case.get("memory_search", {}).get("fixed") is not True
+        or not isinstance(generated, list)
+        or any(
+            not isinstance(name, str)
+            or name not in case.get("bindings", {})
+            or name in case.get("arguments", {})
+            or name in case.get("type_bindings", {})
+            for name in generated
+        )
+    ):
         return {}
     source = frozen_bytes(case["generated_source"], case["generated_source_sha256"]).decode()
     groups = [

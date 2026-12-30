@@ -957,6 +957,23 @@ def _admit(original, pending, timeout_ms):
                     candidate[0], folder / f"candidate-{index}", candidate=candidate
                 )
             )
+            # A different logical view of a recorded input may already
+            # satisfy the native entry checker. Commit that view even if
+            # the resulting execution fails or still has open obligations.
+            if index and memory.fixed and case.get("precondition_result") == "SAT":
+                require(
+                    case.get("status") != "ERROR"
+                    and case["instance"]["entry_branch"]
+                    and memory.matches(case["instance"]["initial_memory"])
+                    and initial[2].cells == memory.cells
+                    and all(case[k] == original[k] for k in (
+                        "arguments", "type_bindings", "spec", "target_layout"
+                    ))
+                    and case.get("externals") == original.get("externals"),
+                    "changed_entry_context",
+                )
+                attempt["reason"] = "native_exact_bound_heap"
+                return {**case, "entry_match": {"status": "MATCHED", "attempts": attempts}}
             require(_eligible(case), "not_an_unresolved_entry")
             attempt.update(_check(case, memory, deadline))
             # The first established Require commits the input. Never select

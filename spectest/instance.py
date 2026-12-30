@@ -143,6 +143,79 @@ def _structured_value(ty, signatures, dimensions=()):
     return build(ty, dimensions, (), 1)
 
 
+def _constant_function(ty, env):
+    """Propose a closed lambda for a transparent, monomorphic function type."""
+    from .auto_definitions import ID
+
+    if ty not in env.function_sorts or ty not in env.exported:
+        return None
+    pattern = re.compile(rf"Definition {re.escape(ty)}\s*:\s*(?:Set|Type)\s*:=\s*(.+)")
+    signatures = [m[1] for cmd in env.commands if (m := pattern.fullmatch(cmd))]
+    if len(signatures) != 1:
+        return None
+    *domains, result = (s.strip() for s in signatures[0].split("->"))
+    visible = {"Z"} | (env.types.keys() & env.exported)
+
+    def sort(name):
+        return env.aliases.get(name, name) if name in env.exported else name
+
+    args = [sort(name) for name in domains]
+    if not args or any(name not in visible for name in args):
+        return None
+    # A single nullary constructor gives a canonical *proposal*, not a
+    # uniqueness claim. The original Require still has to admit this function.
+    if m := re.fullmatch(rf"(option|list) ({ID})", result):
+        item = sort(m[2])
+        if item not in visible:
+            return None
+        ctor = {"option": "None", "list": "nil"}[m[1]]
+        body = f"@{ctor} {item}"
+    else:
+        tags = env.types.get(sort(result), {})
+        roots = [tag for tag, fields in tags.items() if not fields]
+        if len(roots) != 1 or roots[0] not in env.exported:
+            return None
+        body = roots[0]
+    term = "".join(f"fun _ : {arg} => " for arg in args) + body
+    return {"type": ty, "rocq": f"({term})"}
+
+
+def _function_candidates(unresolved, context):
+    """Read only exported sort signatures. No theorem or equation is assumed."""
+    from .auto_definitions import ID
+    from .contract_inductive import Environment
+    from .core import _source_coq_imports, qcp_annotations
+    from .heap_encoding import Unsupported
+    from .predicate_imports import _export_index, _normalized_commands, _provider
+
+    signatures, path, config = context
+    modules = _source_coq_imports(
+        "\n".join(c[0] for c in qcp_annotations(signatures, include_line=True))
+    )
+    env = Environment()
+    try:
+        for module in modules:
+            if module.startswith("Coq."):
+                continue
+            provider = _provider(module, path, config)
+            if not provider or not provider[1]:
+                return {}
+            raw = provider[1].read_bytes()
+            exports, _ = _export_index(raw)
+            for cmd in _normalized_commands(raw):
+                head = re.match(rf"(?:Definition|Inductive) ({ID})\s*(?::\s*(?:Set|Type)\s*)?:=", cmd)
+                if head and head[1] in exports:
+                    env.declare(cmd, ())
+                    env.commands.append(cmd)
+            env.exported.update(env.names)
+    except (Unsupported, JobError, OSError, UnicodeError):
+        return {}
+    return {
+        name: value for name, ty in unresolved.items()
+        if (value := _constant_function(ty, env)) is not None
+    }
+
+
 def propose(
     source,
     signatures,
@@ -155,6 +228,7 @@ def propose(
     sample=None,
     partial=False,
     singleton=False,
+    logic_context=None,
 ):
     from .core import (
         _c_parameters,
@@ -594,10 +668,17 @@ def propose(
     if trace is not None:
         trace["memory"] = heap
     bindings = {}
+    functions = None
     for k in info.values:
         try:
             bindings[k] = heap.bindings[k] if k in heap.bindings else value(k)
         except NoInstance:
+            if case.memory is not None and logic_context is not None and k in generated:
+                if functions is None:
+                    functions = _function_candidates(info.values, logic_context)
+                if k in functions:
+                    bindings[k] = functions[k]
+                    continue
             if not partial or trace is None:
                 raise
             trace.setdefault("unresolved", []).append(k)

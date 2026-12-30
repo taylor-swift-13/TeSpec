@@ -203,6 +203,33 @@ def project_entry(
     return result, entry
 
 
+def _fixed_alternatives(bound, generated, memory, require):
+    """Vary only inferred logical values. Never resample the recorded call."""
+    if not memory or not memory.fixed:
+        return
+    eligible = (
+        set(generated) & bound.values.keys() & set(re.findall(r"\b\w+\b", require))
+    ) - bound.arguments.keys() - bound.types.keys()
+    for values, sources in memory.alternate_views:
+        if not values.keys() <= eligible:
+            continue
+        updated = replace(bound, values={**bound.values, **values})
+        if updated != bound:
+            view = replace(memory, bindings={**memory.bindings, **values},
+                           sources={**memory.sources, **sources}, alternate_views=[])
+            yield updated, generated, view
+    # A single scalar that no typed read determines may denote a cell
+    # value hidden behind a predicate. Try a small observed domain only.
+    missing = [k for k in eligible - memory.bindings.keys() if type(bound.values[k]) is int]
+    if len(missing) != 1:
+        return
+    name, = missing
+    domain = {v for _, v in memory.cells.values() if type(v) is int}
+    if len(domain) <= 4:
+        for value in sorted(domain - {bound.values[name]}):
+            yield replace(bound, values={**bound.values, name: value}), generated, memory
+
+
 def search(
     source,
     signature_source,
@@ -278,19 +305,25 @@ def search(
                     trace=trace,
                     sample=sample,
                     partial=True,
+                    logic_context=(signature_source, path, config),
                 )
             except NoInstance as exc:
                 failure = exc
                 break
             mem = trace.get("memory")
             if initial.memory is not None:
-                # A recorded entry leaves no C input to sample. Submit the
-                # inferred With values to the ordinary checked execution once.
+                # Each logical candidate keeps the same concrete input. Only
+                # a proved Require can authorize the corresponding execution.
                 if trace.get("unresolved"):
                     raise NoInstance(
                         "unresolved logical inputs: " + ", ".join(trace["unresolved"])
                     )
                 info["plan"] = mem.receipt()
+                if alternatives is not None:
+                    start, end = core._require_span(spec.body)
+                    alternatives.extend(
+                        _fixed_alternatives(bound, generated, mem, spec.body[start:end])
+                    )
                 return bound, generated, mem
             key = json.dumps(
                 [
