@@ -10,7 +10,7 @@ from statistics import median
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.benchmark import effect_reuse, vc_transitions
+from tools.benchmark import definition_reuse, effect_reuse, vc_transitions
 from tools.benchmark import effect_study as study
 from tools.benchmark import effects_comparison as comparison
 from tools.benchmark import effects_coverage as coverage
@@ -275,6 +275,17 @@ def main():
     links = verify_fe(base, folder, calls, totals["binary_sha256"])
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
     if stage:
+        loader = read(data / "paper/evidence/instantiation-definitions.json")
+        check(loader["binary_sha256"] == binary, "definition replay executor")
+        check(
+            loader["requests"] == sum(loader["samples"][0]["loads"].values()),
+            "definition replay count",
+        )
+        check(
+            loader["summary"] == definition_reuse.summarize(loader["samples"]),
+            "definition replay equivalence",
+        )
+        ablations["definition_loads"] = loader["requests"]
         evidence = data / "paper/evidence/instantiation-vcs.csv"
         with evidence.open() as f:
             rows = list(csv.DictReader(f))
