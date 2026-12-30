@@ -1,61 +1,61 @@
 \subsection{From a proposed call to a verdict}
 \input{effect-counts}
 
-Table~\ref{tab:results} reports both stages of the experiment. On
-the 169 previously blocked inputs, the search reaches a candidate
-client return on 158. Two candidates still depend on open guards.
-This leaves 156 executions with justified external outcomes. Of
-these, 32 have open inline proofs. The modular check leaves another
-ten open among the successful inline tests, six at entry and four
-in the proof. Thus 114 inputs pass both checks. Only 11 of the
-original 169 still stop at a symbolic external result.
+\paragraph{Does a declaration still stop the test?}
+On the 169 previously blocked inputs, Full reaches a candidate
+return on 166 (Table~\ref{tab:results}). Four candidates have open
+guards. This leaves 162 executions with justified external outcomes.
+Of these, 35 have open inline proofs. Among the 127 successful
+path tests, the modular check leaves six open at entry and five
+in the proof. Thus 116 inputs pass both checks. On three inputs
+the search still cannot construct the external result.
 
-The distinction between a call and a test matters here. The 169
-inputs generate 372 proposed effects. Of these, 311 use local
-reduction, 43 reuse an unchanged resource, three require a separate
-entry proof and 15 generate a postcondition guard. Several calls can
-contribute to the same return. Counting each discharged obligation
-as a successful test would favor clients with more calls.
+The 169 inputs generate 428 proposed effects. Of these, 322 close
+by reduction, 43 retain a proof of an unchanged resource, three
+retain a separate entry obligation, and 44 require a pure
+postcondition proof. The remaining 16 need both the resource and
+postcondition proofs. A single test may depend on several such
+pairs of obligations. Counting each successful call as a verdict
+would favor clients with more calls.
 
-On the complete task corpus, 126 joint successes persist and 114
-arrive from the external subset. The fraction of calls with a
-joint verdict rises from 34.3\% to 65.4\%. The number of problems
-for which every supplied input receives a verdict rises from 46
-to 86 out of 147. Both versions complete the same 128 baseline
-executions with identical return values and final memories.
-The repeated baseline encounters two additional symbolic calls
-outside the fixed subset. Both remain unresolved.
+\paragraph{Which clients benefit?}
+Across all 367 FormalEval inputs, joint successes rise from 126
+to 240 to 243. The number of tasks with a verdict on every supplied
+input rises from 46 to 86 and then stays at 86. All three additional
+successes in the last comparison come from a single character-search
+client (Section~\ref{sec:cn}). The fourth input for that client now
+passes the path check but leaves a modular obligation open. In three
+other inputs a witness for an external relation yields an execution
+and leaves a client VC open. Full reproduces all 284 previously
+completed returns and final heaps.
 
-\paragraph{What limits further coverage?}
-Among the 127 open task inputs, the first reported obstacle is
-entry or binding on 54, proof on 39, a symbolic external call on
-13, the unfolding bound on 12 and another incomplete execution
-on nine. We reran the 12 bound hits with a limit of 2,048 and
-the original time budget. Four pass both checks. The other eight
-reach the native timeout. We retain the original 12 in the table.
-A stronger relation proof can turn an existing execution into
-evidence. A more permissive loop bound also incurs the cost of
-constructing the additional path conditions.
+Of the 124 remaining open inputs, 48 have a checked exit. On 36
+of these the inline proof remains open, on seven the modular entry
+is unresolved, and on five a modular proof is missing. Of the 76
+without an exit, 46 stop while binding inputs or matching a
+precondition, 12 reach the unfolding limit, five need an external
+result, four lack a proof of their chosen result, and nine have
+another incomplete execution.
 
 \paragraph{Stability on the verifier examples}
-For the 394 drivers, joint verdicts increase from 291 to 292.
-All four inputs with unidentified callbacks remain open. All
-347 common completed executions agree on the observed outcomes.
-The sole new joint success had previously timed out. Two inline
-successes become open in the main run, with the modular proof
-open in both versions. We repeated all three comparisons using a
-single worker. Both versions then passed all three inline tests
-and the same one modular test. The change of one joint verdict
-on this corpus is within the variation we observed under reruns.
+Joint verdicts rise from 291 to 292 and then stay fixed.
+The change of one verdict between Base and Effects disappeared
+when we repeated the affected comparisons with one worker.
+Full reaches three additional returns, each with a residual proof
+obligation. Every joint outcome agrees with Effects, including all
+seven refutations. Of the 348 common completed executions, 346 have
+identical observations. In the other two the return is unchanged
+and the final memory now includes the caller's original record,
+whose parameter copy went out of scope. Fifty-nine open examples
+have a checked exit. Forty-six of these require an inline proof.
 
 \paragraph{End-to-end cost}
-Elapsed time for both corpora, including driver capture, rises
-from 2,033 to 2,284 seconds. The two runs overlapped on one host.
-Summing time per checking job, the verifier examples take 2,918
-and 2,671 seconds respectively. The tasks take 3,070 and 4,052
-seconds. On the tasks the number of VC decisions recorded with
-kernel evidence rises from 661 to 979. The aggregate cost per
-task input receiving a verdict, charging open tests to the same
-budget, falls from 24.4 to 16.9 job seconds. This ratio measures
-the cost of obtaining the set of verdicts. We isolate the cost of
-rechecking fixed goals below.
+Wall time across both corpora, including capture, is 2,033,
+2,284 and 2,139 seconds respectively. Runs share a host with other
+experiments. From Effects to Full, summed checking time across jobs
+falls from 2,671 to 2,404 seconds on the verifier examples and
+from 4,052 to 3,895 seconds on FormalEval. On FormalEval, VC decisions
+with kernel evidence rise from 661 in Base to 979 in Effects and
+1,070 in Full. Dividing total job time by joint verdicts, charging
+open inputs to the same budget, gives 24.4, 16.9 and 16.0 seconds
+respectively. We isolate the effect of dependency sharing below.

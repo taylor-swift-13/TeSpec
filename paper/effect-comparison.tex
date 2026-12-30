@@ -89,27 +89,52 @@ signed overflow. Clang's static analyzer reports an uninitialized
 read in the fourth, which occurs three times in the comparison.
 
 \paragraph{Removing the selection on execution}
-We also run \sys{} on all 1,505 eligible pairs, including those
-outside the operational coverage of the original CN configuration.
-The pairs contain 1,493 distinct QCP calls. Counting by pair,
-\sys{} yields 767 successes, 390 failures, 223 open checks, 96
-errors and 29 safety diagnostics. The original CN configuration
-has 1,126 instrumentation failures and seven link failures in
-addition to the 372 executions. A separate port of the CN
-annotations to the installed checker gives 1,093 successes and
-412 failures. The port and \sys{} agree on every one of their
-1,157 common contract verdicts. The port therefore gives wider
-coverage here. On the 1,033 pairs with matching C, \sys{} gives
-976 verdicts, 28 open checks and 29 safety diagnostics.
+The full comparison covers all 1,505 reviewed pairs. These use
+1,493 distinct QCP invocations. The original CN configuration stops
+at instrumentation on 1,126 pairs and at linking on seven. A port
+of the annotations to the installed CN checker gives 1,093 successes
+and 412 failures. Of these, \sys{} gives a contract verdict on
+1,442 pairs. The two agree on all 1,442. The remaining 63 split
+into 34 open tests and 29 safety diagnostics. For the latter,
+the port reports seven successes and 22 failures.
 
-The largest gap is at the boundary of the C driver. Of 223 open
-checks, 198 stop at entry. In 141 cases the binding must recover
-projections of a structure passed by value. A second issue concerns
-addresses. In 66 of the errors, renaming internal objects suffices
-to align the two observed heaps. Identifying such heaps would
-require a proof that all relevant observations respect the renaming.
-A C expression that converts an address to an integer may violate
-this premise. We retain those errors.
+\begin{table}[t]
+\caption{All reviewed CN--QCP pairs. The two QCP configurations
+use identical C drivers. The second also binds values from typed
+projections, matches exposed cells in stages, and tries alternative
+outcomes. Faults are separate from contract verdicts.}
+\label{tab:all-pairs}
+\centering\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Inputs & QCP configuration & Pass & Fail & Fault & Error & Open \\
+\midrule
+All 1,505 & Effects & 767 & 390 & 29 & 96 & 223 \\
+ & Full & 1,052 & 390 & 29 & 0 & 34 \\
+Matching C, 1,033 & Effects & 586 & 390 & 29 & 0 & 28 \\
+ & Full & 607 & 390 & 29 & 0 & 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:all-pairs} shows where the gains occur.
+The second configuration retains every earlier contract verdict.
+Of the 285 additional successes, 150 come from one group of
+functions that pass records by value. Their drivers register the
+source object. The second capture also records the distinct parameter
+copy. Of these tests, 141 formerly lacked a binding and nine had
+inconsistent observations. On the other 1,355 pairs the argument
+and memory snapshots agree byte for byte across configurations.
+They contribute 135 new verdicts across seven groups. Overall,
+the number of groups with a verdict on every call rises from 29
+to 33 out of 44. With two workers, elapsed time for the distinct
+QCP invocations rises from 951 to 1,192 seconds.
+
+On matching C, all seven open cases stop at the proof of the entry
+entailment. In the full population, ten open checks stop at entry,
+six during a nested precondition match, ten while choosing an
+external outcome, and eight at a client proof. Six of those eight
+already have a successful path test.
 
 \paragraph{What changes with a proposition-valued contract?}
 An executable check can obtain a pointer or a permutation by running
@@ -129,7 +154,12 @@ On the three tests of the sequence client,
 the original CN instrumentation produces C that fails to compile.
 With the generated C repaired, the linker reports the missing
 reordering operation. The QCP proof on the five-element inputs
-uses its mathematical specification. In the other direction, the
-supplementary CN configuration completes all four character-search
-tests with the library available. All four inline QCP executions
-remain open at the pointer choice.
+uses its mathematical specification. The character-search client
+illustrates a different tradeoff. Fulminate's supplementary
+configuration checks all four inputs with the library available.
+Effects stops on all four at the choice of a pointer. Full tries
+null and pointers into the observed footprint, then checks the
+selected disjunct and its membership condition. All four inline
+tests pass. Three modular proofs close. The client only tests
+nullness, so a proof that the pointer denotes the first occurrence
+would establish a property the client never uses.

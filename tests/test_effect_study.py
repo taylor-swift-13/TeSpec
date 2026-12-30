@@ -109,6 +109,32 @@ class EffectStudyTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 pair(dict(captured, **{key: "changed"}), driver_pairing=True)
 
+    def test_missing_layout_can_be_filled_but_not_replaced(self):
+        def compare(old, new, result):
+            frozen = {
+                "entry_sha256": "entry",
+                "bind_sha256": "bind",
+                "main_sha256": "main",
+            }
+            before = {
+                0: (
+                    dict(frozen, inline_layout_sha256=old),
+                    {"complete": False, "inline": result},
+                )
+            }
+            after = {0: (dict(frozen, inline_layout_sha256=new), {"complete": False})}
+            cohort = {0: {"main_sha256": "main", "unassisted_reason": ""}}
+            return next(join(before, after, cohort, driver_pairing=True))
+
+        self.assertEqual(compare("", "v1", "UNKNOWN")["recaptured"], 0)
+        for args in (
+            ("v1", "v2", "UNKNOWN"),
+            ("v1", "", "UNKNOWN"),
+            ("", "v1", "PASS"),
+        ):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                compare(*args)
+
     def test_outcomes_include_return_and_frame_and_ignore_order(self):
         a, b = [{"address": v, "type": "int", "value": v} for v in (8, 16)]
         inst = {"complete": True, "return_value": 4, "final_memory": [a]}

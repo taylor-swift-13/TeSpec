@@ -309,6 +309,7 @@ corresponding arguments have been fixed. The implementation also
 operates on typed Gallina terms directly.
 
 \input{call-effects}
+\input{recovering-witnesses}
 \input{observation-basis}
 
 
@@ -360,6 +361,8 @@ execution. Our current check conservatively declines that combination.
 Even a correct final split could mask a temporary collision followed
 by deallocation.
 
+\input{by-value}
+
 \subsection{From a call witness to a successor}
 \label{sec:search}
 
@@ -392,8 +395,8 @@ check even when there is no result for the concrete path.
 \end{tabbing}
 \caption{Proposing a successor without assuming its membership
 conditions. A failed requirement rejects the current proposal. The
-concrete implementation can retain one outstanding guard per call.
-All other call VCs remain in the caller's proof obligations.}
+two guards have separate indices even when a single call requires
+both proofs. Other call VCs remain in the caller's proof obligations.}
 \Description{Pseudocode for checking resource separation and retaining
 the unresolved logical conditions of a proposed successor.}
 \label{fig:search}
@@ -410,6 +413,15 @@ coordinate. A permission-only demand accepts either initialization
 state. Finally, we compare the remainder to QCP's frame. Checking
 just that all the requested cells occurred would allow a proposal to
 silently discard unrelated ownership.
+
+For a recursive demand, QCP can expose a group of cells together
+with another predicate whose arguments refer to their values.
+We match the entire group on a private copy. A successful match
+substitutes the recovered witnesses into the remaining assertion
+and invokes the strategy engine again. This is the read order
+of Theorem~\ref{thm:recovery}. The original entailment retains the
+pure constraints and the predicate interpretation. Local existential
+witnesses remain scoped to that entailment.
 
 \paragraph{Propose}
 We propagate equalities, read values from typed intervals, and use
@@ -450,14 +462,21 @@ guard has a distinct index in the original obligation sequence.
 A successful answer for an unrelated VC, or for just one disjunct
 of its parent, cannot close that guard.
 
-The current search handles an individual call with a single selected
-precondition and postcondition branch. It considers at most eight
-opened output binders and 96 recursive search nodes. We materialize
-finite spans of up to 1,024 cells, try rearrangements of at most
-128 integer elements, and reserve one disjoint 4,096-byte region for
-a fresh result. The implementation can defer a precondition or a
-postcondition for a call with spatial evidence. It leaves simultaneous
-unresolved guards at the same call symbolic. These bounds concern
+The concrete search takes a single precondition branch and tries
+up to 16 alternative postconditions with the same result variable
+and frame. It first tries to close a branch by reduction. A second
+pass allows proof obligations. A closed integer bound suggests the
+endpoint or, for a strict bound, the next integer inside the interval.
+For a pointer comparison we may try null or an address in the
+consumed footprint. Choosing such an address grants no permission.
+For example, two nonzero addresses can both satisfy the postcondition
+of a search whose specification says only when the result is null.
+
+The search opens at most eight output binders and visits at most 96
+search nodes. It materializes finite spans of up to 1,024 cells,
+tries rearrangements of at most 128 integer elements, and reserves
+one disjoint 4,096-byte region for a fresh result. Projection of a
+C aggregate admits up to 256 scalar fields. These bounds concern
 proposal generation. A bound on the size of proposed lists does not
 bound a universal quantifier in a guard.
 
@@ -547,7 +566,8 @@ Section~\ref{sec:observation-basis}.
 \paragraph{Scope of the mechanization}
 The Rocq development starts with resolved slots, interpretations of
 logical operators, a call relation and a continuation. It proves
-the finite matcher correct in both directions, preservation under
+the finite matcher correct in both directions, recovery for readable
+derivations, exact projection of aggregate values, preservation under
 instantiation, the coverage theorem, and soundness of guarded traces.
 Moving to a source declaration requires inclusion of realized outcomes
 in the source relation. Moving a universal result to that declaration
@@ -577,24 +597,29 @@ examples. The examples determine inputs. The expected answers play
 no role in proving the postconditions. Both corpora include complete
 C functions whose callees may have only declarations.
 
-We paired two runs entry by entry. Both use the same driver code, the
-same program and contract, and identical captured arguments and
-typed cells. Neither receives archived assignments to logical values
-or types. We retain the six supplied external bodies among the
-first corpus's drivers. We report four additional bindings with
-missing callback symbols separately. Their archived pointer values
-do not identify a callable symbol from which to reconstruct a C
-driver. They contribute to the 398-contract total but to no
-driver-only result.
+We pair three configurations by C driver, program and contract.
+None receives archived assignments to logical values or types.
+We retain six supplied external bodies among the drivers of the first
+corpus. Four further bindings lack callback symbols. Their archived
+pointer values do not identify a callable symbol from which to
+reconstruct a C driver. We run those bindings separately. They
+contribute to the 398-contract total and remain open.
 
-The baseline uses the same two checking policies and a narrower
-concrete evaluator for declarations. The treatment combines the
-resource match, proposed outcomes and guards, the caller frame,
-relation proofs and dependency sharing. We fix a subset of 169
-FormalEval calls whose earlier inline run stopped at a symbolic
-external result. Membership is defined before the comparison.
-We use these calls to measure how often an external step ceases
-to block a test, then evaluate the change on the complete corpora.
+Base has both checking policies and an evaluator for simple
+declarations. Effects adds resource matching, outcome proposals,
+individual guards, relation proofs, separation of the caller frame
+and dependency sharing. Full also recovers bindings in stages, uses
+typed parameter and result projections, and considers alternative
+postconditions and simultaneous guards. We compare the bundles
+end to end. We isolate dependency sharing in a separate experiment.
+Two example drivers pass an aggregate by value. Full records both
+the registered object and its parameter copy. Every other C driver
+has identical argument and memory snapshots across configurations.
+
+We fix a subset of 169 FormalEval calls whose earlier inline run
+stopped at a symbolic external result. Membership is defined before
+the comparison. We count how often an external step ceases to block
+a test, then evaluate the change on the complete corpora.
 
 We keep the limits fixed across versions for each input.
 For FormalEval the unfolding and call-depth bounds are 64, with
@@ -635,35 +660,7 @@ guard and the client returns $-1$. The proof of the client's exit
 remains open. The two executions thus illustrate a distinction that
 a count of realized array writes would obscure.
 
-\subsection{Cost of logical dependencies}
-
-We isolate library reuse on two tasks, the sequence client and a
-greatest-common-divisor computation. Five C drivers cover the two
-tasks. We run each configuration twice in fresh processes with one
-worker, reversing the order in the second repetition. We compare the
-multisets of original goal files including their proof scripts and
-compiler outcomes, together with all input states, observed exits
-and VC results. These agree across the four runs. Table~\ref{tab:reuse}
-reports invocation counts per run and median times. Of 96 auxiliary
-compiler invocations, six remain. All 33 invocations for original
-goals remain. This experiment holds the set of proofs fixed. The
-full comparison also charges the treatment for proof obligations
-that the baseline never reaches.
-
-\begin{table}[t]
-\caption{Cost of checking five C calls, with the same proof attempts.
-CPU time includes child processes.}
-\label{tab:reuse}
-\centering
-\begin{tabular}{@{}lrrrrrr@{}}
-\toprule
-Reuse & Definitions & Proof libraries & Name queries & Goals & Wall (s) & CPU (s) \\
-\midrule
-Off & 35 & 59 & 2 & 33 & 74.90 & 86.66 \\
-On  &  2 &  3 & 1 & 33 & 38.05 & 42.34 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\input{dependency-cost}
 
 \input{effect-comparison}
 \input{effect-related}

@@ -6,9 +6,11 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
+from statistics import median
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tools.benchmark import effect_reuse
 from tools.benchmark import effect_study as study
 from tools.benchmark import effects_comparison as comparison
 from tools.benchmark import effects_coverage as coverage
@@ -53,6 +55,15 @@ def main_results(data):
             for key, value in old.items():
                 if key.startswith("after_"):
                     check(value == row["before_" + key[6:]], (k, key))
+                elif key.endswith("_layout_sha256"):
+                    check(value == row["before_" + key], (k, key))
+                    if value != row[key]:
+                        check(
+                            not value
+                            and row[key]
+                            and row["before_" + key.split("_")[0]] == "UNKNOWN",
+                            (k, key),
+                        )
                 elif key in {"entry_sha256", "bind_sha256"}:
                     check(value == row["before_" + key], (k, key))
                     check((value != row[key]) == bool(int(row["recaptured"])), (k, key))
@@ -187,6 +198,55 @@ def verify_pairs(base, folder, binary):
     }
 
 
+def verify_reuse(data, main, binary):
+    counts = {}
+    for label in ("sample", "reuse"):
+        r = read(data / "paper/evidence" / ("observations-" + label + ".json"))
+        if label == "sample":
+            sample = r["sampling"]
+            tasks, expected = effect_reuse.proof_sample(sample["jobs_per_suite"])
+            check(
+                tasks == r["tasks"] and expected == sample["populations"],
+                "proof sample",
+            )
+        check(set(r["results"]) == set(r["tasks"]), "measured jobs")
+        cases = 0
+        for key, row in r["results"].items():
+            check(row["provenance"]["binary_sha256"] == binary, key)
+            for point in row["cases"]:
+                entry = main[(*key.split("/"), point["id"])]
+                for field in ("main_sha256", "entry_sha256"):
+                    check(entry[field] == point[field], (key, field))
+                cases += 1
+        counts[label] = cases
+        check(
+            [x["enabled"] for x in r["samples"]] == [False, True, True, False],
+            "reversed order",
+        )
+        for enabled, mode in enumerate(("disabled", "enabled")):
+            samples = [x for x in r["samples"] if x["enabled"] == bool(enabled)]
+            stats = r["summary"][mode]
+            check(
+                all(x["coqc"] == stats["coqc"] for x in samples), "same compiler counts"
+            )
+            for measurement in ("wall_seconds", "cpu_seconds"):
+                check(
+                    stats["median_" + measurement]
+                    == median(x[measurement] for x in samples),
+                    measurement,
+                )
+            check(
+                stats["auxiliary_compiles"]
+                == sum(
+                    stats["coqc"].get(k, 0)
+                    for k in ("definition", "proof_library", "namespace_probe")
+                ),
+                "auxiliary compiles",
+            )
+        check(len({x["coqc"]["goal"] for x in r["samples"]}) == 1, "goal count")
+    return counts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
@@ -194,6 +254,7 @@ def main():
     totals, calls = main_results(data)
     base = ROOT / "benchmark/comparison/effects"
     folder = data / "benchmark/comparison/observations"
+    ablations = verify_reuse(data, calls, totals["binary_sha256"][1])
     links = verify_fe(base, folder, calls, totals["binary_sha256"])
     results = verify_pairs(base, folder, totals["binary_sha256"][1])
     print(
@@ -202,6 +263,7 @@ def main():
                 "calls": len(calls),
                 "external": totals["external_cohort"]["inputs"],
                 "links": links,
+                "ablations": ablations,
                 **results,
             },
             indent=2,

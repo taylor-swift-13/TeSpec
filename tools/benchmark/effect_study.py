@@ -254,19 +254,32 @@ def join(old, new, cohort, *, driver_pairing=False):
         after, b = new[key]
         if driver_pairing:
             old_hashes = {k: facts[k] for k in ("entry_sha256", "bind_sha256")}
-            if facts != after:
+            recaptured = facts["entry_sha256"] != after["entry_sha256"]
+            if recaptured:
                 check(
                     facts["entry"] == "C"
                     and facts["main_sha256"]
-                    and facts["entry_sha256"] != after["entry_sha256"]
                     and facts["bind_sha256"] != after["bind_sha256"]
-                    and facts["environment_sha256"]
-                    and facts == {**after, **old_hashes},
+                    and facts["environment_sha256"],
                     key,
                 )
+            else:
+                check(facts["bind_sha256"] == after["bind_sha256"], key)
+            # A previously blocked arm can now reach layout-dependent proof
+            # generation. Preserve missing receipts and reject changed layouts.
+            for arm in MODES[:2]:
+                field = arm + "_layout_sha256"
+                if field in facts:
+                    old_hashes[field] = facts[field]
+                    if facts[field] != after[field]:
+                        check(
+                            not facts[field] and after[field] and a[arm] == "UNKNOWN",
+                            key,
+                        )
+            check(facts == {**after, **old_hashes}, key)
             facts = dict(
                 after,
-                recaptured=int(facts != after),
+                recaptured=int(recaptured),
                 **{"before_" + k: v for k, v in old_hashes.items()},
             )
         else:

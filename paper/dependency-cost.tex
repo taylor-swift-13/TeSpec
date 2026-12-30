@@ -1,0 +1,47 @@
+\subsection{Cost of logical dependencies}
+
+We measure dependency sharing with the proof workload fixed.
+The first workload contains five calls to the sequence client and
+a greatest-common-divisor computation. To sample a second workload,
+we take jobs with at least one kernel decision in Effects. There
+are 98 eligible jobs in Examples and 119 in Tasks. We sort job
+identifiers by their SHA-256 digests, take the first three from
+each corpus, and use all eleven calls from those jobs.
+
+For each workload we run twice with sharing disabled and twice with
+it enabled, reversing the order in the second repetition. Each run
+uses a fresh process with one worker. We check equality of driver
+inputs, observed exits, decisions on individual VCs and the multiset
+of compiled original goals including proof scripts and compiler
+outcomes. For staged headers we reconstruct the files from the
+original sources and verify their bytes before factoring out the
+temporary directory. These checks hold across all four runs of each
+workload.
+
+\begin{table}[t]
+\caption{Dependency reuse with identical proof attempts. The first
+four counts are compiler invocations for definitions, proof
+libraries, namespace queries and original goals per run. Times
+are medians. CPU time includes child processes.}
+\label{tab:reuse}
+\centering\small
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
+\midrule
+5 & Off & 35 & 59 & 2 & 33 & 60.75 & 71.58 \\
+ & On  &  2 &  3 & 1 & 33 & 30.54 & 34.56 \\
+\midrule
+11 & Off & 306 & 106 & 6 & 58 & 227.57 & 381.32 \\
+ & On  &  24 &   3 & 4 & 58 &  77.83 & 103.69 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the second workload, auxiliary compilations fall from 418 to 31
+and elapsed time falls by 65.8\% (Table~\ref{tab:reuse}). A proof
+library can serve different goals even when the clients have
+different arguments and heaps. Every original goal still goes
+through the checker. The end-to-end comparison in
+Table~\ref{tab:results} also charges for the extra obligations
+reached by a more successful search.

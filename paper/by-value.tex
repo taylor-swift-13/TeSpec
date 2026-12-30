@@ -1,0 +1,20 @@
+\paragraph{When does an address belong to the result?}
+In a call \code{f(x,\&x.v)}, the field of the first parameter and
+the object addressed by the second parameter are distinct. The
+driver copies the aggregate and keeps both objects when the original
+is addressed. On return by value, QCP uses temporary storage to
+represent the result. Exposing the base of that storage would make
+two equal C values distinguishable.
+
+Let $L$ list the relative offsets and resolved types of the scalar
+fields in a fixed layout. Write $V_b(v)$ for the initialized cells
+of a vector of typed field values $v$ at base $b$. On a legal heap,
+projection at $b$ returns $v$ and remainder $F$ exactly when the
+slots of $v$ are $L$ and $H=V_b(v)\uplus F$. To see this, remove
+one field at a time. Legality makes each removal unique, and
+induction over $L$ gives both directions. Thus moving the private
+copy to another legal base while keeping $v$ and $F$ fixed gives
+the same observation. A pointer stored in a field is part of $v$.
+Every address in $F$ remains visible. Padding contributes no fields.
+We apply this projection to the return state before instantiating
+$\ens$.

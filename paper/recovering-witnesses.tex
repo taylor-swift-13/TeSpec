@@ -1,0 +1,72 @@
+\subsection{Recovering a match from the cells it exposes}
+\label{sec:recovery}
+
+Consider a precondition that exposes two cells. The first contains
+the address $q$ of the second. The second contains a value $z$ used in
+a constraint on the first cell. A matcher that insists on proving
+the constraint before learning $z$ gets stuck. A matcher that guesses
+$q$ faces a different problem. Even if the guessed heap has the right
+shape, pointer comparisons in the client may distinguish it from the
+one the driver built. We can read $q$, then $z$, then check the
+constraint on the original cells. This order extends to recursive
+matches.
+
+Write a rule for a goal $a$ as $(R,g,a')$, where $R$ is a sequence
+of reads, $g$ is a pure guard and $a'$ is an optional residual goal.
+A read $(\tau,e,t)$ asks for an initialized cell of type $\tau$ at
+address $e$ with contents $t$. For a valuation $\rho$, let
+$D_\rho(R)$ be the heap denoted by these reads. A rule is valid if
+\[
+  g(\rho) \ \land\ H'\models_\rho a'
+  \quad\Longrightarrow\quad
+  D_\rho(R)\uplus H' \models_\rho a
+\]
+whenever the union is defined. An absent goal denotes the empty heap.
+A residual goal can encode a list of outstanding spatial demands.
+This form separates the meaning of a rule from the strategy that
+chooses it.
+
+The matcher carries a partial valuation $\sigma$, a heap $H$ and
+a list of pending guards. It evaluates $e$ under $\sigma$ and removes
+the unique cell of the indicated type and address. If $t$ is known,
+the value must agree. Otherwise $t$ must be an unassigned variable
+that the rule permits the matcher to bind. After the last read, the
+matcher saves $g$ and continues on $a'$. Only a final rule may have
+an empty read sequence. A failed attempt discards its changes.
+
+\begin{theorem}[Recovery from a readable derivation]
+\label{thm:recovery}
+For any rule selector, replay on a legal heap of $m$ cells needs at
+most $m+1$ rule selections. If it succeeds and the final substitution
+validates every saved guard, the consumed heap satisfies the initial
+goal under each completion of the extended binding, provided the
+rules are valid. The remaining cells form a disjoint frame.
+
+Conversely, suppose a finite derivation satisfies the progress
+condition above. At each read, its address is determined by the
+inputs and earlier reads. Its payload is either determined or a
+bindable variable. Every free coordinate of every guard is determined
+by the end. For any disjoint frame, some selector recovers the
+derivation's cells and the same frame, and all its guards hold.
+\end{theorem}
+\begin{proof}
+Every nonfinal rule strictly decreases the heap size. Within a rule,
+induction on reads gives an increasing sequence of bindings, a
+permutation splitting off the reads, and the recorded values under
+every completion. The binding can grow without invalidating an earlier
+read. Fold the rules in reverse order using the final guard proofs.
+
+For the converse, follow the given derivation. Disjointness and
+positive widths make the cell at the evaluated address unique.
+Readability therefore supplies each next binding, agreeing with the
+derivation. The selector can distinguish successive choices by the
+strictly decreasing heap sizes, even for repeated goals. The final
+valuation agrees on the support of each guard, which suffices for its
+truth under every completion.
+\end{proof}
+
+The existential selector matters. Two rules may expose identical
+reads and impose different conditions on a value recovered later.
+A fixed search order can run out of choices before selecting the
+right one. The theorem identifies when a witness is recoverable by
+reads, independently of how a search ranks those choices.

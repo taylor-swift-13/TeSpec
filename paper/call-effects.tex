@@ -160,3 +160,29 @@ one successful trace by induction, choosing any permitted outcome
 at each step. The example disproves the converse. A single residual
 suffices when the represented outcomes cover the contract and all
 agree on the return and the produced heap under the fixed split.
+
+\paragraph{Which obligation justified the step?}
+A trace with $k$ call occurrences has $2k$ positions for evidence,
+one for the precondition and one for the postcondition of each
+occurrence. A position either carries a local proof or refers to an
+original VC by index. The same source statement in two iterations
+has two pairs of positions. The verifier may emit unrelated VCs
+between the members of a pair.
+
+We check that each deferred index occurs once, identifies a recorded
+goal, and has a successful result. Suppose each position corresponds
+to the instantiated obligation in the draft, and the checker is sound
+on the referenced goals. Then the check establishes every obligation
+of Theorem~\ref{thm:guarded-effects}. Indeed, induction on the list
+of positions replaces each index by a proof of its corresponding
+goal. Conversely, given proofs of all the obligations of a draft, a
+list of consecutive fresh indices suffices to record them. Distinct
+indices give unique ownership of evidence even if two goals coincide.
+
+Correspondence is essential. In the example above, give the client
+the second result $2$ while retaining the evidence for $1$. The
+indices are still distinct, all the recorded goals are true, and the
+client sum check fails. Yet the proposed call has no witness. The
+VC generator must preserve the link between the draft and the goal
+at the time it emits the obligation. The check on indices alone
+cannot recover this link.

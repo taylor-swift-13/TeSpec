@@ -2,14 +2,15 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/effect-study.md) · [cross-tool comparison](../benchmark/comparison/effects/README.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/observations.md) · [comparison with Fulminate](../docs/observations.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
 `--proof-only` checks the theories, the compiled modules and the assumptions of
 each named lemma, theorem and example. Run `python3 paper/scripts/audit-effects.py`
-to recount the published CSV rows, check the independent joins and compare the
-changed inputs, link diagnostics and lifetime controls. `--pdf-only` typesets the manuscript.
+for the first comparison and `python3 paper/scripts/audit-observations.py` for
+the current measurements. The second audit checks the previous endpoint,
+changes in input capture, the two Auto reports, and the CN joins. `--pdf-only` typesets the manuscript.
 
 | Claim | Rocq sources and results |
 |---|---|
@@ -17,6 +18,9 @@ changed inputs, link diagnostics and lifetime controls. `--pdf-only` typesets th
 | Instantiation under quantifiers and separation | `instantiate_exact`, `residual_exact` and `instantiate_reuse` |
 | Selecting an outcome and transferring a universal check | `checked_choice` and `modular_transfer`, with inclusion and coverage as explicit premises |
 | Guarded traces, empty preconditions for pure post checks and preservation of opaque resources | `empty_context`, `reuse_split`, `trace_sound`, `inline_pass`, `inline_counterexample` and `winning_has_run` |
+| Recovery under a progress condition and relative completeness for readable derivations | [ObservedCells.v](theory/ObservedCells.v), `replay_bound`, `recover_sound`, `readable_recovery` and `returned_frame` |
+| Separate preconditions and postconditions at every dynamic occurrence | [GuardedChoices.v](theory/GuardedChoices.v), `unique_owner`, `audit_trace`, `provenance_needed` and `no_modular_lift` |
+| Observing a private by-value copy up to its storage location | [RecordReadback.v](theory/RecordReadback.v), `project_exact` and `private_copy_invariance` |
 | Necessary and sufficient samples for continuation VCs | [ObservationBasis.v](theory/ObservationBasis.v), `indistinguishable`, `finite_basis`, `one_test` and `formula_basis` |
 
 The theories formalize resolved observations with a fixed layout and logical

@@ -1,6 +1,6 @@
 # TeSpec 与 Fulminate 的配对实验
 
-[本轮使用同一 C 调用复测的结果、失败阶段及安全复查](effects/README.md)
+[最新自动化对照](../../docs/observations.md#与-fulminate-对照) · [FormalEval](observations/formaleval.csv) · [CN–QCP 全部配对](observations/legacy.csv) · [上轮结果及安全复查](effects/README.md)
 
 [执行引导实例化复跑](../formaleval/guided/README.md)和以下链接保留早期实验。
 

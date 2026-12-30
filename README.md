@@ -12,11 +12,11 @@
 [![Automation](https://img.shields.io/badge/Automation-QCP%20%2B%20SMT-0E7490)](#结果解释)
 [![Core](https://img.shields.io/badge/Core-model--free-334155)](#结果解释)
 
-[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/effect-study.md) · [`测试一道新题`](#测试一道新题) ·
+[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/observations.md) · [`测试一道新题`](#测试一道新题) ·
 [`命令行接口`](#命令行接口) ·
 [`Binds`](#binds-输入) ·
 [`完整参考`](docs/usage-reference.md) ·
-[`与 Fulminate 对照`](benchmark/comparison/effects/README.md)
+[`与 Fulminate 对照`](docs/observations.md#与-fulminate-对照)
 
 </div>
 
@@ -60,13 +60,22 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 | inline | 展开函数体，核对调用前后条件 | 忽略 | 在实际访问点检查，包括被调函数内部 |
 | modular | 检查调用前提，按规约允许的结果继续推演 | 检查 | 检查初始化、保持和出口 |
 
-`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/effect-study.md)。
+`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/observations.md)。
 
 外部函数只有声明时，可直接从规约尝试构造调用结果。这个[例子](examples/call-effects/client.c)中，`main` 传入数组中间的单元，外部函数只要求写权限。Auto 核验全称后置条件，恢复返回值 0 和终态 `[7, 0, 5]`。两边的单元仍归调用者。详见[外部调用的证据](docs/auto.md#只有声明的外部调用)。
 
 ```sh
 python3 -m spectest run examples/call-effects/client.c --function client \
   --main examples/call-effects/main.c --output-dir .spectest/call-effects
+```
+
+[另一个外部声明](examples/call-effects/choice.c)允许返回区间内的任一整数或 12。驱动传入 3，客户端只接受 3。inline 可以选到 3 并通过，modular 会报告 FAIL。第二个例子把[结构体](examples/by-value/main.c)按值传入，Auto 从字段恢复 `k=22` 和 `m=3`，按目标布局读出返回字段 `key=23`。
+
+```sh
+python3 -m spectest run examples/call-effects/choice.c --function client \
+  --main examples/call-effects/bounds.c --output-dir .spectest/choice
+python3 -m spectest run examples/by-value/advance.c --function advance \
+  --main examples/by-value/main.c --output-dir .spectest/advance
 ```
 
 两路共用实参、逻辑绑定和初始堆。实测返回值与终态只用于核对 inline 执行。若实现恰好返回 0，而它的规约允许 0 和 1，要求返回 0 的调用者可能得到 inline PASS、modular FAIL。
