@@ -3,8 +3,9 @@
 import unittest
 from types import SimpleNamespace
 
+from spectest import core
 from spectest.concrete_memory import Memory, Unrepresentable, _fold_tree, plan
-from spectest.concrete_search import _c_body
+from spectest.concrete_search import _c_body, project_entry
 
 
 def aggregate(pointers):
@@ -25,6 +26,59 @@ def aggregate(pointers):
 
 
 class ReadBackTests(unittest.TestCase):
+    def test_project_typed_fields_only_after_admission(self):
+        layout, memory = self._replay_heap()
+        source = """struct edge { int payload; struct edge *link0; };
+        int inspect(struct edge *p) /*@ Require emp Ensure __return == 8 && emp */
+        { return p->payload; }"""
+        spec = core._find_function_spec(source, "inspect", None)
+        case = core.BindCase("one", {"p": 128}, {}, {}, None, memory.snapshot())
+        args = source, spec, "inspect", case, source, memory, []
+        raw, _ = project_entry(*args)
+        projected, _ = project_entry(*args, replay_layout=layout)
+        self.assertNotIn("field_addr", raw)
+        self.assertIn("data_at(field_addr(128,edge,payload),int,8)", projected)
+        self.assertIn("data_at(field_addr(256,edge,link0),void*,128)", projected)
+        self.assertIn("data_at(384,int,11)", projected)
+        self.assertEqual(projected.count("field_addr("), 4)
+        self.assertEqual(memory.snapshot(), case.memory)
+
+    def _replay_heap(self):
+        desc = dict(aggregate(1), id=1, alignment=4)
+        for i, f in enumerate(desc["fields"]):
+            f.update(id=2 + i, size=4, alignment=4, computational=True)
+        desc["fields"][1]["type"]["target"] = {"kind": "struct", "id": 1}
+        layout = {
+            "schema": "sac-target-layout/v1",
+            "architecture_bits": 32,
+            "pointer_size": 4,
+            "aliases": [],
+            "aggregates": [desc],
+        }
+        memory = Memory(32)
+        for base, link in ((128, 256), (256, 128)):
+            memory.put(base, "int", 8)
+            memory.put(base + 4, "void*", link)
+        memory.put(384, "int", 11)
+        return layout, memory
+
+    def test_projection_declines_incomplete_mistyped_or_ambiguous_records(self):
+        params = [core.CParameter("p", "struct edge *p", True)]
+        for problem in ("missing", "type", "ambiguous", "unsupported"):
+            layout, memory = self._replay_heap()
+            if problem == "missing":
+                del memory.cells[132]
+            elif problem == "type":
+                memory.cells[132] = ("int", 256)
+            elif problem == "ambiguous":
+                layout["aliases"] = [
+                    {"id": 4, "name": "edge", "type": {"kind": "basic", "name": "int"}}
+                ]
+            else:
+                layout["aggregates"][0]["fields"][1]["computational"] = False
+            with self.subTest(problem=problem):
+                self.assertEqual(memory.field_addresses(layout, params, {"p": 128}), {})
+
     def test_tree_backlink_is_checked_and_not_visited_as_a_child(self):
         desc = aggregate(3)
         sig = SimpleNamespace(

@@ -324,14 +324,21 @@ Proof.
   apply derivable1_sepcon_mono; [intros m E; exists x; exact E|reflexivity].
 Qed.
 """ + slot_tactics(_STORES.values()) + r"""
+Ltac reduced_view p :=
+  eval cbv beta iota zeta delta
+    -[naive_C_Rules.sepcon naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.orp
+      naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p.
 Ltac reduce_view :=
-    lazymatch goal with
-    | |- ?cells |-- ?p =>
-      let q := eval cbv beta iota zeta delta
-           -[naive_C_Rules.sepcon naive_C_Rules.emp naive_C_Rules.andp
-             naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p in
-      change (cells |-- q)
-    end.
+  lazymatch goal with
+  | |- ?cells |-- ?p => let q := reduced_view p in change (cells |-- q)
+  end.
+(* Only the new existential body acquired a value. Preserve any
+   matching folded regions in its frame across this reduction. *)
+Ltac reduce_head :=
+  lazymatch goal with
+  | |- ?cells |-- ?p ** ?frame =>
+      let q := reduced_view p in change (cells |-- q ** frame)
+  end.
 Lemma prepend_cell : forall a b c, b |-- c -> a ** b |-- a ** c.
 Proof. intros; apply derivable1_sepcon_mono; [reflexivity|assumption]. Qed.
 Lemma inject_cell : forall (P:Prop) x y, P -> x ** y |-- (“P” && x) ** y.
@@ -393,9 +400,7 @@ Ltac checked_range :=
           unify signature (Z -> Z -> Z -> Assertion);
           small_width lo hi;
           let atom := constr:(range base lo hi) in
-          let expanded := eval cbv beta iota zeta delta
-            -[naive_C_Rules.sepcon naive_C_Rules.emp naive_C_Rules.andp
-              naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in atom in
+          let expanded := reduced_view atom in
           progress change atom with expanded; checked_stream
       end
   end.
@@ -404,8 +409,23 @@ Ltac consume_cells :=
   lazymatch goal with
   | |- (_ ** _) ** _ |-- _ => apply tespec_l; consume_cells
   | |- _ |-- (_ ** _) ** _ => apply tespec_r; consume_cells
+  (* A folded source can contribute pure guards on an empty heap.
+     Project its spatial part on the left. Target guards still need proof. *)
+  | |- (naive_C_Rules.andp _ _) ** _ |-- _ =>
+      eapply derivable1_trans;
+      [apply derivable1_sepcon_mono; [apply derivable1_andp_elim2|reflexivity]
+      |consume_cells]
+  | |- emp ** _ |-- _ =>
+      eapply derivable1_trans; [apply derivable1_sepcon_comm|];
+      eapply derivable1_trans; [apply derivable1_sepcon_emp_l|consume_cells]
+  | |- _ |-- (naive_C_Rules.orp _ _) ** _ =>
+      let choose inject :=
+        eapply derivable1_trans;
+        [ |apply derivable1_sepcon_mono; [apply inject|reflexivity]];
+        consume_cells in
+      first [solve [choose derivable1_orp_intros1] | choose derivable1_orp_intros2]
   | |- ?cells |-- (@naive_C_Rules.exp (list Z) ?k) ** _ =>
-      let finish xs := apply tespec_exists with (x:=xs); reduce_view; consume_cells in
+      let finish xs := apply tespec_exists with (x:=xs); reduce_head; consume_cells in
       first [solve [sequence_witness cells k finish] | finish (@nil Z)]
   | |- _ |-- (naive_C_Rules.andp (naive_C_Rules.coq_prop _) _) ** _ => apply tespec_require; [entry_fact | consume_cells]
   | |- _ |-- (naive_C_Rules.andp _ _) ** _ => apply tespec_guard; [let m := fresh in let e := fresh in intros m e; empty_view m e | consume_cells]
@@ -497,10 +517,12 @@ def _matcher(values=(), *, witnesses=()):
 
 
 def bound_post_program(
-    roots, final, bindings, sizes, *, imported="", returned=None, check_return=True, guided=False
+    roots, final, bindings, sizes, *, imported="", returned=None, check_return=True,
+    guided=False, raw=b"",
 ):
     """Recover witnesses from the original VC or propose terms from concrete cells."""
     from .auto_post_views import size_checks, witness_tactic
+    from .auto_root_witnesses import proposals
 
     facts = "".join(f"pose proof {identity}. " for identity, _, _ in sizes.values())
     tactics = (
@@ -553,10 +575,29 @@ Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked
     proof = proof_search(
         structural=True, imported=imported, observed=check_return, symbolic=True, guided=guided
     )
-    lemmas = [
-        f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{proof}. Qed.\n"
-        for i, root in enumerate(roots)
-    ]
+    candidates = proposals(raw, roots)
+    if candidates and not guided:
+        tactics += r"""
+(* Preserve matching opaque resources across a swap before expanding definitions. *)
+Ltac entry_resource ::=
+  first [solve [forget_contents]
+        | eapply derivable1_trans; [apply derivable1_sepcon_comm | forget_contents]].
+"""
+    lemmas = []
+    for i, root in enumerate(roots):
+        search = proof
+        if root in candidates:
+            disjunction, count, branch, choices = candidates[root]
+            steps = " ".join(_witness_attempt(ws) for ws in choices).rstrip(" |")
+            if 0 < len(steps) <= 32768:
+                arm = "left; " if disjunction else ""
+                if count:
+                    arm += f"do {count} intro; normalize_context; "
+                select = f"{branch}; " if branch else ""
+                attempt = (f"{arm}let m := fresh in let mem := fresh in "
+                           f"intros m mem; {select}first [{steps}]")
+                search = f"first [solve [timeout 4 ({attempt})] | {proof}]"
+        lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
 
 
@@ -894,7 +935,7 @@ def _admit(original, pending, timeout_ms):
             # The first established Require commits the input. Never select
             # candidates according to the return value or the postcondition.
             result = execute(
-                candidate[0], folder / "bound", candidate=candidate, matched=True
+                candidate[0], folder / "bound", candidate=candidate, replay_layout=case["target_layout"]
             )
             attempt["execution_source"] = result.get("generated_source")
             if result.get("error"):

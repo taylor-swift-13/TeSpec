@@ -225,9 +225,81 @@ class Memory:
             rows.append(f"{address}:{kind}:{value}")
         return ",".join(rows)
 
-    def assertion(self):
+    def field_addresses(self, layout, params, arguments):
+        """Recover field paths for complete typed objects in a proven heap.
+
+        Field-sensitive strategies need these paths even when all byte
+        addresses are known. Follow only declared record pointers through
+        actual cells. A second incompatible view invalidates the projection.
+        No new storage, logical values or permissions are introduced.
+        """
+        from .layout import validated_layout
+
+        records, names, fields, _ = validated_layout(layout)
+        if self.bits != layout["architecture_bits"]:
+            return {}
+        tags = {
+            record["name"]: rid
+            for rid, record in records.items()
+            if record["kind"] == "struct"
+            and record["defined"]
+            and len(names["alias"].get(record.get("name"), ())) == 1
+        }
+        admitted = {(rid, name) for rid, name, _, _ in fields}
+        todo = []
+        for p in params:
+            tag = re.fullmatch(
+                r"(?:const )?struct (\w+)\s*\*\s*(?:const )?\w+", p.declaration
+            )
+            if tag and tag[1] in tags:
+                todo.append((arguments.get(p.name), tags[tag[1]]))
+        result, visited = {}, {}
+        while todo:
+            base, rid = todo.pop()
+            if type(base) is not int or base not in self.cells or rid not in records:
+                continue
+            if base in visited:
+                if visited[base] != rid:
+                    return {}
+                continue
+            visited[base] = rid
+            record = records[rid]
+            name = record.get("name")
+            if tags.get(name) != rid or base % record["alignment"]:
+                continue
+            try:
+                slots = _fields(record)
+            except Unrepresentable:
+                continue
+            items = list(zip(record["fields"], slots, strict=True))
+            if not items or any(
+                (rid, f.get("name")) not in admitted
+                or base + offset in self.lvalues
+                or base + offset not in self.cells
+                or self.cells[base + offset][0] != ty
+                for f, (offset, ty) in items
+            ):
+                continue
+            for f, (offset, ty) in items:
+                address = base + offset
+                if address in result:
+                    return {}
+                result[address] = f"field_addr({base},{name},{f['name']})"
+                target = f["type"].get("target")
+                if (
+                    ty == "void*"
+                    and isinstance(target, dict)
+                    and target.get("kind") == "struct"
+                    and type(target.get("id")) is int
+                ):
+                    todo.append((self.cells[address][1], target["id"]))
+        return result
+
+    def assertion(self, field_addresses=None):
         def address(a):
-            return "&" + self.lvalues[a] if a in self.lvalues else a
+            if a in self.lvalues:
+                return "&" + self.lvalues[a]
+            return (field_addresses or {}).get(a, a)
 
         return (
             " * ".join(

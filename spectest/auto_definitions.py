@@ -15,21 +15,22 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+import z3
+
+from . import qcp_import as qcp
 from .certificates import strip_comments
 from .core import JobError, _coq_required_modules
+from .finite_qcp_terms import normalize_builtin_type_arguments
 from .ground_reduction import GroundFunction, functions_for, rewrite_closed_calls
-from .layout import generate_layout_source, resolve_field_path
-from .layout_libraries import ADDRESS_ALIASES
-from .rocq_predicates import _application_parts, _strip_outer_parens, field_access
 from .heap_encoding import (
     CONSTANTS,
     Unsupported,
     encode,
 )
-from . import qcp_import as qcp
-from .finite_qcp_terms import normalize_builtin_type_arguments
-import z3
-
+from .layout import generate_layout_source, resolve_field_path
+from .layout_libraries import ADDRESS_ALIASES
+from .predicate_imports import _normalized_commands, inert_proof_step
+from .rocq_predicates import _application_parts, _strip_outer_parens, field_access
 
 ID = r"[A-Za-z_][A-Za-z0-9_]*"
 RESERVED = {
@@ -172,38 +173,45 @@ class Definition:
     ground: GroundFunction | None = None
 
 
-def proof_tactics(command):
-    # Tactics are inert here. Vernacular commands can change the interpretation
-    # of later declarations and must still be rejected.
-    text = re.sub(r"^[-+*] +", "", command)
-    assertion = re.fullmatch(r"assert \([\w ():*=+\-]+\) by \(([^()]*)\)", text)
-    if assertion:
-        text = assertion[1]
-    # Only recognize complete tactic phrases, including the tactics in a
-    # branch or in a replacement proof. Vernacular commands remain barriers.
-    replacement = re.fullmatch(
-        r"replace [\w ()*+\-]+ with [\w ()*+\-]+ by \(([^()]*)\)", text
-    )
-    if replacement:
-        text = replacement[1]
-    text = re.sub(r"destruct (\w+) as \[\|(\w+) (\w+)\]", r"destruct \1", text)
-    text = re.sub(r"\bcbn \[\w+(?: \w+)*\]", "simpl", text)
-    branches = re.fullmatch(r"(.*); \[([^][]*)\]", text)
-    if branches:
-        return proof_tactics(branches[1]) and all(
-            not branch.strip() or proof_tactics(branch.strip())
-            for branch in branches[2].split("|")
-        )
-    return all(
-        re.fullmatch(
-            r"(?:try )?(?:intros?|Intros|Exists|simpl|revert|subst|induction|destruct|"
-            r"congruence|constructor|entailer!|tauto|easy|lia|sep_apply|prop_apply|rewrite|"
-            r"cancel|simpl_nonptr_sizeof|ring)"
-            r"(?: [\w ()',:\-=+*]+)?",
-            tactic.strip(),
-        )
-        for tactic in text.split(";")
-    )
+# These standard imports have no application-specific interpretation.
+# A short name must have no competing provider in the frozen environment.
+_STANDARD_IMPORTS = frozenset({
+    "Coq.Init.Datatypes", "Coq.Init.Nat", "Coq.micromega.Lia",
+    "Coq.Arith.Arith", "Coq.Arith.PeanoNat", "Coq.Sorting.Sorted",
+    "Coq.ZArith.Znumtheory", "Coq.ZArith.Zquot",
+})
+_STANDARD_ALIASES = frozenset(
+    suffix
+    for module in _STANDARD_IMPORTS | PRELUDE if module.startswith("Coq.")
+    for suffix in (module.removeprefix("Coq."), module.rsplit(".", 1)[1])
+)
+_REQUIRE = re.compile(r"(?:From ([\w.]+) )?Require (Import|Export) ([\w. ]+)")
+
+
+def _modules(command):
+    return tuple((command[1] + "." if command[1] else "") + n for n in command[3].split())
+
+
+def _reexports(raw):
+    for command in _normalized_commands(raw):
+        match = _REQUIRE.fullmatch(command)
+        if match and match[2] == "Export":
+            yield from _modules(match)
+
+
+def _relation_names(command):
+    """Reserve a plain inductive relation without interpreting its rules."""
+    match = re.fullmatch(rf"Inductive ({ID})\b[^|]*\bProp\s*:=\s*\|(.+)", command)
+    if not match or re.search(r"\b(?:where|with|ltac|Notation)\b|[:#]>|[#;]\[", command):
+        return ()
+    name, body = match.groups()
+    names = [name + suffix for suffix in ("", "_ind", "_rec", "_rect", "_sind")]
+    for arm in body.split("|"):
+        constructor = re.match(rf"\s*({ID}'*)(?![\w'])\s*:", arm)
+        if not constructor:
+            return ()
+        names.append(constructor[1])
+    return names
 
 
 def parse_library(source, module_exports):
@@ -218,12 +226,12 @@ def parse_library(source, module_exports):
     # is inert here: vernacular syntax, scope and import changes are barriers.
     in_proof = False
     opaque = Definition((), "opaque", "", False, False)
-    commands = re.split(r"\.(?=\s|$)", strip_comments(source).strip())
-    commands = [" ".join(command.split()) for command in commands]
+    commands = _normalized_commands(source.encode())
     layout_context = (
         "GeneratedLayout" in known_modules
         and "Import GeneratedLayout.AddressNotations" in commands
     )
+    opaque_scope = False
     for command in commands:
         if not command:
             continue
@@ -232,12 +240,7 @@ def parse_library(source, module_exports):
                 in_proof = False
                 continue
             require(
-                command == "Proof"
-                or proof_tactics(command)
-                or re.fullmatch(
-                    r"(?:[-+*] )?(?:intros?|reflexivity|assumption|apply|exact|unfold|simpl|cbn|lia|split|constructor|destruct|induction|rewrite)(?: [\w ()',:\-=+*]+)?",
-                    command,
-                ),
+                command == "Proof" or inert_proof_step(command),
                 "unsupported_vernacular_in_auxiliary_proof",
             )
             continue
@@ -245,14 +248,18 @@ def parse_library(source, module_exports):
             rf"Record ({ID}) : Type := ({ID}) \{{\s*((?:{ID}\s*:\s*Z\s*;\s*)*{ID}\s*:\s*Z)\s*\}}",
             command,
         )
-        if record:
+        relation = _relation_names(command) if command.startswith("Inductive ") else ()
+        if record or relation:
             # These declarations do not introduce any notation or coercion.
             # Reserve their names even when the current goal uses only cells.
-            rec, constructor, fields = record.groups()
-            exported = [rec, constructor, *re.findall(rf"({ID})\s*:", fields)]
-            exported.extend(
-                rec + suffix for suffix in ("_ind", "_rec", "_rect", "_sind")
-            )
+            if record:
+                rec, constructor, fields = record.groups()
+                exported = [rec, constructor, *re.findall(rf"({ID})\s*:", fields)]
+                exported.extend(
+                    rec + suffix for suffix in ("_ind", "_rec", "_rect", "_sind")
+                )
+            else:
+                exported = relation
             require(
                 len(set(exported)) == len(exported)
                 and not set(exported)
@@ -262,7 +269,7 @@ def parse_library(source, module_exports):
                     | imported
                     | {"addr", "NULL", "tt", "andp", "emp"}
                 ),
-                "reserved_or_duplicate_record_name",
+                "reserved_or_duplicate_record_name" if record else "reserved_or_duplicate_relation_name",
             )
             definitions.update(dict.fromkeys(exported, opaque))
             imported.update(exported)
@@ -307,15 +314,20 @@ def parse_library(source, module_exports):
                 definitions[name] = opaque
                 in_proof = ":=" not in command
                 continue
-        m = re.fullmatch(r"(?:From ([\w.]+) )?Require Import ([\w. ]+)", command)
+        m = _REQUIRE.fullmatch(command)
         if m:
-            modules = [(m[1] + "." if m[1] else "") + n for n in m[2].split()]
-            allowed = set(PRELUDE)
+            modules = _modules(m)
+            allowed = PRELUDE | _STANDARD_IMPORTS | _STANDARD_ALIASES
             if layout_context:
-                allowed.update({"Permutation", "String", "compcert.lib.Integers"})
+                allowed = allowed | {"compcert.lib.Integers"}
+            require(
+                not set(modules) & allowed & known_modules,
+                "ambiguous_standard_import",
+            )
+            if m[2] == "Export":
                 require(
-                    not set(modules) & {"Permutation", "String"} & known_modules,
-                    "ambiguous_standard_import",
+                    set(modules) <= known_modules - {"LayoutAddress", "GeneratedLayout"},
+                    "unverified_definition_export",
                 )
             if (
                 "SimpleC.SL.SeparationLogic" in modules
@@ -350,8 +362,14 @@ def parse_library(source, module_exports):
             checked_aliases.clear()
             address_aliases = address_prelude and command == "Import naive_C_Rules"
             continue
-        m = re.fullmatch(r"Local Open Scope (\w+)", command)
-        if m and (m[1] in SCOPES or (layout_context and m[1] == "string")):
+        m = re.fullmatch(r"(?:Local )?Open Scope (\w+)", command)
+        if m and m[1] in SCOPES | {"string", "Z", "nat_scope", "bool_scope"}:
+            # Preserve the name inventory after opening an overloading scope.
+            # Only the kernel can disambiguate subsequent operator uses.
+            opaque_scope |= m[1] in {"nat_scope", "bool_scope"}
+            continue
+        if opaque_scope and declared and ":=" in command:
+            definitions[name] = opaque
             continue
         m = re.fullmatch(
             r"(Definition|Fixpoint) ("
@@ -495,10 +513,23 @@ def definitions_for(case):
         runtime[name] = dep | {"source": dep["staged"]}
     loading = set()
 
-    def register(name, parsed):
-        require(not definitions.keys() & parsed.keys(), "ambiguous_definition_name")
+    def register(name, parsed, raw=None):
+        for symbol in definitions.keys() & parsed.keys():
+            # Repeated opaque names remain unavailable for expansion and
+            # reserved as constants. Do not identify any two implementations.
+            previous, current = definitions[symbol], parsed[symbol]
+            require(
+                previous.result == current.result == "opaque"
+                and previous.ground is None and current.ground is None,
+                "ambiguous_definition_name",
+            )
         definitions.update(parsed)
-        exports[name] = tuple(sorted(parsed))
+        public = set(parsed)
+        if raw is not None:
+            for module in _reexports(raw):
+                require(module in exports, "unresolved_definition_export")
+                public.update(exports[module])
+        exports[name] = tuple(sorted(public))
 
     def load_runtime(name):
         if name not in runtime or name in exports:
@@ -512,7 +543,7 @@ def definitions_for(case):
             for imported in _coq_required_modules(raw.decode("utf-8")):
                 load_runtime(imported)
         modules = tuple(sorted(exports.items()))
-        register(name, runtime_module(dep, raw, vc.get("qcip_root"), modules))
+        register(name, runtime_module(dep, raw, vc.get("qcip_root"), modules), raw)
         loading.remove(name)
 
     for dep in vc["coq_dependencies"]:
@@ -582,7 +613,7 @@ def definitions_for(case):
                     n: Definition((), "opaque", "", False, False, ground=ground.get(n))
                     for n in names
                 }
-            register(name, parsed)
+            register(name, parsed, raw)
     goal = frozen_bytes(vc["files"]["goal"], vc["immutable_sha256"]["goal"]).decode()
     header = re.split(r"(?m)^Definition\s", strip_comments(goal), maxsplit=1)[0]
     visible = set()
@@ -1413,7 +1444,7 @@ def solve_entry(case, native, binding, *, timeout_ms):
                 + re.escape(goal)
                 + r"\s*\.",
                 source,
-                re.M,
+                re.MULTILINE,
             ),
             "entry_root_type_mismatch",
         )

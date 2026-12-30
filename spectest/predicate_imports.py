@@ -50,6 +50,28 @@ def _normalized_commands(raw):
     return tuple(" ".join(c.split()) for c in _commands(raw))
 
 
+# Only complete sentences between Proof and Qed can be erased. In
+# particular, a bullet or a goal selector cannot hide a vernacular command.
+_PROOF_EFFECT = re.compile(
+    r"\b(?:admit|give_up|Admit|Admitted|Abort|Defined|Qed|Require|Import|Export|Notation|Module|"
+    r"Scope|Set|Unset|Definition|Axiom|Parameter|Section|Instance|Ltac|Hint|"
+    r"Arguments|Fixpoint|Theorem|Lemma|Coercion|Declare|Derive|Equations|Load|"
+    r"Canonical|Variable|Record|Class|Infix|Inductive|Universe|Context|Existing)\b"
+)
+
+
+def inert_proof_step(command):
+    """Check a tactic sentence only for its effect on subsequent declarations."""
+    step = re.sub(r"^(?:[{}+*-]|\d+:|\s)+", "", command)
+    return bool(
+        re.match(
+            r"(?:[a-z]|Intros\b|Intros_p\b|Exists\b|Left\b|Right\b|Split\b|[A-Z]\w*\.[a-z])",
+            step,
+        )
+        and not _PROOF_EFFECT.search(step)
+    )
+
+
 @lru_cache(maxsize=64)
 def _declarations(raw, namespace):
     """Compare declarations, allowing only opaque, tactic-only lemma differences.
@@ -67,11 +89,7 @@ def _declarations(raw, namespace):
             for step in commands:
                 if step == "Qed":
                     break
-                step = step.lstrip(" \t\r\n+-*{}")
-                if not re.match(
-                    r"(?:[a-z]|Intros\b|Intros_p\b|Exists\b|Left\b|Right\b|Split\b|[A-Z]\w*\.[a-z])",
-                    step,
-                ):
+                if not inert_proof_step(step):
                     raise JobError("unsupported command in opaque proof")
             else:
                 raise JobError("unclosed opaque proof")

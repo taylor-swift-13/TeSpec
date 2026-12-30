@@ -2372,7 +2372,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             if not unchanged:
                 raise JobError(f"run input changed during execution: {path}")
 
-    def execute_case(case, case_dir, *, candidate=None, matched=False):
+    def execute_case(case, case_dir, *, candidate=None, replay_layout=None):
         if candidate is not None:
             check_inputs()
         if case_dir.is_symlink() or (case_dir.exists() and not case_dir.is_dir()):
@@ -2424,7 +2424,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 spec=case.spec,
                 generated_inputs=generated,
             )
-            if matched:
+            if replay_layout is not None:
                 spec = _find_function_spec(unit, function, case.spec)
                 specialized, entry_spec = project_entry(
                     unit,
@@ -2435,6 +2435,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                     memory,
                     [],
                     entry="__tespec_bound",
+                    replay_layout=replay_layout,
                 )
             else:
                 specialized, entry_spec = specialize_entry_source(

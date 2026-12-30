@@ -139,6 +139,10 @@ def _same_counterexample(goal, root, nonempty, timeout_ms):
     if not match:
         return False
     text = match[1]
+    # A failed spatial alternative says nothing about a sibling over the
+    # same heap. Let the original-parent checker handle these disjunctions.
+    if "||" in text:
+        return False
     if "\\/" not in text:
         return True
     arms = re.split(r"^\)\s*\\/\s*\(\s*$", text, flags=re.M)

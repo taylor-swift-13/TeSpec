@@ -10,7 +10,6 @@ from string import Template
 
 from .qcp_import import ARRAYS
 
-
 SUPPORT = "Require Import GroundIntervals GroundRelations OutputWitnesses.\n"
 
 
@@ -26,6 +25,18 @@ def exit_tactics(stores):
             " base lo stride (@nil Z) finish end"
             for name in ARRAYS
             for kind in ("full", "seg")
+        ),
+        segments_base="\n".join(
+            f"      | {sort}.undef_seg =>\n"
+            f"        lazymatch type of sizeof_{sort.removesuffix('Array').lower()} with _ = ?stride =>\n"
+            f"          find_base naive_C_Rules.undef_store_{sort.removesuffix('Array').lower()} stride end"
+            for sort in ARRAYS
+        ),
+        scalar_rows="\n".join(
+            f"    | naive_C_Rules.store_{sort} =>\n"
+            f"       lazymatch type of sizeof_{sort} with _ = ?stride =>\n"
+            "         slot_sequence heap cell p 0%Z stride (@nil Z) next end"
+            for sort in (name.removesuffix("Array").lower() for name in ARRAYS)
         ),
         written="\n".join(
             f"  | |- context [{a}.full ?p ?n (replace_Znth _ _ _)] =>\n"
@@ -58,6 +69,48 @@ Ltac exit_list heap array base lo xs :=
 $arrays
           end].
 
+(* A vector of addresses can expose a parallel sequence of logical
+   payloads. Follow the addresses on the left, preserving their order,
+   multiplicity and element sort. Only whole runs are suggested. *)
+Ltac exit_indirect heap ptrs rows :=
+  let rec read ps accum :=
+    lazymatch ps with
+    | nil =>
+      let values := eval cbv [List.rev List.app] in (List.rev accum) in
+      unify rows values
+    | ?p :: ?more =>
+      let next xs := read more (xs :: accum) in
+      let follow cell :=
+        lazymatch cell with
+$scalar_rows
+        end in
+      match heap with
+      | context [?arr p _ ?values] =>
+        let kind := type of values in constr_eq kind (list Z); next values
+      | context [?cell p _] => follow cell
+      | context [?cell (p + _)%Z _] => follow cell
+      end
+    end in
+  let ps := eval vm_compute in ptrs in
+  read ps (@nil (list Z)).
+
+(* Infer an unknown affine base from an endpoint of an uninitialized
+   interval. Both endpoints have to match the sort and stride. *)
+Ltac exit_region heap seg ptr lo hi :=
+  let find_base cell stride :=
+    let last := eval vm_compute in ((hi - 1) * stride)%Z in
+    let firstoff := eval vm_compute in (lo * stride)%Z in
+    match heap with
+    | context [cell ?addr] =>
+      is_ground addr;
+      let base := eval vm_compute in (addr - last)%Z in
+      let start := eval vm_compute in (base + firstoff)%Z in
+      lazymatch heap with context [cell start] => unify ptr base end
+    end in
+  lazymatch seg with
+$segments_base
+  end.
+
 (* Instantiate fields and pure equalities before reading dependent regions.
    Check the result sort to avoid interpreting the arguments of a user
    relation as a spatial assertion. *)
@@ -69,15 +122,24 @@ Ltac exit_binding :=
     | context [?seg ?ptr ?lo ?hi] =>
        is_evar ptr; is_ground lo; is_ground hi;
        let h := type of heap in let q := type of (seg ptr lo hi) in unify h q;
-       match heap with context [seg ?base ?start ?stop] =>
-         unify lo start; unify hi stop; unify ptr base
-       end
+       first [match heap with context [seg ?base ?start ?stop] =>
+                unify lo start; unify hi stop; unify ptr base
+              end | exit_region heap seg ptr lo hi]
     | context [?cell ?addr ?value] =>
        is_evar value;
        let t := type of value in constr_eq t Z;
        match heap with context [cell addr ?v] => unify value v end
-    | context [@eq Z ?w ?v] =>
-       is_evar w; tryif has_evar v then fail else unify w v
+    | context [@eq _ ?u ?v] =>
+       first [is_evar u; tryif has_evar v then fail else unify u v
+             |is_evar v; tryif has_evar u then fail else unify v u]
+    | context [Zlength ?rows = Zlength ?ptrs] =>
+       is_evar rows; let rowtype := type of rows in constr_eq rowtype (list (list Z));
+       let ptype := type of ptrs in constr_eq ptype (list Z);
+       tryif has_evar ptrs then fail else exit_indirect heap ptrs rows
+    | context [?rel ?ptrs ?rows] =>
+       is_evar rows; let rowtype := type of rows in constr_eq rowtype (list (list Z));
+       let ptype := type of ptrs in constr_eq ptype (list Z);
+       tryif has_evar ptrs then fail else exit_indirect heap ptrs rows
     | context [?array ?base ?size ?xs] =>
        has_evar xs; let t := type of xs in constr_eq t (list Z);
        let h := type of heap in let q := type of (array base size xs) in unify h q;
@@ -121,7 +183,7 @@ Ltac exit_descending :=
 Ltac exit_reduce :=
   cbv beta iota zeta delta
     -[$segments Z.add naive_C_Rules.derivable1 naive_C_Rules.sepcon naive_C_Rules.emp
-      naive_C_Rules.andp naive_C_Rules.exp naive_C_Rules.coq_prop $stores];
+      naive_C_Rules.andp naive_C_Rules.orp naive_C_Rules.exp naive_C_Rules.coq_prop $stores];
   cbn [Z.add Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ Pos.pred_double].
 (* Preserve unchanged allocation tails as atoms. First try the common
    reverse-write order, then allow arbitrary permutations. Expand a tail
@@ -143,21 +205,116 @@ Lemma exit_enumerated (xs : list Z) (a b : Z) (P : Z -> Prop) :
   (forall i, a <= i <= b -> P i -> List.In i xs) ->
   forall i, List.In i xs <-> a <= i <= b /\ P i.
 Proof. firstorder. Qed.
+(* Preserve multiplicity when constructing a candidate for an unknown
+   permutation suffix. Subtraction is never an assumption: the original
+   permutation and every predicate on the residual must be proved. *)
+Ltac exit_difference xs ys :=
+  let rec erase x rest :=
+    lazymatch rest with
+    | x :: ?more => constr:(more)
+    | ?y :: ?more =>
+      let tail := erase x more in constr:(y :: tail)
+    end in
+  lazymatch xs with
+  | nil => constr:(ys)
+  | ?x :: ?tail => let rem := erase x ys in exit_difference tail rem
+  end.
+
+Ltac exit_residual :=
+  lazymatch goal with
+  | |- exists rest : list ?A,
+       Coq.Sorting.Permutation.Permutation (?part ++ rest)%list ?all /\ _ =>
+      let xs := eval vm_compute in part in let ys := eval vm_compute in all in
+      cut_target xs; cut_target ys;
+      let remainder := exit_difference xs ys in
+      exists remainder; split; [finite_permutation|]
+  end.
+
+(* An element of a finite output may determine an existential in a
+   relation, even when the universal quantifiers are not adjacent to
+   their guards. Reorder only independent binders, retaining all guards. *)
+Lemma exit_members {A B} (xs : list A) (ys : list B) (P : A -> B -> Prop) :
+  (forall x, List.In x xs -> forall y, List.In y ys -> P x y) ->
+  forall x y, List.In x xs -> List.In y ys -> P x y.
+Proof. intros H x y hx hy; exact (H x hx y hy). Qed.
+
+Lemma exit_support {A} (xs ys : list A) (P : A -> Prop) :
+  (forall x, List.In x xs -> List.In x ys /\ P x) ->
+  (forall x, List.In x ys -> P x -> List.In x xs) ->
+  forall x, List.In x xs <-> List.In x ys /\ P x.
+Proof. intros f g x; split; [apply f|intros [H K]; exact (g x H K)]. Qed.
+
+Lemma exit_index {A} n (P : nat -> A -> Prop) :
+  check_nat n (fun i => forall x, P i x) ->
+  forall i x, (i < n)%nat -> P i x.
+Proof. rewrite check_nat_exact; intros H i x hi; exact (H i hi x). Qed.
+
+(* Constructor equations and bounds can be separated from their
+   existential binders by other facts. Use unification only to propose
+   fields. Verify all conjuncts under the same assignment. *)
+Ltac exit_fields finish :=
+  let rec fill :=
+    lazymatch goal with
+    | |- ?body =>
+      tryif has_evar body then
+        match body with
+        | context [@eq _ ?u ?v] =>
+           first [has_evar u; is_ground v | has_evar v; is_ground u];
+           progress unify u v; fill
+        | context [(?i < ?n)%nat] =>
+           is_evar i; is_ground n;
+           let k := eval vm_compute in (Z.of_nat n) in small_width 0 k;
+           try_numbers 0 (k - 1) ltac:(fun j => unify i (Z.to_nat j); fill)
+        | context [?x /\ ?y] =>
+           let expose t := has_evar t; let q := eval hnf in t in
+             progress change t with q; fill in
+           first [expose x | expose y]
+        end
+      else finish
+    end in
+  lazymatch goal with
+  | |- exists _, _ => repeat (lazymatch goal with |- exists _, _ => eexists end); fill
+  end.
+
 Ltac exit_relation :=
-  first [ground_leaf
+  first [ground_leaf | solve [ordered_spine ltac:(ground_leaf)]
         | lazymatch goal with
           | |- _ /\ _ => split; exit_relation
+          | |- _ \/ _ => first [solve [left; exit_relation] | right; exit_relation]
+          | |- List.NoDup _ => vm_compute; relation_closure
+          | |- List.Forall2 _ _ _ => constructor; exit_relation
+          | |- exists i : Z, ?lo <= i < ?hi /\ _ =>
+             small_width lo hi;
+             try_numbers lo (hi-1) ltac:(fun i => exists i; exit_relation)
+          | |- exists _ : list _, Coq.Sorting.Permutation.Permutation _ _ /\ _ =>
+             exit_residual; exit_relation
+          | |- forall x y, List.In x ?xs -> List.In y ?ys -> @?P x y =>
+             refine (exit_members xs ys P _); prove_observation
+          | |- ~ (exists x y, List.In x _ /\ List.In y _ /\ _) =>
+             intros [? [? [? [? ?]]]]; cbn [List.In] in *; intuition congruence
+          | |- forall i x, (i < ?n)%nat -> @?P i x =>
+             let k := eval vm_compute in n in
+             let ok := eval vm_compute in (Nat.leb k 128) in constr_eq ok true;
+             refine (exit_index k P _); cbn [check_nat]; exit_relation
+          | |- forall x, ?v = ?f x -> _ =>
+             let H := fresh in intros ? H; vm_compute in H; inversion H; subst;
+             vm_compute; intuition (try discriminate; try lia)
           | |- exists i : nat, ?a = (?b + Z.of_nat i)%Z /\ _ =>
             let ix := eval vm_compute in (Z.to_nat (a - b)) in exists ix; exit_relation
           | |- forall j : nat, (j < ?k)%nat -> _ =>
-             refine (proj1 (check_nat_exact k _) _); cbn [check_nat]; exit_relation
+             let n := eval vm_compute in k in
+             let ok := eval vm_compute in (Nat.leb n 128) in constr_eq ok true;
+             refine (proj1 (check_nat_exact n _) _); cbn [check_nat]; exit_relation
           | |- forall i, List.In i ?xs <-> ?a <= i <= ?b /\ @?P i =>
              refine (exit_enumerated xs a b P _ _);
              [prove_observation | small_width a (b+1);
               refine (proj1 (interval_points_closed a b _) _);
               expose_points a (b+1); prove_observation]
+          | |- forall i, List.In i ?xs <-> List.In i ?ys /\ @?P i =>
+             refine (exit_support xs ys P _ _); prove_observation
           | |- forall i : Z, _ <-> _ => intros; split; cbn [Z.min Z.max List.In]; intros; lia
-          | _ => first [solve [prove_observation | finite_closure | observed_fact] |
+          | _ => first [solve [exit_fields ltac:(exit_relation)] |
+                        solve [prove_observation | finite_closure | observed_fact] |
                         solve [vm_compute; intuition (try discriminate; try lia)] |
                         solve [constructor] | progress hnf; exit_relation]
           end].
@@ -299,6 +456,7 @@ Ltac exit_fact P :=
          | (exists i : Z, _) \/ _ =>
             change q; first [solve [left; exit_finite 48%nat] | solve [right; exit_closed]]
          | context [forall i, List.In i _ <-> _] => change q; solve [exit_finite 48%nat]
+         | context [forall i x, (i < _)%nat -> _] => change q; solve [exit_relation]
          | context [forall i : nat, (0 < i < _)%nat -> _] =>
             first [solve [timeout 1 exit_relation] | solve [timeout 3 (exit_finite 48%nat)]]
          end

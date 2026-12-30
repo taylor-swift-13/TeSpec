@@ -69,39 +69,35 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+_DELIMITERS = re.compile(r'\(\*|\*\)|"')
+
+
 def strip_comments(text: str) -> str:
-    """Remove nested Coq comments while retaining strings and line positions."""
+    """Skip ordinary runs in one pass, retaining quoted text and line breaks."""
     result = []
-    index = depth = 0
+    start = depth = 0
     quoted = False
-    while index < len(text):
-        if depth:
-            if text.startswith("(*", index):
-                depth += 1
-                index += 2
-            elif text.startswith("*)", index):
-                depth -= 1
-                index += 2
-            else:
-                result.append("\n" if text[index] == "\n" else " ")
-                index += 1
-        elif text[index] == '"':
-            result.append(text[index])
-            index += 1
-            if quoted and index < len(text) and text[index] == '"':
-                result.append(text[index])
-                index += 1
-            else:
+    for delimiter in _DELIMITERS.finditer(text):
+        token = delimiter[0]
+        if token == '"':
+            # A doubled quote toggles twice with no delimiter in between.
+            if not depth:
                 quoted = not quoted
-        elif not quoted and text.startswith("(*", index):
-            result.append(" ")
-            depth = 1
-            index += 2
+            continue
+        if quoted or (not depth and token == "*)"):
+            continue
+        segment = text[start:delimiter.start()]
+        if depth:
+            result.append(re.sub(r"[^\n]+", lambda m: " " * len(m[0]), segment))
         else:
-            result.append(text[index])
-            index += 1
+            result.extend((segment, " "))
+        depth += 1 if token == "(*" else -1
+        start = delimiter.end()
     if depth or quoted:
         raise JobError("unterminated Coq comment or string")
+    if not result:
+        return text
+    result.append(text[start:])
     return "".join(result)
 
 

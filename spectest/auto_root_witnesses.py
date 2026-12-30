@@ -1,0 +1,224 @@
+"""Recover local existential proposals from a frozen entailment.
+
+A root's antecedent records the state at its own program point. A resource
+with identical ground parameters suggests its last argument. Equalities
+propagate these observations both ways. Inverting a finite concatenation
+enumerates cuts of the known word, sharing each binding across the branch.
+No parsed clause supplies evidence. Only the original Rocq goal does.
+"""
+
+import re
+from itertools import islice
+
+from .auto_definitions import ID, list_application_parts, split_operator, typ, unparen
+from .certificates import strip_comments
+from .core import JobError
+from .heap_encoding import Unsupported
+from .rocq_predicates import _application_parts
+
+
+def _term(text, names):
+    text = unparen(text)
+    if text in names:
+        return text
+    if re.fullmatch(r"-?\d{1,20}", text):
+        return int(text)
+    parts = list_application_parts(text)
+    if parts == ["@nil", "Z"]:
+        return []
+    if len(parts) == 5 and parts[:2] == ["@Znth", "Z"]:
+        return ("Znth", *(_term(arg, names) for arg in parts[2:]))
+    if len(parts) == 3 and parts[:2] in (["@rev", "Z"], ["@Zlength", "Z"]):
+        return (parts[0][1:], _term(parts[2], names))
+    if len(parts) == 3 and parts[0] in ("cons", "app"):
+        return (parts[0], _term(parts[1], names), _term(parts[2], names))
+    raise Unsupported("no_ground_projection")
+
+
+def _value(expr, env):
+    if isinstance(expr, str):
+        return env.get(expr)
+    if not isinstance(expr, tuple):
+        return expr
+    op, *args = expr
+    values = [_value(arg, env) for arg in args]
+    if None in values:
+        return None
+    if op == "rev":
+        return values[0][::-1]
+    if op == "Zlength":
+        return len(values[0])
+    if op == "Znth":
+        index, items, default = values
+        return items[index] if 0 <= index < len(items) else default
+    a, b = values
+    a = [a] if op == "cons" else a
+    if len(a) + len(b) <= 128:
+        return a + b
+
+
+def _solutions(equations, names, env, fuel):
+    """Orient a grounded equality, then invert its constructor or enumerate its cuts."""
+    fuel[0] -= 1
+    if fuel[0] < 0:
+        raise Unsupported("root_witness_budget")
+    for i, (lhs, rhs) in enumerate(equations):
+        x, y = _value(lhs, env), _value(rhs, env)
+        if x is not None and y is not None:
+            if x != y:
+                return
+            continue
+        if x is None and y is None:
+            continue
+        pattern, value = (lhs, y) if x is None else (rhs, x)
+        rest = equations[:i] + equations[i + 1 :]
+        if isinstance(pattern, str):
+            if isinstance(value, list) == (names[pattern] == "list Z"):
+                yield from _solutions(rest, names, {**env, pattern: value}, fuel)
+            return
+        op, *args = pattern
+        if op in {"Zlength", "Znth"}:
+            continue  # A projection alone cannot recover the full sequence.
+        if op == "rev":
+            yield from _solutions([(args[0], value[::-1])] + rest, names, env, fuel)
+        elif op == "cons":
+            if value:
+                yield from _solutions(
+                    list(zip(args, (value[0], value[1:]))) + rest, names, env, fuel
+                )
+        else:
+            for cut in range(len(value) + 1):
+                pieces = [(args[0], value[:cut]), (args[1], value[cut:])]
+                yield from _solutions(pieces + rest, names, env, fuel)
+        return
+    if names.keys() <= env.keys():
+        yield tuple(env[k] for k in names)
+
+
+def _resources(text, aliases=None):
+    """Index closed projections by application prefix, including typed cells."""
+    for atom in re.split(r"\*\*|&&", text):
+        atom = unparen(atom)
+        if "“" in atom:
+            continue
+        parts = _application_parts(atom)
+        if len(parts) >= 2:
+            if aliases:
+                parts = [parts[0], *(aliases.get(v, v) for v in parts[1:])]
+            yield tuple(parts[:-1]), parts[-1]
+
+
+def _header(lhs):
+    """Read simple closed aliases in the universal prefix for projection lookup."""
+    if not lhs.startswith("forall "):
+        return 0, lhs, {}
+    header, heap = split_operator(lhs[7:], ",")
+    binders = _application_parts(header)
+    aliases = {}
+    for binder in binders:
+        _, clause = unparen(binder).split(":", 1)
+        pair = split_operator(unparen(clause), " = ")
+        if not pair:
+            continue
+        for key, term in (pair, pair[::-1]):
+            if not re.fullmatch(ID, key):
+                continue
+            try:
+                if _value(_term(term, {}), {}) is not None:
+                    aliases[key] = term
+            except Unsupported:
+                continue
+    return len(binders), heap, aliases
+
+
+def _propose(lhs, rhs, aliases):
+    if not rhs.startswith("EX "):
+        return
+    header, formula = split_operator(rhs[3:], ",")
+    names = {}
+    for item in _application_parts(header):
+        name, ty = unparen(item).split(":")
+        name = name.strip()
+        if name in names or not re.fullmatch(ID, name):
+            return
+        names[name] = typ(ty)
+    if "list Z" not in names.values() or len(names) > 12:
+        return
+    equations = []
+    before = dict(_resources(lhs, aliases))
+    after = list(_resources(formula))
+    pairs = [(arg, before[key]) for key, arg in after if key in before]
+    for fact in re.findall(r"“([^”]*)”", formula):
+        pair = split_operator(unparen(fact), " = ")
+        if pair:
+            pairs.append(pair)
+    for a, b in pairs:
+        try:
+            equations.append((_term(a, names), _term(b, names)))
+        except Unsupported:
+            continue
+    # Order ambiguous cuts by any visible payload at the resource base.
+    # Arbitrary definitions need not store their head there. No resource or
+    # list equality is inferred from this ranking.
+    cells = {
+        unparen(key[0]): value
+        for key, value in before.items()
+        if len(key) == 4 and key[1] == "#" and key[3] == "|->"
+    }
+    positions = {
+        name: unparen(key[1]) for key, name in after if len(key) >= 2 and name in names
+    }
+
+    def priority(values):
+        score = 0
+        for name, value in zip(names, values, strict=True):
+            if isinstance(value, list) and name in positions:
+                location = positions[name]
+                if value:
+                    score += cells.get(location) == str(value[0])
+                elif location == "0":
+                    score += 1
+        return -score
+
+    yield from sorted(islice(_solutions(equations, names, {}, [512]), 32), key=priority)
+
+
+def proposals(raw, roots):
+    """Use the first complete QCP arm only. Unsupported syntax leaves search unchanged."""
+    if b"EX " not in raw or b"list Z" not in raw:
+        return {}
+    wanted = set(roots)
+    output = {}
+    for name, body in re.findall(
+        rf"^Definition ({ID})\s*:=\s*(.*?)\.(?=\s|$)",
+        strip_comments(raw.decode()),
+        re.MULTILINE | re.DOTALL,
+    ):
+        if name not in wanted or "EX " not in body or len(body) > 16384:
+            continue
+        try:
+            parts = split_operator(body, r"\/")
+            arm = unparen(parts[0]) if parts else body
+            lhs, rhs = split_operator(arm, "|--")
+            count, lhs, aliases = _header(lhs)
+            branches = split_operator(rhs, "||", stop_at_binder=True)
+            for step, branch in zip(("left", "right"), branches or (rhs,)):
+                choices = list(islice(_propose(lhs, unparen(branch), aliases), 8))
+                if choices:
+                    output[name] = (
+                        bool(parts),
+                        count,
+                        step if branches else "",
+                        choices,
+                    )
+                    break
+        except (
+            Unsupported,
+            JobError,
+            ValueError,
+            TypeError,
+            IndexError,
+            RecursionError,
+        ):
+            continue
+    return output

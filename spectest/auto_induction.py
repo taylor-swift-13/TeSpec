@@ -1,6 +1,6 @@
 """Bounded one-step reasoning over symbolic lists and heap predicates.
 
-All suggestions use the original entailment and frozen, directly imported
+All suggestions use the original entailment and frozen, visible
 lemmas. No successful rewrite or witness proposal alone decides a VC.
 """
 

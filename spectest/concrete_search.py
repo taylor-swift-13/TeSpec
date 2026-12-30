@@ -115,6 +115,7 @@ def project_entry(
     unresolved,
     *,
     entry="__tespec_physical",
+    replay_layout=None,
 ):
     """Specialize typed cells. Only diagnostic probes may omit logical inputs."""
     if not list(core._function_definitions(source, fn)):
@@ -166,7 +167,12 @@ def project_entry(
                 pos += len(typed)
             else:
                 pos += len(name)
-        body = prefix + " " + mem.assertion() + " " + original[b:]
+        paths = (
+            mem.field_addresses(replay_layout, core._c_parameters(spec), bound.arguments)
+            if replay_layout is not None
+            else {}
+        )
+        body = prefix + " " + mem.assertion(paths) + " " + original[b:]
     replacement = source[: spec.start] + "/*@" + body + "*/" + source[spec.end :]
     replacement, values = core._logic_inputs(
         replacement, bound.values, signature_source

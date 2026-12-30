@@ -419,6 +419,7 @@ def check_original_decision(
             imported=imported,
             returned=instance.get("return_value") if use_exit else None,
             check_return=is_return,
+            raw=raw,
             guided=guided,
         )
     else:

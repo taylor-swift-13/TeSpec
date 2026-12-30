@@ -15,7 +15,7 @@ from . import auto_definitions as defs
 from . import core, qcp_import
 from .contract_library import check_prelude_scope
 from .heap_encoding import Unsupported
-from .predicate_imports import _commands, _provider
+from .predicate_imports import _commands, _provider, inert_proof_step
 from .rocq_predicates import _application_parts
 
 _ID = defs.ID + "'*"
@@ -121,16 +121,7 @@ def _declarations(raw):
             if step == "Qed":
                 proof = False
                 continue
-            defs.require(
-                re.match(
-                    r"^(?:[a-z]|(?:Intros|Intros_p|Exists|Left|Right|Split)\b)", step
-                )
-                and not re.search(
-                    r"\b(?:Admit|Admitted|Abort|Defined|Require|Import|Export|Notation|Module|Scope|Set|Unset|Definition|Axiom|Parameter|Section|Instance|Ltac|Hint|Arguments|Fixpoint|Theorem|Lemma)\b",
-                    step,
-                ),
-                "unsafe_dependency_proof",
-            )
+            defs.require(inert_proof_step(step), "unsafe_dependency_proof")
             continue
         if re.fullmatch(r"(?:From [\w.]+ )?Require Import [\w. ]+", command):
             units.append(("imports", tuple(core._coq_required_modules(command + "."))))

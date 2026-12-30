@@ -7,7 +7,7 @@ the unmodified goal, including the original hypotheses and assumption audit.
 import re
 from functools import lru_cache
 
-from .auto_definitions import frozen_bytes
+from .auto_definitions import _REQUIRE, PRELUDE, _modules, _reexports, frozen_bytes
 from .auto_induction import induction_tactics
 from .certificates import strip_comments
 
@@ -65,7 +65,7 @@ def _module_index(data):
     source = strip_comments(data.decode())
     # A module block needs a qualified name that a text index cannot infer.
     if re.search(r"(?m)^\s*Module\b", source):
-        return {}, ()
+        return {}, (), ()
 
     def symbols(text):
         return frozenset(re.findall(r"\b\w+\b", text))
@@ -77,7 +77,6 @@ def _module_index(data):
             source,
         )
     }
-    dependencies = {key: names & definitions.keys() for key, names in definitions.items()}
     lemmas = []
     for command in re.split(r"\.(?=\s|$)", source):
         match = re.fullmatch(
@@ -88,17 +87,57 @@ def _module_index(data):
         if match:
             name, statement = match.groups()
             lemmas.append((name, statement, symbols(statement)))
-    return dependencies, tuple(lemmas)
+    return definitions, tuple(lemmas), tuple(_reexports(data))
+
+
+def _suggestions(manifest, direct, names):
+    """Follow explicit re-exports and the finite closure of referenced definitions."""
+    providers = {
+        d["module"]: d
+        for field in ("coq_dependencies", "generated_coq_dependencies", "runtime_dependencies")
+        for d in manifest.get(field, ())
+    }
+    definitions, lemmas = {}, []
+    queue, visited = list(direct), set()
+    for module in queue:
+        if module in visited or module not in providers or module in PRELUDE:
+            continue
+        visited.add(module)
+        dep = providers[module]
+        data = frozen_bytes(dep.get("staged") or dep["source"], dep["sha256"])
+        edges, facts, public = _module_index(data)
+        queue.extend(public)
+        for name, references in edges.items():
+            definitions.setdefault(name, set()).update(references)
+        lemmas.extend((module + "." + n, statement, refs) for n, statement, refs in facts)
+
+    # Direct matches have priority. Hints are qualified even when several
+    # providers use the same short name. Stop on recursive dependencies.
+    relevant = set(names)
+    frontier = relevant & definitions.keys()
+    while frontier:
+        linked = set().union(*(definitions[n] for n in frontier)) & definitions.keys()
+        frontier = linked - relevant
+        relevant.update(frontier)
+    candidates = [(n, text, refs) for n, text, refs in lemmas if refs & relevant]
+    candidates.sort(key=lambda item: not bool(item[2] & names))
+    return [(n, statement) for n, statement, _ in candidates]
 
 
 def imported_tactics(manifest, raw, vc):
-    """Only suggest lemmas from modules directly in scope in the frozen goal."""
+    """Suggest only qualified lemmas from the frozen goal's import scope."""
     header = strip_comments(raw.decode()).split("Definition ", 1)[0]
     if "From SimpleC.Verification Require Import VCPrelude." not in header:
         return ""
     if not re.search(r"(?m)^Import naive_C_Rules\.\s*$", header):
         return ""
-    direct = set(re.findall(r"(?m)^Require Import ([A-Za-z_][\w.]*)\.\s*$", header))
+    direct = [
+        name
+        for command in re.split(r"\.(?=\s|$)", header)
+        if (match := _REQUIRE.fullmatch(" ".join(command.split())))
+        for name in _modules(match)
+        if name not in PRELUDE
+    ]
     if not direct:
         return ""
     names = set(
@@ -106,21 +145,7 @@ def imported_tactics(manifest, raw, vc):
             r"\b([a-zA-Z_]\w*)\s*[(]", vc.get("path", "") + " " + vc.get("goal", "")
         )
     )
-    steps = []
-    for dep in manifest["coq_dependencies"] + manifest["runtime_dependencies"]:
-        module = dep["module"]
-        if module not in direct:
-            continue
-        data = frozen_bytes(dep.get("staged") or dep["source"], dep["sha256"])
-        dependencies, lemmas = _module_index(data)
-        # One delta step may expose another local relation in a conjunct.
-        visible = set(names)
-        for name in names & dependencies.keys():
-            visible.update(dependencies[name])
-        for name, statement, symbols in lemmas:
-            qualified = module + "." + name
-            if symbols & visible:
-                steps.append((qualified, statement))
+    steps = _suggestions(manifest, direct, names)
     return _TACTICS.replace("INDUCTION_RULES", induction_tactics(steps, names)) + (
         "Ltac expand_target := first [solve [timeout 2 induction_step] | expand_simple].\n"
     )
