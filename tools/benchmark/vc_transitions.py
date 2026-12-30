@@ -73,13 +73,33 @@ def context(prov, case):
     return goal, digest(key)
 
 
+def parent_status(case, source, decision):
+    """A local model is diagnostic if the enclosing check kept the VC open."""
+    check(source["auto_decision"] == decision, "different decision receipt")
+    check(source["original_status"] == "UNKNOWN", "not a residual VC")
+    if source["status"] != decision["status"]:
+        check(
+            case["status"] == source["status"] == "UNKNOWN"
+            and decision["status"] == "INVALID"
+            and decision["certificate"] == "NOT_CHECKED"
+            and decision["vc_index"]
+            not in case["auto_route"].get("refuted_roots", {}).values(),
+            "unexplained parent status",
+        )
+    return source["status"]
+
+
 def records(folder, *, wanted=None):
     for key, prov, case in cases(folder):
         if wanted is not None and key not in wanted:
             continue
         decisions = case.get("auto_route", {}).get("results", [])
         if wanted is None:
-            decisions = [r for r in decisions if r["status"] == "UNKNOWN"]
+            decisions = [
+                r
+                for r in decisions
+                if case["vc_results"][r["vc_index"]]["status"] == "UNKNOWN"
+            ]
         if not decisions:
             continue
         goal, ctx = context(prov, case)
@@ -91,7 +111,8 @@ def records(folder, *, wanted=None):
             body = read(path)
             query = body["input"]
             check(idx == body["vc_index"], path)
-            check(source["status"] == body["status"] == decision["status"], path)
+            check(body["status"] == decision["status"], path)
+            accepted = parent_status(case, source, decision)
             check(decision["certificate"] == body["certificate"], path)
             roots = query["vc"]["proof_roots"]
             check(roots and roots == source["proof_roots"], path)
@@ -99,7 +120,11 @@ def records(folder, *, wanted=None):
                 all(query["vc"][f] == source[f] for f in ("kind", "path", "goal")), path
             )
             proof = (body.get("original_decision") or {}).get("proof", {})
-            reason = proof.get("reason", "other")
+            reason = (
+                proof.get("reason", "other")
+                if accepted == decision["status"]
+                else "diagnostic_only"
+            )
             msg = proof.get("compiler_message", "")
             if reason == "compiler_rejected" and msg.endswith("No applicable tactic."):
                 reason = "no_applicable_tactic"
@@ -109,7 +134,8 @@ def records(folder, *, wanted=None):
                 "goal": goal,
                 "identity": digest([ctx, query]),
                 "reason": reason,
-                "status": decision["status"],
+                "status": accepted,
+                "local": decision["status"],
                 "certificate": decision["certificate"],
                 "proof": "",
             }
@@ -133,6 +159,8 @@ def compare(old, new):
         yield dict(
             zip(("suite", "task", "input", "arm", "index"), key, strict=True),
             kind=a["kind"],
+            before_local=a.get("local", a["status"]),
+            after_local=b.get("local", b.get("status", "")) if same else "",
             roots=a["roots"],
             reason=a["reason"],
             original_goal_sha256=a["goal"],
@@ -152,11 +180,20 @@ def summary(rows):
     for row in rows:
         status = row["result"]
         comparable = row["before_identity"] == row["after_identity"]
+        check(row["before_local"] in ("INVALID", "UNKNOWN"), row)
         if not comparable:
+            check(not row["after_local"], row)
             check(status == ("CHANGED" if row["after_identity"] else "ABSENT"), row)
             check(not row["certificate"] and not row["proof_sha256"], row)
         else:
             check(status in {"VALID", "INVALID", "UNKNOWN"}, row)
+            if row["after_local"] != status:
+                check(
+                    row["after_local"] == "INVALID"
+                    and status == "UNKNOWN"
+                    and row["certificate"] == "NOT_CHECKED",
+                    row,
+                )
         if row["proof_sha256"]:
             check(row["certificate"] == "KERNEL_CHECKED" and status != "UNKNOWN", row)
         counts[status] += 1

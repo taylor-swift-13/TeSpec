@@ -25,6 +25,24 @@ class TransitionTests(unittest.TestCase):
     def compare(self, new):
         return list(vc.compare({self.key: self.before}, new))
 
+    def test_local_countermodel_cannot_discharge_the_parent(self):
+        decision = {"vc_index": 4, "status": "INVALID", "certificate": "NOT_CHECKED"}
+        case = {"status": "UNKNOWN", "auto_route": {}}
+        source = {
+            "original_status": "UNKNOWN",
+            "status": "UNKNOWN",
+            "auto_decision": decision,
+        }
+        self.assertEqual(vc.parent_status(case, source, decision), "UNKNOWN")
+        rows = self.compare({self.key: dict(self.before, local="INVALID")})
+        self.assertEqual(vc.summary(rows), {"UNKNOWN": 1})
+        case["auto_route"]["refuted_roots"] = {"root_a": 4}
+        with self.assertRaises(ValueError):
+            vc.parent_status(case, source, decision)
+        other = dict(decision, status="VALID")
+        with self.assertRaises(ValueError):
+            vc.parent_status(case, dict(source, auto_decision=other), other)
+
     def test_proof_covers_all_roots(self):
         rows = self.compare({self.key: self.after})
         self.assertEqual(vc.summary(rows), {"VALID": 1})
