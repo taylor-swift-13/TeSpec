@@ -1,0 +1,135 @@
+"""Sensitivity of joint Auto outcomes to a uniform increase in the loop bound.
+
+Select the cohort from an earlier study, before observing the new verdicts.
+Run both arms again from each original C main, with all other limits fixed.
+"""
+
+import argparse
+import csv
+import json
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tools.benchmark.effect_study import MODES, SUITES, check, read, sha
+from tools.benchmark.main_study import tasks, trial
+
+
+def cohort():
+    selected = {}
+    for directory in SUITES.values():
+        with (ROOT / directory / "instantiation.csv").open() as source:
+            for r in csv.DictReader(source):
+                if r["entry"] == "C" and any(
+                    r[f"after_{arm}_reason"] == "loop_unroll_limit" for arm in MODES[:2]
+                ):
+                    selected[r["suite"] + "/" + r["task"], r["input"]] = r
+    return selected
+
+
+def describe(out, rows, factor, binary):
+    """Keep native timeouts visible even when a failed entry hides their cause."""
+    reports = {}
+    for row in rows:
+        task, uid = row["task"], row["input"]
+        if task not in reports:
+            reports[task] = {}
+            paired = read(out / task / "report.json")
+            for mode in MODES[:2]:
+                path = Path(paired["branches"][mode]["report"])
+                result = read(path)
+                job = path.parent / "job.json"
+                provenance = result["provenance"]
+                check(sha(job) == provenance["job_sha256"], job)
+                check(provenance["binary_sha256"] == binary, path)
+                qcp = read(job)["qcp"]
+                cases = {c["id"]: c for c in result["results"]}
+                reports[task][mode] = qcp, cases
+        row["entry_errors"] = {}
+        for mode, (qcp, cases) in reports[task].items():
+            case = cases[uid]
+            check(row[mode] == case["status"], (task, uid, mode))
+            check(row["trial_limit"] == qcp["loop_unroll_limit"], task)
+            for key in ("call_depth_limit", "timeout_seconds"):
+                check(row.setdefault(key, qcp[key]) == qcp[key], task)
+            attempts = (case.get("entry_match") or {}).get("attempts", [])
+            messages = [
+                a["execution_error"] for a in attempts if a.get("execution_error")
+            ]
+            if messages:
+                row["entry_errors"][mode] = messages
+    return {
+        "factor": factor,
+        "binary_sha256": binary,
+        "paired": Counter(r["paired"] for r in rows),
+        "inputs": rows,
+    }
+
+
+def run(args):
+    selected = cohort()
+    groups = tasks(
+        args.qcp,
+        args.fe,
+        args.binary.resolve(),
+        args.runtime.resolve(),
+        without_hints=True,
+    )
+    records = []
+    for task, (job, points) in groups:
+        inputs = {i: p for i, p in points.items() if (task, i) in selected}
+        if not inputs:
+            continue
+        old = job["qcp"]["loop_unroll_limit"]
+        job["qcp"]["loop_unroll_limit"] = old * args.factor
+        started = time.monotonic()
+        result = trial((task, (job, inputs)), out=args.out)
+        elapsed = time.monotonic() - started
+        report = read(Path(result["paired"]["report"]))
+        cases = {c["id"]: c for c in report["results"]}
+        check(cases.keys() == inputs.keys(), "incomplete paired execution")
+        for point in result["inputs"]:
+            i = point["id"]
+            case = cases[i]
+            ref = selected.pop((task, i))
+            hashes = {
+                k: point[k] for k in ("main_sha256", "source_sha256", "entry_sha256")
+            }
+            check(
+                all(ref[k] == value for k, value in hashes.items()),
+                "changed fixed entry",
+            )
+            row = dict(
+                task=task,
+                input=i,
+                **hashes,
+                original_limit=old,
+                trial_limit=old * args.factor,
+                paired=case["status"],
+                reason=case["reason"],
+                complete=bool(case["instance"].get("complete")),
+                inline=case["inline"]["status"],
+                modular=case["modular"]["status"],
+                job_seconds=round(elapsed, 6) if i == next(iter(inputs)) else None,
+            )
+            records.append(row)
+            print(task, i, row["paired"], row["reason"], row["complete"], flush=True)
+    check(not selected, "missing inputs")
+    return records
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    for field in ("qcp", "fe", "binary", "runtime"):
+        parser.add_argument("--" + field, type=Path, required=True)
+    parser.add_argument("--factor", type=int, default=32)
+    args = parser.parse_args()
+    args.out = args.out.resolve()
+    args.out.mkdir(parents=True)
+    rows = run(args)
+    data = describe(args.out, rows, args.factor, sha(args.binary))
+    (args.out / "depth.json").write_text(json.dumps(data, indent=2) + "\n")

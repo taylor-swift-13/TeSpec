@@ -415,7 +415,7 @@ def main():
     )
     parser.add_argument(
         "--series",
-        choices=("observations", "instantiation"),
+        choices=("observations", "instantiation", "footprints"),
         help="Name of the paired study to export (implies --driver-pairing)",
     )
     args = parser.parse_args()
@@ -453,11 +453,11 @@ def main():
     report["external_cohort"] = summary(
         [r for r in rows if r["external_cohort"]], whole_jobs=False
     )
-    if args.series == "instantiation":
+    if args.series in ("instantiation", "footprints"):
         from tools.benchmark.vc_transitions import export
 
         report["open_vcs"] = export(
-            args.before, args.after, args.out / "paper/evidence/instantiation-vcs.csv"
+            args.before, args.after, args.out / "paper/evidence" / f"{basename}-vcs.csv"
         )
     path = (
         args.out

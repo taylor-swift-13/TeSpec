@@ -1,0 +1,146 @@
+"""Count unfinished tests by the arms still needed for a joint decision.
+
+The raw entry receipts distinguish matching failures from timeouts after a
+checked match. Count Auto queries by the enclosing VC's status, so a local
+countermodel cannot silently remove an unfinished obligation.
+"""
+
+import argparse
+import json
+import sys
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.benchmark.effect_study import MODES, SUITES, check, read, rows_at, sha
+from tools.benchmark.vc_transitions import cases, records
+
+ARMS = MODES[:2]
+
+
+def checked_timeout(case):
+    for attempt in (case.get("entry_match") or {}).get("attempts", []):
+        proof = attempt.get("proof") or {}
+        if (
+            attempt.get("reason") != "qcp_timeout"
+            or proof.get("certificate") != "KERNEL_CHECKED"
+        ):
+            continue
+        manifest = Path(attempt["original_manifest"])
+        check(proof["manifest_sha256"] == sha(manifest), manifest)
+        goal = read(manifest)["files"]["goal"]
+        check(proof["goal_sha256"] == sha(Path(goal)), goal)
+        check(
+            proof["proof_program_sha256"]
+            == sha256(proof["proof_program"].encode()).hexdigest(),
+            goal,
+        )
+        check(proof["proof_roots"] and attempt.get("execution_error"), goal)
+        return {
+            k: proof[k] for k in ("proof_roots", "goal_sha256", "proof_program_sha256")
+        }
+    return None
+
+
+def pending(calls):
+    for key, call in calls.items():
+        if call["entry"] == "C" and call["after_paired"] == "UNKNOWN":
+            for mode in ARMS:
+                if call["after_" + mode] == "UNKNOWN":
+                    yield (*key, mode)
+
+
+def extract(folder, calls):
+    rows = {}
+    missing = set(pending(calls))
+    for key, _, case in cases(folder):
+        if key not in missing:
+            continue
+        missing.remove(key)
+        suite, task, uid, arm = key
+        rows[key] = {
+            "suite": suite,
+            "task": task,
+            "input": uid,
+            "arm": arm,
+            "cause": case["reason"],
+            "queries": Counter(),
+        }
+        if proof := checked_timeout(case):
+            rows[key]["timeout_after_proof"] = proof
+    check(not missing, "missing Auto reports")
+    for key, vc in records(folder):
+        if key[:-1] in rows:
+            rows[key[:-1]]["queries"][vc["kind"]] += 1
+    return [rows[k] for k in sorted(rows)]
+
+
+def summarize(calls, rows):
+    expected = set(pending(calls))
+    counts = {}
+    for row in rows:
+        key = tuple(row[k] for k in ("suite", "task", "input", "arm"))
+        check(key in expected, key)
+        expected.remove(key)
+        call = calls[key[:3]]
+        arm = key[3]
+        check(call["after_" + arm + "_reason"] == row["cause"], key)
+        reason = row["cause"]
+        if proof := row.get("timeout_after_proof"):
+            check(
+                "entry/qcp_timeout" in call["after_" + arm + "_detail"].split("|"), key
+            )
+            check(
+                proof["proof_roots"] and len(proof["proof_program_sha256"]) == 64, key
+            )
+            reason = "timeout_after_proof"
+        queries = row["queries"]
+        check(all(isinstance(v, int) and v > 0 for v in queries.values()), key)
+        single = call["after_" + ARMS[1 - ARMS.index(arm)]] == "PASS"
+        for group in [key[0]] + (["external"] if call["external_cohort"] else []):
+            entry = counts.setdefault(group, {}).setdefault(
+                arm,
+                {
+                    "all": Counter(),
+                    "other_passed": Counter(),
+                    "open_queries": Counter(),
+                    "queries_if_other_passed": Counter(),
+                },
+            )
+            entry["all"][reason] += 1
+            entry["open_queries"].update(queries)
+            if single:
+                entry["other_passed"][reason] += 1
+                entry["queries_if_other_passed"].update(queries)
+    check(not expected, "incomplete diagnostic coverage")
+    return counts
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path, help="raw run with both arms")
+    parser.add_argument(
+        "data", type=Path, help="directory containing the exported tables"
+    )
+    parser.add_argument("--series", default="footprints")
+    args = parser.parse_args()
+    calls = {
+        (r["suite"], r["task"], r["input"]): r
+        for directory in SUITES.values()
+        for r in rows_at(args.data / directory / (args.series + ".csv"))
+    }
+    rows = extract(args.folder, calls)
+    evidence = args.data / "paper/evidence"
+    result = {
+        "binary_sha256": read(args.folder / "run.json")["binary_sha256"],
+        "summary": summarize(calls, rows),
+        "arms": rows,
+    }
+    (evidence / (args.series + "-automation.json")).write_text(
+        json.dumps(result, indent=2) + "\n"
+    )
+
+
+if __name__ == "__main__":
+    main()

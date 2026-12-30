@@ -22,10 +22,17 @@ def table(path, *keys):
         return unique(csv.DictReader(f), lambda row: tuple(row[k] for k in keys))
 
 
+PREVIOUS = {
+    "observations": "effects",
+    "instantiation": "observations",
+    "footprints": "instantiation",
+}
+
+
 def main_results(data, series):
-    stage = series == "instantiation"
-    baseline = "observations" if stage else "effect-study"
-    earlier = "observations" if stage else "effects"
+    earlier = PREVIOUS[series]
+    stage = earlier != "effects"
+    baseline = earlier if stage else "effect-study"
     totals = read(data / "paper/evidence" / (series + ".json"))
     check(
         totals["binary_sha256"][0]
@@ -258,24 +265,113 @@ def verify_reuse(data, main, binary, series):
     return counts
 
 
+def verify_replays(data, base, folder, calls, binary):
+    """Cross-check the controls against the released input ledgers."""
+    from tools.benchmark.automation import summarize
+    from tools.benchmark.depth_study import cohort
+    from tools.benchmark.word_controls import summary
+
+    evidence = data / "paper/evidence"
+    diagnostics = read(evidence / "footprints-automation.json")
+    check(diagnostics["binary_sha256"] == binary, "diagnostic executor")
+    check(summarize(calls, diagnostics["arms"]) == diagnostics["summary"], "open arms")
+    selected = cohort()
+    depth = read(evidence / "footprints-depth.json")
+    check(depth["binary_sha256"] == binary and depth["factor"] > 1, "depth trial")
+    check(depth["paired"] == Counter(r["paired"] for r in depth["inputs"]), "depth counts")
+    timed = set()
+    for row in depth["inputs"]:
+        task, uid = row["task"], row["input"]
+        old = selected.pop((task, uid))
+        current = calls[(*task.split("/"), uid)]
+        for field in ("main_sha256", "source_sha256", "entry_sha256"):
+            check(row[field] == current[field] == old[field], (task, uid, field))
+        limits = (row["original_limit"], row["call_depth_limit"], row["timeout_seconds"])
+        check("/".join(map(str, limits)) == old["limits"] == current["limits"], task)
+        check(row["trial_limit"] == row["original_limit"] * depth["factor"], task)
+        check(row["entry_errors"].keys() <= set(study.MODES[:2]), task)
+        if row["job_seconds"] is not None:
+            check(row["job_seconds"] > 0 and task not in timed, task)
+            timed.add(task)
+        if row["paired"] == "PASS":
+            check(row["complete"] and row["inline"] == row["modular"] == "PASS", task)
+    check(not selected and timed == {r["task"] for r in depth["inputs"]}, "depth inputs")
+    words = read(evidence / "footprints-words.json")
+    check(summary(words["inputs"]) == words["summary"], "proposal counts")
+    checked = set()
+    for row in words["inputs"]:
+        k = (*row["task"].split("/"), row["input"])
+        original = calls[k]
+        check(k not in checked and row["binary_sha256"] == binary, k)
+        checked.add(k)
+        for field in ("main_sha256", "entry_sha256"):
+            check(original[field] == row[field], (k, field))
+        check(row["inline"] == original["after_inline"], k)
+        if "control" in row:
+            guards = row["guards"]
+            check(
+                row["inline"] == "PASS"
+                and original["after_complete"] == 1
+                and 0 < row["control"]["round"] <= row["requests"] <= 4
+                and 0 < len(guards) <= original["after_inline_kernel_vcs"]
+                and len({g["index"] for g in guards}) == len(guards)
+                and all(g["roots"] and len(g["proof"]) == 64 for g in guards),
+                (k, "proposal proof coverage"),
+            )
+    pairs = []
+    for directory in (base, folder):
+        pairs.append({
+            "entry_" + r["qcp_input_id"]: r
+            for r in table(directory / "legacy.csv", "pair_id", "case_id").values()
+        })
+    owned = read(evidence / "footprints-owned.json")
+    ids = set()
+    for row in owned["evidence"]:
+        uid, arm = row["id"], row["arm"]
+        check((uid, arm) not in ids, "duplicate entry replay")
+        ids.add((uid, arm))
+        for tag, group in zip(("before", "after"), pairs):
+            original = group[uid]
+            for field in ("main_sha256", "entry_sha256"):
+                check(row[field] == original[field], (uid, field))
+            check(row[tag] == original["latest_" + arm], (uid, arm))
+            check(row["paired_" + tag] == original["latest_paired"], uid)
+        check(
+            row["original_goal_sha256"] != row["replay_goal_sha256"]
+            and len(row["entry_proof_sha256"]) == 64
+            and row["original_open_roots"] and row["replay_vcs"]
+            and "call_vc" in row["checks"],
+            uid,
+        )
+    check(owned["verified"] == len(ids), "owned replay count")
+    return {
+        "open_driver_arms": len(diagnostics["arms"]),
+        "depth_trial": depth["paired"],
+        "proposal_controls": words["summary"],
+        "entry_replays": len(ids),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
     parser.add_argument(
-        "--series", choices=("observations", "instantiation"), default="observations"
+        "--series", choices=tuple(PREVIOUS), default="observations"
     )
     args = parser.parse_args()
     data, series = args.data, args.series
     totals, calls = main_results(data, series)
-    stage = series == "instantiation"
-    base = ROOT / "benchmark/comparison" / ("observations" if stage else "effects")
+    stage = PREVIOUS[series] != "effects"
+    base = ROOT / "benchmark/comparison" / PREVIOUS[series]
     folder = data / "benchmark/comparison" / series
     binary = totals["binary_sha256"][1]
     ablations = verify_reuse(data, calls, binary, series)
     links = verify_fe(base, folder, calls, totals["binary_sha256"])
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
+    if series == "footprints":
+        results.update(verify_replays(data, base, folder, calls, binary))
     if stage:
-        loader = read(data / "paper/evidence/instantiation-definitions.json")
+        loader = read(data / "paper/evidence" / f"{series}-definitions.json")
         check(loader["binary_sha256"] == binary, "definition replay executor")
         check(
             loader["requests"] == sum(loader["samples"][0]["loads"].values()),
@@ -286,7 +382,7 @@ def main():
             "definition replay equivalence",
         )
         ablations["definition_loads"] = loader["requests"]
-        evidence = data / "paper/evidence/instantiation-vcs.csv"
+        evidence = data / "paper/evidence" / f"{series}-vcs.csv"
         with evidence.open() as f:
             rows = list(csv.DictReader(f))
         counts = vc_transitions.summary(rows)
@@ -305,7 +401,7 @@ def main():
         results["previously_open_vcs"] = counts
         # A serial repeat of a timed-out job supplies a separate cohort.
         # It cannot change the results credited to the full batch.
-        repeat = evidence.with_name("instantiation-repeat.csv")
+        repeat = evidence.with_name(f"{series}-repeat.csv")
         if repeat.exists():
             keys = ("suite", "task", "input", "arm", "index")
             retry = table(repeat, *keys)
