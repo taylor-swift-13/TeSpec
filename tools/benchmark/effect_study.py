@@ -413,14 +413,21 @@ def main():
         action="store_true",
         help="Compare the same C mains across capture versions and stratify changed entries",
     )
+    parser.add_argument(
+        "--series",
+        choices=("observations", "instantiation"),
+        help="Name of the paired study to export (implies --driver-pairing)",
+    )
     args = parser.parse_args()
+    if args.series:
+        args.driver_pairing = True
     a, old = collect(args.before, driver_pairing=args.driver_pairing)
     b, new = collect(args.after, driver_pairing=args.driver_pairing)
     check(
         sorted(a["manifests"].values()) == sorted(b["manifests"].values()), "manifests"
     )
     rows = list(join(old, new, historical(), driver_pairing=args.driver_pairing))
-    basename = "observations" if args.driver_pairing else "effects"
+    basename = args.series or ("observations" if args.driver_pairing else "effects")
     report = {
         "binary_sha256": [x["binary_sha256"] for x in (a, b)],
         "timing": [timing(args.before_time), timing(args.after_time)],
@@ -446,10 +453,16 @@ def main():
     report["external_cohort"] = summary(
         [r for r in rows if r["external_cohort"]], whole_jobs=False
     )
+    if args.series == "instantiation":
+        from tools.benchmark.vc_transitions import export
+
+        report["open_vcs"] = export(
+            args.before, args.after, args.out / "paper/evidence/instantiation-vcs.csv"
+        )
     path = (
         args.out
         / "paper/evidence"
-        / ("observations.json" if args.driver_pairing else "effect-study.json")
+        / (basename + ".json" if args.driver_pairing else "effect-study.json")
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2) + "\n")

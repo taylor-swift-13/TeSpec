@@ -10,7 +10,7 @@ from statistics import median
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.benchmark import effect_reuse
+from tools.benchmark import effect_reuse, vc_transitions
 from tools.benchmark import effect_study as study
 from tools.benchmark import effects_comparison as comparison
 from tools.benchmark import effects_coverage as coverage
@@ -22,19 +22,22 @@ def table(path, *keys):
         return unique(csv.DictReader(f), lambda row: tuple(row[k] for k in keys))
 
 
-def main_results(data):
-    totals = read(data / "paper/evidence/observations.json")
+def main_results(data, series):
+    stage = series == "instantiation"
+    baseline = "observations" if stage else "effect-study"
+    earlier = "observations" if stage else "effects"
+    totals = read(data / "paper/evidence" / (series + ".json"))
     check(
         totals["binary_sha256"][0]
-        == read(ROOT / "paper/evidence/effect-study.json")["binary_sha256"][1],
+        == read(ROOT / "paper/evidence" / (baseline + ".json"))["binary_sha256"][1],
         "baseline binary",
     )
     prior = study.historical()
     main = {}
     for suite, folder in study.SUITES.items():
-        path = data / folder / "observations.csv"
+        path = data / folder / (series + ".csv")
         previous = unique(
-            rows_at(ROOT / folder / "effects.csv"),
+            rows_at(ROOT / folder / (earlier + ".csv")),
             lambda r: (r["suite"], r["task"], r["input"]),
         )
         rows = list(rows_at(path))
@@ -52,7 +55,11 @@ def main_results(data):
                 == (prior[k]["unassisted_reason"] == "inline_symbolic_external_call"),
                 k,
             )
+            if stage:
+                check(not int(row["recaptured"]), (k, "changed driver capture"))
             for key, value in old.items():
+                if key.startswith("before_") or key in ("same_outcome", "recaptured"):
+                    continue
                 if key.startswith("after_"):
                     check(value == row["before_" + key[6:]], (k, key))
                 elif key.endswith("_layout_sha256"):
@@ -67,7 +74,7 @@ def main_results(data):
                 elif key in {"entry_sha256", "bind_sha256"}:
                     check(value == row["before_" + key], (k, key))
                     check((value != row[key]) == bool(int(row["recaptured"])), (k, key))
-                elif not key.startswith("before_") and key != "same_outcome":
+                else:
                     check(value == row[key], (k, key))
             check(k not in main, k)
             main[k] = row
@@ -133,9 +140,11 @@ def verify_fe(base, folder, main, binaries):
     return len(links)
 
 
-def verify_pairs(base, folder, binary):
+def verify_pairs(base, folder, binary, *, fixed_capture):
     keys = ("pair_id", "case_id")
-    old = table(base / "coverage/legacy.csv", *keys)
+    old = table(
+        base / ("legacy.csv" if fixed_capture else "coverage/legacy.csv"), *keys
+    )
     new = table(folder / "legacy.csv", *keys)
     check(new.keys() == old.keys(), "paired CN inputs")
     changed = 0
@@ -168,6 +177,8 @@ def verify_pairs(base, folder, binary):
                 and r["latest_pending_effect_vcs"] == "False",
                 k,
             )
+    if fixed_capture:
+        check(not changed, "changed paired captures")
     meta = read(folder / "legacy.json")
     check(meta["costs"]["latest"]["binary_sha256"] == binary, "CN comparison executor")
     rows = list(decode(new.values()))
@@ -198,10 +209,10 @@ def verify_pairs(base, folder, binary):
     }
 
 
-def verify_reuse(data, main, binary):
+def verify_reuse(data, main, binary, series):
     counts = {}
     for label in ("sample", "reuse"):
-        r = read(data / "paper/evidence" / ("observations-" + label + ".json"))
+        r = read(data / "paper/evidence" / (series + "-" + label + ".json"))
         if label == "sample":
             sample = r["sampling"]
             tasks, expected = effect_reuse.proof_sample(sample["jobs_per_suite"])
@@ -250,13 +261,37 @@ def verify_reuse(data, main, binary):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
-    data = parser.parse_args().data
-    totals, calls = main_results(data)
-    base = ROOT / "benchmark/comparison/effects"
-    folder = data / "benchmark/comparison/observations"
-    ablations = verify_reuse(data, calls, totals["binary_sha256"][1])
+    parser.add_argument(
+        "--series", choices=("observations", "instantiation"), default="observations"
+    )
+    args = parser.parse_args()
+    data, series = args.data, args.series
+    totals, calls = main_results(data, series)
+    stage = series == "instantiation"
+    base = ROOT / "benchmark/comparison" / ("observations" if stage else "effects")
+    folder = data / "benchmark/comparison" / series
+    binary = totals["binary_sha256"][1]
+    ablations = verify_reuse(data, calls, binary, series)
     links = verify_fe(base, folder, calls, totals["binary_sha256"])
-    results = verify_pairs(base, folder, totals["binary_sha256"][1])
+    results = verify_pairs(base, folder, binary, fixed_capture=stage)
+    if stage:
+        evidence = data / "paper/evidence/instantiation-vcs.csv"
+        with evidence.open() as f:
+            rows = list(csv.DictReader(f))
+        counts = vc_transitions.summary(rows)
+        check(
+            totals["open_vcs"] == {"csv_sha256": sha(evidence), "counts": counts},
+            evidence,
+        )
+        by_arm = Counter()
+        for r in rows:
+            key = r["suite"], r["task"], r["input"]
+            check(calls[key]["before_" + r["arm"]] == "UNKNOWN", key)
+            if r["proof_sha256"]:
+                by_arm[(key, r["arm"])] += 1
+        for (key, arm), count in by_arm.items():
+            check(count <= calls[key]["after_" + arm + "_kernel_vcs"], key)
+        results["previously_open_vcs"] = counts
     print(
         json.dumps(
             {

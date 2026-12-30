@@ -1,0 +1,184 @@
+"""Track the earlier Auto run's unresolved VCs across two C-main studies.
+
+The unit is one invocation of the decision procedure. A VC with several
+original proof roots is decided only if the report covers the entire set.
+The comparison never gives credit for a changed or missing obligation.
+"""
+
+from __future__ import annotations
+
+import csv
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+
+from tools.benchmark.effect_study import check, digest, read, sha, unique
+
+
+def cases(folder):
+    run = read(folder / "run.json")
+    check(run["without_hints"] and run["callback_fallback"], "unexpected input policy")
+    for group in read(folder / "manifest.json"):
+        if not all(p["capture"] == "ok" for p in group["inputs"]):
+            continue
+        suite, task = group["task"].split("/")
+        job = folder / group["task"]
+        report = read(job / "report.json")
+        check(sha(job / "job.json") == report["provenance"]["job_sha256"], job)
+        for arm in ("inline", "modular"):
+            branch = report["branches"][arm]
+            data = read(Path(branch["report"]))
+            check(data["provenance"]["binary_sha256"] == run["binary_sha256"], job)
+            check(not branch["itp"].get("model_calls"), job)
+            for case in data["results"]:
+                yield (suite, task, case["id"], arm), data["provenance"], case
+
+
+def context(prov, case):
+    vc = case["vc"]
+    manifest = read(Path(vc["manifest"]))
+    layout = case["target_layout"]
+    check(layout == manifest["target_layout"] == vc["target_layout"], "layout")
+    goal = sha(Path(manifest["files"]["goal"]))
+    check(
+        goal == manifest["immutable_sha256"]["goal"] == vc["immutable_sha256"]["goal"],
+        "goal",
+    )
+    deps = {}
+    for field in (
+        "coq_dependencies",
+        "generated_coq_dependencies",
+        "runtime_dependencies",
+    ):
+        check(vc.get(field, []) == manifest.get(field, []), field)
+        deps[field] = []
+        for dep in vc.get(field, []):
+            path = Path(dep.get("staged") or dep["source"])
+            check(sha(path) == dep["sha256"], path)
+            if dep.get("compiled"):
+                check(sha(Path(dep["compiled"])) == dep["compiled_sha256"], path)
+            deps[field].append(
+                (dep["module"], dep["sha256"], dep.get("compiled_sha256"))
+            )
+    check(vc.get("opaque_imports") == manifest.get("opaque_imports"), "opaque imports")
+    binds = [case.get(k) for k in ("spec", "arguments", "bindings", "type_bindings")]
+    key = [
+        goal,
+        layout,
+        binds,
+        deps,
+        vc.get("opaque_imports"),
+        prov["runtime_source_sha256"],
+    ]
+    return goal, digest(key)
+
+
+def records(folder, *, wanted=None):
+    for key, prov, case in cases(folder):
+        if wanted is not None and key not in wanted:
+            continue
+        decisions = case.get("auto_route", {}).get("results", [])
+        if wanted is None:
+            decisions = [r for r in decisions if r["status"] == "UNKNOWN"]
+        if not decisions:
+            continue
+        goal, ctx = context(prov, case)
+        for decision in decisions:
+            idx = decision["vc_index"]
+            source = case["vc_results"][idx]
+            path = Path(decision["artifact"])
+            check(sha(path) == decision["sha256"], path)
+            body = read(path)
+            query = body["input"]
+            check(idx == body["vc_index"], path)
+            check(source["status"] == body["status"] == decision["status"], path)
+            check(decision["certificate"] == body["certificate"], path)
+            roots = query["vc"]["proof_roots"]
+            check(roots and roots == source["proof_roots"], path)
+            check(
+                all(query["vc"][f] == source[f] for f in ("kind", "path", "goal")), path
+            )
+            proof = (body.get("original_decision") or {}).get("proof", {})
+            reason = proof.get("reason", "other")
+            msg = proof.get("compiler_message", "")
+            if reason == "compiler_rejected" and msg.endswith("No applicable tactic."):
+                reason = "no_applicable_tactic"
+            result = {
+                "kind": source["kind"],
+                "roots": " ".join(roots),
+                "goal": goal,
+                "identity": digest([ctx, query]),
+                "reason": reason,
+                "status": decision["status"],
+                "certificate": decision["certificate"],
+                "proof": "",
+            }
+            if result["certificate"] == "KERNEL_CHECKED" and body.get("proof_program"):
+                check(
+                    goal == body["goal_sha256"] and roots == body["proof_roots"], path
+                )
+                check(
+                    sha(Path(case["vc"]["manifest"])) == body["manifest_sha256"], path
+                )
+                program_hash = sha256(body["proof_program"].encode()).hexdigest()
+                check(program_hash == body["proof_program_sha256"], path)
+                result["proof"] = program_hash
+            yield (*key, idx), result
+
+
+def compare(old, new):
+    for key, a in sorted(old.items()):
+        b = new.get(key, {})
+        same = a["identity"] == b.get("identity")
+        yield dict(
+            zip(("suite", "task", "input", "arm", "index"), key, strict=True),
+            kind=a["kind"],
+            roots=a["roots"],
+            reason=a["reason"],
+            original_goal_sha256=a["goal"],
+            before_identity=a["identity"],
+            after_identity=b.get("identity", ""),
+            result=b["status"] if same else ("CHANGED" if b else "ABSENT"),
+            certificate=b["certificate"] if same else "",
+            proof_sha256=b["proof"] if same else "",
+        )
+
+
+def summary(rows):
+    unique(
+        rows, lambda r: tuple(r[k] for k in ("suite", "task", "input", "arm", "index"))
+    )
+    counts = Counter()
+    for row in rows:
+        status = row["result"]
+        comparable = row["before_identity"] == row["after_identity"]
+        if not comparable:
+            check(status == ("CHANGED" if row["after_identity"] else "ABSENT"), row)
+            check(not row["certificate"] and not row["proof_sha256"], row)
+        else:
+            check(status in {"VALID", "INVALID", "UNKNOWN"}, row)
+        if row["proof_sha256"]:
+            check(row["certificate"] == "KERNEL_CHECKED" and status != "UNKNOWN", row)
+        counts[status] += 1
+    return counts
+
+
+def inventory(items):
+    result = {}
+    for key, record in items:
+        check(key not in result, ("duplicate native VC", key))
+        result[key] = record
+    return result
+
+
+def export(before, after, path):
+    old = inventory(records(before))
+    current = inventory(records(after, wanted={key[:4] for key in old}))
+    rows = list(compare(old, current))
+    totals = summary(rows)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    return {"csv_sha256": sha(path), "counts": totals}
