@@ -479,7 +479,7 @@ Ltac entry_guard parts ::= first [
 _ENTRY = r"""
 Lemma checked_0 : FACTS forall state, THE_HEAP state ->
   ltac:(let r := eval unfold THE_ROOT in THE_ROOT in required_at state r).
-Proof. INTRO intros state mem; match_entry state mem. Qed.
+Proof. INTRO intros state mem; BIND match_entry state mem. Qed.
 """
 
 
@@ -491,7 +491,7 @@ def _store_symbols():
     )
 
 
-def _witness_attempt(witnesses):
+def _witness_terms(witnesses):
     """Print only a bounded tuple of closed integers and integer sequences."""
     if not witnesses or len(witnesses) > 32:
         return ""
@@ -505,7 +505,12 @@ def _witness_attempt(witnesses):
             return ""
         zs = [f"({v})%Z" for v in items]
         terms.append("(" + " :: ".join([*zs, "(@nil Z)"]) + ")%list" if sequence else zs[0])
-    return "solve [exists " + ", ".join(terms) + "; match_entry m mem] |"
+    return ", ".join(terms)
+
+
+def _witness_attempt(witnesses):
+    terms = _witness_terms(witnesses)
+    return f"solve [exists {terms}; match_entry m mem] |" if terms else ""
 
 
 def _matcher(values=(), *, witnesses=()):
@@ -664,7 +669,8 @@ def _cell_assertion(address, ctype, value):
     return f"(naive_C_Rules.{store} ({address}) ({value}))"
 
 
-def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=False):
+def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=False,
+             bound_witnesses=()):
     (root,) = roots
     cells = []
     # A table of addresses usually precedes the resources reached through
@@ -689,8 +695,11 @@ def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=Fals
         f'(sizeof_front_end_type (FET_alias "{name}"%string) = {size}) -> '
         for name, size in sizes.items()
     )
+    witnesses = _witness_terms(bound_witnesses)
+    require(not bound_witnesses or witnesses, "unsupported_entry_witnesses")
     lemma = (
-        _ENTRY.replace("THE_HEAP", heap)
+        _ENTRY.replace("BIND ", f"exists {witnesses}; " if witnesses else "")
+        .replace("THE_HEAP", heap)
         .replace("INTRO", "intro; " * len(sizes))
         .replace("THE_ROOT", root)
         .replace("FACTS", facts)
@@ -810,7 +819,7 @@ def _eligible(case):
     )
 
 
-def _check(case, memory, deadline):
+def _check(case, memory, deadline, *, bound_witnesses=()):
     layout = case["target_layout"]
     sizes = _layout_sizes(layout)
     require(memory.bits == layout["architecture_bits"], "inconsistent_address_width")
@@ -826,7 +835,8 @@ def _check(case, memory, deadline):
             record,
             deadline,
             lambda roots: terms + _program(
-                roots, memory, sizes, addresses=addresses, finite=finite, extended=extended
+                roots, memory, sizes, addresses=addresses, finite=finite, extended=extended,
+                bound_witnesses=bound_witnesses,
             ),
         )
 
@@ -855,7 +865,7 @@ def _check(case, memory, deadline):
     }
 
 
-def _validate_run(original, result, memory):
+def _validate_run(original, result, memory, *, check_imports=False):
     require(
         result.get("status") != "ERROR" and "generated_source_sha256" in result,
         result.get("reason", "replay_error"),
@@ -869,7 +879,7 @@ def _validate_run(original, result, memory):
         require(original[key] == result[key], "changed_entry_context")
     require(original.get("externals") == result.get("externals"), "changed_entry_context")
 
-    if original.get("entry_scope"):
+    if check_imports or original.get("entry_scope"):
         # Matching the dependency set alone does not preserve shadowing.
         def imports(case):
             vc = case["vc"]
@@ -935,7 +945,8 @@ def _admit(original, pending, timeout_ms):
             # The first established Require commits the input. Never select
             # candidates according to the return value or the postcondition.
             result = execute(
-                candidate[0], folder / "bound", candidate=candidate, replay_layout=case["target_layout"]
+                candidate[0], folder / "bound", candidate=candidate,
+                replay_layout=case["target_layout"], replay_vc=case["vc"],
             )
             attempt["execution_source"] = result.get("generated_source")
             if result.get("error"):

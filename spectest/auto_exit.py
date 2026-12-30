@@ -394,17 +394,64 @@ with exit_no :=
   | |- ~ (?P -> False) => intro; match goal with H : P -> False |- _ => apply H; exit_yes end
   | |- ~ False => tauto
   end.
+(* All ways to insert each element into a permutation of the suffix.
+   The positions distinguish repeated elements without an equality test. *)
+Fixpoint exit_arrangements {A} (xs : list A) (P : list A -> Prop) : Prop :=
+  match xs with
+  | nil => P nil
+  | x :: tail =>
+      exit_arrangements tail (fun ys =>
+        GroundRelations.check_splits ys (fun l r => P (l ++ x :: r)%list))
+  end.
+Lemma exit_arrangements_cover {A} (xs : list A) (P : list A -> Prop) :
+  exit_arrangements xs P ->
+  forall ys, Coq.Sorting.Permutation.Permutation ys xs -> P ys.
+Proof.
+  revert P; induction xs as [|x xs IH]; intros P K ys E.
+  - symmetry in E. apply Coq.Sorting.Permutation.Permutation_nil in E. now subst.
+  - destruct (Coq.Sorting.Permutation.Permutation_vs_cons_inv E) as [l [r ->]].
+    symmetry in E. apply Coq.Sorting.Permutation.Permutation_cons_app_inv in E.
+    symmetry in E. cbn [exit_arrangements] in K.
+    specialize (IH _ K _ E).
+    exact (proj1 (GroundRelations.check_splits_exact (l ++ r)%list _) IH l r eq_refl).
+Qed.
+
 Ltac exit_closed :=
-  first [ground_leaf |
+  first [ground_leaf | solve [vm_compute; exit_yes] |
     lazymatch goal with
+    | |- forall ys, Coq.Sorting.Permutation.Permutation ys ?xs -> @?P ys =>
+      (* Bound factorial expansion to 120 leaves, without restricting the goal. *)
+      let ok := eval vm_compute in (Nat.leb (List.length xs) 5) in
+      constr_eq ok true; apply (exit_arrangements_cover xs P); vm_compute; exit_yes
+    | |- forall ys, Coq.Sorting.Permutation.Permutation ?xs ys -> @?P ys =>
+      let K := fresh in
+      assert (K : forall ys, Coq.Sorting.Permutation.Permutation ys xs -> P ys)
+        by exit_closed; intros; apply K; symmetry; assumption
     | |- _ /\ _ => split; exit_closed
+    | |- _ \/ _ => first [left; exit_closed | right; exit_closed]
     | |- forall i : Z, ?lo < i < ?hi -> _ =>
       small_width (lo+1) hi; refine (proj1 (strict_points lo hi _) _);
-      expose_points (lo+1) hi; vm_compute; exit_yes
+      expose_points (lo+1) hi; exit_closed
     | |- forall i : Z, ?lo <= i < ?hi -> _ =>
       small_width lo hi; refine (proj1 (interval_points lo hi _) _);
-      expose_points lo hi; vm_compute; exit_yes
-    | _ => first [vm_compute; exit_yes | progress hnf; exit_closed]
+      expose_points lo hi; exit_closed
+    | |- forall i : Z, ?lo <= i <= ?hi -> _ =>
+      small_width lo (hi+1); refine (proj1 (interval_points_closed lo hi _) _);
+      expose_points lo (hi+1); exit_closed
+    | |- exists i : Z, @?G i /\ _ =>
+      (* A transparent first conjunct can hide the interval. Probing it at
+         zero proposes candidates only. Recheck the entire original body. *)
+      let rec search term :=
+        let q := eval hnf in term in
+        lazymatch q with
+        | ?lo <= 0 < ?hi =>
+          small_width lo hi; try_numbers lo (hi-1) ltac:(fun i => exists i; exit_closed)
+        | ?lo <= 0 <= ?hi =>
+          small_width lo (hi+1); try_numbers lo hi ltac:(fun i => exists i; exit_closed)
+        | ?a /\ _ => search a
+        end in search (G 0)
+    | |- ~ _ => deny_observation
+    | _ => progress hnf; exit_closed
     end].
 Ltac exit_finite fuel :=
   lazymatch fuel with
@@ -427,14 +474,7 @@ Ltac exit_finite fuel :=
           expose_points lo (hi+1); exit_finite k
         | |- exists i : Z, ?lo <= i <= ?hi /\ _ =>
           small_width lo (hi+1); try_numbers lo hi ltac:(fun i => exists i; exit_finite k)
-        | |- exists i : Z, @?G i /\ _ =>
-          (* Probing a transparent guard suggests a search interval only.
-             Every chosen point still has to satisfy the whole body. *)
-          let boundTest := eval hnf in (G 0) in
-          lazymatch boundTest with
-          | (?lo <= 0 < ?hi) /\ _ =>
-             small_width lo hi; try_numbers lo (hi-1) ltac:(fun i => exists i; split; [vm_compute; exit_yes|exit_closed])
-          end
+        | |- exists i : Z, _ => exit_closed
         | |- ~ _ => vm_compute; exit_yes
         | |- _ /\ _ => first [solve [observed_arithmetic] | split; exit_finite k]
         | |- forall i, List.In i ?xs <-> _ => exit_relation
@@ -453,8 +493,10 @@ Ltac exit_fact P :=
   first [is_ground P;
          let q := eval hnf in P in
          lazymatch q with
+         | forall ys, Coq.Sorting.Permutation.Permutation _ _ -> _ => change q; exit_closed
+         | exists i : Z, _ => change q; exit_closed
          | (exists i : Z, _) \/ _ =>
-            change q; first [solve [left; exit_finite 48%nat] | solve [right; exit_closed]]
+            change q; first [solve [exit_closed] | solve [left; exit_finite 48%nat]]
          | context [forall i, List.In i _ <-> _] => change q; solve [exit_finite 48%nat]
          | context [forall i x, (i < _)%nat -> _] => change q; solve [exit_relation]
          | context [forall i : nat, (0 < i < _)%nat -> _] =>
@@ -560,7 +602,11 @@ Ltac guided_return :=
   | |- naive_C_Rules.derivable1 _ _ =>
       normalize_context; exit_subst;
       try solve [timeout 1 exit_impossible]; try exit_overwrite;
-      repeat (apply naive_C_Rules.exp_exp_right; eexists);
+      (* Unrestricted application converts a pure existential into a heap
+         witness and separates it from the guard that determines its range. *)
+      repeat lazymatch goal with
+      | |- _ |-- @naive_C_Rules.exp _ _ => apply naive_C_Rules.exp_exp_right; eexists
+      end;
       repeat exit_binding; exit_ranges
   | |- forall _, _ => intros; guided_return
   end.

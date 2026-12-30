@@ -2272,7 +2272,7 @@ def run_job(
 
 
 def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
-             rocq_timeout_ms=None, entry_attempts=None):
+             rocq_timeout_ms=None, entry_attempts=None, owned_attempts=None):
     job_path = job_path.expanduser().resolve()
     output_dir = output_override.expanduser().resolve() if output_override is not None else None
     # A retry must not expose a previous successful report when validation or
@@ -2372,7 +2372,8 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             if not unchanged:
                 raise JobError(f"run input changed during execution: {path}")
 
-    def execute_case(case, case_dir, *, candidate=None, replay_layout=None):
+    def execute_case(case, case_dir, *, candidate=None, replay_layout=None, replay_owned=None,
+                     replay_vc=None):
         if candidate is not None:
             check_inputs()
         if case_dir.is_symlink() or (case_dir.exists() and not case_dir.is_dir()):
@@ -2424,6 +2425,9 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 spec=case.spec,
                 generated_inputs=generated,
             )
+            # Only the proved footprint enters Require and the executor.
+            # Keep the full caller snapshot for both frame checks and export.
+            entry_memory = memory if replay_owned is None else replay_owned
             if replay_layout is not None:
                 spec = _find_function_spec(unit, function, case.spec)
                 specialized, entry_spec = project_entry(
@@ -2432,7 +2436,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                     function,
                     case,
                     signature_source,
-                    memory,
+                    entry_memory,
                     [],
                     entry="__tespec_bound",
                     replay_layout=replay_layout,
@@ -2461,36 +2465,86 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             )
             command.extend(guard_args)
             command.append("--concrete-entry" if config.execution_strategy == "modular" else "--concrete-instance")
-            if memory is not None and (cells := memory.entry_cells()) and (
+            if entry_memory is not None and (cells := entry_memory.entry_cells()) and (
                 _supports_entry_cells(config.binary, provenance["binary_sha256"])
             ):
                 command.extend(["--entry-cells", cells])
             run_started = time.monotonic()
-            completed, peak_rss_kb, cpu_seconds = _run_measured(
-                command,
-                cwd=config.binary.parent.parent,
-                timeout=config.timeout_seconds,
-                metrics_path=case_dir / ".qcp-rss-kb",
-            )
-            duration = time.monotonic() - run_started
-            stdout_path.write_text(completed.stdout, encoding="utf-8")
-            stderr_path.write_text(completed.stderr, encoding="utf-8")
-            vc = _write_vc_manifest(
-                vc_dir,
-                generated_source,
-                source_path,
-                config.qcip_root,
-                function,
-                case.case_id,
-                signature_source,
-                executor_output=completed.stdout,
-                include_dirs=config.include_dirs,
-                opaque_imports=(job["field_layout_context"].get("opaque_imports")
-                                if isinstance(job.get("field_layout_context"), dict) else None),
-            )
-            verdict = _executor_result(completed.stdout, completed.returncode, vc,
-                                       expected_strategy=config.execution_strategy,
-                                       expected_vcs=(config.call_vc, config.assertion_vc, config.invariant_vc))
+            deadline = run_started + config.timeout_seconds
+            values = {}
+            attempts = []
+            base_command = command
+            duration = 0.0
+            while True:
+                attempt_started = time.monotonic()
+                completed, rss, cpu = _run_measured(
+                    command,
+                    cwd=config.binary.parent.parent,
+                    timeout=max(0, deadline - time.monotonic()),
+                    metrics_path=case_dir / ".qcp-rss-kb",
+                )
+                duration += time.monotonic() - attempt_started
+                stdout_path.write_text(completed.stdout, encoding="utf-8")
+                stderr_path.write_text(completed.stderr, encoding="utf-8")
+                vc = _write_vc_manifest(
+                    vc_dir,
+                    generated_source,
+                    source_path,
+                    config.qcip_root,
+                    function,
+                    case.case_id,
+                    signature_source,
+                    executor_output=completed.stdout,
+                    include_dirs=config.include_dirs,
+                    opaque_imports=(job["field_layout_context"].get("opaque_imports")
+                                    if isinstance(job.get("field_layout_context"), dict) else None),
+                )
+                verdict = _executor_result(completed.stdout, completed.returncode, vc,
+                                           expected_strategy=config.execution_strategy,
+                                           expected_vcs=(config.call_vc, config.assertion_vc, config.invariant_vc))
+                attempts.append((rss, cpu))
+                if (entry_attempts is None or config.execution_strategy != "inline"
+                        or not config.call_vc or len(attempts) >= 5
+                        or verdict.get("status") != "UNKNOWN"
+                        or verdict.get("reason") not in {"symbolic_external_call", "unresolved_call_permission"}
+                        or "TESPEC_WORD " not in completed.stderr):
+                    break
+                from .effect_words import propose
+
+                # A symbolic continuation can stop before emitting any VC.
+                # Its already checked entry has the same logical imports.
+                context = vc if vc["files"].get("goal") else replay_vc
+                if not context:
+                    break
+                query_started = time.monotonic()
+                try:
+                    proposals = propose(context, completed.stderr, values, deadline)
+                except (JobError, ValueError, OSError, subprocess.SubprocessError) as error:
+                    case_result["effect_query_error"] = str(error)
+                    break
+                if not proposals or proposals.keys() & values.keys() or time.monotonic() >= deadline:
+                    break
+                values.update(proposals)
+                encoded = ";".join(f"{term}={v}" for term, v in values.items())
+                if len(encoded) > 32768:
+                    break
+                check_inputs()
+                if generated_source.read_bytes() != specialized.encode():
+                    raise JobError("changed source during call effect synthesis")
+                prefix = case_dir / f"effect-request-{len(attempts)}"
+                stdout_path.rename(prefix.with_suffix(".json"))
+                stderr_path.rename(prefix.with_suffix(".log"))
+                case_result.setdefault("effect_queries", []).append({
+                    "manifest": context["manifest"], "proposals": proposals,
+                    "request": str(prefix.with_suffix(".log")),
+                    "duration_seconds": round(time.monotonic() - query_started, 6),
+                })
+                vc_dir = case_dir / f"vc-replay-{len(attempts)}"
+                command = [*base_command, "--effect-values", encoded]
+                command[command.index("--coq-output-dir") + 1] = str(vc_dir)
+            peak_rss_kb = max((r for r, _ in attempts if r is not None), default=None)
+            cpu_seconds = (sum(t for _, t in attempts)
+                           if all(t is not None for _, t in attempts) else None)
             try:
                 check_observation(verdict, completed.stdout, generated)
                 if memory is not None and verdict.get("status") != "ERROR":
@@ -2651,6 +2705,14 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 and case_result.get("reason") == "concrete_entry_unavailable"):
             entry_attempts[case.case_id] = (
                 execute_case, case_dir, (case, generated, memory), alternatives,
+            )
+        if (owned_attempts is not None and candidate is None
+                and case_result.get("reason") == "residual_vc_requires_proof"
+                and case_result.get("instance", {}).get("predicate_view")
+                and case_result.get("memory_search", {}).get("fixed")):
+            owned_attempts[case.case_id] = (
+                execute_case, case_dir, (case, generated, memory), case_result,
+                provenance, annotation,
             )
         if candidate is not None:
             check_inputs()

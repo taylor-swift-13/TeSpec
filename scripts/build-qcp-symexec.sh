@@ -27,7 +27,7 @@ required = (b"--spec-test-contract", b"sac-contract/v1", b"--spec-test", b"--exe
             b"unresolved_call_permission", b"--concrete-instance",
             b"sac-concrete-instance/v1", b"--concrete-entry",
             b"checked-effects/v2", b"inline-with-concrete-models",
-            b"--entry-cells", b"layout_id", b"post_guard_vc",
+            b"--entry-cells", b"--effect-values", b"TESPEC_WORD", b"layout_id", b"post_guard_vc",
             b"--call-vc", b"--assertion-vc", b"--invariant-vc", b"predicate_view", b"modular-loop-frontier", b"resource_transfers")
 missing = [item.decode() for item in required if item not in payload]
 if missing:
@@ -110,6 +110,7 @@ metadata.update({
     "concrete_entry_strategies": ["inline", "modular"],
     "inline_concrete_declaration_policy": "checked-effects/v2",
     "entry_cell_hints": "address-type-value/v1",
+    "effect_value_hints": "guarded-integer-words/v1",
     "concrete_return_kinds": ["void", "scalar", "struct"],
     "independent_effect_guards": ["guard_vc", "post_guard_vc"],
     "sampling_policy": "none",

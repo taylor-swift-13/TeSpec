@@ -13,16 +13,24 @@ from itertools import islice
 from .auto_definitions import ID, list_application_parts, split_operator, typ, unparen
 from .certificates import strip_comments
 from .core import JobError
-from .heap_encoding import Unsupported
+from .heap_encoding import CONSTANTS, Unsupported
 from .rocq_predicates import _application_parts
+
+
+def _integer(text):
+    """Decode QCP integer spellings for proposals only, never as premises."""
+    if re.fullmatch(r"-?\d{1,20}", text):
+        return int(text)
+    return CONSTANTS.get(text)
 
 
 def _term(text, names):
     text = unparen(text)
     if text in names:
         return text
-    if re.fullmatch(r"-?\d{1,20}", text):
-        return int(text)
+    literal = _integer(text)
+    if literal is not None:
+        return literal
     parts = list_application_parts(text)
     if parts == ["@nil", "Z"]:
         return []
@@ -161,7 +169,7 @@ def _propose(lhs, rhs, aliases):
     # Arbitrary definitions need not store their head there. No resource or
     # list equality is inferred from this ranking.
     cells = {
-        unparen(key[0]): value
+        unparen(key[0]): _integer(unparen(value))
         for key, value in before.items()
         if len(key) == 4 and key[1] == "#" and key[3] == "|->"
     }
@@ -175,7 +183,7 @@ def _propose(lhs, rhs, aliases):
             if isinstance(value, list) and name in positions:
                 location = positions[name]
                 if value:
-                    score += cells.get(location) == str(value[0])
+                    score += cells.get(location) == value[0]
                 elif location == "0":
                     score += 1
         return -score

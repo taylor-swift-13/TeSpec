@@ -10,6 +10,7 @@ from . import auto_route, core
 from .auto_bound_entry import admit_entries, check_logic_inputs, has_logic_inputs
 from .auto_boundaries import audit_boundaries
 from .auto_definitions import frozen_bytes
+from .auto_owned_replay import replay_owned_entries
 from .coq_objects import entry_dependency_cache
 from .core import JobError, _coq_required_modules, _run_job
 from .itp_schedule import admitted_instance
@@ -276,11 +277,17 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
     active = Path(layout.get("job", job))
 
     pending = {}
+    owned = {}
 
     def execute(path, folder, stage):
         pending.clear()
         attempts = pending if layout["status"] != "unavailable" else None
-        return _run_job(path, folder, backend="native", entry_attempts=attempts), {}
+        # Keep the checked strategy context for this particular entry when a
+        # different entry forces a whole-job retry without projected guards.
+        return _run_job(
+            path, folder, backend="native", entry_attempts=attempts,
+            owned_attempts=owned if attempts is not None and stage == "native" else None,
+        ), {}
 
     native, costs = execute_native(active, output, execute, guards=True)
     if "guard_fallback" in costs:
@@ -292,6 +299,9 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
     match_started = time.monotonic()
     resolved, attempts = _resolve_predicates(job, output, native, pending, layout)
     checked = admit_entries(resolved, attempts, rocq_timeout_ms, output)
+    if (owned and not layout.get("predicate_error") and not layout.get("resolved_report")
+            and layout.get("predicate_imports", {}).get("eligible", True)):
+        checked = replay_owned_entries(checked, owned, rocq_timeout_ms)
     for case in checked["results"]:
         check_logic_inputs(case, rocq_timeout_ms)
     checked["summary"]["concrete_executions"] = sum(
