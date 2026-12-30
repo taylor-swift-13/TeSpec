@@ -303,6 +303,31 @@ def main():
         for (key, arm), count in by_arm.items():
             check(count <= calls[key]["after_" + arm + "_kernel_vcs"], key)
         results["previously_open_vcs"] = counts
+        # A serial repeat of a timed-out job supplies a separate cohort.
+        # It cannot change the results credited to the full batch.
+        repeat = evidence.with_name("instantiation-repeat.csv")
+        if repeat.exists():
+            keys = ("suite", "task", "input", "arm", "index")
+            retry = table(repeat, *keys)
+            subjects = {k[:2] for k in retry}
+            subset = {
+                k: row for k, row in table(evidence, *keys).items() if k[:2] in subjects
+            }
+            check(retry and retry.keys() == subset.keys(), "repeat subjects")
+            for k, row in retry.items():
+                for field in (
+                    "before_identity",
+                    "original_goal_sha256",
+                    "roots",
+                    "kind",
+                    "reason",
+                    "before_local",
+                ):
+                    check(row[field] == subset[k][field], (k, field))
+            vc_transitions.summary(list(retry.values()))
+            results["separate_repeat"] = Counter(
+                subset[k]["result"] + "/" + row["result"] for k, row in retry.items()
+            )
     print(
         json.dumps(
             {

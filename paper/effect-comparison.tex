@@ -36,45 +36,12 @@ produces 143 checked successes and seven check failures.
 \paragraph{What do successful launches check?}
 A second study starts with 45 groups of C examples carrying paired
 CN and QCP specifications. Across 1,561 invocations, 1,505 satisfy
-the pairing criteria. We select the 372 invocations for which the
-original CN instrumentation reached execution and use the same
-invocations for all QCP configurations. This deliberately selects
-cases within Fulminate's operational coverage. It provides a test of
-agreement and access diagnostics. It cannot estimate Fulminate's
-coverage of a random QCP contract.
-
-\begin{table}[t]
-\caption{QCP results on the 372 calls selected by CN execution.
-A fault is an access or safety diagnostic. Error denotes a failed
-check of the testing setup. Exit counts complete inline returns.}
-\label{tab:paired}
-\centering\small
-\begin{tabular}{@{}lrrrrrr@{}}
-\toprule
-Configuration & Pass & Fail & Fault & Error & Open & Exit \\
-\midrule
-Baseline, joint & 220 & 81 & 7 & 28 & 36 & 298 \\
-Intermediate, joint & 220 & 81 & 23 & 12 & 36 & 298 \\
-Full, inline & 263 & 80 & 23 & 0 & 6 & 346 \\
-Full, modular & 263 & 86 & 23 & 0 & 0 & --- \\
-Full, joint & 263 & 86 & 23 & 0 & 0 & 346 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Table~\ref{tab:paired} isolates two issues in matching resources.
-An intermediate configuration separates missing permissions from
-inconsistent inputs when diagnosing an access fault, but still
-requires exact initialization tags at external calls and an exact
-entry footprint for successful runs. In all 36 open cases an
-initialized cell had to satisfy a permission-only demand. Each
-call consumes one cell and returns none. Forgetting its value
-in that direction resolves the call. In the other 12 cases a
-driver supplies six cells and the callee owns one. Separating the
-other five cells lets seven checks succeed and exposes five failures.
-In six cases the inline check cannot name a returned local address,
-while the modular check refutes the exit. These outcomes explain why
-the joint result contains fewer open cases than the inline result.
+the pairing criteria. Of these, the original CN instrumentation reaches execution
+on 372 calls. On those same calls Full reports 263 successes, 86
+failures and 23 safety diagnostics. Six calls illustrate how
+a modular refutation can survive an inconclusive path test. The
+path check cannot name a returned local address. The modular VC
+already refutes the postcondition.
 
 Of the 372 calls, 282 have matching C code. Among the 259 for which
 both tools report contract success or failure, 256 agree. In the
@@ -93,48 +60,44 @@ The full comparison covers all 1,505 reviewed pairs. These use
 1,493 distinct QCP invocations. The original CN configuration stops
 at instrumentation on 1,126 pairs and at linking on seven. A port
 of the annotations to the installed CN checker gives 1,093 successes
-and 412 failures. Of these, \sys{} gives a contract verdict on
-1,442 pairs. The two agree on all 1,442. The remaining 63 split
-into 34 open tests and 29 safety diagnostics. For the latter,
-the port reports seven successes and 22 failures.
+and 412 failures. The two systems agree on every one of the 1,466 pairs on which
+\sys{} reports a contract verdict. On the remaining pairs the port
+reports ten successes for open tests and seven successes and 22
+failures for safety diagnostics.
 
 \begin{table}[t]
-\caption{All reviewed CN--QCP pairs. The two QCP configurations
-use identical C drivers. The second also binds values from typed
-projections, matches exposed cells in stages, and tries alternative
-outcomes. Faults are separate from contract verdicts.}
+\caption{Reviewed CN--QCP pairs. The argument and memory captures
+are identical across QCP configurations. Faults are safety diagnostics.}
 \label{tab:all-pairs}
 \centering\small
 \begin{tabular}{@{}llrrrrr@{}}
 \toprule
 Inputs & QCP configuration & Pass & Fail & Fault & Error & Open \\
 \midrule
-All 1,505 & Effects & 767 & 390 & 29 & 96 & 223 \\
- & Full & 1,052 & 390 & 29 & 0 & 34 \\
-Matching C, 1,033 & Effects & 586 & 390 & 29 & 0 & 28 \\
- & Full & 607 & 390 & 29 & 0 & 7 \\
+All 1,505 & Cells & 1,052 & 390 & 29 & 0 & 34 \\
+ & Full & 1,076 & 390 & 29 & 0 & 10 \\
+Matching C, 1,033 & Cells & 607 & 390 & 29 & 0 & 7 \\
+ & Full & 614 & 390 & 29 & 0 & 0 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:all-pairs} shows where the gains occur.
-The second configuration retains every earlier contract verdict.
-Of the 285 additional successes, 150 come from one group of
-functions that pass records by value. Their drivers register the
-source object. The second capture also records the distinct parameter
-copy. Of these tests, 141 formerly lacked a binding and nine had
-inconsistent observations. On the other 1,355 pairs the argument
-and memory snapshots agree byte for byte across configurations.
-They contribute 135 new verdicts across seven groups. Overall,
-the number of groups with a verdict on every call rises from 29
-to 33 out of 44. With two workers, elapsed time for the distinct
-QCP invocations rises from 951 to 1,192 seconds.
+Full retains every earlier verdict (Table~\ref{tab:all-pairs}).
+Ten new successes involve allocation under recursive calls. A
+repeated parameter name hides a live stack slot. Keeping the
+outer slot in the occupied footprint lets the allocator prove
+freshness. Seven more tests require establishing side conditions
+of constructors from the input. Six need a binding recovered
+through a sequence of fields. One needs a proof of a loop invariant.
+The number of groups decided on every call rises from 33 to 35
+out of 44 with eligible pairs. With two workers, elapsed time for
+the distinct QCP invocations rises from 1,192 to 1,266 seconds.
 
-On matching C, all seven open cases stop at the proof of the entry
-entailment. In the full population, ten open checks stop at entry,
-six during a nested precondition match, ten while choosing an
-external outcome, and eight at a client proof. Six of those eight
-already have a successful path test.
+All ten open tests pass exactly one check. Six have a complete
+inline test and an open modular proof. In the other four the
+modular proof succeeds. Three lack an inline external result and
+one has an open inline entailment. Counting a success on either
+arm would hide both limitations.
 
 \paragraph{What changes with a proposition-valued contract?}
 An executable check can obtain a pointer or a permutation by running
@@ -153,12 +116,10 @@ open.
 On the three tests of the sequence client,
 the original CN instrumentation produces C that fails to compile.
 With the generated C repaired, the linker reports the missing
-reordering operation. The QCP proof on the five-element inputs
-uses its mathematical specification. The character-search client
+reordering operation. The QCP proofs on all three inputs use its mathematical specification. The character-search client
 illustrates a different tradeoff. Fulminate's supplementary
 configuration checks all four inputs with the library available.
-Effects stops on all four at the choice of a pointer. Full tries
-null and pointers into the observed footprint, then checks the
+Full tries null and pointers into the observed footprint, then checks the
 selected disjunct and its membership condition. All four inline
 tests pass. Three modular proofs close. The client only tests
 nullness, so a proof that the pointer denotes the first occurrence

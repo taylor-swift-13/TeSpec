@@ -2,60 +2,59 @@
 \input{effect-counts}
 
 \paragraph{Does a declaration still stop the test?}
-On the 169 previously blocked inputs, Full reaches a candidate
+For the 169 previously blocked inputs, Full obtains a candidate
 return on 166 (Table~\ref{tab:results}). Four candidates have open
 guards. This leaves 162 executions with justified external outcomes.
-Of these, 35 have open inline proofs. Among the 127 successful
-path tests, the modular check leaves six open at entry and five
-in the proof. Thus 116 inputs pass both checks. On three inputs
-the search still cannot construct the external result.
+Of these, 18 still have open inline proofs. Among the 144 successful
+path tests, six modular checks stop at entry and three leave a proof
+open. Thus 135 inputs pass both checks. On three inputs the search
+still cannot construct the external result.
 
-The 169 inputs generate 428 proposed effects. Of these, 322 close
+These inputs generate 428 proposed effects. Of these, 322 close
 by reduction, 43 retain a proof of an unchanged resource, three
 retain a separate entry obligation, and 44 require a pure
 postcondition proof. The remaining 16 need both the resource and
-postcondition proofs. A single test may depend on several such
-pairs of obligations. Counting each successful call as a verdict
+postcondition proofs. Counting each call as a separate verdict
 would favor clients with more calls.
 
-\paragraph{Which clients benefit?}
-Across all 367 FormalEval inputs, joint successes rise from 126
-to 240 to 243. The number of tasks with a verdict on every supplied
-input rises from 46 to 86 and then stays at 86. All three additional
-successes in the last comparison come from a single character-search
-client (Section~\ref{sec:cn}). The fourth input for that client now
-passes the path check but leaves a modular obligation open. In three
-other inputs a witness for an external relation yields an execution
-and leaves a client VC open. Full reproduces all 284 previously
-completed returns and final heaps.
+\paragraph{What changes once we can reach the exit?}
+Cells and Full agree on all 291 completed FormalEval executions,
+including the returns and final heaps. Full retains every joint
+success and adds 19, all in the external subset. Of these, 17 had
+an open path proof and two passed that check but lacked a modular
+proof. The number of tasks decided on every example rises from
+46 in Base to 86 in Cells and 97 in Full. Of the 105 open inputs
+in Full, 29 have a checked exit. Among the 76 without one, 46 stop
+while binding inputs or matching an entry, 12 reach the unfolding
+limit, five lack an external result, four lack a proof of a proposed
+result and nine have another incomplete execution.
 
-Of the 124 remaining open inputs, 48 have a checked exit. On 36
-of these the inline proof remains open, on seven the modular entry
-is unresolved, and on five a modular proof is missing. Of the 76
-without an exit, 46 stop while binding inputs or matching a
-precondition, 12 reach the unfolding limit, five need an external
-result, four lack a proof of their chosen result, and nine have
-another incomplete execution.
+On the verifier examples, Full retains all 285 successes and seven
+refutations of Cells. Thirteen additional inputs pass the path
+check. Five also pass the modular check. The other eight expose
+the cost of requiring both verdicts. Each still needs a modular
+proof. All 351 earlier exits agree and one additional path returns.
+Fifty-five open examples have checked exits.
 
-\paragraph{Stability on the verifier examples}
-Joint verdicts rise from 291 to 292 and then stay fixed.
-The change of one verdict between Base and Effects disappeared
-when we repeated the affected comparisons with one worker.
-Full reaches three additional returns, each with a residual proof
-obligation. Every joint outcome agrees with Effects, including all
-seven refutations. Of the 348 common completed executions, 346 have
-identical observations. In the other two the return is unchanged
-and the final memory now includes the caller's original record,
-whose parameter copy went out of scope. Fifty-nine open examples
-have a checked exit. Forty-six of these require an inline proof.
+\paragraph{Do the same proof obligations become easier?}
+A changed execution can eliminate an obligation without proving it.
+We track all 1,238 open Auto queries in Cells by input, arm and VC
+index. We require identity of the original goal file, named roots,
+dependencies, layout, binding and query. Of 775 identical queries,
+58 now have kernel-checked proofs, 37 entailments and 21 returns
+across 36 inputs. Six of the 58 had timed out. The remaining 717
+stay open. We give no credit for 205 changed queries or 258 missing
+indices. A single modular execution hitting its time limit accounts
+for 257 missing indices. A separate run of the task recovered
+all 257 queries with identical contexts. All remained open.
 
 \paragraph{End-to-end cost}
-Wall time across both corpora, including capture, is 2,033,
-2,284 and 2,139 seconds respectively. Runs share a host with other
-experiments. From Effects to Full, summed checking time across jobs
-falls from 2,671 to 2,404 seconds on the verifier examples and
-from 4,052 to 3,895 seconds on FormalEval. On FormalEval, VC decisions
-with kernel evidence rise from 661 in Base to 979 in Effects and
-1,070 in Full. Dividing total job time by joint verdicts, charging
-open inputs to the same budget, gives 24.4, 16.9 and 16.0 seconds
-respectively. We isolate the effect of dependency sharing below.
+Wall times across both corpora, including capture, are 2,033,
+2,139 and 2,066 seconds for Base, Cells and Full. The runs share
+a host with other experiments. From Cells to Full, summed checking
+time across jobs falls from 2,404 to 2,366 seconds on the verifier
+examples and from 3,895 to 3,710 seconds on FormalEval. Only 70
+of 147 tasks run faster. Excluding the entire task with 257 missing
+indices gives 3,674 and 3,507 seconds respectively. Dividing
+FormalEval checking time by joint verdicts, charging open inputs
+to the same budget, gives 24.4, 16.0 and 14.2 seconds respectively.

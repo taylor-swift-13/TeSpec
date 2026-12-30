@@ -103,9 +103,11 @@ ignores the heap entirely. This gives a principled reason to keep a
 symbolic check running alongside an example, even after finding a
 concrete continuation.
 
-Our contributions are a characterization of outcome coverage, a
+We characterize coverage at two levels. Client observations determine
+which outcomes a test suite must represent. The observations available to a family of residual guards determine
+which existential bindings suffice for that family. We give a
 construction that turns outstanding call conditions into VCs while
-retaining their logical scope, and an implementation over QCP's
+retaining their logical scope and implement it over QCP's
 separation-logic VC generator~\cite{qcp}. We prove the results for
 a calculus of resolved assertions and finite call trees in Rocq. We
 study where the construction helps on two bodies of QCP contracts
@@ -311,6 +313,7 @@ operates on typed Gallina terms directly.
 \input{call-effects}
 \input{recovering-witnesses}
 \input{observation-basis}
+\input{local-witnesses}
 
 
 \section{Constructing Outcomes from a VC Generator}
@@ -519,9 +522,14 @@ between $a$ and $b$ and a smaller obligation about $b::t$.
 A permutation proof accounts for multiplicity even when the proposed
 witness was constructed by ordering its input.
 
-An existential in the conclusion admits a proposed witness. A
-universally quantified variable in a hypothesis or conclusion remains
-in scope. In particular, the inference from $p\points4$ to the
+For existential conclusions we match resources in the antecedent
+of the current goal by predicate and fixed arguments. The remaining
+arguments suggest equations for Section~\ref{sec:local}. We orient
+equalities towards a known value, enumerate up to 32 assignments
+and try up to eight, ranking agreement with visible cells first.
+The proof must establish the original entailment, including any
+equalities omitted during extraction. Search exhaustion leaves the
+goal open. A universal variable stays in scope. In particular, the inference from $p\points4$ to the
 assertion $\forall x,y.\, x+y=4\Rightarrow Q(x,y)$ cannot fix
 $x=y=2$. A procedure that evaluates the assertion at that pair
 loses the decompositions $(0,4)$ and $(4,0)$. Arithmetic search
@@ -534,7 +542,8 @@ VC while an earlier postcondition guard remains open. We schedule the
 prerequisites of the return. We recover the failure only with a
 confirmed entry, a complete path, and evidence for the other
 obligations on that path. A failed candidate guard invalidates the
-path as evidence. This rule handles a false postcondition at the
+path as evidence. A false spatial disjunct alone cannot refute the
+parent disjunction. This rule handles a false postcondition at the
 caller without treating a guess at the callee as an assumption.
 Residual obligations with recoverable proof identities can go to an
 interactive prover. The automation measurements below end before
@@ -545,8 +554,9 @@ this fallback.
 A batch of tests can change the arguments and heap much more
 frequently than the logical definitions. Name resolution still
 depends on scope. Two imports with the same basename can provide
-different predicates. We index parsed declarations by their source
-contents and namespace and check their transitive imports. A
+different predicates. We reuse parsed declarations by content and resolve names in
+the importing scope. Qualified references can reach a dependency
+through its re-exports. An opaque declaration can shadow a definition. A
 missing definition leaves the goal unresolved. A compiled dependency
 is reusable only with matching logical load paths, compiler identity,
 runtime objects, and source digests for the dependency closure.
@@ -568,7 +578,7 @@ The Rocq development starts with resolved slots, interpretations of
 logical operators, a call relation and a continuation. It proves
 the finite matcher correct in both directions, recovery for readable
 derivations, exact projection of aggregate values, preservation under
-instantiation, the coverage theorem, and soundness of guarded traces.
+instantiation, both coverage theorems, and soundness of guarded traces.
 Moving to a source declaration requires inclusion of realized outcomes
 in the source relation. Moving a universal result to that declaration
 also requires coverage. The development makes both premises explicit.
@@ -606,15 +616,15 @@ reconstruct a C driver. We run those bindings separately. They
 contribute to the 398-contract total and remain open.
 
 Base has both checking policies and an evaluator for simple
-declarations. Effects adds resource matching, outcome proposals,
-individual guards, relation proofs, separation of the caller frame
-and dependency sharing. Full also recovers bindings in stages, uses
-typed parameter and result projections, and considers alternative
-postconditions and simultaneous guards. We compare the bundles
+declarations. Cells adds resource matching, guarded outcomes,
+typed projections, staged binding recovery and dependency sharing.
+Full adds local witness recovery, follows typed pointers through
+the observed cells, and checks constructor side conditions and
+freshness across recursive activations. It also extends the proof
+search for relations and the resolution of imported definitions. We compare the bundles
 end to end. We isolate dependency sharing in a separate experiment.
-Two example drivers pass an aggregate by value. Full records both
-the registered object and its parameter copy. Every other C driver
-has identical argument and memory snapshots across configurations.
+For two by-value arguments, Cells and Full also record the private
+parameter copy. Every other capture agrees across all configurations.
 
 We fix a subset of 169 FormalEval calls whose earlier inline run
 stopped at a symbolic external result. Membership is defined before
@@ -656,9 +666,11 @@ guard checks the whole conjunction, including multiplicity of elements
 and the order imposed by the supplied comparison direction.
 The inline client returns 2. The modular check also establishes the
 contract. With $x=[1,1]$ the same mechanism discharges the helper's
-guard and the client returns $-1$. The proof of the client's exit
-remains open. The two executions thus illustrate a distinction that
-a count of realized array writes would obscure.
+guard and the client returns $-1$. Cells left the return VC open in both arms.
+Full proves both return obligations in Rocq. In each arm the
+original goal file, dependencies, layout and logical input agree
+between the two runs. The improvement here comes after the choice
+of the helper's result.
 
 \input{dependency-cost}
 
@@ -666,8 +678,8 @@ a count of realized array writes would obscure.
 \input{effect-related}
 
 \section{Conclusion}
-A concrete call resolves some choices and creates others. The logic
-of the continuation determines which choices matter. For observers
+A continuation can distinguish two legal outcomes. A residual guard
+can distinguish two bindings for the same outcome. For observers
 that can describe exact heaps, an adequate finite test set must
 represent every permitted return and owned successor. For a single
 path, membership of its outcomes suffices. Keeping those membership

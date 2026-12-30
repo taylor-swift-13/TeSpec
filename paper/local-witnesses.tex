@@ -1,0 +1,53 @@
+\subsection{Which bindings can a proof search discard?}
+\label{sec:local}
+
+A VC can distinguish two bindings that describe the same heap.
+For example, the equation $u\mathbin{+\!\!+}v=[2,5]$ permits three
+cuts. The guard $|u|=1$ accepts just the middle one. The guard
+$v\ne []$ accepts the first two. A match for the whole array fixes
+neither witness. At a later loop head even the observed array can
+change. We therefore recover witnesses at the point of each entailment.
+
+Fix a partial binding $\sigma$. Consider an ordered sequence of
+equations $p_i=e_i$ over finite integer sequences. A pattern $p_i$
+can be empty, a sequence variable, a cons, a concatenation or a
+reversal. A head is an integer or a scalar variable. An equation is
+\emph{readable} if its right side agrees under any two completions
+of $\sigma$ agreeing on the names captured by earlier patterns.
+A guard can inspect the resulting binding through a projection $\pi$
+with decidable equality. We require $\pi$ to agree on completions
+that agree on all captured names.
+
+Evaluate each right side, invert the pattern on the resulting word,
+and carry the binding to the next equation. A cons consumes one
+element. A reversal reverses the observed word. A concatenation
+tries all $n+1$ cuts of a word of length $n$. Binding an assigned
+variable checks equality. Let $T$ be the resulting finite set of
+bindings. Complete each $t$ with $0$ and $[]$ at unset coordinates
+to obtain $\bar t$. Write $\pi(B)=\{\pi(\bar t)\mid t\in B\}$.
+For $B\subseteq T$, test each $\bar t$ against all equations and the guard.
+
+\begin{theorem}[Local witness coverage]
+For readable equations, testing $B$ decides existence of a satisfying
+extension of $\sigma$ for every Boolean guard on $\pi$ exactly when
+$\pi(B)=\pi(T)$. For any ranking and pruning of candidates, a successful recheck
+gives a satisfying extension even without readability.
+\end{theorem}
+\begin{proof}
+Structural induction on a pattern gives every match by following
+the cut induced by its valuation. Each produced binding enforces
+the pattern under every completion. Induction on the equations
+lifts both facts, since the next observation is fixed before
+inversion. Thus each satisfying valuation agrees with some member
+of $T$ on the captured names and every completion of that member
+solves the equations. Equal projections transfer the guard. A
+missing projection value is separated by the guard testing equality
+to that value. For the last claim, each step extends the seed and
+the recheck uses a single completed valuation throughout.
+\end{proof}
+
+The two coverage results concern different quantifiers. To check
+all call outcomes we seek a representative for each client observation.
+To find one existential proof we may stop at the first successful
+binding. For readable equations, a search that must decide every Boolean
+guard on $\pi$ needs a representative of every projected value.
