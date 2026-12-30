@@ -229,7 +229,7 @@ Ltac match_entry m mem :=
                     exists w; match_entry m mem] | eexists; match_entry m mem]
   | |- @ex _ _ => eexists; match_entry m mem
   | |- @naive_C_Rules.exp Z ?k m =>
-      first [solve [
+      first [LOCAL_WITNESSES solve [
           let probe := eval cbv beta in (k (-1)%Z) in
           lazymatch probe with
           | context [naive_C_Rules.store_ptr _ (-1)%Z] =>
@@ -243,7 +243,7 @@ Ltac match_entry m mem :=
             |solve [exists 0%Z; match_entry m mem]
             |eexists; match_entry m mem]
   | |- @naive_C_Rules.exp ?T _ m =>
-      first [solve [let w := constr:(ltac:(solve [constructor 1]) : T) in
+      first [LOCAL_WITNESSES solve [let w := constr:(ltac:(solve [constructor 1]) : T) in
                     exists w; match_entry m mem] | eexists; match_entry m mem]
   | |- naive_C_Rules.andp ?p ?q m =>
       let parts := constr:(naive_C_Rules.andp p q) in
@@ -471,9 +471,28 @@ def _store_symbols():
     )
 
 
-def _matcher(values=()):
-    return _MATCH.replace("STORES", _store_symbols()).replace(
-        "ELEMENTS", " :: ".join([*values, "nil"])
+def _witness_attempt(witnesses):
+    """Print only a bounded tuple of closed integers and integer sequences."""
+    if not witnesses or len(witnesses) > 32:
+        return ""
+    terms = []
+    for witness in witnesses:
+        sequence = isinstance(witness, list)
+        items = witness if sequence else [witness]
+        if len(items) > 128 or any(
+            type(v) is not int or not -(2**63) <= v < 2**64 for v in items
+        ):
+            return ""
+        zs = [f"({v})%Z" for v in items]
+        terms.append("(" + " :: ".join([*zs, "(@nil Z)"]) + ")%list" if sequence else zs[0])
+    return "solve [exists " + ", ".join(terms) + "; match_entry m mem] |"
+
+
+def _matcher(values=(), *, witnesses=()):
+    return (
+        _MATCH.replace("STORES", _store_symbols())
+        .replace("ELEMENTS", " :: ".join([*values, "nil"]))
+        .replace("LOCAL_WITNESSES", _witness_attempt(witnesses))
     )
 
 
@@ -640,7 +659,7 @@ def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=Fals
         for _, (ty, value) in sorted(memory.cells.items())
         if ty == "int" and value is not None
     ]
-    tactics = _TACTICS + _matcher(values)
+    tactics = _TACTICS + _matcher(values, witnesses=memory.local_witnesses)
     if not finite:
         return _audited_program(tactics, [lemma], 1)
     from .auto_entry_decide import GROUND_REFUTATION

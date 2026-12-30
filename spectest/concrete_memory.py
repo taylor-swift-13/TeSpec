@@ -107,6 +107,8 @@ class Memory:
     blocks: dict = field(default_factory=dict)
     lvalues: dict = field(default_factory=dict)
     fixed: bool = False
+    # Hints for an inner existential in Require. These do not enter With.
+    local_witnesses: tuple = ()
 
     @classmethod
     def from_binding(cls, bits, cells):
@@ -207,6 +209,21 @@ class Memory:
             }
             for a, (t, v) in sorted(self.cells.items())
         ]
+
+    def entry_cells(self):
+        """Compact typed candidates for open integer witnesses in Require."""
+        if not self.fixed:
+            return ""
+        rows = []
+        for address, (ctype, value) in sorted(self.cells.items()):
+            if type(value) is not int:
+                continue  # uninitialized, wide and floating-point slots
+            kind = "PTR"
+            if ctype != "void*":
+                base = ctype.removeprefix("unsigned ")
+                kind = ("I" if base == ctype else "U") + str(8 * _WIDTH[base])
+            rows.append(f"{address}:{kind}:{value}")
+        return ",".join(rows)
 
     def assertion(self):
         def address(a):
@@ -328,17 +345,17 @@ class Memory:
 
 
 def _fields(desc):
+    from .record_values import storage_type
+
     if not desc.get("defined") or desc.get("kind") != "struct":
         raise Unrepresentable("incomplete aggregate")
     result = []
     for item in desc["fields"]:
         typ = item["type"]
-        if typ["kind"] == "basic":
-            ty = scalar_type(typ["name"])
-        elif typ["kind"] == "pointer":
-            ty = "void*"
-        else:
-            raise Unrepresentable("unsupported aggregate field")
+        try:
+            ty = storage_type(typ)
+        except ValueError as exc:
+            raise Unrepresentable("unsupported aggregate field") from exc
         result.append((item["offset"], ty))
     return result
 
@@ -437,7 +454,10 @@ def _struct(
             mem.blocks[addr + offset] = addr if linked else base
 
 
-def _record_views(mem, base, desc, count, seq, kind, signatures, generated):
+def _record_views(
+    mem, base, desc, count, seq, kind, signatures, generated, *, stop=0, previous=None
+):
+    """Read [base, stop) without consuming a cell of the endpoint."""
     fields = _fields(desc)
     data = [k for k, t in fields if t != "void*"]
     links = [k for k, t in fields if t == "void*"]
@@ -445,7 +465,7 @@ def _record_views(mem, base, desc, count, seq, kind, signatures, generated):
     addresses = []
     current = base
     visited = set()
-    while (current if count is None else len(payload) < count):
+    while (current != stop if count is None else len(payload) < count):
         if not current or current in visited:
             raise Unrepresentable("short record sequence")
         visited.add(current)
@@ -457,18 +477,27 @@ def _record_views(mem, base, desc, count, seq, kind, signatures, generated):
         else:
             ctor, _ = _constructor(signatures, kind, len(values))
             payload.append({"ctor": ctor, "args": values})
-        if links:
+        if previous is not None:
+            # A predecessor supplied by the caller determines the remaining
+            # direction only when one outgoing edge is left at every step.
+            edges = [mem.read(current + k, "void*") for k in links]
+            if len(edges) != 2 or previous not in edges:
+                raise Unrepresentable("nonlinear record relation")
+            addresses.extend(current + k for k in links)
+            edges.remove(previous)
+            previous, current = current, edges[0]
+        elif links:
             addresses.append(current + links[0])
             current = mem.read(current + links[0], "void*")
         else:
             current += desc["size"]
-    if links and current:
-        raise Unrepresentable("non-terminated list")
+    if links and current != stop:
+        raise Unrepresentable("record sequence misses its endpoint")
     prefix = re.fullmatch(r"cons\(\s*(\w+)\s*,\s*(\w+)\s*\)", seq)
     if prefix:
         if not payload:
             raise Unrepresentable("missing sequence head")
-        width = len(data) + int(bool(links))
+        width = len(data) + (len(links) if previous is not None else int(bool(links)))
         if prefix[1] in generated:
             mem.bind(prefix[1], addresses[:width], payload[0])
         seq, addresses, payload = prefix[2], addresses[width:], payload[1:]
@@ -700,8 +729,10 @@ def plan(
     views = []
     values = {**args, **scalars}
     lvalues = {v: a for a, v in mem.lvalues.items()}
+    scalar_slots = set()
 
     def scalar(name, address):
+        scalar_slots.add(address)
         views.append(("scalar", name, address))
         if mem.fixed and name in generated and address in mem.cells:
             values[name] = mem.cells[address][1]
@@ -807,6 +838,12 @@ def plan(
             len(roots) == 1
             and parts[0] != roots[0]
             and not parts[0].startswith("*")
+            # Retain an integer address alias in the first position. A
+            # later pointer can instead be the endpoint or predecessor.
+            and not (
+                mem.fixed and parts[0] in types
+                and signatures.get(op, ())[:1] == ("Z",)
+            )
             and len(parts) > 2
         ):
             parts = parts[parts.index(roots[0]) :]
@@ -927,7 +964,17 @@ def plan(
                 if uninitialized:
                     continue
                 if item:
-                    views.append(("records", base, desc, n, seq, item))
+                    # Another pointer argument can delimit this view when
+                    # a separate scalar assertion already owns a field there.
+                    # This proposes the split. Require still verifies it.
+                    endpoints = {
+                        args[name]
+                        for name in roots[1:]
+                        if n is None
+                        and any(args[name] + offset in scalar_slots for offset, _ in fields)
+                    }
+                    stop = endpoints.pop() if len(endpoints) == 1 else 0
+                    views.append(("records", base, desc, n, seq, item, stop))
                 elif linked and kind and kind not in ("Z", "int", "nat"):
                     views.append(("tree", base, desc, seq, kind, parent))
                 elif (
@@ -1072,8 +1119,11 @@ def plan(
                         {"ctor": ctor, "args": [mem.read(a) for a in addresses]},
                     )
             elif view == "records":
-                if mem.fixed or parts[3] in generated:
-                    _record_views(mem, *parts, signatures, generated)
+                base, desc, n, seq, item, stop = parts
+                if mem.fixed or seq in generated:
+                    _record_views(
+                        mem, base, desc, n, seq, item, signatures, generated, stop=stop
+                    )
             elif view == "tree":
                 base, desc, name, kind, parent = parts
                 if name in generated:
@@ -1084,5 +1134,9 @@ def plan(
                     )
         except (Unrepresentable, KeyError, StopIteration) as exc:
             mem.unbound.append(str(exc))
+    if mem.fixed and generated:
+        from .concrete_equations import infer_sequences
+
+        infer_sequences(mem, require, params, args, types, signatures, structs, generated)
     _flat_views(mem, require, types, signatures, sizes, generated)
     return mem

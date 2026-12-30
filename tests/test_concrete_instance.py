@@ -645,10 +645,113 @@ class ConcreteInstanceTests(unittest.TestCase):
             with self.assertRaises(JobError):
                 _effect_guards(calls, vcs)
 
+    def test_independent_effect_guards_require_all_evidence(self):
+        from spectest.instance import _effect_guards
+
+        vcs = [
+            {"kind": "partial_solve", "status": "UNKNOWN"},
+            {"kind": "partial_solve", "status": "UNKNOWN"},
+        ]
+        event = {
+            "consumed": 1, "returned": 1, "created": 0,
+            "validation": "borrow+post", "guard_vc": 0, "post_guard_vc": 1,
+        }
+        self.assertEqual(_effect_guards([event], vcs), [0, 1])
+        for i in (0, 1):
+            vcs[i]["status"] = "VALID"
+            self.assertEqual(_effect_guards([event], vcs), [1 - i])
+            vcs[i]["status"] = "UNKNOWN"
+        for broken in (
+            dict(event, post_guard_vc=0),
+            dict(event, validation="borrow"),
+            dict(event, validation="local"),
+            {k: v for k, v in event.items() if k != "post_guard_vc"},
+        ):
+            with self.assertRaises(JobError):
+                _effect_guards([broken], vcs)
+
+    def test_repeated_effect_guards_keep_their_own_original_goals(self):
+        program = """
+        /*@ Extern Coq (prop_guard : Z -> Prop) */
+        void step(int *p)
+        /*@ Require data_at(p,int,1)
+            Ensure prop_guard(1) && data_at(p,int,1) */;
+        int f(int *p)
+        /*@ Require data_at(p,int,1) Ensure __return == 1 && data_at(p,int,1) */
+        { for (int k = 0; k < 2; ++k) step(p); return *p; }
+        """
+        [row] = self.execute(program, "f", config={"call_vc": True},
+                             binds=[{"args": {"p": 4096}}])
+        self.assertEqual(row["status"], "UNKNOWN", row["reason"])
+        obs = row["instance"]
+        self.assertFalse(obs["complete"])
+        guards = [e["guard_vc"] for e in obs["external_calls"]]
+        self.assertEqual(len(guards), 2)
+        self.assertNotEqual(*guards)
+        left, right = (row["vc_results"][i] for i in guards)
+        self.assertEqual(left["goal"], right["goal"])
+        self.assertTrue(left["proof_roots"] and right["proof_roots"])
+        self.assertTrue(set(left["proof_roots"]).isdisjoint(right["proof_roots"]))
+
+    def test_deferred_entry_never_justifies_deferred_exit(self):
+        source = """
+        /*@ Extern Coq (enabled : Z -> Prop) (related : Z -> Prop) */
+        int change(int *p)
+        /*@ Require enabled(4) && data_at(p,int,4)
+            Ensure __return == 2 && related(2) && data_at(p,int,2) */;
+        int f(int *p)
+        /*@ Require data_at(p,int,4) Ensure __return == 2 && data_at(p,int,2) */
+        { return change(p); }
+        """
+        [row] = self.execute(source, "f", config={"call_vc": True},
+                             binds=[{"args": {"p": 4096}}])
+        self.assertEqual(row["status"], "UNKNOWN", row["reason"])
+        obs = row["instance"]
+        self.assertFalse(obs["complete"])
+        [event] = obs["external_calls"]
+        self.assertEqual(event["validation"], "require+post")
+        entry, exit_ = event["guard_vc"], event["post_guard_vc"]
+        self.assertNotEqual(entry, exit_)
+        self.assertIn("enabled", row["vc_results"][entry]["goal"])
+        self.assertIn("related", row["vc_results"][exit_]["goal"])
+        self.assertNotIn("enabled", row["vc_results"][exit_]["path"])
+
+    def test_external_interval_cell_and_disjunction(self):
+        for post, accepted in (
+            ("__return >= x", {1}),
+            ("x < __return && 3 > __return", {2}),
+            ("__return >= x && __return <= 2 && __return != 1", {2}),
+            ("(__return == 4 && 0 == x && emp) || (__return == 5 && emp)", {5}),
+        ):
+            with self.subTest(post=post):
+                [row] = self.execute(
+                    f"int choose(int x) /*@ Require x == 1 Ensure {post} */;"
+                    "int f(void) /*@ Require emp Ensure 0 <= __return && emp */"
+                    "{ return choose(1); }", "f",
+                )
+                self.assertEqual(row["status"], "PASS", row["reason"])
+                self.assertIn(row["instance"]["return_value"], accepted)
+
+    def test_pointer_representatives_cannot_invent_storage(self):
+        [row] = self.execute(
+            "int *select(void) /*@ Require emp Ensure __return != 0 && emp */;"
+            "int f(void) /*@ Require emp Ensure __return == 1 && emp */"
+            "{ return select() != 0; }", "f",
+        )
+        self.assertFalse(row.get("instance", {}).get("complete"))
+        [row] = self.execute(
+            "int *select(int *p) /*@ Require data_at(p,int,3) Ensure __return != 0 && emp */;"
+            "int f(int *p) /*@ Require data_at(p,int,3) Ensure __return == 3 && emp */"
+            "{ return *select(p); }", "f", binds=[{"args": {"p": 4096}}],
+        )
+        self.assertNotEqual(row["status"], "PASS")
+        [event] = row["instance"]["external_calls"]
+        self.assertEqual((event["returned"], event["created"]), (0, 0))
+
     def test_external_cannot_choose_caller_or_unsupported_return(self):
         for contract in (
             "Require x == 5 && emp Ensure __return == x + 2 && emp",
-            "Require emp Ensure __return >= x && emp",
+            "Require emp Ensure __return > x && __return < x + 1 && emp",
             "Require emp Ensure __return == x + 2147483647 && emp",
         ):
             with self.subTest(contract=contract):

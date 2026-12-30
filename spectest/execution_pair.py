@@ -1,11 +1,11 @@
 """Check one concrete transition against bodies and against call contracts."""
 
-from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
-from pathlib import Path
 import tempfile
 import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from . import core
 from .auto_job import prepare_job_layout, run_auto_job
@@ -39,11 +39,15 @@ def _inputs(job, bits):
             or "memory" not in row
             or post.keys() != {"return", "memory"}
             or not isinstance(post["memory"], list)
-            or type(post["return"]) not in (int, str, type(None))
+            or type(post["return"]) not in (int, str, dict, type(None))
         ):
             raise JobError(
                 "a concrete execution requires args, memory and outcome {return, memory}"
             )
+        if isinstance(post["return"], dict):
+            from .record_values import validate_result
+
+            validate_result(post["return"], bits)
         outcomes[name] = (post["return"], Memory.from_binding(bits, post["memory"]))
     core._job_bind_cases(job)
     return binds, outcomes

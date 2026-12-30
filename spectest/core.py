@@ -811,62 +811,61 @@ def _extern_logic_signatures(source: str) -> _LogicSignatures:
     return signatures
 
 
-def _type_from_function_arguments(
-    name: str,
-    spec_body: str,
-    signatures: dict[str, tuple[str, ...]],
-) -> str | None:
-    application = re.compile(
-        r"(?P<function>[A-Za-z_][A-Za-z0-9_]*"
-        r"(?:::[A-Za-z_][A-Za-z0-9_]*)?)\s*\("
-    )
-    fallback = None
-    for match in application.finditer(spec_body):
-        signature = signatures.get(match.group("function"))
-        if signature is None:
+# Weak monomorphic hints for standard operations without a visible signature.
+# A nested application is a single operand of its parent, so no hint propagates
+# from the parent's argument slot to variables inside that operand.
+_LIST_OPERANDS = {
+    "Zlength": (0,),
+    "rev": (0,),
+    "sll": (1,),
+    "cons": (1,),
+    "IntArray::full": (2,),
+    "UIntArray::full": (2,),
+    "CharArray::full": (2,),
+    "app": (0, 1),
+    "Permutation": (0, 1),
+    "increasing": (0,),
+}
+
+
+def _logic_argument_types(
+    spec_body: str, signatures: dict[str, tuple[str, ...]]
+) -> dict[str, str]:
+    """Read direct variable uses once, preferring declarations over hints."""
+    uses: dict[str, str] = {}
+    generic: dict[str, str] = {}
+    hints: dict[str, str] = {}
+    for match in re.finditer(r"\b([A-Za-z_]\w*(?:::\w+)*)\s*\(", spec_body):
+        function = match[1]
+        signature = signatures.get(function, ())
+        slots = _LIST_OPERANDS.get(function, ())
+        if not signature and not slots:
             continue
         try:
             arguments, _ = _consume_balanced(spec_body, match.end() - 1, "(", ")")
         except JobError:
             continue
         for index, argument in enumerate(_split_top_level(arguments, ",")):
-            if index >= len(signature):
-                break
-            if _strip_outer_parentheses(argument) == name:
-                if (match["function"], index) in getattr(signatures, "generic", ()):
-                    fallback = fallback or signature[index]
-                    continue
-                return signature[index]
-    return fallback
+            name = _strip_outer_parentheses(argument)
+            if not re.fullmatch(r"[A-Za-z_]\w*", name):
+                continue
+            if index < len(signature):
+                if (function, index) in getattr(signatures, "generic", ()):
+                    generic.setdefault(name, signature[index])
+                else:
+                    uses.setdefault(name, signature[index])
+            elif index in slots:
+                hints[name] = "list Z"
+            elif function == "cons" and index == 0:
+                hints.setdefault(name, "Z")
+    return hints | generic | uses
 
 
-def _infer_logic_type(
-    name: str,
-    spec_body: str,
-    signatures: dict[str, tuple[str, ...]],
-) -> str | None:
-    # A declared logic-function signature is more precise than the lexical
-    # fallbacks below.  In particular, a variable used in a nested call such
-    # as cons(mk_point(gx, gy), xs) must not be mistaken for cons's list tail
-    # merely because a comma occurs inside mk_point.
-    signature_type = _type_from_function_arguments(name, spec_body, signatures)
-    if signature_type is not None:
-        return signature_type
+def _numeric_hint(name: str, spec_body: str) -> str | None:
     escaped = re.escape(name)
-    list_patterns = (
-        rf"\b(?:Zlength|rev)\s*\(\s*{escaped}\b",
-        rf"\bsll\s*\([^,]+,\s*{escaped}\s*\)",
-        rf"\bcons\s*\([^,]+,\s*{escaped}\s*\)",
-        (rf"\b(?:IntArray|UIntArray|CharArray)::full"
-        rf"\s*\([^)]*,\s*{escaped}\s*\)"),
-        rf"\b(?:app|Permutation|increasing)\s*\([^)]*\b{escaped}\b",
-    )
-    if any(re.search(pattern, spec_body, re.DOTALL) for pattern in list_patterns):
-        return "list Z"
     numeric_patterns = (
         rf"\b{escaped}\b\s*(?:==|!=|<=|>=|<|>|\+|-|\*|/|%)\s*-?[0-9]",
         rf"-?[0-9]\s*(?:==|!=|<=|>=|<|>|\+|-|\*|/|%)\s*\b{escaped}\b",
-        rf"\bcons\s*\(\s*{escaped}\s*,",
     )
     if any(re.search(pattern, spec_body) for pattern in numeric_patterns):
         return "Z"
@@ -1004,9 +1003,11 @@ def _with_analysis(
         variables[name] = None
         index += len(name)
 
-    for name, logic_type in tuple(variables.items()):
-        if logic_type is None:
-            variables[name] = _infer_logic_type(name, spec_body, signatures or {})
+    if None in variables.values():
+        inferred = _logic_argument_types(spec_body, signatures or {})
+        for name, logic_type in variables.items():
+            if logic_type is None:
+                variables[name] = inferred.get(name) or _numeric_hint(name, spec_body)
     return WithAnalysis(
         values=variables,
         types=tuple(dict.fromkeys(type_variables)),
@@ -2200,6 +2201,12 @@ def _subprocess_text(value: str | bytes | None) -> str:
 
 
 @lru_cache(maxsize=8)
+def _supports_entry_cells(binary: Path, binary_sha256: str) -> bool:
+    """Older pinned executors accept only logical arguments."""
+    return b"--entry-cells" in binary.read_bytes()
+
+
+@lru_cache(maxsize=8)
 def _runtime_source_digest(root: Path) -> str:
     """Pin the source runtime at the start of this controller process."""
     digest = hashlib.sha256()
@@ -2453,6 +2460,10 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             )
             command.extend(guard_args)
             command.append("--concrete-entry" if config.execution_strategy == "modular" else "--concrete-instance")
+            if memory is not None and (cells := memory.entry_cells()) and (
+                _supports_entry_cells(config.binary, provenance["binary_sha256"])
+            ):
+                command.extend(["--entry-cells", cells])
             run_started = time.monotonic()
             completed, peak_rss_kb, cpu_seconds = _run_measured(
                 command,

@@ -341,7 +341,26 @@ def propose(
             opt.add(var >= lo, var <= hi)
             defaults.append(var == default)
 
+    # A struct parameter is transported by the address of its private copy.
+    # Use the captured fields in pure arithmetic, before choosing With values.
+    memory = None
+    fields, aliases = {}, {}
+    if case.memory is not None:
+        from .concrete_memory import Memory
+        from .record_values import projections
+
+        memory = Memory.from_binding(bits, case.memory)
+        if not generated:
+            if trace is not None:
+                trace["memory"] = memory
+            return replace(case, spec=spec.name), generated
+        fields = projections(layout, params, explicit, memory)
+
     def term(t):
+        if fields and isinstance(t, (ast.Attribute, ast.Subscript)):
+            path = ast.unparse(t)
+            if path in fields:
+                return z3.IntVal(fields[path][1], ctx)
         if isinstance(t, ast.Name):
             if t.id in names:
                 return names[t.id]
@@ -373,7 +392,7 @@ def propose(
                 return elements[t.args[1].id][term(t.args[0])]
         raise ValueError
 
-    def hints(expr):
+    def hints(expr, conjunct=True):
         # Never evaluate source text. Unknown predicates weaken proposals only;
         # the complete original expression is always checked by the executor.
         expr = _strip_outer_parentheses(expr)
@@ -381,7 +400,7 @@ def propose(
         # conjuncts when the binder cannot shadow a known free name.
         quantified = re.fullmatch(r"exists\s+([a-zA-Z_]\w*)\s*,(.*)", expr, re.DOTALL)
         if quantified and quantified[1] not in names.keys() | lengths.keys():
-            return hints(quantified[2])
+            return hints(quantified[2], conjunct)
         if re.match(r"(?:exists|forall)\b", expr) or (
             "=>" in expr
             and any(len(list(_parts(expr, op))) > 1 for op in ("=>", "<=>"))
@@ -390,7 +409,7 @@ def propose(
         for op, combine in (("||", z3.Or), ("&&", z3.And)):
             parts = list(_parts(expr, op))
             if len(parts) > 1:
-                return combine(*[hints(p) for p in parts])
+                return combine(*[hints(p, conjunct and op == "&&") for p in parts])
         try:
             node = ast.parse(" ".join(expr.split()), mode="eval").body
             if (
@@ -406,6 +425,14 @@ def propose(
                 )
             result = term(node)
             if z3.is_bool(result):
+                if (fields and conjunct and isinstance(node, ast.Compare)
+                        and len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq)):
+                    left, right = node.left, node.comparators[0]
+                    for var, projection in ((left, right), (right, left)):
+                        if isinstance(var, ast.Name) and var.id in generated:
+                            source = fields.get(ast.unparse(projection))
+                            if source is not None:
+                                aliases.setdefault(var.id, []).append(source[0])
                 return result
         except (ValueError, KeyError, SyntaxError, TypeError, z3.Z3Exception):
             pass
@@ -456,15 +483,6 @@ def propose(
         for name, expr in names.items():
             if name in generated and name in params and not params[name].pointer_like:
                 opt.add(expr >= 0, expr <= 1)
-    memory = None
-    if case.memory is not None:
-        from .concrete_memory import Memory
-
-        memory = Memory.from_binding(bits, case.memory)
-        if not generated:
-            if trace is not None:
-                trace["memory"] = memory
-            return replace(case, spec=spec.name), generated
     if not generated:
         # Fully resolved binds must replay through the same heap check. A
         # fixed input never goes through Optimize or gets substituted.
@@ -522,6 +540,9 @@ def propose(
 
     args = {k: value(k) for k in params}
     from .concrete_memory import plan
+
+    for name, sources in aliases.items():
+        memory.bind(name, sources, value(name))
 
     def element(name, index):
         if name in explicit and name not in generated:
@@ -584,31 +605,37 @@ def propose(
 
 
 def _effect_guards(calls, records):
-    """Bind each provisional effect to exactly one original QCP obligation."""
+    """Every deferred precondition and postcondition owns a distinct QCP VC."""
     pending, used = [], set()
     for call in calls:
         counts = [call.get(k) for k in ("consumed", "returned", "created")]
-        if (any(type(n) is not int or n < 0 for n in counts)
-                or counts[1] > counts[0]):
+        if any(type(n) is not int or n < 0 for n in counts) or counts[1] > counts[0]:
             raise JobError("invalid external call resource counts")
         kind = call.get("validation")
-        if kind == "local" and "guard_vc" not in call:
-            continue
-        i = call.get("guard_vc")
+        dual = kind in ("borrow+post", "require+post")
         if (
-            kind not in ("borrow", "require", "post")
-            or type(i) is not int
-            or not 0 <= i < len(records)
-            or i in used
-            or records[i].get("kind") != "partial_solve"
-            or (kind == "require" and not counts[0])
-            or (kind == "borrow" and
+            kind not in ("local", "borrow", "require", "post", "borrow+post", "require+post")
+            or ("guard_vc" in call) != (kind != "local")
+            or ("post_guard_vc" in call) != dual
+            or (kind in ("require", "require+post") and not counts[0])
+            or (kind in ("borrow", "borrow+post") and
                 (not counts[0] or counts[0] != counts[1] or counts[2]))
         ):
             raise JobError("unbound external call obligation")
-        used.add(i)
-        if records[i]["status"] != "VALID":
-            pending.append(i)
+        for field in ("guard_vc", "post_guard_vc"):
+            if field not in call:
+                continue
+            i = call[field]
+            if (
+                type(i) is not int
+                or not 0 <= i < len(records)
+                or i in used
+                or records[i].get("kind") != "partial_solve"
+            ):
+                raise JobError("unbound external call obligation")
+            used.add(i)
+            if records[i]["status"] != "VALID":
+                pending.append(i)
     return pending
 
 
@@ -668,6 +695,12 @@ def check_observation(verdict, output, generated):
     before = memory(record.get("initial_memory"))
     after = memory(record.get("final_memory"))
     value = record.get("return_value")
+    if isinstance(value, dict):
+        from .record_values import returned
+
+        value = returned(native.get("target_layout"), value, integer, scalar)
+    elif value is not None:
+        value = scalar(value)
     modular = verdict["execution_strategy"] == "modular"
     model = verdict["result_scope"] == "inline-with-concrete-models"
     if modular:
@@ -743,7 +776,7 @@ def check_observation(verdict, output, generated):
         "initial_memory": before,
         "final_memory": after,
         "complete": complete and not pending,
-        "return_value": None if value is None else scalar(value),
+        "return_value": value,
     }
     if pending:
         # A provisional exit can guide proof search. A downstream failure

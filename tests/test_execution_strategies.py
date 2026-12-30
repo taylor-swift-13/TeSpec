@@ -391,7 +391,7 @@ int sample(void)
                         self.assertFalse(any(event.get("kind") == "contract-sample"
                                              for event in case["abstraction_events"]), case)
 
-    def test_bodyless_range_uses_symbolic_contract_in_both_strategies(self):
+    def test_bodyless_range_is_realized_only_for_the_inline_path(self):
         source = (
             "int external(int x) /*@ Require x == 5 && emp Ensure "
             "x <= __return && __return <= x + 2 && emp */;\n"
@@ -403,12 +403,26 @@ int sample(void)
             for strategy in ("inline", "modular"):
                 with self.subTest(mode=mode, strategy=strategy):
                     case, _ = self.run_source(source, strategy, mode)
-                    self.assertEqual(case["status"], "PASS" if strategy == "modular" else "UNKNOWN")
-                    if strategy == "inline":
-                        self.assertEqual(case["reason"], "symbolic_external_call")
-                    self.assertFalse(case["instance"]["complete"])
-                    self.assertEqual(case["declaration_call_policy"], "contract-symbolic/v1")
-                    self.assert_boundary_policy(case, "contract-sample")
+                    self.assertEqual(case["status"], "PASS", case["reason"])
+                    if strategy == "modular":
+                        self.assertFalse(case["instance"]["complete"])
+                        self.assert_boundary_policy(case, "contract-use")
+                    else:
+                        self.assertTrue(case["instance"]["complete"])
+                        self.assertIn(case["instance"]["return_value"], (5, 6, 7))
+                        self.assertEqual(case["declaration_call_policy"], "checked-effects/v2")
+                        [event] = case["instance"]["external_calls"]
+                        self.assertEqual(event["validation"], "local")
+
+        # A path with an accepted value does not prove a property of all choices.
+        tight = source.replace(
+            "5 <= __return && __return <= 7",
+            f"__return == {event['result']}",
+        )
+        path, _ = self.run_source(tight, "inline", "all-boundaries")
+        universal, _ = self.run_source(tight, "modular", "all-boundaries")
+        self.assertEqual(path["status"], "PASS")
+        self.assertNotEqual(universal["status"], "PASS")
 
     def test_assertion_vc_policy_stays_independent_of_state_strategy(self):
         source = (

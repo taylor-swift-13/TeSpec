@@ -12,7 +12,7 @@ from pycparser import c_ast as c
 from pycparser import c_parser, plyparser
 
 from .concrete_memory import _STORAGE
-from .core import _C_LEXICAL_TRIVIA
+from .core import _C_LEXICAL_TRIVIA, _consume_balanced
 from .errors import JobError
 
 _WIDTH = {**_STORAGE, "void*": 4}
@@ -54,14 +54,77 @@ class _Local:
     size: int
     defined: set = field(default_factory=set)
     taken: bool = False
+    fields: dict = field(default_factory=dict)
 
 
-def _declare(node):
+def record_shapes(text):
+    """Discover member paths only. The C compiler supplies all offsets and widths."""
+    text = _C_LEXICAL_TRIVIA.sub(lambda m: " " * len(m[0]), text)
+    records = {}
+    for match in re.finditer(r"\bstruct\s+(\w+)\s*\{", text):
+        tag = match[1]
+        _, end = _consume_balanced(text, match.end() - 1, "{", "}")
+        try:
+            record = (
+                c_parser.CParser().parse(text[match.start() : end] + ";").ext[0].type
+            )
+        except (plyparser.ParseError, RecursionError):
+            record = None
+        records[tag] = record if tag not in records else None
+    shapes = {}
+
+    def visit(t, name, fields):
+        if isinstance(t, c.ArrayDecl):
+            length = _constant(t.dim)
+            _require(0 < length <= _LIMIT, "invalid array field")
+            for i in range(length):
+                visit(t.type, f"{name}[{i}]", fields)
+        elif isinstance(t, c.TypeDecl) and isinstance(t.type, c.Struct):
+            _require(
+                t.type.name in shapes and t.type.decls is None,
+                "unresolved record member",
+            )
+            for suffix, kind in shapes[t.type.name].items():
+                fields[name + "." + suffix] = kind
+        else:
+            fields[name] = _kind(t)
+        _require(len(fields) <= _LIMIT, "record outside the concrete heap budget")
+
+    for tag, record in records.items():
+        if record is None or not record.decls:
+            continue
+        fields = {}
+        try:
+            for member in record.decls:
+                _require(member.name and not member.bitsize, "unsupported field")
+                visit(member.type, member.name, fields)
+        except (JobError, RecursionError):
+            continue
+        shapes[tag] = fields
+    return shapes
+
+
+def record_marks(base, name, fields, defined):
+    marks = [f'_Static_assert(sizeof({name})<=4096, "record extent");']
+    for i, (path, kind) in enumerate(fields.items()):
+        target = name + "." + path
+        offset = f"((unsigned)&{target} - (unsigned)&{name})"
+        marks.append(
+            f'TESPEC_CELL({base} + {offset}, {target}, {int(i in defined)}, "{kind}");'
+        )
+    return marks
+
+
+def _declare(node, shapes):
     t = node.type
     _require(
         not node.storage and not set(node.quals) - {"const"},
         "expected ordinary automatic storage",
     )
+    if isinstance(t, c.TypeDecl) and isinstance(t.type, c.Struct):
+        fields = shapes.get(t.type.name)
+        _require(fields and t.type.decls is None, "unknown record layout")
+        return _Local("struct", False, len(fields), fields=fields)
     if not isinstance(t, c.ArrayDecl):
         return _Local(_kind(t), False, 1)
     kind = _kind(t.type)
@@ -88,6 +151,11 @@ def _marks(locals_):
     for name, obj in locals_.items():
         if not (obj.array or obj.taken):
             continue
+        if obj.fields:
+            _require(len(result) + obj.size <= _LIMIT, "concrete heap budget exceeded")
+            result.extend(record_marks(base, name, obj.fields, obj.defined))
+            base += 4096
+            continue
         width = _WIDTH[obj.kind.removeprefix("unsigned ")]
         _require(len(result) + obj.size <= _LIMIT, "concrete heap budget exceeded")
         for i in range(obj.size):
@@ -99,7 +167,7 @@ def _marks(locals_):
     return result
 
 
-def _prefix(body, function):
+def _prefix(body, function, shapes):
     # sizeof is unevaluated only once variably modified types are excluded.
     stack = [body]
     targets = []
@@ -118,6 +186,27 @@ def _prefix(body, function):
     objects = {}
 
     def place(node):
+        path = ""
+        root = node
+        while isinstance(root, (c.StructRef, c.ArrayRef)):
+            if isinstance(root, c.StructRef):
+                _require(root.type == ".", "indirect field read")
+                path = "." + root.field.name + path
+            else:
+                path = f"[{_constant(root.subscript)}]" + path
+            root = root.name
+        if (
+            isinstance(root, c.ID)
+            and root.name in objects
+            and objects[root.name].fields
+        ):
+            obj = objects[root.name]
+            if not path:
+                return obj, None
+            _require(
+                path.startswith(".") and path[1:] in obj.fields, "unknown record field"
+            )
+            return obj, list(obj.fields).index(path[1:])
         array = isinstance(node, c.ArrayRef)
         name = node.name if array else node
         _require(
@@ -134,9 +223,14 @@ def _prefix(body, function):
         """Validate a pure expression and report whether it yields a pointer."""
         if isinstance(node, c.ID) and node.name in objects and objects[node.name].array:
             return True  # Array-to-pointer conversion reads no element.
-        if isinstance(node, (c.ID, c.ArrayRef)):
+        if isinstance(node, (c.ID, c.ArrayRef, c.StructRef)):
             obj, index = place(node)
+            if index is None:
+                _require(len(obj.defined) == obj.size, "uninitialized record field")
+                return False
             _require(index in obj.defined, "read of uninitialized storage")
+            if obj.fields:
+                return list(obj.fields.values())[index] == "void*"
             return obj.kind == "void*"
         elif isinstance(node, c.UnaryOp):
             if node.op == "&":
@@ -191,7 +285,7 @@ def _prefix(body, function):
             _require(
                 stmt.name and stmt.name not in objects, "duplicate or unnamed local"
             )
-            obj = objects[stmt.name] = _declare(stmt)
+            obj = objects[stmt.name] = _declare(stmt, shapes)
             if stmt.init is not None:
                 if not (
                     obj.array
@@ -205,7 +299,10 @@ def _prefix(body, function):
             if stmt.op != "=":
                 read(stmt.lvalue)
             read(stmt.rvalue)
-            obj.defined.add(index)
+            if index is None:
+                obj.defined.update(range(obj.size))
+            else:
+                obj.defined.add(index)
         elif isinstance(stmt, c.UnaryOp) and stmt.op in {"++", "--", "p++", "p--"}:
             place(stmt.expr)
             read(stmt.expr)
@@ -216,7 +313,7 @@ def _prefix(body, function):
     raise JobError("main storage: missing direct call to " + function)
 
 
-def instrument(main: str, function: str) -> str:
+def instrument(main: str, function: str, *, shapes=None) -> str:
     """Add TESPEC_CELL calls without evaluating or rewriting C expressions."""
     mask = _C_LEXICAL_TRIVIA.sub(lambda m: " " * len(m[0]), main)
     _require(
@@ -233,7 +330,7 @@ def instrument(main: str, function: str) -> str:
             and tree.ext[0].decl.name == "main",
             "expected one plain main function",
         )
-        coord, marks = _prefix(tree.ext[0].body, function)
+        coord, marks = _prefix(tree.ext[0].body, function, shapes or {})
     except (plyparser.ParseError, RecursionError) as error:
         raise JobError("main storage: unsupported C syntax") from error
     if not marks:

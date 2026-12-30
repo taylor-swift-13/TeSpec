@@ -8,7 +8,6 @@ import hashlib
 import json
 import re
 
-
 BASIC_BYTES = {
     "bool": 1,
     "char": 1,
@@ -76,7 +75,8 @@ def integer(value, label, minimum=0):
     return value
 
 
-def generate_layout_source(layout: dict) -> str:
+def validated_layout(layout: dict):
+    """Check the ABI inventory shared by proof generation and concrete readback."""
     if not isinstance(layout, dict):
         raise ValueError("target layout must be an object")
     if layout.get("schema") != "sac-target-layout/v1":
@@ -208,6 +208,11 @@ def generate_layout_source(layout: dict) -> str:
             if usable_name(name):
                 fields.append((rid, name, offset, term))
 
+    return records, names, fields, pointer
+
+
+def generate_layout_source(layout: dict) -> str:
+    records, names, fields, pointer = validated_layout(layout)
     digest = hashlib.sha256(
         json.dumps(layout, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()

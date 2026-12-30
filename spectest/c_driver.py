@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import core
 from .concrete_memory import _STORAGE, Unrepresentable, scalar_type
-from .driver_storage import instrument
+from .driver_storage import instrument, record_marks, record_shapes
 from .errors import JobError
 
 _HEADER = r"""
@@ -23,12 +23,29 @@ extern void __ts_slot(unsigned, unsigned, const void *, unsigned, unsigned,
 """
 
 
-def _wrapper(function, parameters):
+def _wrapper(function, parameters, shapes=None):
     declarations, actuals, records = [], [], []
     for i, p in enumerate(parameters):
         decl, name = p.declaration, p.name
         arg = f"__ts_a{i}"
         aggregate = not p.pointer_like and re.search(r"\b(struct|union)\b", decl)
+        if aggregate and shapes is not None:
+            tag = re.search(r"\bstruct\s+(\w+)\b", decl)
+            fields = shapes.get(tag[1]) if tag else None
+            if not fields:
+                raise JobError(f"unsupported C main record: {decl}")
+            # The ABI copies a by-value argument. Taking &x elsewhere in main
+            # must still point to the original object, even for f(x, &x).
+            declarations.append(decl)
+            actuals.append(arg)
+            records.extend(
+                record_marks(0x10000000 + i * 4096, name, fields, range(len(fields)))
+            )
+            records.append(f"const void *__ts_copy{i} = &{name};")
+            records.append(
+                f'__ts_slot(2,{i},&__ts_copy{i},sizeof(void*),1,"void*","{name}");'
+            )
+            continue
         if aggregate:
             # QCP receives a by-value aggregate through its storage address.
             decl = re.sub(rf"\b{re.escape(name)}\b", "*" + name, decl)
@@ -239,17 +256,26 @@ def capture(
     masked = core._C_LEXICAL_TRIVIA.sub(lambda m: " " * len(m[0]), driver)
     _, end = core._consume_balanced(masked, head.start("body"), "{", "}")
     prefix, body = driver[: split.start()], driver[split.start() : end]
+    shapes = None
     if not re.search(
         r"\bTESPEC_(CELL|REGION)\s*\(", core._C_LEXICAL_TRIVIA.sub("", body)
     ):
-        body = instrument(body, function)
+        if re.search(r"\bstruct\b", body) or any(
+            not p.pointer_like and "struct " in p.declaration for p in parameters
+        ):
+            shapes = record_shapes(
+                prefix if re.search(r"\bstruct\s+\w+\s*\{", prefix) else text
+            )
+        body = instrument(body, function, shapes=shapes)
     if main != source and not re.search(rf"\b{re.escape(function)}\s*\(", prefix):
         prefix = text + "\n" + prefix
     # Keep later definitions intact and limit call interception to main.
     tail = driver[end:]
     if tail.strip():
         tail = f"\n#undef {function}\n" + tail
-    code = _HEADER + prefix + "\n" + _wrapper(function, parameters) + body + tail
+    code = (
+        _HEADER + prefix + "\n" + _wrapper(function, parameters, shapes) + body + tail
+    )
     with tempfile.TemporaryDirectory(prefix="tespec-main-") as folder:
         wasm = _compile(code, [main.parent, source.parent, *include_dirs], Path(folder))
     return _decode(*_execute(wasm), parameters)

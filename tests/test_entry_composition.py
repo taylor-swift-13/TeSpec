@@ -78,6 +78,23 @@ Definition request := exists (x : Z) (_ : Inhabited (list Z)),
             self.check_goal(source.replace("target x 50", "target x 51"), suffix)
 
     @entry_dependency_cache()
+    def test_inner_witness_must_still_cover_the_exact_heap(self):
+        source = r"""
+Definition request := exists v : Z,
+  ~ ((EX (p : Z) (xs : list Z),
+      “ v = 17 ” && “ p <> 0 ” && “ (xs ++ (v :: nil))%list = (-5 :: 8 :: 17 :: nil) ” &&
+      store_ptr 32 p ** IntArray.full p 2 xs) |-- “ False ”).
+"""
+        memory = Memory(32, local_witnesses=(96, [-5, 8]))
+        memory.put(32, "void*", 96)
+        memory.put(96, "int", -5)
+        memory.put(100, "int", 8)
+        self.check_goal(source, auto_bound_entry._program(["request"], memory, {}))
+        memory.put(104, "int", 17)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.check_goal(source, auto_bound_entry._program(["request"], memory, {}))
+
+    @entry_dependency_cache()
     def test_refutation_checks_the_entire_original_entry(self):
         source = r"""
 Definition embeds (xs : list Z) : Prop :=
