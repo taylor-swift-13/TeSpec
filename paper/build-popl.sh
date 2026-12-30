@@ -4,16 +4,20 @@ cd -- "$(dirname -- "$0")"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 if [[ "${1:-}" != "--pdf-only" ]]; then
-    cp theory/{CallEffects,ObservationBasis}.v "$tmp/"
+    modules=(CallEffects ObservationBasis GuardedChoices ObservedCells RecordReadback)
+    for module in "${modules[@]}"; do
+        cp "theory/$module.v" "$tmp/"
+    done
     (
         cd "$tmp"
-        coqc -q CallEffects.v
-        coqc -q ObservationBasis.v
-        coqchk -silent ObservationBasis CallEffects
+        for module in "${modules[@]}"; do coqc -q "$module.v"; done
+        coqchk -silent "${modules[@]}"
         {
-            echo "Require Import CallEffects ObservationBasis."
-            echo "Import Checks TraceChecks."
-            awk '$1 ~ /^(Lemma|Theorem|Corollary|Example)$/ {print "Print Assumptions " $2 "."}' CallEffects.v ObservationBasis.v
+            echo "Require Import ${modules[*]}."
+            echo "Import Checks TraceChecks GuardChecks."
+            for module in "${modules[@]}"; do
+                awk '$1 ~ /^(Lemma|Theorem|Corollary|Example)$/ {print "Print Assumptions " $2 "."}' "$module.v"
+            done
         } > Audit.v
         coqc -q Audit.v > audit.log
         n="$(grep -c '^Print Assumptions' Audit.v)"
