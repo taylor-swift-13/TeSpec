@@ -136,6 +136,20 @@ class ExitTests(unittest.TestCase):
         self.assertEqual(_ground_support(other), {})
         self.assertNotIn("guided_return", other)
 
+    def test_local_search_does_not_override_the_general_resource_matcher(self):
+        local = bound_post_program(
+            ["result"], [], {}, {}, check_return=False,
+            raw=b"Definition result := x |-> 0 |-- EX v, x |-> v.",
+        )
+        self.assertIn("Ltac guided_return :=", local)
+        self.assertNotIn("Ltac entry_resource ::=", local)
+        self.assertIn("Ltac entry_resource ::=\n", bound_post_program(["g"], [], {}, {}, guided=True))
+
+    def test_spatial_reads_precede_unfolding_a_model_equation(self):
+        program = bound_post_program(["result"], [], {}, {}, guided=True)
+        search = program.split("Ltac exit_binding :=", 1)[1].split("Lemma exit_rotate", 1)[0]
+        self.assertLess(search.index("exit_list heap"), search.index("eval hnf in P"))
+
     def test_abstract_base_and_offset_require_the_same_payload_and_all_cells(self):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
         if not compiler or "version 8.20.1" not in subprocess.check_output(

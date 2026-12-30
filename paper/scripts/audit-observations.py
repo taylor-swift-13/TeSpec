@@ -255,6 +255,8 @@ def verify_reuse(data, main, binary, series):
     counts = {}
     for label in ("sample", "reuse"):
         r = read(data / "paper/evidence" / (series + "-" + label + ".json"))
+        if series == "relations":
+            check(r["rocq_timeout_ms"] == 60000, "fixed budget for reuse measurements")
         if label == "sample":
             sample = r["sampling"]
             tasks, expected = effect_reuse.proof_sample(sample["jobs_per_suite"])
@@ -339,7 +341,18 @@ def verify_projection(evidence, forward, baseline_binary):
         {k: v for k, v in r.items() if k != "runs"} for r in split["batches"]
     ]) == data["cohort_sha256"], "split query order")
     check(split_summary(split["batches"], split["width"]) == split["summary"], "split totals")
-    return {**data["summary"], "split": split["summary"]}
+    load = read(evidence / "relations-load.json")
+    goals = load["goals"]
+    check(set(goals) == {b["goal_sha256"] for b in rows}, "load only population")
+    check(load["limit_seconds"] == 120 and load["repeats"] > 0, "load limits")
+    for h, item in goals.items():
+        check(item["bytes"] > 0 and item["vcs"] > 0, h)
+        check(len(item["seconds"]) == load["repeats"]
+              and all(0 < t <= load["limit_seconds"] for t in item["seconds"]), h)
+    return {
+        **data["summary"], "split": split["summary"],
+        "load_medians": {k: median(x["seconds"]) for k, x in goals.items()},
+    }
 
 
 def verify_replays(data, base, folder, calls, binary, series):

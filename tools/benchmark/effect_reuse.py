@@ -15,6 +15,7 @@ import platform
 import subprocess
 import sys
 from collections import Counter
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from statistics import median
@@ -27,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 
 from spectest import coq_objects
 from spectest.auto_original_arm import _GROUND_MODULES, _decision_compiler
+from spectest.auto_route import DEFAULT_ROCQ_TIMEOUT_MS
 from tools.benchmark import main_study as study
 
 PROBES = {"Visibility", "TeSpecLayoutCheck", "TeSpecInspectOpaqueImports"}
@@ -137,7 +139,7 @@ def source_identity(pair):
     )
 
 
-def observations(trial):
+def observations(trial, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS):
     key = trial["task"]
     if any(p.get("capture") != "ok" for p in trial["inputs"]):
         raise ValueError(f"incomplete C main capture for {key}")
@@ -148,6 +150,8 @@ def observations(trial):
         name: json.loads(Path(pair["branches"][name]["report"]).read_bytes())
         for name in ("inline", "modular")
     }
+    if any(a["vc_policy"]["rocq_timeout_ms"] != proof_ms for a in arms.values()):
+        raise ValueError("changed proof budget")
     rows = []
     for i, (point, case) in enumerate(
         zip(trial["inputs"], pair["results"], strict=True)
@@ -197,12 +201,13 @@ def cpu():
     return t.user + t.system + t.children_user + t.children_system
 
 
-def arm(enabled, groups, folder):
+def arm(enabled, groups, folder, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS):
     folder.mkdir()
     meter = Meter()
     started, before = monotonic(), cpu()
     with (
         patch.object(coq_objects, "enabled", Switch(enabled)),
+        patch.object(study, "run_job", partial(study.run_job, rocq_timeout_ms=proof_ms)),
         patch.object(subprocess, "run", meter),
     ):
         trials = [study.trial(group, out=folder) for group in groups]
@@ -213,7 +218,7 @@ def arm(enabled, groups, folder):
         "coqc": dict(sorted(meter.calls.items())),
     }
     evidence = {
-        "results": {t["task"]: observations(t) for t in trials},
+        "results": {t["task"]: observations(t, proof_ms) for t in trials},
         "goal_compile_multiset": dict(sorted(meter.goals.items())),
     }
     study.save(folder / "metrics.json", dict(metrics, **evidence))
@@ -293,7 +298,11 @@ def main():
         help="Select jobs in SHA-256 order among those with prior kernel decisions",
     )
     parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--proof-ms", type=int, default=DEFAULT_ROCQ_TIMEOUT_MS,
+                        help="same Rocq budget in both dependency configurations")
     args = parser.parse_args()
+    if not 1 <= args.proof_ms <= 60000:
+        parser.error("Rocq limit must be between 1 and 60000 milliseconds")
     populations = None
     if args.sample_per_suite is not None:
         try:
@@ -328,6 +337,7 @@ def main():
         "fresh_process_per_arm": True,
         "without_hints": True,
         "repeats": args.repeats,
+        "rocq_timeout_ms": args.proof_ms,
         "compiler": compiler,
         "cpu_scope": "worker and waited children, user plus system, os.times",
         "timing_scope": "C main capture through paired report, excluding worker startup",
@@ -358,7 +368,7 @@ def main():
     with multiprocessing.get_context("spawn").Pool(1, maxtasksperchild=1) as pool:
         for i in range(args.repeats):
             for enabled in (False, True)[:: 1 if i % 2 == 0 else -1]:
-                sample = pool.apply(arm, (enabled, groups, folder / str(len(samples))))
+                sample = pool.apply(arm, (enabled, groups, folder / str(len(samples)), args.proof_ms))
                 samples.append(sample)
                 print(sample[0], flush=True)
     study.save(out, dict(metadata, **compare(samples)))

@@ -17,6 +17,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from spectest import auto_path_guards, coq_objects
 from spectest.auto_decide import _proof_units, _use_post_views, prove_original_batch
+from spectest.auto_original_arm import _compile_original
 from spectest.auto_root_witnesses import root_bodies
 from spectest.auto_route import DEFAULT_ROCQ_TIMEOUT_MS
 from spectest.auto_vc import path_record
@@ -159,12 +160,51 @@ def split_summary(rows, width):
     return dict(total)
 
 
+def load_only(folder, repeats):
+    """Compile each distinct frozen VC without a proof suffix. Never issue a verdict."""
+    entries = {}
+    for case, _, batch in eligible(folder):
+        key = batch["goal_sha256"]
+        if key not in entries:
+            entries[key] = case
+    check(entries, "no original goals")
+    results = {}
+    for i in range(repeats):
+        for key in (reversed(entries) if i % 2 else entries):
+            case = entries[key]
+            vc = case["vc"]
+            goal = Path(vc["files"]["goal"])
+            check(sha(goal) == key, "original source")
+            raw = goal.read_bytes()
+            token = coq_objects.enabled.set(False)
+            try:
+                start = monotonic()
+                _compile_original(vc, case.get("auto_guard_recheck"), raw, "", start + 120)
+                elapsed = round(monotonic() - start, 6)
+            finally:
+                coq_objects.enabled.reset(token)
+            results.setdefault(key, {
+                "bytes": len(raw), "vcs": len(case["vc_results"]), "seconds": []
+            })["seconds"].append(elapsed)
+            print(i, key, elapsed, flush=True)
+    return {"goals": results, "repeats": repeats, "limit_seconds": 120}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--split", type=int, help="separate sensitivity run with a fresh budget per piece")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--split", type=int, help="separate sensitivity run with a fresh budget per piece")
+    mode.add_argument("--load-only", type=int, metavar="N", help="N repetitions with no proof suffix")
     args = parser.parse_args()
+    if args.load_only is not None:
+        if args.load_only < 1:
+            parser.error("--load-only must be positive")
+        data = load_only(args.before, args.load_only)
+        args.output.parent.mkdir(exist_ok=True, parents=True)
+        args.output.write_text(json.dumps(data, indent=2) + "\n")
+        return
     if args.split is not None and args.split < 1:
         parser.error("--split must be positive")
     rows = []
