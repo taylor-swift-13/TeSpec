@@ -3,7 +3,7 @@
 import copy
 import unittest
 
-from tools.benchmark.guard_study import ORDER, summarize
+from tools.benchmark.guard_study import ORDER, split_summary, summarize
 
 
 def sample():
@@ -28,6 +28,19 @@ def sample():
 
 
 class GuardStudyTests(unittest.TestCase):
+    def test_splits_cover_each_query_once_with_a_separate_budget(self):
+        batch = sample()
+        batch["runs"] = [
+            {**s, "offset": i, "checked": [0], "open": {}}
+            for i, s in enumerate(batch["runs"][1:3])
+        ]
+        report = split_summary([batch], 1)
+        self.assertEqual(report["complete_batches"], 1)
+        self.assertEqual(report["checked"], 2)
+        batch["runs"][1]["offset"] = 0
+        with self.assertRaises(ValueError):
+            split_summary([batch], 1)
+
     def test_count_stable_checks_separately_from_any_success(self):
         batch = sample()
         batch["runs"][2].update(open={}, checked=[0, 1])

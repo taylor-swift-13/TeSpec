@@ -302,7 +302,11 @@ def verify_reuse(data, main, binary, series):
 
 def verify_projection(evidence, forward, baseline_binary):
     """Bind each timed query to its baseline goal, roots and context."""
-    from tools.benchmark.guard_study import DEFAULT_ROCQ_TIMEOUT_MS, summarize
+    from tools.benchmark.guard_study import (
+        DEFAULT_ROCQ_TIMEOUT_MS,
+        split_summary,
+        summarize,
+    )
 
     data = read(evidence / "relations-projection.json")
     check(data["baseline_binary_sha256"] == baseline_binary, "projection executor")
@@ -327,7 +331,15 @@ def verify_projection(evidence, forward, baseline_binary):
                 and parent["roots"].split() == roots,
                 key,
             )
-    return data["summary"]
+    split = read(evidence / "relations-split.json")
+    check(all(split[k] == data[k] for k in (
+        "cohort_sha256", "baseline_binary_sha256", "timeout_ms"
+    )), "split batch workload")
+    check(study.digest([
+        {k: v for k, v in r.items() if k != "runs"} for r in split["batches"]
+    ]) == data["cohort_sha256"], "split query order")
+    check(split_summary(split["batches"], split["width"]) == split["summary"], "split totals")
+    return {**data["summary"], "split": split["summary"]}
 
 
 def verify_replays(data, base, folder, calls, binary, series):

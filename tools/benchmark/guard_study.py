@@ -135,17 +135,50 @@ def summarize(rows):
     return dict(totals)
 
 
+def split_summary(rows, width):
+    """An independent deadline per piece raises the aggregate time allowance."""
+    check(width > 0, "width")
+    total = Counter()
+    for row in rows:
+        n = len(row["indices"])
+        pieces = row["runs"]
+        check(len(pieces) == (n + width - 1) // width, "piece count")
+        total.update(batches=1, queries=n)
+        complete = True
+        for offset, sample in zip(range(0, n, width), pieces, strict=True):
+            size = min(n - offset, width)
+            checked = sample["checked"]
+            check(sample["enabled"] and sample["offset"] == offset, "piece order")
+            check(checked == sorted(set(checked)) and set(checked) <= set(range(size)), "indices")
+            check(len(checked) + sum(sample["open"].values()) == size, "coverage")
+            check(len(sample["programs"]) == int(bool(checked))
+                  and all(len(d) == 64 for d in sample["programs"]), "proof digest")
+            total.update(pieces=1, checked=len(checked), seconds=sample["seconds"])
+            complete &= len(checked) == size
+        total.update(complete_batches=int(complete))
+    return dict(total)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--split", type=int, help="separate sensitivity run with a fresh budget per piece")
     args = parser.parse_args()
+    if args.split is not None and args.split < 1:
+        parser.error("--split must be positive")
     rows = []
     for case, queries, row in eligible(args.before):
         print(row["arm"], row["kind"], len(queries), flush=True)
         row["runs"] = []
-        for enabled in ORDER:
-            sample = run(case, queries, enabled)
+        width = args.split or len(queries)
+        for offset, enabled in (
+            [(i, True) for i in range(0, len(queries), width)] if args.split
+            else [(0, enabled) for enabled in ORDER]
+        ):
+            sample = run(case, queries[offset:offset + width], enabled)
+            if args.split:
+                sample["offset"] = offset
             row["runs"].append(sample)
             print(enabled, sample["seconds"], len(sample["checked"]), sample["open"], flush=True)
         rows.append(row)
@@ -154,8 +187,11 @@ def main():
         "baseline_binary_sha256": read(args.before / "run.json")["binary_sha256"],
         "timeout_ms": DEFAULT_ROCQ_TIMEOUT_MS,
         "cohort_sha256": digest([{k: v for k, v in r.items() if k != "runs"} for r in rows]),
-        "summary": summarize(rows), "batches": rows,
+        "summary": split_summary(rows, args.split) if args.split else summarize(rows),
+        "batches": rows,
     }
+    if args.split:
+        data["width"] = args.split
     args.output.parent.mkdir(exist_ok=True, parents=True)
     args.output.write_text(json.dumps(data, indent=2) + "\n")
     print(data["summary"])
