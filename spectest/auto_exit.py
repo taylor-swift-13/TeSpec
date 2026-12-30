@@ -22,7 +22,7 @@ def exit_tactics(stores):
             f"      | {name}.{kind} =>\n"
             f"          lazymatch type of sizeof_{name.removesuffix('Array').lower()} with _ = ?stride =>\n"
             f"            slot_sequence heap naive_C_Rules.store_{name.removesuffix('Array').lower()}"
-            " base lo stride (@nil Z) finish end"
+            " base start stride (@nil Z) next end"
             for name in ARRAYS
             for kind in ("full", "seg")
         ),
@@ -48,6 +48,10 @@ def exit_tactics(stores):
 
 _EXIT = Template(r"""
 Ltac exit_list heap array base lo xs :=
+  let slots start next :=
+    lazymatch array with
+$arrays
+    end in
   let finish values :=
     lazymatch xs with
     | @app _ ?payload ?tail =>
@@ -58,16 +62,28 @@ Ltac exit_list heap array base lo xs :=
     (* Unification can bind several scalars in a constructor pattern. *)
     | _ => has_evar xs; unify xs values
     end in
+  (* The fixed suffix may occupy separate scalar cells just beyond an
+     intact region. Read at its endpoint before cutting the region itself. *)
+  let extend values :=
+    lazymatch xs with
+    | @app _ ?payload ?tail =>
+      is_evar payload; is_ground values; is_ground tail;
+      let start := eval vm_compute in (lo + Zlength values) in
+      let check extra :=
+        let observed := eval vm_compute in (List.firstn (List.length tail) extra) in
+        let expected := eval vm_compute in tail in
+        constr_eq observed expected; unify payload values in
+      slots start check
+    end in
   first [match heap with
          | context [?arr base ?size ?values] =>
             let t := type of values in constr_eq t (list Z);
-            constr_eq lo 0%Z; finish values
+            constr_eq lo 0%Z; first [extend values | finish values]
          | context [?arr base lo ?size ?values] =>
-            let t := type of values in constr_eq t (list Z); finish values
+            let t := type of values in constr_eq t (list Z);
+            first [extend values | finish values]
          end
-        | lazymatch array with
-$arrays
-          end].
+        | slots lo finish].
 
 (* A vector of addresses can expose a parallel sequence of logical
    payloads. Follow the addresses on the left, preserving their order,
@@ -114,6 +130,12 @@ $segments_base
 (* Instantiate fields and pure equalities before reading dependent regions.
    Check the result sort to avoid interpreting the arguments of a user
    relation as a spatial assertion. *)
+(* Orient a definitional equation only after one side has a complete
+   value. The enclosing assertion is checked again after instantiation. *)
+Ltac exit_equation u v :=
+  first [is_evar u; tryif has_evar v then fail else unify u v
+        |is_evar v; tryif has_evar u then fail else unify v u].
+
 Ltac exit_binding :=
   match goal with |- ?heap |-- ?rhs =>
     match rhs with
@@ -129,9 +151,10 @@ Ltac exit_binding :=
        is_evar value;
        let t := type of value in constr_eq t Z;
        match heap with context [cell addr ?v] => unify value v end
-    | context [@eq _ ?u ?v] =>
-       first [is_evar u; tryif has_evar v then fail else unify u v
-             |is_evar v; tryif has_evar u then fail else unify v u]
+    | context [@eq _ ?u ?v] => exit_equation u v
+    | context [naive_C_Rules.coq_prop ?P] =>
+       has_evar P; let q := eval hnf in P in
+       lazymatch q with @eq _ ?u ?v => exit_equation u v end
     | context [Zlength ?rows = Zlength ?ptrs] =>
        is_evar rows; let rowtype := type of rows in constr_eq rowtype (list (list Z));
        let ptype := type of ptrs in constr_eq ptype (list Z);
@@ -143,7 +166,7 @@ Ltac exit_binding :=
     | context [?array ?base ?size ?xs] =>
        has_evar xs; let t := type of xs in constr_eq t (list Z);
        let h := type of heap in let q := type of (array base size xs) in unify h q;
-       let b := type of base in constr_eq b Z;
+       let b := type of base in unify b Z;
        lazymatch array with
        | ?seg ?ptr =>
           tryif has_evar ptr then fail else
@@ -505,12 +528,99 @@ Ltac exit_fact P :=
         | solve [exit_relation]
         | is_ground P; solve [timeout 3 (exit_finite 48%nat)]].
 
+(* is_ground excludes metavariables but permits local parameters. *)
+Ltac exit_local t :=
+  match goal with x : _ |- _ => lazymatch t with context [x] => idtac end end.
+Ltac exit_constant t :=
+  is_ground t; tryif exit_local t then fail else idtac.
+
+(* Use the actual antecedent as the guard proof. Conversion must identify
+   the instantiated conclusion with the requested proposition. *)
+Ltac exit_instance :=
+  match goal with
+  | law : ?p |- _ =>
+    let q := eval hnf in p in
+    lazymatch q with
+    | forall x, ?R x ?b -> _ =>
+        match goal with F : R ?a b |- _ => exact (law a F) end
+    | forall x, ?R ?a x -> _ =>
+        match goal with F : R a ?b |- _ => exact (law b F) end
+    | forall x, ?R x -> _ =>
+        match goal with F : R ?a |- _ => exact (law a F) end
+    end
+  end.
+
+(* The index range is only a source of counterexamples. Failure to find
+   one never discharges a universal or removes a possible witness. *)
+Ltac exit_counter hi fuel :=
+  lazymatch goal with
+  | |- ~ (forall i : Z, _) =>
+      lazymatch fuel with S ?k =>
+        try_numbers 0 hi ltac:(fun i =>
+          refine (counter_forall _ i _); exit_counter hi k)
+      end
+  | |- ~ (_ -> _) => apply refute_arrow; [exit_closed | exit_counter hi fuel]
+  | _ => vm_compute; exit_yes
+  end.
+
+(* A single metavariable is shared by ALL leaves of the proved cover.
+   Each leaf must refute its guard or equal that same value. *)
+Ltac exit_determine source ys guard perm :=
+  let xs := eval vm_compute in source in
+  let size := eval vm_compute in (List.length xs) in
+  let small := eval vm_compute in (Nat.leb size 4) in constr_eq small true;
+  let hi := eval vm_compute in (Z.of_nat size - 1) in
+  let T := type of ys in let result := open_constr:(_ : T) in
+  let K := fresh in
+  assert (K : forall zs, Coq.Sorting.Permutation.Permutation zs xs -> guard zs -> zs = result) by
+    (refine (exit_arrangements_cover xs (fun zs => guard zs -> zs = result) _);
+     cbn [exit_arrangements GroundRelations.check_splits List.app];
+     repeat lazymatch goal with |- _ /\ _ => split end;
+     first [exact I | lazymatch goal with |- ?P -> _ =>
+       first [let q := eval hnf in P in
+              let F := fresh in assert (F : ~q) by (exit_counter hi 2%nat);
+              intro; exfalso; apply F; assumption
+             | intro; reflexivity]
+     end]);
+  is_ground result;
+  let E := fresh in
+  assert (E : ys = result) by (apply K; [exact perm | assumption]);
+  clear K; try rewrite E.
+
+Ltac exit_restrict :=
+  let derive xs ys perm :=
+    exit_constant xs; exit_local ys;
+    match goal with
+    | H : ?guard ys |- _ =>
+      let q := eval hnf in (guard ys) in
+      lazymatch q with
+      | forall i : Z, _ => exit_determine xs ys guard perm
+      end
+    end in
+  match goal with
+  | E : Coq.Sorting.Permutation.Permutation ?xs ?ys |- _ =>
+    first [derive xs ys (Coq.Sorting.Permutation.Permutation_sym E) | derive ys xs E]
+  end.
+
+(* A slice equality determines only the reads within its bounds. *)
+Ltac exit_project :=
+  repeat match goal with
+  | E : sublist ?lo ?hi ?items = ?values |- context [Znth ?i ?items ?d] =>
+    exit_constant i; exit_local items; exit_constant values;
+    let Q := fresh in
+    assert (Q : Znth i items d = Znth (i-lo) values d) by
+      (rewrite <- E; rewrite Znth_sublist by exit_closed; now rewrite Z.sub_add);
+    rewrite Q; clear Q
+  end.
+
 (* Keep all witnesses fixed across every conjunct on the same heap. *)
 Ltac exit_check m h :=
   lazymatch goal with
   | |- naive_C_Rules.andp _ _ m => split; exit_check m h
   | |- naive_C_Rules.coq_prop ?P m =>
-    change P; first [assumption | reflexivity | clear; exit_fact P]
+    change P; first [assumption | reflexivity | solve [symmetry; assumption]
+                    | exit_local P; solve [exit_instance]
+                    | clear; exit_fact P]
   | |- ?q m =>
       let H := fresh in let T := type of h in
       lazymatch T with ?p m =>
@@ -541,6 +651,13 @@ Ltac exit_subst :=
     | ?x = _ => is_var x; change q in H; subst x
     | _ = ?x => is_var x; change q in H; subst x
     end
+  end;
+  (* Substitution can leave a known size expressed as a symbolic length. *)
+  repeat match goal with
+  | E : Zlength ?xs = ?n |- context [Zlength ?xs] =>
+    exit_constant n; exit_local xs; rewrite E in *
+  | E : ?n = Zlength ?xs |- context [Zlength ?xs] =>
+    exit_constant n; exit_local xs; rewrite <- E in *
   end.
 
 (* A write changes a value but preserves the array List.length. Derive the
@@ -602,6 +719,7 @@ Ltac guided_return :=
   | |- naive_C_Rules.derivable1 _ _ =>
       normalize_context; exit_subst;
       try solve [timeout 1 exit_impossible]; try exit_overwrite;
+      try exit_restrict; exit_project;
       (* Unrestricted application converts a pure existential into a heap
          witness and separates it from the guard that determines its range. *)
       repeat lazymatch goal with

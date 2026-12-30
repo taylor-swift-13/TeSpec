@@ -356,6 +356,19 @@ def _use_post_views(case, raw, *, is_return):
     )
 
 
+# Bound a compilation unit independently of how QCP partitions a query.
+_ROOT_LIMIT = 256
+
+
+def _valid_roots(roots):
+    return (
+        isinstance(roots, list)
+        and 0 < len(roots) <= _ROOT_LIMIT
+        and all(isinstance(r, str) and re.fullmatch(IDENT, r) for r in roots)
+        and len(set(roots)) == len(roots)
+    )
+
+
 def check_original_decision(
     case, record, deadline, program_builder=None, *, entry_decision=False, batch=False
 ):
@@ -363,10 +376,7 @@ def check_original_decision(
     roots = record["vc"]["proof_roots"]
     require(
         record.get("check_mode") in {"exact", "frame"}
-        and isinstance(roots, list)
-        and 0 < len(roots) <= (256 if batch else 8)
-        and all(isinstance(r, str) and re.fullmatch(IDENT, r) for r in roots)
-        and len(set(roots)) == len(roots),
+        and _valid_roots(roots),
         "original_decide_roots",
     )
     manifest = case["vc"]
@@ -501,19 +511,32 @@ def _batch_program(program, roots):
     The type read back by the kernel must equal the original proposition.
     An unsuccessful search yields tt : unit and cannot authorize any VC.
     """
-    for i, root in enumerate(roots):
-        pattern = rf"(?m)^Lemma checked_{i} : {re.escape(root)}\.\nProof\. (.+)\. Qed\.\n"
-        match = re.search(pattern, program)
-        require(match is not None, "missing_batch_lemma")
-        replacement = (
+    index = 0
+
+    def emit(match):
+        nonlocal index
+        i = index
+        require(
+            i < len(roots) and match[1] == str(i) and match[2] == roots[i],
+            "missing_batch_lemma",
+        )
+        index += 1
+        root = roots[i]
+        return (
             f"Definition checked_{i} := ltac:(first ["
-            f"let t := constr:(ltac:({match[1].replace('. ', '; ')}) : {root}) in exact t"
+            f"let t := constr:(ltac:({match[3].replace('. ', '; ')}) : {root}) in exact t"
             " | exact Coq.Init.Datatypes.tt]).\n"
             f"Goal True. let t := type of checked_{i} in tryif constr_eq t {root} "
             f'then idtac "TESPEC_BATCH {i} CHECKED" else idtac "TESPEC_BATCH {i} OPEN". '
             "exact I. Qed.\n"
         )
-        program = program[:match.start()] + replacement + program[match.end():]
+
+    program = re.sub(
+        r"(?m)^Lemma checked_(\d+) : (\S+)\.\nProof\. (.+)\. Qed\.\n",
+        emit,
+        program,
+    )
+    require(index == len(roots), "missing_batch_lemma")
     return program
 
 
@@ -523,6 +546,22 @@ def _batch_roots(log, roots):
     return [roots[int(i)] for i, state in tags if state == "CHECKED"]
 
 
+def _proof_units(records, groups, timeout_ms):
+    """Share repeated roots. Keep each VC intact under one deadline per kind."""
+    for indices in groups:
+        deadline = time.monotonic() + timeout_ms / 1000
+        group, roots = [], {}
+        for i in indices:
+            current = records[i]["vc"]["proof_roots"]
+            if len(roots) + sum(r not in roots for r in current) > _ROOT_LIMIT:
+                yield group, list(roots), deadline
+                group, roots = [], {}
+            group.append(i)
+            roots.update(dict.fromkeys(current))
+        if group:
+            yield group, list(roots), deadline
+
+
 def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
     """Compile independent roots in one frozen namespace, preserving VC order."""
     results = [None] * len(records)
@@ -530,26 +569,24 @@ def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
     groups = {}
     for i, row in enumerate(records):
         roots = row["vc"].get("proof_roots")
-        if not isinstance(roots, list) or not 0 < len(roots) <= 8:
+        if not _valid_roots(roots):
             notes[i]["reason"] = "original_decide_roots"
             continue
         key = row.get("check_mode"), row["vc"].get("kind")
         groups.setdefault(key, []).append(i)
-    for group in groups.values():
-        if len(group) == 1:
-            i = group[0]
-            results[i] = prove_original_decide(case, records[i], timeout_ms, diagnostics=notes[i])
-            continue
+    for group, unit, deadline in _proof_units(records, groups.values(), timeout_ms):
         try:
+            require(time.monotonic() < deadline, "original_proof_timeout")
             rows = [records[i] for i in group]
             row = rows[0]
             require(all(x["layout"] == row["layout"] for x in rows), "batch_layout")
             vc = dict(row["vc"])
-            vc["proof_roots"] = [r for x in rows for r in x["vc"]["proof_roots"]]
+            vc["proof_roots"] = unit
             for field in ("path", "goal"):
                 vc[field] = "\n".join(x["vc"].get(field, "") for x in rows)
-            deadline = time.monotonic() + timeout_ms / 1000
-            proof = check_original_decision(case, dict(row, vc=vc), deadline, batch=True)
+            proof = check_original_decision(
+                case, dict(row, vc=vc), deadline, batch=len(group) > 1
+            )
             checked = set(proof["proof_roots"])
             for i in group:
                 roots = records[i]["vc"]["proof_roots"]

@@ -90,6 +90,48 @@ class ExitCompositionTests(unittest.TestCase):
         self.assertEqual(answers[1]["status"], "VALID")
         self.assertIsNone(answers[2])
 
+    def test_many_roots_are_checked_once_even_when_shared(self):
+        roots = [f"r{i}" for i in range(10)]
+        rows = [
+            {"layout": {}, "check_mode": "exact",
+             "vc": {"kind": "entailment", "proof_roots": subset}}
+            for subset in (roots, roots[:2], ["r1", "r1"], ["r0", []])
+        ]
+        notes = [{} for _ in rows]
+        with patch("spectest.auto_decide.check_original_decision",
+                   return_value={"proof_roots": roots[:-1]}) as check:
+            answers = prove_original_batch({}, rows, 1000, diagnostics=notes)
+        self.assertEqual(check.call_count, 1)
+        self.assertEqual(check.call_args.args[1]["vc"]["proof_roots"], roots)
+        self.assertIsNone(answers[0])
+        self.assertEqual(notes[0]["reason"], "batch_open_root")
+        self.assertEqual(answers[1]["proof_roots"], roots[:2])
+        self.assertEqual(notes[2:], [{"reason": "original_decide_roots"}] * 2)
+
+    def test_partition_preserves_complete_queries_and_deadline(self):
+        rows = [
+            {"layout": {}, "check_mode": "exact",
+             "vc": {"kind": "return", "proof_roots": subset}}
+            for subset in (["a", "b"], ["b", "c"], ["d", "e"])
+        ]
+        with patch("spectest.auto_decide._ROOT_LIMIT", 3), patch(
+            "spectest.auto_decide.check_original_decision",
+            side_effect=[{"proof_roots": ["a", "b", "c"]}, {"proof_roots": ["d", "e"]}],
+        ) as check:
+            answers = prove_original_batch({}, rows, 1000)
+        a, b = check.call_args_list
+        self.assertEqual(a.args[1]["vc"]["proof_roots"], ["a", "b", "c"])
+        self.assertEqual(b.args[1]["vc"]["proof_roots"], ["d", "e"])
+        self.assertEqual(a.args[2], b.args[2])
+        self.assertEqual([x["proof_roots"] for x in answers],
+                         [r["vc"]["proof_roots"] for r in rows])
+
+    def test_batch_lemma_order_is_audited_before_compilation(self):
+        good = "Lemma checked_0 : a.\nProof. exact I. Qed.\n"
+        for program in (good + good, good.replace(" : a", " : b"), good.replace("_0", "_1")):
+            with self.assertRaises(Unsupported):
+                _batch_program(program, ["a"])
+
     def test_kernel_checks_guards_and_every_owned_cell_in_a_mixed_batch(self):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
         if not compiler or "version 8.20.1" not in subprocess.check_output(

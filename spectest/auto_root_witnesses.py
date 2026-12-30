@@ -191,18 +191,29 @@ def _propose(lhs, rhs, aliases):
     yield from sorted(islice(_solutions(equations, names, {}, [512]), 32), key=priority)
 
 
-def proposals(raw, roots):
-    """Use the first complete QCP arm only. Unsupported syntax leaves search unchanged."""
-    if b"EX " not in raw or b"list Z" not in raw:
-        return {}
+def root_bodies(raw, roots):
+    """Index the requested definitions once for syntactic proof proposals."""
     wanted = set(roots)
+    return {
+        m[1]: m[2]
+        for m in re.finditer(
+            rf"^Definition ({ID})\s*:=\s*(.*?)\.(?=\s|$)",
+            strip_comments(raw.decode()),
+            re.MULTILINE | re.DOTALL,
+        )
+        if m[1] in wanted
+    }
+
+
+def proposals(raw, roots):
+    return propose_bodies(root_bodies(raw, roots))
+
+
+def propose_bodies(bodies):
+    """Use the first complete QCP arm only. Unsupported syntax leaves search unchanged."""
     output = {}
-    for name, body in re.findall(
-        rf"^Definition ({ID})\s*:=\s*(.*?)\.(?=\s|$)",
-        strip_comments(raw.decode()),
-        re.MULTILINE | re.DOTALL,
-    ):
-        if name not in wanted or "EX " not in body or len(body) > 16384:
+    for name, body in bodies.items():
+        if "EX " not in body or "list Z" not in body or len(body) > 16384:
             continue
         try:
             parts = split_operator(body, r"\/")

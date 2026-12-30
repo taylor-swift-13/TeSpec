@@ -1,0 +1,173 @@
+"""Factor contradictory guard/relational postcondition pairs across paths.
+
+The index only selects candidate implications. A path uses a projection
+only with proof terms for both the relation and the branch test, after
+rewriting by equalities from that path. All compilation is local to the
+same frozen QCP module.
+"""
+
+import re
+from collections import defaultdict
+
+from .auto_definitions import ID, split_operator, unparen
+from .core import JobError
+from .heap_encoding import Unsupported
+from .rocq_predicates import _application_parts
+
+
+def _project(body):
+    arms = split_operator(body, r"\/")
+    arm = unparen(arms[0] if arms else body)
+    if not arm.startswith("forall "):
+        return
+    header, _ = split_operator(arm[7:], ",")
+    env = {}
+    for binder in _application_parts(header):
+        name, ty = (s.strip() for s in unparen(binder).split(":", 1))
+        if not re.fullmatch(ID, name) or name in env:
+            return
+        env[name] = unparen(ty)
+    names = set(env)
+    aliases, guards = {}, defaultdict(list)
+    for name, clause in env.items():
+        guard = re.fullmatch(rf"({ID}) (=|<>) (-?\d+)", clause)
+        if guard and env.get(guard[1]) == "Z":
+            guards[guard[1]].append((name, guard[2], guard[3]))
+        alias = re.fullmatch(rf"({ID}) = ([\w @()]+)", clause, re.ASCII)
+        if alias and alias[1] in names and not names.intersection(re.findall(ID, alias[2])):
+            aliases[alias[1]] = (name, alias[2])
+    if not guards or len(env) > 256:
+        return
+    ids = {v: f"tespec_arg_{i}" for i, v in enumerate(env)}
+    prefix = ("left; " if arms else "") + "intros " + " ".join(ids.values()) + "; exfalso; "
+    for hyp, rel in env.items():
+        if not re.fullmatch(rf"{ID} [\w @()]+", rel, re.ASCII):
+            continue
+        args = _application_parts(rel)
+        free = names.intersection(re.findall(ID, rel))
+        for x in sorted(free & guards.keys()):
+            others = free - {x}
+            if x not in args or others - aliases.keys() or args[0] in names:
+                continue
+            changes = "".join(
+                f"rewrite {ids[aliases[y][0]]} in {ids[hyp]}; " for y in sorted(others)
+            )
+
+            substitutions = {y: "(" + aliases[y][1] + ")" for y in others}
+            substitutions[x] = "tespec_result"
+            term = re.sub(ID, lambda m, terms=substitutions: terms.get(m[0], m[0]), rel)
+            for h, op, value in guards[x]:
+                yield (term, value, op), prefix, changes, f"{ids[x]} {ids[hyp]} {ids[h]}"
+
+
+def projections(bodies):
+    """Emit a proof once per common guard and retain all candidate uses."""
+    if len(bodies) < 2:
+        return "", {}
+    index = defaultdict(list)
+    for name, body in bodies.items():
+        if len(body) > 131072:
+            continue
+        try:
+            for key, prefix, changes, args in _project(body):
+                index[key].append((name, prefix, changes, args))
+        except (ValueError, TypeError, Unsupported, JobError, RecursionError):
+            continue
+    definitions = []
+    calls = defaultdict(list)
+    prefixes = {}
+    for (term, value, op), uses in index.items():
+        if len(definitions) >= 16:
+            break
+        if len(uses) < 2 or len(term) > 4096:
+            continue
+        symbol = f"projected_{len(definitions)}"
+        definitions.append(
+            f"Definition {symbol} := ltac:(first [let t := constr:("
+            "ltac:(solve [timeout 3 (intros z R E; try subst z; guard_reject R)]) : "
+            f"forall tespec_result : Z, ({term}) -> tespec_result {op} ({value}) -> False) "
+            "in exact t | exact Coq.Init.Datatypes.tt]).\n"
+        )
+        for name, prefix, changes, args in uses:
+            prefixes[name] = prefix
+            calls[name].append(f"{changes}exact ({symbol} {args})")
+    if not definitions:
+        return "", {}
+    return _PROOFS + "".join(definitions), {
+        name: prefixes[name] + "first [" + " | ".join(options) + "]"
+        for name, options in calls.items()
+    }
+
+
+_PROOFS = r"""
+Lemma reject_bounded (lo hi : Z) (Q : Z -> Prop) :
+  (forall i, Q i -> lo <= i < hi) ->
+  check_points (Z.to_nat (hi-lo)) lo (fun i => ~Q i) ->
+  (exists i, Q i) -> False.
+Proof.
+  intros K H [i R]. exact (proj1 (interval_points lo hi _) H i (K i R) R).
+Qed.
+
+Ltac guard_reject H :=
+  let p := type of H in
+  first [
+    lazymatch p with
+    | _ /\ _ => fail
+    | _ \/ _ => fail
+    | exists _, _ => fail
+    | forall _ : Z, _ => fail
+    | _ => idtac
+    end;
+    let q := eval vm_compute in p in
+    lazymatch q with
+    | _ = _ => change q in H; discriminate H
+    | ?x = ?x -> False => apply H; reflexivity
+    end
+  | lazymatch p with
+    | _ /\ _ =>
+      let K := fresh in destruct H as [H K]; first [guard_reject H | guard_reject K]
+    | _ \/ _ => destruct H as [H|H]; guard_reject H
+    | exists i : Z, @?Q i =>
+      let rec bounds T :=
+        let q := eval hnf in T in
+        lazymatch q with
+        | ?lo <= 0 < ?hi => guard_cover H Q lo hi
+        | ?lo <= 0 <= ?hi => guard_cover H Q lo (hi+1)
+        | ?a /\ _ => bounds a
+        end in bounds (Q 0)
+    | forall i : Z, ?lo <= i < ?hi -> @?Q i =>
+        is_ground lo; is_ground hi; small_width lo hi;
+        let K := fresh in pose proof (proj2 (interval_points lo hi Q) H) as K;
+        let n := eval vm_compute in (Z.to_nat (hi-lo)) in
+        change (Z.to_nat (hi-lo)) with n in K; cbn [check_points] in K; guard_reject K
+    | forall i : Z, ?lo <= i <= ?hi -> @?Q i =>
+        is_ground lo; is_ground hi; small_width lo (hi+1);
+        let K := fresh in pose proof (proj2 (interval_points_closed lo hi Q) H) as K;
+        let n := eval vm_compute in (Z.to_nat (hi+1-lo)) in
+        change (Z.to_nat (hi+1-lo)) with n in K; cbn [check_points] in K; guard_reject K
+    | ?x = ?y =>
+         first [is_var x; subst x; solve [apply_any_neq]
+               | is_var y; subst y; solve [apply_any_neq]]
+    | ?x <> ?y => apply H; reflexivity
+    | ~_ => apply H; exit_closed
+    | _ => progress hnf in H; guard_reject H
+    end]
+with apply_any_neq := match goal with H : _ <> _ |- _ => apply H; reflexivity end
+with guard_cover H Q lo hi :=
+   is_ground lo; is_ground hi; small_width lo hi;
+   refine (reject_bounded lo hi Q _ _ H);
+   [clear; intros i G;
+    let rec descend H :=
+      first [exact H |
+        let t := type of H in let q := eval hnf in t in
+        lazymatch q with
+        | _ <= _ <= _ => change q in H; clear -H; lia
+        | _ /\ _ => change q in H; destruct H as [H _]; descend H
+        end] in descend G
+   |clear H; expose_points lo hi;
+    repeat lazymatch goal with
+    | |- _ /\ _ => split
+    | |- True => exact I
+    | |- ~_ => let K:=fresh in intro K; guard_reject K
+    end].
+"""

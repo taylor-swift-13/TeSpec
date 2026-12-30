@@ -527,7 +527,7 @@ def bound_post_program(
 ):
     """Recover witnesses from the original VC or propose terms from concrete cells."""
     from .auto_post_views import size_checks, witness_tactic
-    from .auto_root_witnesses import proposals
+    from .auto_root_witnesses import propose_bodies, root_bodies
 
     facts = "".join(f"pose proof {identity}. " for identity, _, _ in sizes.values())
     tactics = (
@@ -553,8 +553,15 @@ Ltac bound_post :=
     tactics += SYMBOLIC + imported
     from .auto_decide import proof_search
 
+    # The left-hand heap of a local entailment is also a source of
+    # witnesses. Its own cells may differ from both ends of the trace.
+    bodies = root_bodies(raw, roots) if b"EX " in raw or guided else {}
+    local = {
+        root for root, body in bodies.items()
+        if "EX " in body and "|->" in body and "|--" in body
+    }
     support = ""
-    if guided:
+    if guided or local:
         from .auto_exit import SUPPORT, exit_tactics
 
         support = SUPPORT
@@ -577,10 +584,16 @@ Ltac ordered_context ::=
 Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked_range]
                           | solve [exit_descending] | solve [apply tespec_suffix; consume_cells]].
 """
+    cuts = {}
+    if guided or local:
+        from .auto_path_guards import projections
+
+        definitions, cuts = projections(bodies)
+        tactics += definitions
     proof = proof_search(
         structural=True, imported=imported, observed=check_return, symbolic=True, guided=guided
     )
-    candidates = proposals(raw, roots)
+    candidates = propose_bodies(bodies)
     if candidates and not guided:
         tactics += r"""
 (* Preserve matching opaque resources across a swap before expanding definitions. *)
@@ -591,6 +604,8 @@ Ltac entry_resource ::=
     lemmas = []
     for i, root in enumerate(roots):
         search = proof
+        if root in local and not guided:
+            search = f"first [solve [timeout 4 guided_return] | {search}]"
         if root in candidates:
             disjunction, count, branch, choices = candidates[root]
             steps = " ".join(_witness_attempt(ws) for ws in choices).rstrip(" |")
@@ -601,7 +616,9 @@ Ltac entry_resource ::=
                 select = f"{branch}; " if branch else ""
                 attempt = (f"{arm}let m := fresh in let mem := fresh in "
                            f"intros m mem; {select}first [{steps}]")
-                search = f"first [solve [timeout 4 ({attempt})] | {proof}]"
+                search = f"first [solve [timeout 4 ({attempt})] | {search}]"
+        if root in cuts:
+            search = f"first [solve [{cuts[root]}] | {search}]"
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
 

@@ -121,7 +121,13 @@ def _suggestions(manifest, direct, names):
         relevant.update(frontier)
     candidates = [(n, text, refs) for n, text, refs in lemmas if refs & relevant]
     candidates.sort(key=lambda item: not bool(item[2] & names))
-    return [(n, statement) for n, statement, _ in candidates]
+    # A definition may hide an existential model of another assertion.
+    # The text index can only enable search on the original proposition.
+    scope = relevant & definitions.keys()
+    hidden_model = any(
+        "EX" in definitions[n] and (definitions[n] - {n}) & scope for n in scope
+    )
+    return [(n, statement) for n, statement, _ in candidates], hidden_model
 
 
 def imported_tactics(manifest, raw, vc):
@@ -145,7 +151,14 @@ def imported_tactics(manifest, raw, vc):
             r"\b([a-zA-Z_]\w*)\s*[(]", vc.get("path", "") + " " + vc.get("goal", "")
         )
     )
-    steps = _suggestions(manifest, direct, names)
-    return _TACTICS.replace("INDUCTION_RULES", induction_tactics(steps, names)) + (
-        "Ltac expand_target := first [solve [timeout 2 induction_step] | expand_simple].\n"
+    steps, hidden_model = _suggestions(manifest, direct, names)
+    fold = ""
+    if hidden_model and re.search(r"\bstore\(\s*\(?\s*-?\d+\b", vc.get("path", "")):
+        from .auto_spatial_folding import fold_tactics
+
+        fold = fold_tactics()
+    rules = _TACTICS.replace("INDUCTION_RULES", induction_tactics(steps, names))
+    search = "solve [timeout 2 fold_views] | " if fold else ""
+    return rules + fold + (
+        f"Ltac expand_target := first [{search}solve [timeout 2 induction_step] | expand_simple].\n"
     )
