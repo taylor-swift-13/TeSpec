@@ -1,0 +1,131 @@
+"""Path-local exit evidence and partial success in a shared Rocq process."""
+
+import os
+import shutil
+import subprocess
+import time
+import unittest
+from unittest.mock import patch
+
+from spectest.auto_bound_entry import bound_post_program
+from spectest.auto_decide import (
+    _batch_program,
+    _batch_roots,
+    _verified_assumptions,
+    prove_original_batch,
+)
+from spectest.auto_original_arm import _compile_original
+from spectest.core import bundled_qcip_root
+from spectest.heap_encoding import Unsupported
+
+_SOURCE = r"""From SimpleC.Verification Require Import VCPrelude.
+Import naive_C_Rules.
+Local Open Scope sac.
+Local Open Scope Z_scope.
+
+(* Imported interfaces can export their own unrelated membership. *)
+Definition In (_ : Z) (_ : Z) := False.
+
+Definition transferred := forall (a b : Z),
+  IntArray.undef_seg a 2 125 ** (a + 4) # Int |-> 9 **
+  a # Int |-> 4 ** b # Int |-> 8
+  |-- EX x : Z, EX ys : list Z, “ ys = (4 :: 9 :: nil)%list ” &&
+      b # Int |-> 8 ** IntArray.full x 2 ys ** IntArray.undef_seg x 2 125.
+Definition rejected := emp |-- “ (5 = 3) ” && emp.
+Definition guard (x : Z) := x = 6 \/ x = 8.
+Definition unreachable := forall x : Z, x = 7 -> guard x ->
+  emp |-- “ (5 = 3) ” && emp.
+Definition reachable := forall x : Z, x = 6 -> guard x ->
+  emp |-- “ (5 = 3) ” && emp.
+Definition accepted (i : Z) := 1 <= i < 6 /\ guard (i+2).
+Definition last_point := emp |--
+  “ (exists i, accepted i /\ (forall j, i < j < 6 -> ~ accepted j) /\ i = 4) \/
+    (forall i, 1 <= i < 6 -> ~ accepted i) ” && emp.
+Definition finite_image := emp |--
+  “ (forall i, List.In i (0 :: 3 :: nil) <-> 0 <= i <= 4 /\ i mod 3 = 0) ” && emp.
+"""
+
+_CHECKS = r"""
+Goal forall p : Z,
+  IntArray.undef_seg p 1 3 ** p # Int |-> 4
+  |-- EX x : Z, IntArray.full x 1 (4 :: nil) ** IntArray.undef_seg x 1 4.
+Proof. Fail solve [guided_return]. Abort.
+Goal emp |-- “ (forall i, List.In i (0 :: nil) <-> 0 <= i <= 4 /\ i mod 3 = 0) ” && emp.
+Proof. Fail solve [guided_return]. Abort.
+"""
+
+
+class ExitCompositionTests(unittest.TestCase):
+    def test_audit_requires_one_marker_per_root_in_source_order(self):
+        roots = ["a", "b"]
+        a = "TESPEC_BATCH 0 CHECKED\n"
+        b = "TESPEC_BATCH 1 OPEN\n"
+        self.assertEqual(_batch_roots(a + b, roots), ["a"])
+        for broken in (a, a + a, b + a, a + b + a, a + b.replace("OPEN", "OTHER")):
+            with self.assertRaises(Unsupported):
+                _batch_roots(broken, roots)
+
+    def test_positive_vc_requires_all_of_its_own_roots(self):
+        rows = [
+            {
+                "layout": {},
+                "check_mode": "exact",
+                "vc": {"kind": "return", "proof_roots": roots},
+            }
+            for roots in (["a", "b"], ["c"], ["d"])
+        ]
+        notes = [{}, {}, {}]
+        evidence = {"proof_roots": ["a", "c"], "batch_roots": ["a", "b", "c", "d"]}
+        with patch(
+            "spectest.auto_decide.check_original_decision", return_value=evidence
+        ) as check:
+            answers = prove_original_batch({}, rows, 1000, diagnostics=notes)
+        self.assertEqual(check.call_count, 1)
+        self.assertEqual(
+            check.call_args.args[1]["vc"]["proof_roots"], evidence["batch_roots"]
+        )
+        self.assertIsNone(answers[0])
+        self.assertEqual(notes[0]["reason"], "batch_open_root")
+        self.assertEqual(answers[1]["proof_roots"], ["c"])
+        self.assertEqual(answers[1]["status"], "VALID")
+        self.assertIsNone(answers[2])
+
+    def test_kernel_checks_guards_and_every_owned_cell_in_a_mixed_batch(self):
+        compiler = shutil.which(os.environ.get("COQC", "coqc"))
+        if not compiler or "version 8.20.1" not in subprocess.check_output(
+            [compiler, "-v"], text=True
+        ):
+            self.skipTest("requires the QCP Coq 8.20.1 environment")
+        roots = [
+            "transferred",
+            "rejected",
+            "unreachable",
+            "reachable",
+            "finite_image",
+            "last_point",
+        ]
+        program = _batch_program(
+            bound_post_program(roots, [], {}, {}, guided=True), roots
+        )
+        program = program.replace(
+            "Definition checked_0 :=", _CHECKS + "Definition checked_0 :="
+        )
+        manifest = {
+            "files": {"goal": "ExitComposition.v"},
+            "coq_dependencies": [],
+            "generated_coq_dependencies": [],
+            "runtime_dependencies": [],
+            "qcip_root": str(bundled_qcip_root()),
+        }
+        log = _compile_original(
+            manifest,
+            None,
+            _SOURCE.encode(),
+            program,
+            time.monotonic() + 35,
+        )
+        _verified_assumptions(log, len(roots))
+        self.assertEqual(
+            _batch_roots(log, roots),
+            ["transferred", "unreachable", "finite_image", "last_point"],
+        )

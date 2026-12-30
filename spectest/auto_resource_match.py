@@ -1,4 +1,5 @@
 """Prove a frozen exact entailment by reusing its separated resources."""
+from collections import defaultdict
 import re
 
 import z3
@@ -128,37 +129,48 @@ class _Sequent:
         return [Branch([], [(name, args)], [], True)]
 
 
-def _pairings(post, pre, limit):
-    if not post:
-        yield []
-        return
-    for i, (name, args) in enumerate(pre):
-        if name == post[0][0]:
-            limit[0] -= 1
-            require(limit[0] >= 0, "resource_matching_budget")
-            for rest in _pairings(post[1:], pre[:i] + pre[i + 1:], limit):
-                yield list(zip(post[0][1], args)) + rest
+def _inventory(cells):
+    by_type = defaultdict(list)
+    for name, args in cells:
+        by_type[name].append(args)
+    return by_type
+
+
+def _multiplicity(args, group):
+    return z3.Sum([z3.If(z3.And(*(a == b for a, b in zip(args, other, strict=True))),
+                         1, 0) for other in group])
 
 
 def _consequence(pre, post, guards, timeout_ms):
-    require(pre.exact and not pre.exists and len(pre.cells) <= 20, "unsupported_antecedent")
+    """Test multiset equality pointwise, including aliases and repeated atoms.
+
+    In each model, every equivalence class on the left must occur the same
+    number of times on the right. Equal sizes then exclude extra classes.
+    Witness scope covers the entire branch, including all pure constraints.
+    """
+    require(pre.exact, "unsupported_antecedent")
+    owned = _inventory(pre.cells)
     choices = []
-    limit = [1024]
+    budget = 32768
     for branch in post:
         if not branch.exact or len(pre.cells) != len(branch.cells):
             continue
-        for pairs in _pairings(branch.cells, pre.cells, limit):
-            replacements = []
-            for witness in branch.exists:
-                value = next((a for b, a in pairs if z3.eq(b, witness)), None)
-                if value is None:
-                    break
-                replacements.append((witness, value))
-            else:
-                claim = z3.And(*branch.pure, *(a == b for a, b in pairs))
-                choices.append(z3.substitute(claim, *replacements))
+        required = _inventory(branch.cells)
+        if any(len(required[k]) != len(v) for k, v in owned.items()):
+            continue
+        constraints = list(branch.pure)
+        for key, group in owned.items():
+            budget -= len(group) ** 2
+            require(budget >= 0, "resource_matching_budget")
+            for args in group:
+                constraints.append(_multiplicity(args, group) ==
+                                   _multiplicity(args, required[key]))
+        goal = z3.And(*constraints)
+        choices.append(z3.Exists(branch.exists, goal) if branch.exists else goal)
     if not choices:
         return False
+    # Left-hand existentials are fresh free constants in the refutation
+    # query. An invalid implication needs only one choice of these constants.
     solver = z3.Solver()
     solver.set(timeout=timeout_ms)
     solver.add(*guards, *pre.pure, z3.Not(z3.Or(*choices)))
@@ -193,7 +205,7 @@ def _first_spatial_arm(body):
 
 
 def prove_original_resources(case, record, timeout_ms, *, allow_disjunction=False):
-    """Positive-only rule. Each consequent witness denotes a term from the antecedent."""
+    """Positive-only rule for complete, exact resource inventories."""
     try:
         roots = record["vc"].get("proof_roots")
         require(record.get("check_mode") == "exact" and isinstance(roots, list) and 0 < len(roots) <= 8, "unmapped_entailment")

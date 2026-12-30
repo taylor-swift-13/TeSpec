@@ -368,7 +368,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 [固定答案的唯一性检查](benchmark/formaleval/uniqueness/README.md)无需实现即可检查同一输入是否有别的合法返回值。FormalEval 的 171 个答案中，160 个确定唯一的 C 整数，另 11 个允许同一布尔值的多种整数编码。
 
-[执行引导的规约实例化](docs/auto.md#从一次执行恢复逻辑绑定)支持[复查完整转移](examples/contracts/execution.json)。[FormalEval 最新对照](benchmark/formaleval/guided/README.md)和[398 条固定输入复跑](regression/qcp-398/guided/README.md)分别列出入口、执行、原始规约与反例检查的结果。
+[执行引导的规约实例化](docs/auto.md#从一次执行恢复逻辑绑定)支持[复查完整转移](examples/contracts/execution.json)。[FormalEval 最新对照](benchmark/formaleval/composition/README.md)和[398 条固定输入复跑](regression/qcp-398/composition/README.md)分别列出入口、执行、原始规约与反例检查的结果。可按[跨调用资源组合](docs/auto.md#跨调用资源组合)核对每次调用的可行分支与剩余义务。
 
 [与 Fulminate 的配对实验](benchmark/comparison/README.md)涵盖原有 45 组和新增的 [147 题 FormalEval](benchmark/formaleval/README.md)。[192 组索引](benchmark/comparison/tasks.csv)按组列出结果，分开统计 203 个可配对的函数目标和各自输入。新增任务还提供[仅使用声明的入口与答案检查和 modular 重跑](benchmark/formaleval/finite/README.md)。[结构化值与递归关系复查](benchmark/formaleval/structured/README.md)在固定输入上判定 348 个入口，另有 16 个未决。分别运行 `python3 -I -S tools/benchmark/comparison.py` 和 `python3 -I -S tools/benchmark/finite_study.py` 可离线核对原实验与扩展实验。
 

@@ -1,6 +1,6 @@
 # FormalEval 的 147 条 QCP 规约
 
-[执行引导实例化复跑](guided/README.md)给出本轮结果，以下链接保留原始实验。
+[跨调用资源组合复跑](composition/README.md)给出本轮结果，以下链接保留原始实验。
 
 [题面、规约和 CN 来源](sources.jsonl) · [逐输入结果](cases.csv) · [具体绑定和检查证据](results.jsonl) · [证明标注核对](alignment.json) · [运行时对照](runtime/README.md) · [联合统计](../comparison/README.md)
 

@@ -421,6 +421,9 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
     ground_cache = {}
     goal = frozen_bytes(binding["files"]["goal"], binding["sha256"]["goal"]).decode()
 
+    from .resource_relation import Residuals
+    residuals = Residuals(case, rocq_timeout_ms)
+
     def solve(record, budget):
         if import_error is None:
             try:
@@ -445,22 +448,13 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
             if any(_same_counterexample(goal, root, nonempty, budget) for root in parents):
                 return decision
 
-        # Children of a finite partition carry substituted diagnostic formulas.
-        # Only this outer call has the original unmodified VC and its bound roots.
-        from .auto_decide import prove_original_decide
-        from .auto_decide_negative import refute_original_decide
+        # Only the outer, unmodified obligation owns the proof roots.
+        return residuals.defer(record, decision)
 
-        positive, negative = {}, {}
-        checked = prove_original_decide(case, record, rocq_timeout_ms, diagnostics=positive)
-        if checked is None:
-            checked = refute_original_decide(case, record, rocq_timeout_ms, diagnostics=negative)
-        if checked is None:
-            decision["original_decision"] = {"proof": positive, "refutation": negative}
-            return decision
-        checked["prior_reason"] = decision.get("reason")
-        return checked
-
-    refined = _refine_records(original, case["target_layout"], output, timeout_ms, solve, info)
+    refined = _refine_records(
+        original, case["target_layout"], output, timeout_ms, solve, info,
+        discharge=residuals.discharge,
+    )
     case["vc_results"] = refined
     resolved_entries = entry_roots if entry == "SAT" else set()
     covered = set(owners) | resolved_entries

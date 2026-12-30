@@ -351,14 +351,14 @@ def _use_post_views(case, raw, *, is_return):
 
 
 def check_original_decision(
-    case, record, deadline, program_builder=None, *, entry_decision=False
+    case, record, deadline, program_builder=None, *, entry_decision=False, batch=False
 ):
     """Bind the checker to the exact goal, layout, imports and original proof roots."""
     roots = record["vc"]["proof_roots"]
     require(
         record.get("check_mode") in {"exact", "frame"}
         and isinstance(roots, list)
-        and 0 < len(roots) <= 8
+        and 0 < len(roots) <= (256 if batch else 8)
         and all(isinstance(r, str) and re.fullmatch(IDENT, r) for r in roots)
         and len(set(roots)) == len(roots),
         "original_decide_roots",
@@ -394,9 +394,10 @@ def check_original_decision(
     sizes = {}
     instance = case.get("instance") or {}
     is_return = record["vc"].get("kind") == "return"
+    guided = is_return or record["vc"].get("kind") == "partial_solve"
     if program_builder is not None:
         program = program_builder(roots)
-    elif _use_post_views(case, raw, is_return=is_return):
+    elif _use_post_views(case, raw, is_return=guided):
         from .auto_bound_entry import bound_post_program
         from .auto_post_views import checked_sizes
 
@@ -412,12 +413,14 @@ def check_original_decision(
             imported=imported,
             returned=instance.get("return_value") if complete else None,
             check_return=is_return,
-            guided=is_return,
+            guided=guided,
         )
     else:
         program = _proof_program(
             roots, imported=imported, structural=bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw))
         )
+    if batch:
+        program = _batch_program(program, roots)
     compiler = {}
     log = _compile_original(
         manifest,
@@ -440,6 +443,9 @@ def check_original_decision(
         "assumptions": assumptions,
         "compiler": compiler,
     }
+    if batch:
+        evidence["batch_roots"] = list(roots)
+        evidence["proof_roots"] = _batch_roots(log, roots)
     if sizes:
         evidence["checked_layout_sizes"] = [
             {"identity": identity, "alias": tag, "bytes": width}
@@ -480,6 +486,78 @@ def record_inconclusive(diagnostics, error):
     else:
         reason = str(error) or type(error).__name__
     diagnostics["reason"] = reason
+
+
+def _batch_program(program, roots):
+    """Store a checked proof or a data value for each independent attempt.
+
+    The type read back by the kernel must equal the original proposition.
+    An unsuccessful search yields tt : unit and cannot authorize any VC.
+    """
+    for i, root in enumerate(roots):
+        pattern = rf"(?m)^Lemma checked_{i} : {re.escape(root)}\.\nProof\. (.+)\. Qed\.\n"
+        match = re.search(pattern, program)
+        require(match is not None, "missing_batch_lemma")
+        replacement = (
+            f"Definition checked_{i} := ltac:(first ["
+            f"let t := constr:(ltac:({match[1].replace('. ', '; ')}) : {root}) in exact t"
+            " | exact Coq.Init.Datatypes.tt]).\n"
+            f"Goal True. let t := type of checked_{i} in tryif constr_eq t {root} "
+            f'then idtac "TESPEC_BATCH {i} CHECKED" else idtac "TESPEC_BATCH {i} OPEN". '
+            "exact I. Qed.\n"
+        )
+        program = program[:match.start()] + replacement + program[match.end():]
+    return program
+
+
+def _batch_roots(log, roots):
+    tags = re.findall(r"(?m)^TESPEC_BATCH (\d+) (CHECKED|OPEN)$", log)
+    require([i for i, _ in tags] == [str(i) for i in range(len(roots))], "batch_audit")
+    return [roots[int(i)] for i, state in tags if state == "CHECKED"]
+
+
+def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
+    """Compile independent roots in one frozen namespace, preserving VC order."""
+    results = [None] * len(records)
+    notes = diagnostics if diagnostics is not None else [{} for _ in records]
+    groups = {}
+    for i, row in enumerate(records):
+        roots = row["vc"].get("proof_roots")
+        if not isinstance(roots, list) or not 0 < len(roots) <= 8:
+            notes[i]["reason"] = "original_decide_roots"
+            continue
+        key = row.get("check_mode"), row["vc"].get("kind")
+        groups.setdefault(key, []).append(i)
+    for group in groups.values():
+        if len(group) == 1:
+            i = group[0]
+            results[i] = prove_original_decide(case, records[i], timeout_ms, diagnostics=notes[i])
+            continue
+        try:
+            rows = [records[i] for i in group]
+            row = rows[0]
+            require(all(x["layout"] == row["layout"] for x in rows), "batch_layout")
+            vc = dict(row["vc"])
+            vc["proof_roots"] = [r for x in rows for r in x["vc"]["proof_roots"]]
+            for field in ("path", "goal"):
+                vc[field] = "\n".join(x["vc"].get(field, "") for x in rows)
+            deadline = time.monotonic() + timeout_ms / 1000
+            proof = check_original_decision(case, dict(row, vc=vc), deadline, batch=True)
+            checked = set(proof["proof_roots"])
+            for i in group:
+                roots = records[i]["vc"]["proof_roots"]
+                if set(roots) <= checked:
+                    results[i] = dict(
+                        proof, proof_roots=list(roots), status="VALID",
+                        reason="original_decide_kernel_checked",
+                    )
+                else:
+                    notes[i]["reason"] = "batch_open_root"
+        except (OSError, ValueError, TypeError, KeyError, RecursionError,
+                Unsupported, JobError, subprocess.SubprocessError) as exc:
+            for i in group:
+                record_inconclusive(notes[i], exc)
+    return results
 
 
 def prove_original_decide(case, record, timeout_ms, *, diagnostics=None):

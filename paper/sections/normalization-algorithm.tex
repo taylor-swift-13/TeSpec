@@ -1,28 +1,28 @@
 \subsection{Reduction to finite constraints}
 \label{sec:normalization-algorithm}
 \label{sec:normalization}
-Each cell requires aligned, in-bounds storage of the specified
-width and byte order. Separated ranges are disjoint and cover
-the observed domain up to the permitted frame.
-\texttt{undef\_data\_at} leaves initialization open. An
-observation of uninitialized storage fixes the flags to false.
+\texttt{undef\_data\_at} leaves initialization open.
+Observing uninitialized storage fixes the flags to false.
 
 \paragraph{Recovering witnesses}
-At a call, the caller may hold individual stores while the
-callee expects a sequence. For element width $w$, collect
-the stores at $p+iw$ over the requested interval in index
-order. Require a distinct, initialized cell of the right type
-at each position. Induction on the interval determines the
-sequence uniquely. Splitting it back into cells recovers
-exactly the consumed resources and leaves the frame intact.
+A predicate can hide a sequence behind a pointer.
+Read the stores at $p+iw$ in index order for width $w$,
+even if the conjuncts appear in a different order. A pointer
+read supplies the base for the next lookup. A missing slot
+ends the candidate prefix. We substitute the same values
+into the guards and the original spatial obligation.
 
-The same lookup works on a return path with a symbolic
-base. For instance, a store $r\mapsto_{\rm ptr}p$ fixes $p$,
-after which $p+4\mapsto_{\rm int}x$ fixes $x$. Read all
-fields and sequence elements from one path. Use the resulting
-terms in both the mathematical relation and the heap assertion
-and check the original entailment. A symbolic path provides
-no concrete final snapshot.
+For exact inventories, group atoms by predicate and type.
+Within each group require equal sizes and, for each left
+tuple $a$, equate the counts of tuples equal to $a$ on
+both sides. Equalities concern evaluated arguments, so
+aliasing changes both counts. Remove one matching pair
+and induct on the remaining size. This proves equality up
+to permutation with a quadratic number of comparisons.
+The frame is unique up to permutation for a fixed demand.
+When a predicate needs unfolding, we prove the original
+entailment by extracting stores under associativity and
+commutativity of separation.
 
 \paragraph{Preserving live values}
 Return terms and saved arguments can outlive the heap formula in which
@@ -38,12 +38,8 @@ relation pointwise. For instance, eliminating $x$ from
 $x=2\land p\mapsto1$ must also replace a live return term $x$ by 2.
 Preserving the existentially closed heap alone would lose this fact.
 
-For an imported recursive definition, a constructor or an established
-guard can license unfolding. A list $[a,b,c]$ has a finite spine even
-if its elements are unknown. Reversal gives $[c,b,a]$, and a universal
-condition on indices from 0 through 2 becomes three checks. A symbolic
-length without a finite bound prevents this expansion. The finite
-checker accepts residual integer arithmetic with at most one symbolic
-factor per product and positive constant divisors. It requires all
-logical quantifiers to disappear. Budgets bound the number of branches,
-bytes, and expansions permitted for a single reduction.
+A constructor or proved guard licenses unfolding. Reversing
+$[a,b,c]$ yields $[c,b,a]$ even for symbolic elements.
+The finite arithmetic checker requires elimination of
+quantifiers, at most one symbolic factor per product and
+positive constant divisors.

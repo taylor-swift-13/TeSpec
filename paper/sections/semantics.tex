@@ -106,9 +106,13 @@ composing this implication with $A_\ell\Rightarrow Q_\alpha$
 justifies each check under either strategy.
 
 \paragraph{Mechanization}
-\rocq{} checks the trace and finite-tree arguments, local
-framing and normalization in the reference semantics.
-The implementation relies on the \qcp{} frontend, C
-transitions and boundary generation, and on the translation
-and solver for SMT decisions. Completion with summaries
+\rocq{} checks the trace and tree arguments, framing and
+normalization. For a finite sequence of calls the resource
+checker is sound by induction on the continuation. It is
+complete for the represented alternatives when the witness
+lists cover all legal splits and leaf witnesses. To transfer
+safety to C, a successful split must authorize the call and
+each actual successor must belong to a framed alternative.
+We trust the \qcp{} frontend, C transitions, spatial
+matching, boundary generation and SMT translation and solver. Completion with summaries
 concerns the client. A summarized body can still diverge.

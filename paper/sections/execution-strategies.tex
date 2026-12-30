@@ -1,12 +1,22 @@
 \subsection{Continuing from an interface}
 \label{sec:strategies}
-Modular execution checks calls and assertions. A call consumes
-its precondition and combines the postcondition with the caller's
-disjoint remainder. Where a body exists, Auto also checks it
-by inline replay. The caller must handle every permitted outcome.
-An explicit loop invariant plays the same role on entry and
-on each back edge. Live variables keep their addresses.
-
+A call borrowing two of three cells must leave the same
+third cell to the caller for every possible return. Let $H$
+be the caller's resources, $D_w$ the demand under witness
+$w$, and $B_w$ the surviving exits. For continuation $K$
+we check
+\[
+\begin{aligned}
+\exists w,F.\;&G_w \land H\equiv D_w\uplus F
+                \land B_w\ne\varnothing\\
+  &{}\land\ \forall b\in B_w.\ K(b\uplus F).
+\end{aligned}
+\]
+$G_w$ checks guards and permissions. Each exit carries
+its path condition and return value. We prune only proved
+contradictions. The frame $F$ persists across alternatives.
+$K$ may choose new witnesses for each. Modular execution
+checks every call, assertion and explicit invariant.
 For an unannotated loop let $H_0$ be its entry states and
 $H_{j+1}$ the image of $H_j$ along one back edge, including
 calls interpreted by contract. Collect exits at each depth,

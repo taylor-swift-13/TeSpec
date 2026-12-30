@@ -365,6 +365,7 @@ int sample(void)
             case, raw = self.run_source(source, "modular", "all-boundaries")
             self.assertEqual(case["status"], "UNKNOWN", case)
             self.assertNotEqual(case["reason"], "qcp_full_auto_passed", raw)
+            self.assertEqual(case["resource_transfers"][0]["surviving"], 0)
 
     def test_defined_weak_contract_uses_body_only_in_inline(self):
         source = (

@@ -257,35 +257,34 @@ Strategy & All ports & Matching bodies\\
 Available & 273 / 110 & 209 / 82\\
 Fulminate & 80 / 35 & 47 / 19\\
 Fulminate with assistance & 143 / 55 & 107 / 37\\
-Inline & 90 / 39 & 53 / 22\\
-Modular & 189 / 77 & 143 / 56\\
+Inline & 101 / 43 & 59 / 24\\
+Modular & 212 / 84 & 157 / 60\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Compilation failed on 149 of 273 CN inputs. The assisted
-run supplies uniquely inferred ghost arguments and repairs
-generated C after compiler errors. On matching bodies,
-45 inputs exposed the change only under modular checking
-and 9 only under the assisted monitor. Requiring all
-other checks to pass on the changed runs retained all 143
-modular detections and 47 of 53 inline detections.
+Assistance supplies uniquely inferred ghost arguments and
+repairs generated C. On matching bodies, 98 inputs exposed
+the change in both assisted and modular runs. Of 59 detections
+specific to modular checking, 48 lacked a linked CN program
+and three failed compilation. On the 121 inputs with both
+assisted binaries, modular checking detected 106 changes
+and Fulminate 107. Requiring all other checks to pass on
+the changed runs retained all 157 modular detections and
+53 of 59 inline detections.
 
 \paragraph{Where the heap matters}
-Across 367 original inputs, inline acceptances rose from 62
-to 116 and modular acceptances from 64 to 225.
-With finite loop exploration alone, modular checking detected
-43 changes on matching bodies. Among the remaining inputs,
-63 had legal entries but failed to start. All 63 now started,
-44 reached an exit and 29 passed every check. Of 62 calls
-blocked on permissions, 53 completed and 45 passed. In a
-third group, 26 of 29 pointer returns satisfied the postcondition.
-Three of those 26 left call obligations open.
-Across 85 pointer returns, modular checking detected 41
-changes and the assisted monitor one.
+Across 367 inputs, modular acceptances rose from 225 to
+258 and inline from 116 to 126. Of 139 open modular tests,
+36 passed and five violated the precondition. Three earlier
+successes became inconclusive. The largest gain came from
+closing 27 of 42 residual proof cases. Of 42 inputs blocked
+on permissions, 21 reached an exit but only one passed.
+The other 20 still needed proofs. Across 85 pointer returns,
+modular checking detected 49 changes and assisted CN one.
 
 \paragraph{When the executor is wrong}
-We removed the logical bindings from 123 complete inline
+We removed the logical bindings from 128 complete inline
 runs and checked each transition against all compatible
 bindings. One run returned 7 for the digit sum of the largest
 prime. The final array still contained 181, the largest prime,
@@ -293,12 +292,12 @@ so the answer was 10. Compiling the C code independently
 gave 10. An earlier iteration had skipped a branch containing
 a nested loop. On entering the branch, our executor skipped
 the assignment after that loop. Clearing the stale continuation
-restored the assignment. After the repair, 102 transitions
-passed and 21 remained open.
+restored the assignment. In the current run, 104 transitions
+passed and 24 remained open.
 
 \paragraph{Testing the statements directly}
 Three inputs required arrays of doubles. Of 364 others,
-348 satisfied the precondition. Of seven exclusions, four use
+347 satisfied the precondition. Of seven exclusions, four use
 \texttt{\&\&} for \texttt{and}, one violates a sign constraint
 and two supply an extra terminal zero.
 
@@ -358,3 +357,9 @@ bindings per conflict. All 3,184 declaration verdicts reproduced.
 Paired runs allowed 30 seconds for execution and 64 loop
 iterations or nested calls. One modular success on the CN
 examples remained open on rerun.
+
+With fixed inputs on the 398 declarations, inline checking
+accepted 384 and rejected six. Modular checking accepted
+328 and rejected five. Each strategy lost four acceptances
+relative to the previous run. Individual reruns recovered
+three modular acceptances and none inline.

@@ -18,6 +18,7 @@ Ltac witness_entry :=
   intro h; apply (h (@SimpleC.SL.ConAssertion.empty_state naive_C_Rules.sts));
   cbv beta iota zeta delta [naive_C_Rules.andp naive_C_Rules.coq_prop naive_C_Rules.truep];
   repeat lazymatch goal with |- _ /\ _ => split end.
+Ltac refute_ground_atom H := fail.
 Ltac refute_entry :=
   let h := fresh "entry" in
   intro h;
@@ -28,22 +29,57 @@ Ltac refute_entry :=
   intros m a;
   cbv beta iota zeta delta [naive_C_Rules.andp naive_C_Rules.coq_prop naive_C_Rules.truep] in a |- *;
   normalize_context;
-  first [solve [certify] | match goal with H : ?P |- False =>
+  first [match goal with H : _ |- False => solve [refute_ground_atom H] end
+        | solve [certify] | match goal with H : ?P |- False =>
     let neg := fresh "negation" in assert (neg : ~P) by certify; exact (neg H)
     end].
 """
 
 
-def _entry_program(roots):
+GROUND_REFUTATION = r"""
+(* A mandatory factor contributes every one of its elements to the
+   enclosing word. A missing element can refute the entire decomposition,
+   independently of every unknown prefix and suffix. *)
+Ltac absent_component whole part :=
+  is_ground whole; is_ground part;
+  let ys := eval vm_compute in part in
+  match ys with
+  | context [(?x :: _)%list] =>
+      let K := fresh in
+      assert (K : ~List.In x whole) by (vm_compute; intuition discriminate);
+      apply K
+  end.
+Ltac refute_ground_atom H ::=
+  let P := type of H in is_ground P;
+  first [solve [let K := fresh in assert (K : ~P) by reject_interval; exact (K H)]
+        | let Q := fresh in pose proof H as Q; hnf in Q;
+          decompose [and ex] Q;
+          match goal with
+          | E : ?xs = ?word |- False =>
+             is_ground xs;
+             match word with
+             | context [@List.app _ ?a ?b] =>
+                 first [absent_component xs a | absent_component xs b];
+                 rewrite E; repeat rewrite List.in_app_iff; simpl; tauto
+             end
+          end].
+"""
+
+
+def _entry_program(roots, *, refute_ground=False):
     (root,) = roots
     # A sumbool retains a proof in either direction, including when search for
     # a positive witness fails. Report the constructor of the checked term.
+    # Once a fixed heap is supplied, an unrelated positive witness is
+    # unusable. Only the negative arm can reject the original input.
+    tactic = "right; timeout 4 refute_entry" if refute_ground else """first [
+      solve [left; witness_entry;
+             first [exact (@SimpleC.SL.ConAssertion.empty_state_is_empty _) | reflexivity | certify]]
+    | right; refute_entry]"""
     decision = f"""Definition checked_0 : Coq.Init.Specif.sumbool {root} (Coq.Init.Logic.not {root}).
 Proof.
   unfold {root}.
-  first [solve [left; witness_entry;
-                first [exact (@SimpleC.SL.ConAssertion.empty_state_is_empty _) | reflexivity | certify]]
-        | right; refute_entry].
+  {tactic}.
 Defined.
 Goal True.
   let d := (eval hnf in checked_0) in
@@ -53,10 +89,13 @@ Goal True.
   end. exact I.
 Qed.
 """
-    return _audited_program(_TACTICS + _ENTRY_TACTICS, [decision], 1)
+    tactics = _TACTICS + _ENTRY_TACTICS
+    if refute_ground:
+        tactics = "\nRequire Import GroundIntervals GroundRelations.\n" + tactics + GROUND_REFUTATION
+    return _audited_program(tactics, [decision], 1)
 
 
-def decide_entry(case, entry_roots, timeout_ms, *, diagnostics=None):
+def decide_entry(case, entry_roots, timeout_ms, *, diagnostics=None, refute_ground=False):
     """Return SAT or UNSAT evidence only for the case's original entry root."""
     if len(entry_roots) != 1:
         record_inconclusive(
@@ -80,7 +119,11 @@ def decide_entry(case, entry_roots, timeout_ms, *, diagnostics=None):
         }
         deadline = time.monotonic() + timeout_ms / 1000
         evidence = check_original_decision(
-            case, record, deadline, _entry_program, entry_decision=True
+            case,
+            record,
+            deadline,
+            lambda roots: _entry_program(roots, refute_ground=refute_ground),
+            entry_decision=True,
         )
         return {
             **evidence,

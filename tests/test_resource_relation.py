@@ -1,0 +1,128 @@
+"""Resource ownership, branch accounting, and per-root proof isolation."""
+
+import os
+import unittest
+from unittest.mock import patch
+
+from spectest.auto_resource_match import _prove
+from spectest.native_obligations import _checked_events
+from spectest.resource_relation import Residuals, valid_accounting
+from tests.test_modular_spatial_boundaries import symbolic_sample
+
+
+def split():
+    case, raw = symbolic_sample()
+    native = raw["spec_test"]
+    for state in (case, native):
+        state["abstraction_events"][-1]["count"] = 2
+        state["resource_transfers"] = [
+            {
+                "function": "helper",
+                "line": 9,
+                "cell_view": True,
+                "required": 1,
+                "frame": 2,
+                "observed": 3,
+                "inferred": 1,
+                "opened": 3,
+                "surviving": 2,
+            }
+        ]
+    return case, native
+
+
+class ResourceRelationTests(unittest.TestCase):
+    def test_one_call_two_states_and_a_pruned_alternative(self):
+        case, native = split()
+        self.assertTrue(_checked_events(case, native, "inspect"))
+        self.assertTrue(
+            valid_accounting(native["abstraction_events"], native["resource_transfers"])
+        )
+        case["resource_transfers"][0]["frame"] = 1
+        self.assertFalse(_checked_events(case, native, "inspect"))
+
+    def test_lost_or_impossible_branches_are_not_coverage(self):
+        for change in (
+            {"function": "other"},
+            {"opened": 1},
+            {"surviving": 0},
+            {"surviving": 1},
+            {"inferred": True},
+            {"required": -1},
+        ):
+            case, native = split()
+            for state in (case, native):
+                state["resource_transfers"][0].update(change)
+            self.assertFalse(_checked_events(case, native, "inspect"), change)
+        case, native = split()
+        for state in (case, native):
+            state["resource_transfers"] *= 2
+        self.assertFalse(_checked_events(case, native, "inspect"))
+
+    def test_permutation_does_not_require_factorial_search(self):
+        xs = [f"({i} # Int |-> p)" for i in range(25)]
+        prefix = "forall (p: Z), " + " ** ".join(xs) + " |-- "
+        self.assertTrue(_prove(prefix + " ** ".join(reversed(xs)), {}, set(), 500))
+        self.assertFalse(
+            _prove(prefix + " ** ".join(xs[:-1] + [xs[0]]), {}, set(), 500)
+        )
+
+    def test_same_witness_across_resources_and_guards(self):
+        lhs = "forall (p: Z) (q: Z), (0 # Int |-> p) ** (4 # Int |-> q) |-- EX (w: Z), "
+        rhs = "(4 # Int |-> w) ** (0 # Int |-> p)"
+        self.assertTrue(_prove(lhs + "“ (w = q) ” && " + rhs, {}, set(), 500))
+        self.assertFalse(_prove(lhs + "“ (w = p) ” && " + rhs, {}, set(), 500))
+
+    def test_one_proof_cannot_authorize_its_sibling(self):
+        shared = {"status": "UNKNOWN", "reason": "pending"}
+        cert = {
+            "status": "VALID",
+            "certificate": "KERNEL_CHECKED",
+            "proof_roots": ["a"],
+            "goal_sha256": "immutable",
+        }
+        for first in ("a", "foreign"):
+            queue = Residuals({"vc": {"immutable_sha256": {"goal": "immutable"}}}, 500)
+            a, b = [
+                queue.defer({"vc": {"proof_roots": [key]}}, shared)
+                for key in (first, "b")
+            ]
+            with (
+                patch(
+                    "spectest.auto_decide.prove_original_batch",
+                    return_value=[cert, None],
+                ),
+                patch(
+                    "spectest.auto_decide_negative.refute_original_decide",
+                    return_value=None,
+                ),
+            ):
+                if first == "foreign":
+                    with self.assertRaises(ValueError):
+                        queue.discharge()
+                    continue
+                queue.discharge()
+            self.assertEqual((a["status"], b["status"]), ("VALID", "UNKNOWN"))
+            self.assertEqual(shared, {"status": "UNKNOWN", "reason": "pending"})
+
+    @unittest.skipUnless(os.environ.get("SAC_SYMEXEC"), "requires the paired executor")
+    def test_a_second_callee_outcome_can_refute_the_caller(self):
+        from tests.test_execution_strategies import NativeExecutionStrategyTests
+
+        for equation, expected in (
+            ("__return == 1 || __return == 2", "PASS"),
+            ("__return == 1", "FAIL"),
+        ):
+            program = f"""
+            int coin(void) /*@ Require emp
+              Ensure (__return == 1 && emp) || (__return == 2 && emp) */;
+            int sample(void) /*@ Require emp Ensure ({equation}) && emp */
+            {{ return coin(); }}
+            """
+            case, raw = NativeExecutionStrategyTests().run_source(
+                program, "modular", "all-boundaries"
+            )
+            self.assertEqual(case["status"], expected)
+            self.assertTrue(_checked_events(case, raw["spec_test"], "sample"))
+            self.assertEqual(len(case["vc_results"]), 2)
+            self.assertEqual(case["resource_transfers"][0]["surviving"], 2)

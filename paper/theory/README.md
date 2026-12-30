@@ -2,6 +2,17 @@
 
 ## Declaration checks
 
+[ResourceComposition.v](ResourceComposition.v) proves fourteen results
+about exact resource inventories and finite sequences of calls.
+Equal lengths and agreement of multiplicities on the left support suffice
+for a permutation. Removing a fixed demand determines the remainder up to
+permutation. Each call fixes one witness before checking all surviving
+summaries with the same frame. A continuation may choose a new witness.
+The search terminates by structural recursion and is complete for exhaustive
+candidate lists and exact entry coverage. Concrete safety requires permission
+and successor coverage. Nonempty symbolic alternatives alone do not imply
+that a concrete execution exists or that a called function returns.
+
 [ExecutionInstance.v](ExecutionInstance.v) proves thirteen results about
 replaying visible transitions. Restricting every exit to the same observation
 turns conformance into totality. Each hidden input retains its own local
@@ -150,9 +161,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 875
-closed results across twenty-six modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 992. See the [build instructions](../README.md#build-and-checks)
+The [declaration audit](../scripts/check-decision-core.sh) checks 889
+closed results across twenty-seven modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 1,006. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

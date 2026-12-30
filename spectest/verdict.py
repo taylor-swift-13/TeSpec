@@ -164,6 +164,11 @@ def _executor_result(
     status = result.get("overall")
     if status not in CASE_STATUSES:
         raise JobError("invalid structured executor verdict")
+    if status == "PASS" and "resource_transfers" in result:
+        from .resource_relation import valid_accounting
+        if not valid_accounting(result.get("abstraction_events"), result["resource_transfers"]):
+            return {"status": "ERROR", "overall": "ERROR", "satisfied": None,
+                    "reason": "invalid_call_resource_accounting"}
     reported_status = status
     vc_results = result.get("vc_results", [])
     if not isinstance(vc_results, list) or any(
@@ -341,6 +346,8 @@ def _executor_result(
         "annotation_policy": result.get("annotation_policy"),
         "preconditions": executor.get("preconditions", []),
         "abstraction_events": result.get("abstraction_events", []),
+        **({"resource_transfers": result["resource_transfers"]}
+           if "resource_transfers" in result else {}),
         "architecture_bits": result.get("architecture_bits"),
         "target_layout": _executor_target_layout(output),
         "executor_error": executor.get("errormessage"),

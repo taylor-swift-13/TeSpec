@@ -27,7 +27,7 @@ required = (b"--spec-test-contract", b"sac-contract/v1", b"--spec-test", b"--exe
             b"unresolved_call_permission", b"--concrete-instance",
             b"sac-concrete-instance/v1", b"--concrete-entry",
             b"checked-effects/v1", b"inline-with-concrete-models",
-            b"--call-vc", b"--assertion-vc", b"predicate_view", b"modular-loop-frontier")
+            b"--call-vc", b"--assertion-vc", b"predicate_view", b"modular-loop-frontier", b"resource_transfers")
 missing = [item.decode() for item in required if item not in payload]
 if missing:
     raise SystemExit("Executor lacks required teSpec capabilities: " + ", ".join(missing))
@@ -94,6 +94,7 @@ for key in ("execution_semantics_by_strategy", "declaration_call_policy",
 # Required binary markers above identify the unified symbolic-call interface.
 # Do not carry the removed inline sampler's semantic claims into a new build.
 metadata.update({
+    "call_resource_accounting": "resource_transfers/v1",
     "declaration_call_policy": "contract-symbolic/v1",
     "declaration_call_policy_by_strategy": {
         "inline": "contract-symbolic/v1", "modular": "contract-symbolic/v1"

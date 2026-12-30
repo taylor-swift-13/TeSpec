@@ -135,7 +135,7 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
     events = native.get("abstraction_events")
     if not isinstance(events, list) or events != case.get("abstraction_events"):
         return False
-    calls = states = 0
+    calls, states = Counter(), 0
     inline_calls, inline_contracts = Counter(), Counter()
     seen = set()
     for event in events:
@@ -148,7 +148,7 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
             return False
         seen.add((kind, fn))
         if kind == "contract-use":
-            calls += count
+            calls[fn] += count
         elif kind == "contract_state_symbolic" and fn == "contract":
             states += count
         elif strategy == "inline" and "call_vc" in native and kind in {"inline-call", "contract-check"}:
@@ -177,8 +177,18 @@ def _checked_symbolic_boundaries(case: dict, native: dict, function: str) -> boo
             continue
         else:
             return False
-    return (calls == states and (inline_calls if boundary_flags(native)[0] else Counter()) == inline_contracts
-            and (strategy != "inline" or calls > 0))
+    if "resource_transfers" in native or "resource_transfers" in case:
+        from .resource_relation import valid_transfers
+        if ("resource_transfers" not in native or "resource_transfers" not in case
+                or not valid_transfers(calls, states, native["resource_transfers"])
+                or not valid_transfers(calls, states, case["resource_transfers"])
+                or native["resource_transfers"] != case["resource_transfers"]):
+            return False
+    elif sum(calls.values()) != states:
+        # Old reports can certify only a single successor per invocation.
+        return False
+    return ((inline_calls if boundary_flags(native)[0] else Counter()) == inline_contracts
+            and (strategy != "inline" or bool(calls)))
 
 
 def _checked_events(case: dict, native: dict, function: str) -> bool:

@@ -1,6 +1,6 @@
 # 398 条 QCP 规约的固定输入回归
 
-[执行引导实例化复跑](guided/README.md)给出本轮结果，以下链接保留原始实验。
+[跨调用资源组合复跑](composition/README.md)给出本轮结果，以下链接保留原始实验。
 
 [逐题结果](results.csv) · [固定输入](references.json) · [统计和构建摘要](results.json) · [来源清单](../qcp-401/manifest.json)
 

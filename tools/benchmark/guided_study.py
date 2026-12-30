@@ -167,7 +167,11 @@ def check_rejections(dest):
         )
 
 
-def audit(dest=ARCHIVE):
+def audit(dest=ARCHIVE, *, composition=False):
+    statuses = {"PASS", "FAIL", "UNKNOWN", "UNSUPPORTED_BIND"}
+    if composition:
+        statuses.add("INVALID")
+
     def index(path):
         return unique(read(path), "task", "id")
 
@@ -239,6 +243,12 @@ def audit(dest=ARCHIVE):
         if k in arms:
             family = arms[k]
             diag = next(family[a] for a in reversed(audit_runtime.ORDER) if a in family)
+            if composition:
+                for arm, result in (("native", family["cn"]), ("diagnostic", diag)):
+                    row[arm + "_built"] = bool(
+                        result["binary_sha256"] and result["negative_binary_sha256"]
+                    )
+                    row[arm + "_outcome"] = audit_runtime.category(result)
             row["native"] = audit_runtime.category(family["cn"]) == "detected"
             row["diagnostic"] = audit_runtime.category(diag) == "detected"
             check(
@@ -251,7 +261,7 @@ def audit(dest=ARCHIVE):
             check(data["point_sha256"] == digest(point), k)
             pos, neg = data["original"], data.get("negative")
             check(bool(neg) == (k in arms), k)
-            check(pos["status"] in {"PASS", "FAIL", "UNKNOWN", "UNSUPPORTED_BIND"}, k)
+            check(pos["status"] in statuses, k)
             if pos["status"] == "PASS":
                 check(
                     pos["entry"] == "SAT"
@@ -282,7 +292,7 @@ def audit(dest=ARCHIVE):
                 )
             if neg:
                 check(
-                    neg["status"] in {"PASS", "FAIL", "UNKNOWN", "UNSUPPORTED_BIND"}, k
+                    neg["status"] in statuses, k
                 )
                 pair = control_checks(pos, neg)
                 row[m + "_negative"] = neg["status"]
@@ -301,7 +311,7 @@ def audit(dest=ARCHIVE):
     return rows
 
 
-def counts(rows):
+def counts(rows, *, strata=None):
     def number(group):
         return [len(group), len({r["task"] for r in group})]
 
@@ -353,15 +363,15 @@ def counts(rows):
         ),
         "observations": Counter(r["observation"] for r in rows if r["observation"]),
         "targets": {
-            f: stats([r for r in same if r["focus"] == f])
-            for f in ("entry", "call", "pointer")
+            f: stats([r for r in (rows if strata else same) if r["focus"] == f])
+            for f in (strata or ("entry", "call", "pointer"))
         },
     }
 
 
-def fixed(rows):
+def fixed(rows, baseline_dir=finite_regression.DEST):
     """Compare the same retry policy across versions, retaining all first runs."""
-    baseline = read(finite_regression.DEST / "runs.csv")
+    baseline = read(baseline_dir / "runs.csv")
     summary = json.loads(finite_regression.summarize(rows))
     previous = unique(baseline, "mode", "id")
     pairs = []

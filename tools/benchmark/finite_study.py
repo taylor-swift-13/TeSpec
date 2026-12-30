@@ -94,6 +94,50 @@ def collect_jobs(batch, engine, source, queries):
             yield {"task": task, "id": ident, "side": side, **record}
 
 
+def composition_evidence(result, case):
+    """Keep proof ownership separate from witness and successor statistics."""
+    case["transfers"] = result["resource_transfers"]
+    case["open"] = Counter()
+    case["diagnostics"] = Counter()
+    case["proved"] = []
+    for index, vc in enumerate(result.get("vc_results", [])):
+        if vc["status"] == "UNKNOWN":
+            case["open"][vc["kind"]] += 1
+        decision = vc.get("auto_decision", {})
+        if vc["status"] == "UNKNOWN":
+            reason = "native_open"
+            if decision:
+                path = Path(decision["artifact"])
+                check(sha(path) == decision["sha256"], path)
+                proof = load(path).get("original_decision", {}).get("proof", {})
+                reason = proof.get("reason") or decision["reason"]
+                if reason == "compiler_rejected" and "No applicable tactic" in proof.get("compiler_message", ""):
+                    reason = "tactic_incomplete"
+            case["diagnostics"][vc["kind"] + "/" + reason] += 1
+        if decision.get("reason") != "original_decide_kernel_checked":
+            continue
+        path = Path(decision["artifact"])
+        check(sha(path) == decision["sha256"], path)
+        proof = load(path)
+        roots = vc["proof_roots"]
+        check(
+            proof["vc_index"] == index
+            and proof["status"] == vc["status"] == "VALID"
+            and proof["certificate"] == decision["certificate"] == "KERNEL_CHECKED"
+            and roots and proof["proof_roots"] == roots
+            and set(roots) <= set(proof.get("batch_roots", roots))
+            and proof["goal_sha256"] == result["vc"]["immutable_sha256"]["goal"]
+            and hashlib.sha256(proof["proof_program"].encode()).hexdigest()
+            == proof["proof_program_sha256"],
+            path,
+        )
+        case["proved"].append({
+            "vc": index, "kind": vc["kind"], "roots": roots,
+            "goal": proof["goal_sha256"], "program": proof["proof_program_sha256"],
+            "batch": len(proof.get("batch_roots", roots)),
+        })
+
+
 def execution_records(batch, binary, source, mode, *, observations=False):
     from tools.benchmark.formaleval_results import collect_mode, negative, proposed
     from tools.benchmark.formaleval_sources import build_index
@@ -153,6 +197,21 @@ def execution_records(batch, binary, source, mode, *, observations=False):
                         )
                         match = result.get("entry_match", {})
                         case["entry_match"] = match.get("status")
+                        if "resource_transfers" in result:
+                            composition_evidence(result, case)
+                        if match.get("status") == "REJECTED":
+                            proof = match["proof"]
+                            root, = result["preconditions"]
+                            check(
+                                proof["targets"] == ["proof_of_" + root["goal"]]
+                                and proof["goal_sha256"] == result["vc"]["immutable_sha256"]["goal"]
+                                and hashlib.sha256(proof["proof_program"].encode()).hexdigest()
+                                == proof["proof_program_sha256"],
+                                k,
+                            )
+                            case["rejection"] = {field: proof[field] for field in (
+                                "status", "certificate", "targets", "goal_sha256", "proof_program_sha256"
+                            )}
                         trials = match.get("attempts", [])
                         case["entry_attempts"] = []
                         for attempt in trials:

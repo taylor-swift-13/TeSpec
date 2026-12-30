@@ -15,6 +15,7 @@ from .auto_decide import (
 from .auto_definitions import require
 from .core import JobError, _coq_required_modules, _sha256, _write_resolved_binds
 from .itp_schedule import admitted_instance
+from .resource_slots import slot_tactics
 from .layout import IDENTIFIER, generate_layout_source, target_layout_digest
 
 _STORES = {
@@ -217,9 +218,15 @@ Ltac constructor_view :=
     end; first [contradiction | discriminate | reflexivity | lia]
   end.
 Ltac entry_fact := bound_pure.
+Ltac entry_guard parts := entry_fact.
 Ltac entry_resource := fail.
 Ltac match_entry m mem :=
   lazymatch goal with
+  (* The printer quantifies defaults for partial selectors. A constructor
+     supplies the default, and the original goal checks every use of it. *)
+  | |- @ex (Inhabited ?A) _ =>
+      first [solve [let w := constr:(ltac:(solve [constructor 1]) : A) in
+                    exists w; match_entry m mem] | eexists; match_entry m mem]
   | |- @ex _ _ => eexists; match_entry m mem
   | |- @naive_C_Rules.exp Z ?k m =>
       first [solve [
@@ -238,7 +245,14 @@ Ltac match_entry m mem :=
   | |- @naive_C_Rules.exp ?T _ m =>
       first [solve [let w := constr:(ltac:(solve [constructor 1]) : T) in
                     exists w; match_entry m mem] | eexists; match_entry m mem]
-  | |- naive_C_Rules.andp _ _ m => split; [match_entry m mem | match_entry m mem]
+  | |- naive_C_Rules.andp ?p ?q m =>
+      let parts := constr:(naive_C_Rules.andp p q) in
+      let rec conjuncts :=
+        lazymatch goal with
+        | |- naive_C_Rules.andp _ _ m => split; conjuncts
+        | |- naive_C_Rules.coq_prop ?P m => change P; entry_guard parts
+        | _ => match_entry m mem
+        end in conjuncts
   | |- naive_C_Rules.orp _ _ m =>
       first [solve [left; match_entry m mem] | right; match_entry m mem]
   | |- naive_C_Rules.coq_prop ?P m => change P; entry_fact
@@ -309,15 +323,7 @@ Proof.
   intros a c T k x H. eapply derivable1_trans; [exact H|].
   apply derivable1_sepcon_mono; [intros m E; exists x; exact E|reflexivity].
 Qed.
-(* A list of pointer values is a candidate for a hidden sequence.
-   Its length, addresses and all pointed-to resources remain obligations. *)
-Ltac stored_pointers stores :=
-  lazymatch stores with
-  | ?x ** ?rest =>
-    let head := stored_pointers x in let tail := stored_pointers rest in eval cbv [app] in (app head tail)
-  | naive_C_Rules.store_ptr _ ?p => constr:((p :: nil)%list)
-  | _ => constr:(@nil Z)
-  end.
+""" + slot_tactics(_STORES.values()) + r"""
 Ltac reduce_view :=
     lazymatch goal with
     | |- ?cells |-- ?p =>
@@ -331,11 +337,13 @@ Ltac consume_cells :=
   | |- (_ ** _) ** _ |-- _ => apply tespec_l; consume_cells
   | |- _ |-- (_ ** _) ** _ => apply tespec_r; consume_cells
   | |- ?cells |-- (@naive_C_Rules.exp (list Z) ?k) ** _ =>
-      let xs := stored_pointers cells in apply tespec_exists with (x:=xs); reduce_view; consume_cells
+      let finish xs := apply tespec_exists with (x:=xs); reduce_view; consume_cells in
+      first [solve [sequence_witness cells k finish] | finish (@nil Z)]
   | |- _ |-- (naive_C_Rules.andp (naive_C_Rules.coq_prop _) _) ** _ => apply tespec_require; [entry_fact | consume_cells]
   | |- _ |-- (naive_C_Rules.andp _ _) ** _ => apply tespec_guard; [let m := fresh in let e := fresh in intros m e; empty_view m e | consume_cells]
   | |- _ |-- emp ** _ => apply tespec_guard; [reflexivity | consume_cells]
   | |- ?x ** _ |-- ?x ** _ => apply derivable1_sepcon_mono; [reflexivity | consume_cells]
+  | |- _ |-- _ ** _ => eapply tespec_take; [take_cell | consume_cells]
   | _ => first [reflexivity | apply derivable1_sepcon_emp_l]
   end.
 Ltac entry_resource ::=
@@ -343,6 +351,40 @@ Ltac entry_resource ::=
   | |- _ |-- ?q => is_ground q;
       timeout 4 (reduce_view; apply tespec_suffix; consume_cells)
   end.
+"""
+
+
+_ENTRY_GUARDS = r"""
+(* Siblings are witness proposals, never hypotheses. Unify under one
+   substitution and prove each use, including the proposing conjunct. *)
+Ltac extra_guard :=
+  lazymatch goal with
+  | |- ?P =>
+      let no := fresh in let H := fresh in
+      tryif (assert (no : ~P) by (intro H; timeout 1 (refute_ground_atom H)))
+      then fail
+      else (idtac "TESPEC_OPEN_GUARD"; fail)
+  end.
+Ltac prove_sibling parts :=
+  lazymatch parts with
+  | naive_C_Rules.andp ?a ?b => first [prove_sibling b | prove_sibling a]
+  | naive_C_Rules.coq_prop ?P =>
+      lazymatch goal with
+      | |- ?goal => has_evar goal; is_ground P; unify goal P; solve [entry_fact]
+      end
+  end.
+Ltac compose_entry parts :=
+  lazymatch goal with
+  | |- exists _, _ => eexists; compose_entry parts
+  | |- _ /\ _ => split; compose_entry parts
+  | _ => prove_sibling parts
+  end.
+Ltac entry_guard parts ::= first [
+    solve [reflexivity]
+  | solve [hnf; lazymatch goal with |- exists _, _ => compose_entry parts end]
+  | solve [timeout 2 entry_fact]
+  | solve [timeout 1 (hnf; finite_closure)]
+  | solve [extra_guard] ].
 """
 
 
@@ -458,7 +500,7 @@ def _finite_data(value):
     return type(value) in (int, bool)
 
 
-def _program(roots, memory, sizes, *, addresses=None, finite=True):
+def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=False):
     (root,) = roots
     cells = []
     # A table of addresses usually precedes the resources reached through
@@ -504,13 +546,18 @@ def _program(roots, memory, sizes, *, addresses=None, finite=True):
     tactics = _TACTICS + _matcher(values)
     if not finite:
         return _audited_program(tactics, [lemma], 1)
+    from .auto_entry_decide import GROUND_REFUTATION
+
     tactics += _RESOURCES.replace("STORES", _store_symbols())
     # Extend only the entry checker. Return matching can still have unfilled
     # witnesses, which must not be committed by the closed entry solver.
     tactics += "\nLtac entry_fact ::= resource_fact.\n"
-    return "\nRequire Import GroundIntervals GroundRelations.\n" + _audited_program(
-        tactics, [lemma], 1
-    )
+    tactics += "\nLtac refute_ground_atom H := fail.\n" + GROUND_REFUTATION + _ENTRY_GUARDS
+    support = "GroundIntervals GroundRelations"
+    if extended:
+        support += " OutputWitnesses"
+        tactics += "\nLtac extra_guard ::= timeout 2 prove_observation.\n"
+    return f"\nRequire Import {support}.\n" + _audited_program(tactics, [lemma], 1)
 
 
 def has_logic_inputs(case):
@@ -615,12 +662,25 @@ def _check(case, memory, deadline):
     addresses = _global_fields(case, memory)
     terms = _closed_terms(case)
     finite = all(_finite_data(value) for value in case.get("bindings", {}).values())
-    proof = check_original_decision(
-        case,
-        record,
-        deadline,
-        lambda roots: terms + _program(roots, memory, sizes, addresses=addresses, finite=finite),
-    )
+
+    def prove(extended):
+        return check_original_decision(
+            case,
+            record,
+            deadline,
+            lambda roots: terms + _program(
+                roots, memory, sizes, addresses=addresses, finite=finite, extended=extended
+            ),
+        )
+
+    try:
+        proof = prove(False)
+    except subprocess.CalledProcessError as error:
+        # A tactic marker can only schedule another proof of the same root.
+        # A failed spatial match alone never loads the larger arithmetic library.
+        if not finite or b"TESPEC_OPEN_GUARD" not in (error.stdout or b"").splitlines():
+            raise
+        proof = prove(True)
     if scope := case.get("entry_scope"):
         resolved = proof["compiler"].get("resolved_symbols", {})
         require(
@@ -740,12 +800,22 @@ def _admit(original, pending, timeout_ms):
     # A missing heap witness does not refute Require. For a fully fixed
     # input, only a proof of the negated original entry can reject it.
     remaining = int((deadline - time.monotonic()) * 1000)
-    if remaining > 0 and original.get("generated_inputs") == [] and not original.get("entry_scope"):
+    if (
+        remaining > 0
+        and original.get("generated_inputs") == []
+        and not original.get("entry_scope")
+        and not any("proof" in attempt for attempt in attempts)
+    ):
         from .auto_entry_decide import decide_entry
 
         entry, = original["preconditions"]
         target = "proof_of_" + entry["goal"]
-        decision = decide_entry(original, {target}, remaining)
+        decision = decide_entry(
+            original,
+            {target},
+            remaining,
+            refute_ground=bool(original.get("memory_search", {}).get("fixed")),
+        )
         if (decision and decision.get("status") == "UNSAT"
                 and decision.get("certificate") == "KERNEL_CHECKED"
                 and decision.get("targets") == [target]):
