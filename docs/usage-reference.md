@@ -9,7 +9,7 @@
 4. 可选的 `binds`，每组 bind 对应一条测试用例。
 
 输出按 bind 给出 `PASS / FAIL / CRASH / UNKNOWN / ERROR / INVALID`，并保存特化源文件、QCP
-日志和 Coq VC。核心框架完全确定性，不调用大模型。
+日志和 Coq VC。默认仅在本机检查，需要生成 ITP 候选时可显式启用证明代理。
 
 ## 自动构造具体初态
 
@@ -23,9 +23,36 @@
 | `values` | `With` 声明的逻辑值 | 由约束和候选内存求出 |
 | `types` | `With` 的类型参数 | 普通类型优先尝试 `Z` |
 | `memory` | 入口的完整内存单元数组 | 从参数和规约构造候选堆 |
+| `outcome` | 重放的返回值和完整终态内存 | 由 inline 记录这次执行 |
 | `externals` | 被调函数名到 C 语句串的映射 | 沿用源码和执行器的外部调用语义 |
 
-`qcp.execution` 默认是 `inline`。此时 `qcp.call_vc` 和 `qcp.assertion_vc` 均默认为 `false`，对应命令行 `--call-vc` 和 `--assertion-vc`，分别控制调用边界和断言（含循环不变式）。`modular` 固定开启两项，显式关闭会被拒绝。实际检查策略记录在 `report.json` 的 `vc_policy` 中。
+### 同一次执行的两项检查
+
+Auto 默认采用 `qcp.execution = "both"`。已有完整初始堆时同时启动两路 QCP VCG。需要生成输入时先执行 inline，再固定同一组实参、逻辑变量、类型和观测到的堆运行 modular。两路共用一份目标布局和导入库。汇总前按用例 ID 核对入口，堆按地址、类型和值匹配。
+
+- inline 展开被调函数体，检查调用时的 Require 及其返回时的 Ensure，忽略中间断言和循环不变式。
+- modular 检查调用所需的条件与资源，按契约允许的后继状态检查调用者，并检查断言和循环不变式。实测返回值和终态不会进入这些假设。
+
+下面的输入可以直接保存成 `--binds` 文件，用于 [increment_cell](../cases/increment_cell/increment_cell.c)。这里 `return` 为 `null` 表示函数返回 `void`。
+
+```json
+[{
+  "id": "at_seven",
+  "args": {"p": 4096},
+  "memory": [{"address": 4096, "type": "int", "value": 7}],
+  "outcome": {
+    "return": null,
+    "memory": [{"address": 4096, "type": "int", "value": 8}]
+  }
+}]
+```
+
+`outcome` 只用于双路作业。检查器从记录的入口重放程序，逐项核对返回值和终态。由初态推得的 `With` 绑定要通过原始 Require。一次检查覆盖报告中的这一组绑定。若需对同一可见输入的所有逻辑绑定做检查，见[声明检查](contract-testing.md#用一次执行实例化规约)。
+
+`report.json` 中的 `results[].replay` 记录 `MATCHED`、`MISMATCH` 或 `INCOMPLETE`，省略 `outcome` 时记录 `CAPTURE`。重放不符报 `ERROR / execution_mismatch`，入口不同报 `ERROR / different_entries`。完整执行、入口相同、两路都通过且重放相符时，汇总判定才是 PASS。使用 `executions` 路径下的数组可重放已确认的执行，包括规约被违反的执行。
+
+`results[].inline` 和 `results[].modular` 各自保留 `auto_status`、`itp_status`、最终 `status` 和原因。双路设置固定，不能额外指定边界开关。诊断时可单独选择 `inline` 或 `modular`。单独的 inline 两项默认关闭，`--call-vc` 和 `--assertion-vc` 分别启用调用和断言检查。只给边界开关的旧作业仍按 inline 处理。单独的 modular 固定开启两项。原生基线用单路策略。
+
 
 ```json
 {
@@ -50,7 +77,7 @@
 }]
 ```
 
-使用 `memory` 时须给齐该规约的 C 参数、逻辑变量和类型参数。每个单元的地址为正整数，类型采用 [JSON Schema](binds.schema.json) 中的 C 拼写。指针类型写作 `void*`，空指针值写作 `0`，未初始化单元的值写作 `null`。空数组表示空堆。最多 256 个单元，按目标字长检查对齐、范围与重叠。Auto 仍要验证原 Require，实际入口必须逐地址、类型和值一致。原生执行器自行建立的入口与指定堆不一致时，报告 `invalid_instance_observation`。经完整堆检查确认的绑定会在 `resolved-binds.json` 保存该堆。
+使用 `memory` 时须给齐 C 参数和类型参数。逻辑变量可留空，工具从给定单元和 Require 提取候选值。每个单元的地址为正整数，类型采用 [JSON Schema](binds.schema.json) 中的 C 拼写。指针类型写作 `void*`，空指针值写作 `0`，未初始化单元的值写作 `null`。空数组表示空堆。最多 256 个单元，按目标字长检查对齐、范围与重叠。Auto 仍要验证原 Require，实际入口必须逐地址、类型和值一致。原生执行器自行建立的入口与指定堆不一致时，报告 `invalid_instance_observation`。经完整堆检查确认的绑定会在 `resolved-binds.json` 保存该堆。
 
 对按值传递的 `struct`，`args` 里的数字表示参数副本的地址。用 `memory` 固定每个字段，退出作用域后参数副本会被释放。对全局结构体，单元还可带 `"lvalue": "origin.x"`。入口证明沿用 QCP 为该全局量生成的符号地址和目标布局偏移，回放按 `&origin.x` 取址，并核对实际数值地址。换执行器或改动源文件后需重新核对地址。
 
@@ -61,7 +88,7 @@
 1. 生成器从 Require 提取整数比较、加减乘、合取与析取、列表长度、部分下标约束和数组长度关系。Z3 首次求解限时 750 毫秒。仅当结果为 unknown 时，保留全部约束和偏好再试一次，限时 1500 毫秒。自动列表长度上限为 64。默认偏好短列表和互异、对齐的地址。未指定的普通类型参数可尝试 `Z`，浮点输入可用数值或 `fp32(...)`、`fp64(...)` 字面量。未约束的 With 也会选值，包括仅在 Ensure 中出现的预期值。生成器不会用 Ensure 反推这些值。
 2. 新入口把绑定与完整 Require 合取，保留原始规约供递归调用。每个析取分支最多搜索 256 个节点，深度达到 64 就停止该路径。整数存在量和隐式全局变量可以从等式、区间端点和小整数中选值。指针可尝试空指针或不同的对齐地址。执行器检验整个分支的纯条件、值域、存储范围和分离性，无法确认具体堆时跳过函数体。
 3. inline 执行器在代入 Ensure 之前记录实际返回值和终态堆。原 QCP 返回检查器把该值代入 `__return`，在实际终态上检查原 Ensure 和资源归属。内存是 QCP 目标机的逻辑内存，按地址比较，未初始化单元的值为 `null`。单精度与双精度保留 IEEE 位串，例如 `fp32:0x3f800000`。目标长双精度字面量以 `fp128:round(1.25)` 记录舍入的原参数，避免依赖宿主机的 `long double` 精度。这里没有编译并运行宿主机的 C 程序。
-4. 查看 `results[].generated_inputs` 和 `results[].instance`。后者包含入口分支序号、初末内存、返回次数和返回值。`predicate_unfolds` 统计成功入口路径上用于构造堆的谓词展开次数，包括形状数组和多维数组，不计失败分支。`summary.concrete_executions` 统计完整执行，包含 Ensure 未决的执行。用 `--binds 输出目录/native/artifacts/resolved-binds.json` 重放候选输入。分支选择、局部存在量和隐式全局变量由同一版本的执行器重算。无候选的用例不会写入重放列表。
+4. 查看 `results[].generated_inputs` 和 `results[].instance`。后者包含入口分支序号、初末内存、返回次数和返回值。`predicate_unfolds` 统计成功入口路径上用于构造堆的谓词展开次数，包括形状数组和多维数组，不计失败分支。`summary.concrete_executions` 统计完整执行，包含 Ensure 未决的执行。将报告中 `resolved_binds` 指向的文件交给 `--binds` 可重放候选输入。分支选择、局部存在量和隐式全局变量由同一版本的执行器重算。无候选的用例不会写入重放列表。
 
 选择 `"execution": "modular"` 时，`instance` 只报告确认的入口和初始堆。即使判定为 PASS，`return_count` 仍为 0，`return_value` 和 `final_memory` 均为空。两个策略使用相同的候选生成过程。详见[入口和外部调用语义](auto.md#两种策略共用具体入口)。
 
@@ -111,11 +138,13 @@ python3 scripts/audit-qcp-corpus.py --output out/predicate-audit.json group/*/jo
 
 `run`、`check` 和 `run_job` 默认运行 Auto。使用 `--backend native` 或 `run_job(path, backend="native")` 可直接取得原生报告。预算参数 `--smt-timeout-ms` 和 `--rocq-timeout-ms` 分别控制单次 SMT 查询和单次原始目标内核检查。Python 参数为 `smt_timeout_ms` 和 `rocq_timeout_ms`。默认值为 2000 和 20000，取值范围均为 1 到 60000 毫秒。
 
-默认输出的 `report.json` 包含原生报告路径 `native_report`、逐例 `auto_route` 和尚需处理的 `itp_vcs`。自动生成的绑定见 `resolved_binds` 指向的文件。旧作业要删除 `qcp.spatial_smt` 和 `qcp.spatial_smt_timeout_ms`，这两个字段会触发配置错误。
+双路报告中的 `branches.inline.report` 和 `branches.modular.report` 指向各自的 Auto 报告。每份 Auto 报告包含原生报告路径 `native_report`、逐例 `auto_route` 和尚需处理的 `itp_vcs`。自动生成的绑定见 `resolved_binds` 指向的文件。旧作业要删除 `qcp.spatial_smt` 和 `qcp.spatial_smt_timeout_ms`，这两个字段会触发配置错误。
 
 ## 原生执行后的求解路线
 
-`python3 -m spectest routes job.json --output-dir out/test` 默认走 Auto。双路线评测显式指定 `--route both`，只做证明重放使用 `--route itp --itp-replay-only`。作业中的 `qcp.execution` 选择 inline 或 modular。[路线参数和配置示例](auto.md#auto-与-itp-的独立对照)
+双路检查自动把未决的原始 VC 交给本地 ITP 重放。作业中的 `itp.proof_cache` 或 `run --proof-cache` 可指定证明源码目录。设置 `"itp": {"generate": true}` 或 `run --itp-generate` 允许证明代理在重放不能解决时生成候选。缺少证明或没有可检查的 VC 时保留 UNKNOWN。
+
+独立路线对照命令 `python3 -m spectest routes job.json --output-dir out/test` 默认走 Auto。双路线评测显式指定 `--route both`，只做证明重放使用 `--route itp --itp-replay-only`。作业中的 `qcp.execution` 选择 inline 或 modular。[路线参数和配置示例](auto.md#auto-与-itp-的独立对照)
 
 ## 执行语义
 

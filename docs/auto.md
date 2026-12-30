@@ -2,9 +2,11 @@
 
 只提供声明时，用 [`query: "contract"`](contract-testing.md) 直接求解规约。此时不执行函数，也不使用 ITP。
 
-执行测试可用 `python3 -m spectest routes job.json --itp-fallback --output-dir out/fallback`。先运行 Auto，只把仍为 UNKNOWN 的可证明实例编号交给 ITP，在原始 VC 上检查。`routes.json` 中每一项的 `final_status` 给出合并结果。加 `--itp-replay-only` 可禁止生成新的证明候选。默认不启用兜底。独立对照用 `--route both`，它和兜底选项互斥。
+单路策略的求解器对照可用 `python3 -m spectest routes job.json --itp-fallback --output-dir out/fallback`。先运行 Auto，只把仍为 UNKNOWN 的可证明实例编号交给 ITP，在原始 VC 上检查。`routes.json` 中每一项的 `final_status` 给出合并结果。加 `--itp-replay-only` 可禁止生成新的证明候选。默认不启用兜底。独立对照用 `--route both`，它和兜底选项互斥。
 
-`run`、`check` 和 `run_job` 默认先运行原生执行器，再由 Auto 检查尚未解决的入口和剩余验证条件。所有作业共用一套绑定规则。
+`run`、`check` 和 `run_job` 默认对[同一次具体执行](usage-reference.md#同一次执行的两项检查)同时检查 inline 和 modular。每一路先运行 QCP，再由 Auto 检查剩余义务。只有仍为 UNKNOWN 并且原始目标可核对的用例会触发本地 ITP 重放。需要生成新候选时显式启用 `--itp-generate`。两路保留各自的原始 VC 和最终判定。
+
+ITP 从 Auto 报告读取未决目标，并核对原始 VC、父目标归属和自动求解记录。已由 Rocq 检查的目标需要对应的证明摘要、原始目标摘要、假设清单和确切的父目标名称。批量证明只计实际通过的目标。无法核对已解决部分时，ITP 回到完整的原始证明组。
 
 ```sh
 python3 -m pip install -e .
@@ -93,14 +95,14 @@ python3 -m tools.qcp_fragment .spectest/modular/runs/*/report.json
 
 ## 两种策略共用具体入口
 
-绑定阶段自动补全未指定的 C 实参、逻辑变量和类型参数。两种策略按同一顺序生成候选，使用相同的 inline 探测过程。探测只用于选择输入，正式运行会按指定策略从头检查。报告中的 `arguments`、`bindings`、`type_bindings`、`target_layout` 和 `instance.initial_memory` 可用于比对实际入口。只有原始 Require 成立，入口分支有效且初始堆可读取时才确认入口。
+绑定阶段自动补全未指定的 C 实参、逻辑变量和类型参数。给定具体初始堆时，直接从已有单元恢复逻辑值，不做候选试跑。省略堆时，双路检查复用 inline 确认的入口。探测只用于选择输入，正式运行会按指定策略从头检查。报告中的 `arguments`、`bindings`、`type_bindings`、`target_layout` 和 `instance.initial_memory` 可用于比对实际入口。只有原始 Require 成立，入口分支有效且初始堆可读取时才确认入口。
 
 | 执行策略 | 进入函数之后 | 如何看待 PASS |
 | --- | --- | --- |
 | inline | 展开可用函数体和循环，记录一次返回及终态堆 | 在该次执行和报告列出的外部效果下，安全性和出口检查通过 |
 | modular | 在调用、断言、循环处使用契约或不变式推演，保留未修改的堆 | 在该入口及边界假设下，所选范围的义务成立 |
 
-两种策略都检查入口、运行安全和出口。inline 用 `--call-vc` 和 `--assertion-vc` 分别开启调用边界、断言与循环不变式检查，两项默认关闭。modular 固定检查两项。modular 设置 `entry_only=true`，接纳入口后设置 `entry_confirmed=true`。它的 `execution_completed` 反映符号推演是否结束，`instance.complete` 始终为假。缺少可用的不变式分支、边界变量超出作用域或无法确认剩余堆时，保留未决原因。
+两种策略都检查入口、运行安全和出口。双路检查中 inline 验证调用契约并忽略断言和循环不变式。单独的 inline 可用 `--call-vc` 和 `--assertion-vc` 分别开启两项检查。modular 固定检查两项。modular 设置 `entry_only=true`，接纳入口后设置 `entry_confirmed=true`。它的 `execution_completed` 反映符号推演是否结束，`instance.complete` 始终为假。缺少可用的不变式分支、边界变量超出作用域或无法确认剩余堆时，保留未决原因。
 
 无显式不变式的 `while`、`do`、`for` 共享循环处理规则。逐轮保留所有可达的符号状态，合并条件为假、`break` 和返回产生的出口。`continue` 进入下一轮测试。调用仍使用契约，断言和安全义务照常检查。`modular-loop-frontier` 记录访问次数。有一条路径能退出并不足以确认整个循环已结束。循环预算耗尽仍有存活路径时，`execution_completed=false`，原因是 `loop_unroll_limit`。已有显式不变式时仍按归纳规则处理。
 
@@ -129,6 +131,8 @@ inline 检查被调函数的 `@pre` 时，只在该次调用的入口快照中�
 在未扩展且摘要与随附运行时一致的 QCP 上下文中，Auto 可计算闭合整数的 `Zgcd`、整数绝对值，以及有限列表上的 `sublist`、`zeros` 和 `sum`。有限列表的 `rev`、相等和不等逐项归约。已核对的 `Znth` 和 `replace_Znth` 按库中的 `Z.to_nat` 处理下标，非正下标对应首项，过大下标读取默认值、更新保持原列表。符号下标使用有限条件表达式，最多 128 项。选择整行时各行长度可能不同，交给同一套有界枚举检查。省略默认值的简写下标仍要求能确认范围。存在额外导入时，不按短名认定这些定义。枚举有界整数必须证明取值覆盖，并对每个分支检查完整条件。数组的 `full_shape` 和 `seg_shape` 按元素类型引入独立存在量，未初始化的内存不能直接满足这些谓词。
 
 ## 调用边界复核
+
+双路检查由 inline 独立核对实现，modular 只按契约传递调用效果。两路都保留原判定。以下额外复核只适用于单独运行 modular 的 Auto 作业。
 
 modular 的状态传递依据被调函数的合约。如果合约声称消耗了一块实际仍然存活的内存，仅凭该合约运行的调用者可能通过检查。对于 modular 下已通过且确实使用了本翻译单元函数定义的输入，Auto 另做一次 inline 重放，固定原有绑定、展开上限和目标布局。重放只额外检查调用契约，避免被调函数内部的断言阻断契约复核。原 modular 运行依然检查两类边界。
 

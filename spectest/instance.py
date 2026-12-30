@@ -181,12 +181,19 @@ def propose(
         if kind in (None, "*"):
             types.setdefault(name, "Z")
     generated = [name for name in types if name not in case.types]
+    if case.memory is not None and generated:
+        raise JobError("a fixed memory binding requires complete type bindings")
     case = replace(case, types=types)
     body = _instantiate_spec_type_variables(spec.body, info.types, types)
     info = _with_analysis(body, signatures)
     start, end = _require_span(body)
     require = body[start:end]
     params = {p.name: p for p in _c_parameters(spec)}
+    if case.memory is not None and any(
+        k not in case.arguments or _is_symbolic_binding(case.arguments[k])
+        for k in params
+    ):
+        raise JobError("a fixed memory binding requires complete args")
     for supplied, declared in [(case.arguments, params), (case.values, info.values)]:
         extra = supplied.keys() - declared.keys()
         if extra:
@@ -438,15 +445,15 @@ def propose(
         for name, expr in names.items():
             if name in generated and name in params and not params[name].pointer_like:
                 opt.add(expr >= 0, expr <= 1)
+    memory = None
     if case.memory is not None:
         from .concrete_memory import Memory
 
-        if generated:
-            raise JobError("a fixed memory binding requires complete args, values and types")
         memory = Memory.from_binding(bits, case.memory)
-        if trace is not None:
-            trace["memory"] = memory
-        return replace(case, spec=spec.name), generated
+        if not generated:
+            if trace is not None:
+                trace["memory"] = memory
+            return replace(case, spec=spec.name), generated
     if not generated:
         # Fully resolved binds must replay through the same heap check. A
         # fixed input never goes through Optimize or gets substituted.
@@ -529,7 +536,29 @@ def propose(
         bits,
         compact=compact,
         header_shape={1: "split", 2: "sentinel"}.get(sample, "endpoints"),
+        memory=memory,
     )
+    # Other logical inputs may depend on a projected cell, length or element.
+    # Re-solve the pure hints with these observations pinned. They remain
+    # proposals until QCP accepts the original Require on the very same heap.
+    if memory is not None and set(generated) - heap.bindings.keys():
+        facts = []
+        for name, observed in heap.bindings.items():
+            if name in names and type(observed) is int:
+                facts.append(names[name] == observed)
+            if name in lengths and isinstance(observed, list):
+                facts.append(lengths[name] == len(observed))
+                if name in elements:
+                    facts.extend(
+                        elements[name][i] == x
+                        for i, x in enumerate(observed)
+                        if type(x) is int
+                    )
+        if facts:
+            opt.add(*facts)
+            if opt.check() != z3.sat:
+                raise NoInstance("could not reconcile Require with the observed heap")
+            model = opt.model()
     if trace is not None:
         trace["memory"] = heap
     bindings = {}
@@ -738,17 +767,11 @@ def execution_bind(result):
     if result.get("architecture_bits") != 32 or result.get("type_bindings"):
         raise NoInstance("unsupported_execution_layout_or_types")
 
-    def cells(raw):
-        observed = Memory._observed(raw)
-        if len(observed) != len(raw):
-            raise NoInstance("duplicate_observation")
-        return [
-            dict(address=loc, type=ty, value=val)
-            for loc, (ty, val) in sorted(observed.items())
-        ]
-
-    before = cells(trace["initial_memory"])
-    after = cells(trace["final_memory"])
+    try:
+        before = Memory.observed_cells(trace["initial_memory"])
+        after = Memory.observed_cells(trace["final_memory"])
+    except JobError as error:
+        raise NoInstance("duplicate_observation") from error
     value = trace["return_value"]
     scalars = [value, *result["arguments"].values(), *(c["value"] for c in before + after)]
     if any(x is not None and type(x) is not int for x in scalars):

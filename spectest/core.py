@@ -2284,6 +2284,19 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
         return check_contract(job, base, output_dir, smt_timeout_ms, rocq_timeout_ms)
     if "query" in job:
         raise JobError("unknown query; use contract or omit for execution")
+    config = _require_object(job.get("qcp", {}), "qcp")
+    execution = config.get("execution", config.get("execution_strategy"))
+    if execution == "both" or (
+        backend == "auto" and not config.keys() & {
+            "execution", "execution_strategy", "call_vc", "assertion_vc"
+        }
+    ):
+        if backend != "auto":
+            raise JobError("paired execution requires Auto")
+        from .execution_pair import run_pair
+        return run_pair(job_path, job_bytes, job, output_dir, smt_timeout_ms, rocq_timeout_ms)
+    if "itp" in job:
+        raise JobError("ITP fallback settings require paired execution")
     if backend == "auto":
         from .auto_job import run_auto_job
         return run_auto_job(job_path, output_dir, smt_timeout_ms, rocq_timeout_ms)
@@ -2473,6 +2486,9 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                             actual, (value for value in case.arguments.values() if type(value) is int)
                         )
             except JobError as error:
+                if "instance" in verdict:
+                    verdict["instance"]["complete"] = False
+                    verdict["instance"].pop("entry_confirmed", None)
                 verdict.update(
                     status="ERROR", overall="ERROR", satisfied=None,
                     reason="invalid_instance_observation", error=str(error),

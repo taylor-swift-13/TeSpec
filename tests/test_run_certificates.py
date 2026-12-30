@@ -1,6 +1,7 @@
 """Run reconciliation must not turn incomplete execution into proof success."""
 
 import copy
+import hashlib
 import json
 import os
 import subprocess
@@ -177,6 +178,57 @@ class RunCertificateTests(unittest.TestCase):
                 if error == "missing":
                     path.unlink()
                 self.assertIsNone(_decision_binding(case))
+
+    def test_kernel_receipt_covers_only_its_checked_original_roots(self):
+        from spectest.auto_vc import _refine_records
+        from spectest.run_certificates import _checked_refinements
+
+        native = [
+            dict(kind="return", status="UNKNOWN", proof_roots=[name])
+            for name in ("result", "open")
+        ]
+        stdout = b"raw"
+        manifest = Path(self.case["vc"]["manifest"])
+        program = "Lemma checked_0 : result. Proof. exact I. Qed."
+        checked = dict(
+            status="VALID", supported=True, reason="original_decide_kernel_checked",
+            certificate="KERNEL_CHECKED", decision_backend="auto-decide",
+            proof_roots=["result"], goal_sha256=self.vc["immutable_sha256"]["goal"],
+            manifest_sha256=digest(manifest), compiler={"sha256": "7" * 64},
+            proof_program=program, proof_program_sha256=hashlib.sha256(program.encode()).hexdigest(),
+            assumptions=[],
+        )
+
+        def accepted(**changes):
+            # Regenerate both receipt and summary hashes so that the semantic
+            # checks, rather than a stale outer digest, must reject a mismatch.
+            decisions = iter([dict(checked, **changes), dict(status="UNKNOWN", reason="open")])
+            summary = self.root / "summary.json"
+            info = dict(summary=str(summary), results=[], executor_sha256=hashlib.sha256(stdout).hexdigest())
+            records = _refine_records(
+                native, {}, self.root, 100, lambda *_: next(decisions), info
+            )
+            summary.write_text(json.dumps(info))
+            case = dict(self.case, auto_route=info, target_layout={})
+            return _checked_refinements(case, stdout, native, records)
+
+        self.assertTrue(accepted())
+        self.assertTrue(accepted(batch_roots=["result", "open"]))
+        for changes in (
+            dict(proof_roots=["open"], batch_roots=["result", "open"]),
+            dict(batch_roots=["open"]),
+            dict(batch_roots=["result", "foreign"]),
+            dict(goal_sha256="0" * 64),
+            dict(manifest_sha256="0" * 64),
+            dict(proof_program="other proof"),
+            dict(reason="original_refutation_kernel_checked"),
+            dict(decision_backend="other"),
+            dict(assumptions=["Foreign.trust_me"]),
+            dict(checked_layout_sizes=[dict(identity="forged", alias="ghost", bytes=1)]),
+            dict(solver_result="unsat"),
+        ):
+            with self.subTest(changes=changes):
+                self.assertFalse(accepted(**changes))
 
     def test_decision_full_fallback_preserves_unmapped_unknown_diagnostic(self):
         self.case["vc_results"] = [{"kind": "return", "status": "UNKNOWN"}]

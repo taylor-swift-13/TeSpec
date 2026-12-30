@@ -51,7 +51,7 @@ class ConcreteInstanceTests(unittest.TestCase):
         job = {
             "source": str(self.source),
             "function": function,
-            "qcp": {"binary": str(BINARY), **(config or {})},
+            "qcp": {"execution": "inline", "binary": str(BINARY), **(config or {})},
         }
         self.job.write_text(json.dumps({**job, **extra}))
         return run_job(self.job, self.out)["results"]

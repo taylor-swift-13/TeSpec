@@ -248,8 +248,16 @@ def _resolve_predicates(job, output, native, pending, layout):
         return native, {}
 
 
+def prepare_job_layout(job, output):
+    try:
+        return prepare_auto_layout(job, output / "layout")
+    except JobError as error:
+        # Keep native observations when a library cannot be safely interpreted.
+        return {"status": "unavailable", "error": str(error)}
+
+
 @entry_dependency_cache()
-def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
+def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=None):
     started = time.monotonic()
     if smt_timeout_ms is None:
         smt_timeout_ms = auto_route.DEFAULT_SMT_TIMEOUT_MS
@@ -257,12 +265,13 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
         rocq_timeout_ms = auto_route.DEFAULT_ROCQ_TIMEOUT_MS
     auto_route.validate_timeouts(smt_timeout_ms, rocq_timeout_ms)
     output.mkdir(parents=True, exist_ok=True)
-    try:
-        layout = prepare_auto_layout(job, output / "layout")
-    except JobError as error:
-        # A missing compiler or an incompatible library must never be used to
-        # interpret a field address. Keep native observations, skip refinement.
-        layout = {"status": "unavailable", "error": str(error)}
+    if paired_layout is None:
+        layout = prepare_job_layout(job, output)
+    else:
+        # Both jobs already refer to the same staged headers and libraries.
+        layout = dict(paired_layout)
+        if "job" in layout:
+            layout["job"] = str(job)
     active = Path(layout.get("job", job))
 
     pending = {}
@@ -295,9 +304,12 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms):
         rocq_timeout_ms=rocq_timeout_ms,
         only_case_ids=set() if layout["status"] == "unavailable" else None,
     )
-    audit_boundaries(
-        report, Path(native["job"]), output, smt_timeout_ms, rocq_timeout_ms
-    )
+    # A paired run already checks the callee implementation in its inline arm.
+    # Keep the contract-only verdict independent in that case.
+    if paired_layout is None:
+        audit_boundaries(
+            report, Path(native["job"]), output, smt_timeout_ms, rocq_timeout_ms
+        )
     report["native_report"] = native["report"]
     report["layout"] = layout
     summary = report["summary"]

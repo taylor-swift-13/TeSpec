@@ -79,6 +79,7 @@ class Memory:
     unbound: list = field(default_factory=list)
     blocks: dict = field(default_factory=dict)
     lvalues: dict = field(default_factory=dict)
+    fixed: bool = False
 
     @classmethod
     def from_binding(cls, bits, cells):
@@ -108,7 +109,16 @@ class Memory:
                 raise JobError(f"invalid memory binding: {error}") from error
         if len(memory.cells) != len(cells):
             raise JobError("duplicate memory binding")
+        memory.fixed = True
         return memory
+
+    def slot(self, address, ctype, default):
+        """Allocate a proposed cell or project a typed slot from a fixed heap."""
+        if not self.fixed:
+            self.put(address, ctype, default)
+        elif address not in self.cells or self.cells[address][0] != ctype:
+            raise Unrepresentable("missing or mistyped input cell")
+        return self.cells[address][1]
 
     def put(self, address, ctype, value):
         pointer = ctype == "void*"
@@ -137,8 +147,10 @@ class Memory:
         self.cells[address] = ctype, value
         self.occupied.update(slots)
 
-    def read(self, address):
-        value = self.cells[address][1]
+    def read(self, address, ctype=None):
+        actual, value = self.cells[address]
+        if ctype is not None and actual != ctype:
+            raise Unrepresentable("mistyped input cell")
         if value is None:
             raise Unrepresentable("read from uninitialized cell")
         return value
@@ -186,6 +198,14 @@ class Memory:
             for c in actual
         }
 
+    @classmethod
+    def observed_cells(cls, raw):
+        """Canonicalize executor spellings and order without dropping aliases."""
+        seen = cls._observed(raw)
+        if len(seen) != len(raw):
+            raise JobError("duplicate address in the observed heap")
+        return [dict(address=a, type=t, value=v) for a, (t, v) in sorted(seen.items())]
+
     def matches(self, actual):
         return (
             actual is not None
@@ -199,6 +219,8 @@ class Memory:
         C argument addresses stay fixed. Every edge and field offset has
         to agree and two distinct cells cannot map to the same address.
         """
+        if self.fixed:
+            return self.sources if self.matches(actual) else None
         if actual is None or len(actual) != len(self.cells):
             return None
         seen = self._observed(actual)
@@ -347,7 +369,7 @@ def _struct(
                 j += 1
             if selected is not None and offset not in selected:
                 continue
-            mem.put(
+            mem.slot(
                 addr + offset,
                 ty,
                 None if uninitialized else (initial or {}).get(offset, value),
@@ -355,7 +377,7 @@ def _struct(
             mem.blocks[addr + offset] = addr if linked else base
 
 
-def _record_views(mem, base, desc, count, seq, kind, signatures):
+def _record_views(mem, base, desc, count, seq, kind, signatures, generated):
     fields = _fields(desc)
     data = [k for k, t in fields if t != "void*"]
     links = [k for k, t in fields if t == "void*"]
@@ -363,12 +385,12 @@ def _record_views(mem, base, desc, count, seq, kind, signatures):
     addresses = []
     current = base
     visited = set()
-    for _ in range(count):
+    while (current if count is None else len(payload) < count):
         if not current or current in visited:
             raise Unrepresentable("short record sequence")
         visited.add(current)
         row = [current + k for k in data]
-        values = [mem.read(a) for a in row]
+        values = [mem.read(current + k, t) for k, t in fields if t != "void*"]
         addresses.extend(row)
         if kind in ("Z", "int", "nat") and len(values) == 1:
             payload.append(values[0])
@@ -377,12 +399,21 @@ def _record_views(mem, base, desc, count, seq, kind, signatures):
             payload.append({"ctor": ctor, "args": values})
         if links:
             addresses.append(current + links[0])
-            current = mem.read(current + links[0])
+            current = mem.read(current + links[0], "void*")
         else:
             current += desc["size"]
     if links and current:
         raise Unrepresentable("non-terminated list")
-    mem.bind(seq, addresses, payload)
+    prefix = re.fullmatch(r"cons\(\s*(\w+)\s*,\s*(\w+)\s*\)", seq)
+    if prefix:
+        if not payload:
+            raise Unrepresentable("missing sequence head")
+        width = len(data) + int(bool(links))
+        if prefix[1] in generated:
+            mem.bind(prefix[1], addresses[:width], payload[0])
+        seq, addresses, payload = prefix[2], addresses[width:], payload[1:]
+    if seq in generated:
+        mem.bind(seq, addresses, payload)
 
 
 def _tagged_view(mem, base, desc, layout, seq, kind, signatures, generated):
@@ -430,9 +461,10 @@ def _tagged_view(mem, base, desc, layout, seq, kind, signatures, generated):
         except Unrepresentable:
             continue
         discriminant = base + tag["offset"]
-        mem.put(discriminant, "int", ordinal)
+        if mem.slot(discriminant, "int", ordinal) != ordinal:
+            continue
         for index, (addr, scalar) in enumerate(cells, 1):
-            mem.put(addr, scalar, index)
+            mem.slot(addr, scalar, index)
         addresses = [addr for addr, _ in cells]
         if seq in generated:
             mem.bind(
@@ -476,6 +508,10 @@ def _list_header(mem, base, desc, structs, seq, types, sizes, generated, shape):
     tail = cons[2] if cons else seq
     if tail not in generated or tail not in sizes or types[tail] != "list Z":
         return False
+    if mem.fixed:
+        head = mem.read(base + links[0]["offset"], "void*")
+        _record_views(mem, head, node, None, seq, "Z", None, generated)
+        return True
     count = sizes[tail] + int(bool(cons))
     # The same C layout may hold two endpoints, two independent lists
     # (one empty), or an end marker. Only payload cells bind the sequence.
@@ -555,22 +591,43 @@ def plan(
     *,
     compact=False,
     header_shape="endpoints",
+    memory=None,
 ):
-    """Allocate C objects before folding them into ghost lists/records/trees."""
-    mem = Memory(bits)
+    """Fold typed views of either a proposed heap or an exact entry snapshot."""
+    mem = memory if memory is not None else Memory(bits)
     structs = {s["name"]: s for s in (layout or {}).get("aggregates", [])}
     views = []
     values = {**args, **scalars}
+    lvalues = {v: a for a, v in mem.lvalues.items()}
+
+    def scalar(name, address):
+        views.append(("scalar", name, address))
+        if mem.fixed and name in generated and address in mem.cells:
+            values[name] = mem.cells[address][1]
+
     # Direct field reads can be the only description of a root. Materialize
     # the object first, then read scalar aliases and recursive child views.
     for pointer, parameter in params.items():
+        tag = re.search(r"\bstruct\s+(\w+)\b", parameter.declaration)
+        if mem.fixed and tag and tag[1] in structs and type(values[pointer]) is int:
+            link = "->" if parameter.pointer_like else "."
+            for member in structs[tag[1]].get("fields", []):
+                if member.get("name") and type(member.get("offset")) is int:
+                    address = values[pointer] + member["offset"]
+                    if address in mem.cells:
+                        lvalues[pointer + link + member["name"]] = address
         if not parameter.pointer_like:
             continue
-        tag = re.search(r"\bstruct\s+(\w+)\b", parameter.declaration)
+        root = re.escape(pointer)
+        if mem.fixed:
+            for left, right in re.findall(
+                rf"\*\s*\b{root}\b\s*==\s*(\w+)\b|(\w+)\s*==\s*\*\s*\b{root}\b",
+                require,
+            ):
+                scalar(left or right, values[pointer])
         if not tag or tag[1] not in structs:
             continue
         desc = structs[tag[1]]
-        root = re.escape(pointer)
         indirect = parameter.declaration.count("*") == 2
         path = rf"\(\s*\*\s*{root}\s*\)" if indirect else rf"\b{root}"
         field = path + r"\s*->\s*(\w+)"
@@ -582,10 +639,9 @@ def plan(
         try:
             base = args[pointer]
             if indirect:
-                target = base + 512
-                mem.put(base, "void*", target)
+                target = mem.slot(base, "void*", base + 512)
                 for key in aliases:
-                    views.append(("scalar", key, base))
+                    scalar(key, base)
                 base = target
             offsets = {item["name"]: item["offset"] for item in desc["fields"]}
             explicit = {
@@ -607,7 +663,7 @@ def plan(
                 selected=selected or None,
             )
             for name, variable in re.findall(field + r"\s*==\s*(\w+)", require):
-                views.append(("scalar", variable, base + offsets[name]))
+                scalar(variable, base + offsets[name])
             for _, terms in calls(require):
                 if len(terms) < 2:
                     continue
@@ -618,9 +674,19 @@ def plan(
                     views.append(("tree", mem.read(addr), desc, terms[-1], kind, None))
         except (Unrepresentable, KeyError, TypeError) as exc:
             mem.skipped.append(str(exc))
-    for op, parts in calls(require):
+    predicates = calls(require)
+    if mem.fixed:
+        # A scalar in the heap can determine an extent even if the array
+        # precedes the scalar in the separating conjunction.
+        predicates = sorted(predicates, key=lambda p: p[0] not in ("store", "data_at"))
+    for op, parts in predicates:
         if not parts:
             continue
+        if mem.fixed and op in ("store", "data_at") and len(parts) in (2, 3):
+            path = parts[0].replace(" ", "").lstrip("&(").rstrip(")")
+            if path in lvalues:
+                scalar(parts[-1], lvalues[path])
+                continue
         # A predicate may take a higher-order parameter before its C root.
         roots = [name for name in parts if name in params and params[name].pointer_like]
         if (
@@ -640,8 +706,7 @@ def plan(
                 if decl.count("*") < 2:
                     continue
                 target = 0 if compact or parts[-1] == "nil" else base + 512
-                mem.put(base, "void*", target)
-                base = target
+                base = mem.slot(base, "void*", target)
             tag = re.search(r"\bstruct\s+(\w+)\b", decl)
             seq = parts[-1]
             kind = types.get(seq)
@@ -662,6 +727,10 @@ def plan(
                     mem, base, desc, structs, seq, types, sizes, generated, header_shape
                 ):
                     continue
+                if mem.fixed and not array:
+                    cons = re.fullmatch(r"cons\(\s*(\w+)\s*,\s*(\w+)\s*\)", seq)
+                    if cons and types.get(cons[2]):
+                        item = _list_element_type(types[cons[2]])
                 linked = any(t == "void*" for _, t in fields)
                 n = sizes.get(seq, 1) if item and (linked or array) else 1
                 if array:
@@ -712,16 +781,21 @@ def plan(
                     ):
                         # The full assertion checks the proposed link position.
                         initial[links[0]] = parent
-                _struct(
-                    mem,
-                    base,
-                    desc,
-                    n,
-                    linked and bool(item),
-                    1,
-                    uninitialized=uninitialized,
-                    initial=initial,
-                )
+                if mem.fixed and linked and not array:
+                    # Follow the observed edges, independent of sampled lengths
+                    # or the allocator's choice of contiguous node addresses.
+                    n = None
+                else:
+                    _struct(
+                        mem,
+                        base,
+                        desc,
+                        n,
+                        linked and bool(item),
+                        1,
+                        uninitialized=uninitialized,
+                        initial=initial,
+                    )
                 if uninitialized:
                     continue
                 if item:
@@ -739,7 +813,7 @@ def plan(
                     )
                 elif not linked and len(fields) == len(parts) - 1:
                     for name, (off, _) in zip(parts[1:], fields):
-                        views.append(("scalar", name, base + off))
+                        scalar(name, base + off)
             elif (
                 not array
                 and len(parts) == 2
@@ -754,12 +828,17 @@ def plan(
                 # string. Its terminator belongs to storage, not the payload.
                 width = sizes[seq]
                 ty = scalar_type(decl.split("*")[0].replace("const", ""))
-                for offset in range(width):
-                    code = (
-                        (65 + offset % 26) if seq in generated else element(seq, offset)
-                    )
-                    mem.put(base + offset, ty, code)
-                mem.put(base + width, ty, 0)
+                if mem.fixed:
+                    width = 0
+                    while mem.read(base + width, ty) != 0:
+                        width += 1
+                else:
+                    for offset in range(width):
+                        code = (
+                            (65 + offset % 26) if seq in generated else element(seq, offset)
+                        )
+                        mem.put(base + offset, ty, code)
+                    mem.put(base + width, ty, 0)
                 views.append(("array", seq, list(range(base, base + width))))
             elif array and len(parts) in (2, 3, 4):
                 if (
@@ -782,13 +861,13 @@ def plan(
                 addresses = []
                 for i in range(stop - start):
                     addr = base + (start + i) * width
-                    if uninitialized:
+                    if uninitialized or mem.fixed:
                         value = None
                     elif tail and start + i + 1 == stop:
                         value = 0
                     else:
                         value = element(seq, i)
-                    mem.put(addr, ty, value)
+                    mem.slot(addr, ty, value)
                     mem.blocks[addr] = base
                     addresses.append(addr)
                 if (
@@ -796,6 +875,7 @@ def plan(
                     and not op.endswith("_shape")
                     and (
                         not tail
+                        or mem.fixed
                         or compact
                         or seq not in sizes
                         or sizes[seq] == len(addresses) - 1
@@ -814,20 +894,20 @@ def plan(
                 for index, name in enumerate(roots):
                     cell = args[name]
                     ty = scalar_type(params[name].declaration.rsplit("*", 1)[0])
-                    mem.put(cell, ty, index + 1)
+                    mem.slot(cell, ty, index + 1)
                     addresses.append(cell)
                 views.append(("record", seq, kind, addresses))
             elif op == "undef_data_at" and len(parts) in (1, 2):
                 ty = scalar_type(
                     parts[1] if len(parts) == 2 else decl.rsplit("*", 1)[0]
                 )
-                mem.put(base, ty, None)
+                mem.slot(base, ty, None)
             elif op in ("store", "data_at") and len(parts) in (2, 3):
                 ty = scalar_type(
                     parts[1] if len(parts) == 3 else decl.rsplit("*", 1)[0]
                 )
-                mem.put(base, ty, extent(seq, values))
-                views.append(("scalar", seq, base))
+                mem.slot(base, ty, None if mem.fixed else extent(seq, values))
+                scalar(seq, base)
         except (Unrepresentable, KeyError, IndexError, TypeError) as exc:
             mem.skipped.append(str(exc))
     for view, *parts in views:
@@ -850,8 +930,8 @@ def plan(
                         {"ctor": ctor, "args": [mem.read(a) for a in addresses]},
                     )
             elif view == "records":
-                if parts[3] in generated:
-                    _record_views(mem, *parts, signatures)
+                if mem.fixed or parts[3] in generated:
+                    _record_views(mem, *parts, signatures, generated)
             elif view == "tree":
                 base, desc, name, kind, parent = parts
                 if name in generated:

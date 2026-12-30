@@ -6,10 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .modes import (
-    EXECUTION_STRATEGIES,
-    normalize_execution_strategy,
-)
+from .modes import EXECUTION_STRATEGIES
 
 from .core import (
     attach_spec_to_source,
@@ -196,13 +193,13 @@ def _run_parser() -> argparse.ArgumentParser:
                         help="Check inline assertions and loop invariants (always on in modular)")
     parser.add_argument(
         "--execution", "--execution-strategy", dest="execution_strategy",
-        type=normalize_execution_strategy,
-        choices=EXECUTION_STRATEGIES,
-        default="inline",
-        help="inline: execute bodies and loop iterations; modular: retain symbolic "
-        "states at contract, invariant and assertion boundaries. Inline may model "
-        "declaration-only calls using checked concrete effects.",
+        choices=(*EXECUTION_STRATEGIES, "both"),
+        help="Auto defaults to both: check bodies inline and contracts with "
+        "assertions in modular. Select one strategy for diagnostics.",
     )
+    parser.add_argument("--proof-cache", type=Path, help="local ITP candidate directory for paired runs")
+    parser.add_argument("--itp-generate", action="store_true",
+                        help="allow the proof agent to generate missing ITP candidates after local replay")
     parser.add_argument(
         "--instance-trace",
         action="store_true",
@@ -258,6 +255,9 @@ def _run_source(argv: list[str]) -> int:
             else (Path.cwd() / ".spectest" / f"{source.stem}-{args.function}").resolve()
         )
         output_dir.mkdir(parents=True, exist_ok=True)
+        strategy = args.execution_strategy or (
+            "inline" if args.backend == "native" or args.call_vc or args.assertion_vc else "both"
+        )
         job = {
             "source": str(source),
             "function": args.function,
@@ -267,15 +267,20 @@ def _run_source(argv: list[str]) -> int:
                 "binary": str(args.qcp_binary.expanduser().resolve()),
                 "architecture_bits": args.architecture_bits,
                 "loop_unroll_limit": args.loop_unroll_limit if args.loop_unroll_limit is not None else 64,
-                "call_vc": args.call_vc or args.execution_strategy == "modular",
-                "execution": args.execution_strategy,
-                "assertion_vc": args.assertion_vc or args.execution_strategy == "modular",
+                "execution": strategy,
                 "instance_trace": args.instance_trace,
                 "call_depth_limit": args.call_depth_limit,
                 "include_dirs": args.include_dir,
                 "timeout_seconds": args.timeout,
             },
         }
+        if strategy != "both" or args.call_vc or args.assertion_vc:
+            job["qcp"].update(call_vc=args.call_vc or strategy == "modular",
+                              assertion_vc=args.assertion_vc or strategy == "modular")
+        if args.itp_generate or args.proof_cache:
+            job["itp"] = {"generate": args.itp_generate}
+            if args.proof_cache:
+                job["itp"]["proof_cache"] = str(args.proof_cache.expanduser().resolve())
         if args.binds is not None:
             payload = json.loads(args.binds.expanduser().read_text(encoding="utf-8"))
             if not isinstance(payload, list):

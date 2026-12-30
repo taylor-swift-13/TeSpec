@@ -46,11 +46,24 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 ## 有函数体时
 
-TeSpec 先检查实例化的 Require 是否可满足，再检查安全性和 Ensure。输入可以留空、只填一部分或全部指定。只有 inline 的完整轨迹包含实测返回值和终态。
+默认一次提交，同时检查实现和调用规约。[执行样例](examples/increment-execution.json)给出指针实参、初始内存、返回值和终态内存。地址 4096 的整数从 7 变到 8。Auto 从初态推得 `With v = 7`，用原始 Require 和 Ensure 检查这次执行。
+
+```sh
+python3 -m spectest check examples/increment-execution.json --output-dir .spectest/increment
+```
+
+| 检查 | 调用时 | 断言和循环不变式 |
+| --- | --- | --- |
+| inline | 展开被调函数体，核对调用的前后条件 | 忽略 |
+| modular | 检查调用前提，按被调函数规约允许的结果继续推演 | 检查 |
+
+两路共用实参、逻辑绑定和初始堆。实测返回值与终态只用于核对 inline 执行。若实现恰好返回 0，而它的规约允许 0 和 1，要求返回 0 的调用者可能得到 inline PASS、modular FAIL。
+
+在 `report.json` 中查看 `results[].inline` 和 `results[].modular`。每路先用 Auto，剩余可证明的 VC 自动交给本地 ITP 重放。没有对应证明时保留 UNKNOWN。如需调用证明代理生成新候选，在 `run` 时加 `--itp-generate`，或在作业中设置 `"itp": {"generate": true}`。证明通过 Rocq 检查后才会更新结果。
 
 ## 直接测试一条规约
 
-在仓库根目录运行下面的例子。省略 `--binds` 时，TeSpec 从指定规约的 Require 生成一个候选初态，用 QCP 检查整个前置条件，然后在 QCP 内联执行器中运行函数体。多个规约共用一个函数时，用 `--spec 名称` 选定目标。
+在仓库根目录运行下面的例子。省略 `--binds` 时，TeSpec 从指定规约的 Require 生成一个候选初态，用 QCP 检查整个前置条件，然后在 QCP 内联执行器中运行函数体，再用同一入口检查 modular 义务。多个规约共用一个函数时，用 `--spec 名称` 选定目标。
 
 ```bash
 python3 -m pip install -e .
@@ -84,22 +97,23 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 
 | 选项 | 作业中的字段 | 行为 |
 | --- | --- | --- |
-| `--execution inline`（默认） | `qcp.execution` | 执行函数体和循环，默认关闭两项中间检查 |
+| `--execution both`（Auto 默认） | `qcp.execution` | 对同一入口执行上表中的两项检查，固定边界策略 |
+| `--execution inline` | `qcp.execution` | 执行函数体和循环，默认关闭两项中间检查 |
 | `--call-vc` | `qcp.call_vc` | 额外检查 inline 调用边界的契约 |
 | `--assertion-vc` | `qcp.assertion_vc` | 额外检查 inline 访问的断言和循环不变式 |
 | `--execution modular` | `qcp.execution` | 固定检查两类边界，按契约、断言和循环不变式继续符号推演 |
 
-inline 可独立打开任一项或同时打开两项，检查保留当前执行状态。只有声明的调用可能使用经契约检查的具体模型，见 `instance.external_calls`。modular 不允许将任一项设为 `false`，报告的 `instance.entry_only=true` 表示只观察了初态。Auto 对通过的 modular 用例中有定义的被调函数补做同绑定 inline 检查，详见[边界复核](docs/auto.md#调用边界复核)。
+单独运行 inline 可独立打开任一项或同时打开两项，检查保留当前执行状态。只有声明的调用可能使用经契约检查的具体模型，见 `instance.external_calls`。modular 不允许将任一项设为 `false`，报告的 `instance.entry_only=true` 表示只观察了初态。仅单独运行 modular 时，Auto 对通过的用例中有定义的被调函数补做同绑定 inline 检查，详见[边界复核](docs/auto.md#调用边界复核)。
 
 `result_scope` 区分 `concrete-execution`、`inline-with-concrete-models`、`inline-with-symbolic-contracts` 和 `contract-and-invariant-symbolic`。只有前两类可计入完整具体执行。作为测试目标的函数缺少实现时，无法从声明得到实际终态。判定细节见[调用和入口策略](docs/auto.md#两种策略共用具体入口)和 [398 条规约对照](regression/qcp-398/README.md)。
 
-默认执行器为 `bin/tespec-symexec`。输出目录中的 `report.json` 给出最终判定，`native/report.json` 保留同一次执行的原始结果。逐例的 VC、耗时和内存记录可从报告中的路径访问。
+默认执行器为 `bin/tespec-symexec`。双路报告的 `branches.inline.report` 和 `branches.modular.report` 分别指向完整 Auto 报告，内含原生报告和每条 VC 的证据路径。`executions` 指向可直接交给 `--binds` 重放的完整执行记录。
 
 [早期实现与验收记录](docs/evaluation/spec-test-implementation.md)保留历史测试结果。
 
 `run`、`check` 和 Python 的 `run_job` 默认使用[完整 Auto 后端](docs/auto.md)。Auto 对未决目标统一尝试定义展开、有限堆求解和原始目标的内核检查。仅需原生基线时加 `--backend native`。
 
-Auto 报告的 `results[i].support` 给出每组绑定的[核心支持范围和具体原因](docs/auto.md#自动判定的核心范围)。`status` 表示执行判定，`support.status` 区分完整支持、语言限制、证据缺失和资源超限。
+各分支 Auto 报告的 `results[i].support` 给出每组绑定的[核心支持范围和具体原因](docs/auto.md#自动判定的核心范围)。`status` 表示执行判定，`support.status` 区分完整支持、语言限制、证据缺失和资源超限。
 
 
 `python3 -m spectest routes job.json --output-dir out/test` 默认只对原生未决输入运行 Auto。按需兜底加 `--itp-fallback`，仅把 Auto 仍为 UNKNOWN 的输入交给 ITP。双路线评测显式加 `--route both`，Auto 和 ITP 依次处理同一份原生执行的剩余义务。只重放已有证明可用 `--route itp --itp-replay-only`。各路线的结果和成本保存在输出目录的 `routes.json`。[独立路线与统计口径](docs/auto.md#auto-与-itp-的独立对照)
@@ -266,6 +280,8 @@ python3 -m spectest check-proof --help
 | 区域 | 绑定对象 | 支持的友好输入 |
 |---|---|---|
 | `args` | 顶层 C 形参 | 整数、浮点数、具体指针地址 |
+| `memory` | 完整初态 | 带地址、类型和值的单元数组 |
+| `outcome` | 要重放的执行结果 | `return` 和完整终态 `memory`，须同时给出入口 `args` 和 `memory` |
 | `values` | value-level `With` | `Z`、`bool`、嵌套 list、constructor tree、raw QCP term |
 | `types` | type-level `With {A}` | `option Z`、`list Z` 或任意合法 Coq 类型 |
 
@@ -356,7 +372,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 可添加 `--instance-trace`，或设置 `qcp.instance_trace: true`。
 该兼容选项记录逐程序点的 P、内存和纯约束；它不维护另一份可变实例状态。
-默认 Auto 的轨迹位于 `native/artifacts/<case>/executor.json`，默认关闭。
+诊断默认关闭。开启后可按各分支报告的 `results[].stdout` 路径查看。
 
 详见 [形式化](paper/instance-semantics.md) 和
 [执行保持语义的回归记录](docs/evaluation/inline-preserve-implementation.md)。

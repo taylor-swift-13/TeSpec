@@ -71,6 +71,7 @@ int change(struct block *p)
         cls.job = {
             "source": str(source),
             "function": "change",
+            "qcp": {"execution": "inline"},
             "binds": [
                 {"id": s, "spec": s} for s in ("good", "wrong", "guard", "extra")
             ],

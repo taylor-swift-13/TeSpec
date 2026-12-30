@@ -2,6 +2,7 @@ import argparse
 import copy
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,10 +11,12 @@ from unittest.mock import patch
 from spectest.errors import JobError
 from spectest.routes import (
     compare,
+    fingerprint,
     native_cases,
     proof_costs,
     read_itp_config,
     routes_cli,
+    run_residual_itp,
 )
 
 
@@ -274,3 +277,123 @@ class IndependentRoutesTests(unittest.TestCase):
             costs["coq"], {"wall_seconds": 5, "max_process_rss_kib": 11, "steps": 2}
         )
         self.assertEqual(costs["kernel"]["wall_seconds"], 4)
+
+
+class ResidualITPTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.output = root / "fallback"
+        self.source = root / "auto.json"
+        self.goal = root / "goal.v"
+        self.goal.write_text(
+            "Definition entry : Prop := True.\nDefinition result : Prop := True.\n"
+            "Module Type VC_Correct.\nAxiom proof_of_entry : entry.\n"
+            "Axiom proof_of_result : result.\nEnd VC_Correct.\n"
+        )
+        runtime = root / "SeparationLogic"
+        runtime.mkdir()
+        (runtime / "_CoqProject").write_text("")
+        source = root / "f.c"
+        source.write_text("void f(void) {}")
+        manifest = root / "manifest.json"
+        vc = dict(
+            schema="qcp-spectest-vc-manifest/v1", function="f", case_id="pending",
+            files={"goal": str(self.goal)}, immutable_sha256={"goal": fingerprint(self.goal)},
+            source=str(source), qcip_root=str(root), coq_dependencies=[], status="residual",
+            residual_goals=["proof_of_result"],
+        )
+        manifest.write_text(json.dumps(vc))
+        raw = root / "stdout.json"
+        raw.write_text("{}")
+        self.pending = dict(
+            id="pending", status="UNKNOWN", reason="residual_vc_requires_proof",
+            scope="execution", execution_completed=True, instance={"complete": True},
+            generated_source_sha256=fingerprint(source),
+            execution_semantics="inline-preserve/v1", stdout=str(raw),
+            phases=dict(precondition="SAT", execution="PASS", safety="PASS",
+                        postcondition="UNKNOWN", annotations="NOT_RUN"),
+            preconditions=[dict(goal="entry", status="SAT")],
+            vc=dict(vc, manifest=str(manifest)), residual_vcs=vc["residual_goals"],
+            auto_route=dict(decision_goals=vc["residual_goals"], results=[]),
+        )
+        self.report = dict(
+            schema="qcp-spectest-auto-route/v1", function="f", report=str(self.source),
+            source=str(source), provenance=dict.fromkeys(
+                ("source_sha256", "binary_sha256", "included_source_sha256"), fingerprint(source)
+            ),
+            results=[self.pending, dict(self.pending, id="done", status="PASS"),
+                     dict(self.pending, id="blocked", instance={"complete": False})],
+            summary={}, vc_policy={"binding": "concrete-entry"},
+        )
+        self.source.write_text(json.dumps(self.report))
+
+    def test_replay_only_preserves_missing_proof_and_auto_record(self):
+        original = self.source.read_bytes()
+        stats, verdicts = run_residual_itp(
+            self.report, self.output, proof_cache=self.output.parent / "empty"
+        )
+        self.assertEqual(stats["status"], "COMPLETED", stats)
+        self.assertEqual(stats["candidate_policy"], "replay_only")
+        self.assertEqual(stats["model_calls"], 0)
+        self.assertEqual(stats["missing_candidates"], ["pending"])
+        self.assertEqual(verdicts, {"pending": "UNKNOWN"})
+        self.assertEqual(self.source.read_bytes(), original)
+        snapshot = self.output / "itp/proof/automatic.json"
+        self.assertEqual(json.loads(snapshot.read_bytes()), self.report)
+
+    def test_no_residual_means_no_worker(self):
+        self.pending["auto_route"]["decision_goals"] = []
+        with patch("spectest.routes.measure") as worker:
+            self.assertEqual(run_residual_itp(self.report, self.output),
+                             ({"status": "NOT_RUN"}, {}))
+            worker.assert_not_called()
+
+    @unittest.skipUnless(os.environ.get("TESPEC_COQ_INTEGRATION") == "1",
+                         "set TESPEC_COQ_INTEGRATION=1 for real kernel checks")
+    def test_cached_proof_checked_against_the_original_goals(self):
+        from spectest.proof_reuse import proof_key
+        from spectest.run_certificates import prepare_run_certificates
+
+        folder = self.output.parent / "prepare"
+        request = prepare_run_certificates(self.source, folder, decision_only=True)
+        bundle = json.loads(Path(request["editable"][0]).with_name("manifest.json").read_bytes())
+        key = proof_key(bundle, self.report, self.pending)
+        (folder / (key + ".v")).write_text(
+            "Require Import Goal. Module Proofs.\n"
+            "Lemma proof_of_entry : Goal.entry. Proof. exact I. Qed.\n"
+            "Lemma proof_of_result : Goal.result. Proof. exact I. Qed.\nEnd Proofs.\n"
+        )
+        stats, verdicts = run_residual_itp(self.report, self.output, proof_cache=folder)
+        self.assertEqual(verdicts, {"pending": "PASS"}, stats)
+        self.assertEqual(stats["model_calls"], 0)
+        self.assertEqual(stats["checker_stages"]["kernel"]["steps"], 1)
+        self.assertEqual(self.pending["status"], "UNKNOWN")
+
+    def test_reject_worker_errors_and_unchecked_verdicts(self):
+        for failure in ("failed", "unchecked", "changed"):
+            with self.subTest(failure=failure):
+                def worker(command, meter):
+                    self.assertIn("--replay-only", command)
+                    self.assertEqual(command[-2:], ["--only-case", "pending"])
+                    self.assertIn(str(self.source.resolve()), command)
+                    if failure == "failed":
+                        return {"exit_code": 2}
+                    branch = copy.deepcopy(self.report)
+                    branch["proof_completion"] = dict(
+                        agent=dict(tokens=0, agent_invocations=0, wall_seconds=0, attempts=[])
+                    )
+                    if failure == "unchecked":
+                        branch["results"][0]["status"] = "PASS"
+                    else:
+                        self.goal.write_text("changed")
+                    folder = self.output / failure / "itp/proof"
+                    folder.mkdir(parents=True)
+                    (folder / "report.json").write_text(json.dumps(branch))
+                    return {"exit_code": 1}
+
+                with patch("spectest.routes.measure", side_effect=worker):
+                    stats, verdicts = run_residual_itp(self.report, self.output / failure)
+                self.assertEqual(stats["status"], "BACKEND_ERROR", stats)
+                self.assertEqual(verdicts, {"pending": "ERROR"})

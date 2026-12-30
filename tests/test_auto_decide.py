@@ -58,6 +58,7 @@ class AutoDecideTests(unittest.TestCase):
                         {"id": f"n{n}", "values": {}, "args": {"x": n}} for n in (3, 4)
                     ],
                     "qcp": {
+                        "execution": "inline",
                         "qcip_root": str(REPO / "runtime/qcip"),
                         "binary": str(REPO / "bin/tespec-symexec"),
                         "include_dirs": [

@@ -1,0 +1,194 @@
+"""A single transition gives two distinct QCP checks."""
+
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from spectest import core
+from spectest.auto_job import prepare_job_layout
+from spectest.execution_pair import _same_entry, _verdict
+
+BINARY = Path(
+    os.environ.get("TESPEC_TEST_EXECUTOR")
+    or os.environ.get("SAC_SYMEXEC")
+    or core.bundled_qcp_binary()
+)
+
+
+def cell(value):
+    return {"address": 4096, "type": "int", "value": value}
+
+
+def read(path):
+    return json.loads(Path(path).read_bytes())
+
+
+@unittest.skipUnless(BINARY.is_file(), "requires QCP")
+class ExecutionPairTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def run_program(self, source, binds=None, **settings):
+        (self.root / "caller.c").write_text(source + "\n")
+        job = self.root / "job.json"
+        request = {
+            "source": "caller.c",
+            "function": "caller",
+            "qcp": dict(binary=str(BINARY.resolve()), **settings),
+        }
+        if binds is not None:
+            request["binds"] = binds
+        job.write_text(json.dumps(request))
+        return core.run_job(job, self.root / "out")
+
+    def test_implementation_can_fail_a_contract_the_caller_can_use(self):
+        source = """int inspect(void) /*@ Require emp Ensure __return == 0 && emp */ { return 2; }
+        int caller(void) /*@ Require emp Ensure __return == 1 && emp */
+        { int r = inspect(); return 1; }"""
+        with patch("spectest.auto_job.audit_boundaries") as audit:
+            report = self.run_program(
+                source,
+                [{"args": {}, "memory": [], "outcome": {"return": 1, "memory": []}}],
+            )
+        audit.assert_not_called()
+        self.assertEqual(report["summary"]["paired_outcomes"], {"FAIL/PASS": 1})
+        self.assertEqual(report["summary"]["FAIL"], 1)
+        for mode, event in (("inline", "contract-check"), ("modular", "contract-use")):
+            branch = report["branches"][mode]
+            self.assertTrue(branch["vc_policy"]["call_vc"])
+            self.assertEqual(branch["vc_policy"]["assertion_vc"], mode == "modular")
+            self.assertEqual(branch["itp"]["status"], "NOT_RUN")
+            events = read(branch["report"])["results"][0]["abstraction_events"]
+            self.assertIn(event, {e["kind"] for e in events})
+
+    def test_correct_execution_does_not_strengthen_weak_contract(self):
+        source = """int inspect(void)
+        /*@ Require emp Ensure 0 <= __return && __return <= 1 && emp */ { return 0; }
+        int caller(void) /*@ Require emp Ensure __return == 0 && emp */ {return inspect();}"""
+        bind = {"args": {}, "memory": [], "outcome": {"return": 0, "memory": []}}
+        with patch(
+            "spectest.execution_pair.prepare_job_layout", wraps=prepare_job_layout
+        ) as prepare:
+            report = self.run_program(source, [bind], execution="both")
+        prepare.assert_called_once()
+        self.assertEqual(report["results"][0]["replay"], "MATCHED")
+        self.assertEqual(report["summary"]["paired_outcomes"], {"PASS/FAIL": 1})
+        modular = read(report["branches"]["modular"]["report"])
+        self.assertNotIn("outcome", read(modular["job"])["binds"][0])
+        entry = modular["results"][0]["instance"]
+        self.assertTrue(entry["entry_only"])
+        self.assertIsNone(entry["return_value"])
+        self.assertIsNone(entry["final_memory"])
+        self.assertEqual(report["results"][0]["instance"]["return_value"], 0)
+
+    def test_assertions_and_invariants_are_modular_only(self):
+        for body in (
+            "int i=3; /*@ Assert i == 4 && emp */ return i;",
+            "int i=0; /*@ Inv 1<=i && i<=3 && emp */ while(i<3){i++;} return i;",
+        ):
+            with self.subTest(body=body):
+                report = self.run_program(
+                    "int caller(void) /*@ Require emp Ensure __return == 3 && emp */ {"
+                    + body
+                    + "}"
+                )
+                self.assertEqual(report["summary"]["paired_outcomes"], {"PASS/FAIL": 1})
+
+    def test_capture_and_replay_are_exact_for_heap_and_return(self):
+        source = """int caller(int *p)
+        /*@ With (v: Z) Require v < 2147483647 && data_at(p,int,v)
+            Ensure __return == v && data_at(p@pre,int,v+1) */
+        { int old = *p; *p = old + 1; return old; }"""
+        capture = self.run_program(
+            source, [{"id": "first", "args": {"p": 4096}, "values": {"v": 7}}]
+        )
+        self.assertEqual(capture["summary"]["PASS"], 1)
+        rows = read(capture["executions"])
+        self.assertEqual(rows[0]["memory"], [cell(7)])
+        self.assertEqual(rows[0]["outcome"], {"return": 7, "memory": [cell(8)]})
+        del rows[0]["values"]
+        for label, value, after in (
+            ("return", 9, 8),
+            ("heap", 7, 7),
+            ("missing", 7, None),
+        ):
+            rows.append(
+                dict(
+                    rows[0],
+                    id=label,
+                    outcome={
+                        "return": value,
+                        "memory": [] if after is None else [cell(after)],
+                    },
+                )
+            )
+        results = self.run_program(source, rows)
+        self.assertEqual(results["summary"]["paired_outcomes"], {"PASS/PASS": 4})
+        self.assertEqual(results["summary"]["concrete_executions"], 1)
+        good, *bad = results["results"]
+        self.assertEqual(good["status"], "PASS")
+        self.assertTrue(good["same_entry"])
+        self.assertEqual(good["bindings"], {"v": 7})
+        for c in bad:
+            self.assertEqual(
+                (c["status"], c["reason"]), ("ERROR", "execution_mismatch")
+            )
+
+    def test_auto_unknown_goes_to_local_itp_only_with_proof_goals(self):
+        report = self.run_program(
+            """/*@ Extern Coq (arbitrary : Z -> Prop) */
+        int caller(void) /*@ Require emp Ensure arbitrary(__return) && emp */ { return 0; }""",
+            [
+                {"args": {}, "memory": []},
+                {
+                    "id": "stale",
+                    "args": {},
+                    "memory": [],
+                    "outcome": {"return": 99, "memory": []},
+                },
+            ],
+        )
+        self.assertEqual(report["summary"]["UNKNOWN"], 1)
+        self.assertEqual(report["results"][1]["replay"], "MISMATCH")
+        for mode in ("inline", "modular"):
+            itp = report["branches"][mode]["itp"]
+            self.assertEqual(itp["model_calls"], 0)
+            self.assertEqual(itp["missing_candidates"], ["case_001"])
+            self.assertEqual(report["results"][0][mode]["itp_status"], "UNKNOWN")
+            self.assertEqual(report["results"][1][mode]["itp_status"], "NOT_RUN")
+            self.assertTrue(read(itp["report"])["itp_vcs"])
+
+    def test_invalid_trace_and_ambiguous_policy_are_rejected(self):
+        src = "int caller(void) /*@ Require emp Ensure emp */ {return 0;}"
+        for row in (
+            {"args": {}, "outcome": {}},
+            {"memory": [], "outcome": {"return": 0, "memory": []}},
+            {"args": {}, "memory": [], "outcome": {"return": False, "memory": []}},
+            {
+                "args": {},
+                "memory": [],
+                "outcome": {"return": 0, "memory": [cell(7)] * 2},
+            },
+        ):
+            with self.assertRaises(core.JobError):
+                self.run_program(src, [row])
+        with self.assertRaisesRegex(core.JobError, "boundary policies"):
+            self.run_program(src, execution="both", assertion_vc=True)
+
+    def test_unrelated_entries_or_missing_traces_cannot_jointly_pass(self):
+        first = {"instance": {"initial_memory": [cell(4)]}, "bindings": {"n": 4}}
+        for changes in (
+            {"bindings": {"n": 5}},
+            {"instance": {"initial_memory": [cell(5)]}},
+        ):
+            self.assertFalse(_same_entry(first, dict(first, **changes)))
+        ok = {"status": "PASS"}
+        self.assertEqual(_verdict(ok, ok, False, {"complete": True}, None)[0], "ERROR")
+        self.assertEqual(
+            _verdict(ok, ok, True, {"complete": False}, None)[0], "UNKNOWN"
+        )

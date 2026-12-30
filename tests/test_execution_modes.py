@@ -248,8 +248,9 @@ int sample(int x) /*@ Require x == 2 && emp Ensure __return == 2 && emp */
             path.write_text(json.dumps({"source": "input.c", "function": "unsafe"}))
             (result,) = run_job(path, root / "out")["results"]
             self.assertEqual(
-                (result["status"], result["reason"]), ("CRASH", "invalid_safety_vc")
+                (result["status"], result["inline"]["reason"]), ("CRASH", "invalid_safety_vc")
             )
-            self.assertEqual(result["precondition_result"], "SAT")
+            self.assertEqual(result["modular"]["status"], "CRASH")
+            self.assertTrue(result["same_entry"])
             self.assertFalse(result["instance"]["complete"])
             self.assertEqual(result["instance"]["return_count"], 0)

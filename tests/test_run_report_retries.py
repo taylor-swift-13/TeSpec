@@ -28,7 +28,8 @@ class RunReportRetryTests(unittest.TestCase):
         first = run_job(self.job)
         self.assertEqual(first["results"][0]["status"], "PASS")
         self.report = self.output / "report.json"
-        self.original_goal = Path(first["results"][0]["vc"]["files"]["goal"])
+        inline = json.loads(Path(first["branches"]["inline"]["report"]).read_bytes())
+        self.original_goal = Path(inline["results"][0]["vc"]["files"]["goal"])
         self.goal_bytes = self.original_goal.read_bytes()
 
     def write_job(self):

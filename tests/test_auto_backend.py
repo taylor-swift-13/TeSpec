@@ -533,6 +533,7 @@ class NativeSpatialIntegrationTests(unittest.TestCase):
                     "function": "read",
                     "binds": [{"id": "cell", "args": {"p": 4096}, "values": values}],
                     "qcp": {
+                        "execution": "inline",
                         "include_dirs": [
                             str(root / "runtime/qcip/QCP_examples/QCP_demos_human")
                         ]

@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 
-from .certificates import check_certificate, digest, prepare_certificate
+from .certificates import ASSUMPTION_IDENTITIES, check_certificate, digest, prepare_certificate
 from .core import JobError
 from .itp_schedule import admitted_instance, bind_proof_roots, completed_boundary_residual, decision_itp_task
 from .modes import EXECUTION_SEMANTICS
@@ -85,6 +85,53 @@ def _precondition_refutation_goal(case: dict) -> str:
     return "proof_of_" + preconditions[0]["goal"]
 
 
+def _checked_kernel_refinement(case, receipt, native, index):
+    """Bind a trusted Auto proof receipt to exactly the parents it discharged."""
+    from .auto_vc import path_record
+
+    roots = native[index].get("proof_roots")
+    program = receipt.get("proof_program")
+    manifest = case["vc"]
+    if (receipt.get("decision_backend") != "auto-decide"
+            or receipt.get("reason") != "original_decide_kernel_checked"
+            or receipt.get("status") != "VALID" or receipt.get("supported") is not True
+            or "solver_result" in receipt
+            or receipt.get("input") != path_record(case["target_layout"], native[index])
+            or not roots or receipt.get("proof_roots") != roots
+            or receipt.get("goal_sha256") != manifest["immutable_sha256"]["goal"]
+            or receipt.get("manifest_sha256") != digest(Path(manifest["manifest"]))
+            or not isinstance(program, str) or not program.strip()
+            or receipt.get("proof_program_sha256") != hashlib.sha256(program.encode()).hexdigest()
+            or not re.fullmatch(r"[0-9a-f]{64}", receipt.get("compiler", {}).get("sha256", ""))):
+        return False
+    # batch_roots includes failed attempts. Only the per-VC proof_roots
+    # recorded after Rocq's type check may discharge this obligation.
+    if "batch_roots" in receipt:
+        batch = receipt["batch_roots"]
+        candidates = {
+            r for row in native
+            if row["kind"] == native[index]["kind"] and row["status"] == "UNKNOWN"
+            for r in row.get("proof_roots", [])
+        }
+        if (not isinstance(batch, list) or len(batch) != len(set(batch))
+                or not set(roots) <= set(batch) <= candidates):
+            return False
+    allowed = set(ASSUMPTION_IDENTITIES.values())
+    if receipt.get("checked_layout_sizes"):
+        from .auto_post_views import checked_sizes
+
+        sizes = checked_sizes(case)
+        expected = [
+            {"identity": identity, "alias": tag, "bytes": size}
+            for identity, tag, size in sizes.values() if identity in receipt["assumptions"]
+        ]
+        if expected != receipt["checked_layout_sizes"]:
+            return False
+        allowed.update(item["identity"] for item in expected)
+    assumptions = receipt.get("assumptions")
+    return isinstance(assumptions, list) and set(assumptions) <= allowed
+
+
 def _checked_refinements(case, stdout, native, records):
     """A partial kernel check may rely only on Auto decisions from this run."""
     changed = [i for i, (old, new) in enumerate(zip(native, records))
@@ -116,9 +163,14 @@ def _checked_refinements(case, stdout, native, records):
             return False
         receipt = json.loads(data)
         if (receipt.get("status") != new_status or receipt.get("vc_index") != i
-                or receipt.get("solver_result") != ("unsat" if new_status == "VALID" else "sat")
+                or any(receipt.get(k) != item.get(k) for k in ("reason", "certificate", "decision_backend"))
                 or receipt["input"].get("layout") != case["target_layout"]
                 or receipt["input"].get("vc") != native[i]):
+            return False
+        if receipt.get("certificate") == "KERNEL_CHECKED":
+            if not _checked_kernel_refinement(case, receipt, native, i):
+                return False
+        elif receipt.get("solver_result") != ("unsat" if new_status == "VALID" else "sat"):
             return False
     return True
 

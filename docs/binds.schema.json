@@ -7,6 +7,7 @@
   "items": {
     "type": "object",
     "additionalProperties": false,
+    "dependentRequired": {"outcome": ["args", "memory"]},
     "properties": {
       "id": { "type": ["string", "null"], "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
       "spec": { "type": ["string", "null"] },
@@ -34,8 +35,18 @@
         "additionalProperties": { "type": "string", "minLength": 1 }
       },
       "types": { "type": "object", "additionalProperties": { "type": "string" } },
+      "outcome": {
+        "description": "Observed exit of a concrete execution. Paired mode checks this against inline replay.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["return", "memory"],
+        "properties": {
+          "return": {"type": ["integer", "string", "null"]},
+          "memory": {"$ref": "#/items/properties/memory"}
+        }
+      },
       "memory": {
-        "description": "Exact initial heap. Supply all C arguments, With values and type parameters. A null cell value denotes uninitialized storage.",
+        "description": "Exact typed heap. At entry supply all C arguments and type parameters. With values can be inferred. A null cell value denotes uninitialized storage.",
         "type": "array",
         "maxItems": 256,
         "items": {

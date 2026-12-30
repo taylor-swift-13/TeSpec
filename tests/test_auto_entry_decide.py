@@ -57,6 +57,7 @@ class AutoEntryDecideTests(unittest.TestCase):
                             for n in (2, 4, 0)
                         ],
                         "qcp": {
+                            "execution": "inline",
                             "binary": str(REPO / "bin/tespec-symexec"),
                             "qcip_root": str(REPO / "runtime/qcip"),
                             "include_dirs": [

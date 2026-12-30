@@ -228,7 +228,13 @@ def search(
     attempts = info["candidates"] = []
     with TemporaryDirectory(prefix="tespec-memory-") as tmp:
         scratch = Path(tmp)
-        if any("struct " in p.declaration for p in params):
+        if any("struct " in p.declaration for p in params) and (
+            initial.memory is None
+            or any(
+                name not in initial.values or core._is_symbolic_binding(initial.values[name])
+                for name in core._with_analysis(spec.body, signatures).values
+            )
+        ):
             layout = _trial(
                 relocate(source),
                 spec.name,
@@ -270,6 +276,15 @@ def search(
                 failure = exc
                 break
             mem = trace.get("memory")
+            if initial.memory is not None:
+                # A recorded entry leaves no C input to sample. Submit the
+                # inferred With values to the ordinary checked execution once.
+                if trace.get("unresolved"):
+                    raise NoInstance(
+                        "unresolved logical inputs: " + ", ".join(trace["unresolved"])
+                    )
+                info["plan"] = mem.receipt()
+                return bound, generated, mem
             key = json.dumps(
                 [
                     bound.arguments,

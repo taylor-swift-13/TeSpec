@@ -32,6 +32,23 @@ def fingerprint(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def _obligation_hashes(cases, selected):
+    artifacts = {}
+    for case_id in selected:
+        case = cases[case_id]
+        vc = case["vc"]
+        paths = [
+            case["stdout"],
+            vc["manifest"],
+            *vc["files"].values(),
+            *(dep["staged"] for dep in vc.get("generated_coq_dependencies", [])),
+        ]
+        for name in paths:
+            if name:
+                artifacts[name] = fingerprint(name)
+    return artifacts
+
+
 def measure(command, output):
     """Collect the worker exit status and peak RSS. Darwin reports bytes."""
     output.mkdir(parents=True, exist_ok=True)
@@ -186,6 +203,86 @@ def run_backend(route, args, native, output, selected, cases, raw_hash):
     return route, stats, verdicts
 
 
+def _validate_itp_result(report, cases, stats, verdicts, generate):
+    branch = read(stats["report"])
+    if (branch["function"] != report["function"]
+            or (not generate and stats["model_calls"] != 0)):
+        raise JobError("unexpected ITP branch or generation policy")
+    # The final report can combine a positive round and an entry refutation.
+    # The controller records attempts from both rounds in the agent summary.
+    checked = {
+        (row["case_id"], check["manifest_sha256"], check["original_goal_sha256"], check["polarity"])
+        for row in branch["proof_completion"]["agent"]["attempts"]
+        if (check := row["check"]).get("proof_status") == "VALID"
+    }
+    for case in branch["results"]:
+        key = case["id"]
+        if key not in verdicts or verdicts[key] == "UNKNOWN":
+            continue
+        evidence = case["evidence"]
+        status, polarity = {
+            "CHECKED_COMPLETE_VC_GROUP": ("PASS", "positive"),
+            "CHECKED_DECISION_VCS": ("PASS", "positive"),
+            "CHECKED_PRECONDITION_REFUTATION": ("FAIL", "negative"),
+        }[evidence["certificate"]]
+        goal = cases[key]["vc"]["immutable_sha256"]["goal"]
+        if (status != verdicts[key] or case["status"] != status
+                or (key, evidence["manifest_sha256"], goal, polarity) not in checked):
+            raise JobError("ITP verdict lacks checked evidence")
+
+
+def run_residual_itp(report, output, *, generate=False, proof_cache=None, exclude=()):
+    """Finish one Auto branch using its checked decisions and original QCP goals."""
+    if (report.get("schema") != "qcp-spectest-auto-route/v1"
+            or "proof_completion" in report or type(generate) is not bool):
+        raise JobError("expected an Auto report and an explicit boolean generation policy")
+    cases = {case["id"]: case for case in report["results"]}
+    if not cases or len(cases) != len(report["results"]):
+        raise JobError("empty or duplicate Auto case IDs")
+    selected = {key for key in route_case_ids(report)
+                if key not in exclude and cases[key]["status"] == "UNKNOWN"}
+    if not selected:
+        return {"status": "NOT_RUN"}, {}
+    output = Path(output).resolve()
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise JobError("ITP output directory must be empty")
+    args = argparse.Namespace(
+        itp_replay_only=not generate,
+        itp_config=read_itp_config(None),
+        proof_cache=Path(proof_cache) if proof_cache is not None else None,
+    )
+    # The controller validates the original VC manifest and Auto receipts before
+    # omitting a solved root. The native report alone has no such receipts.
+    stats = {}
+    try:
+        source = Path(report["report"]).resolve()
+        original = source.read_bytes()
+        if json.loads(original) != json.loads(json.dumps(report)):
+            raise JobError("Auto report changed before ITP")
+        digest = hashlib.sha256(original).hexdigest()
+        artifacts = _obligation_hashes(cases, selected)
+        for key in selected:
+            decision = cases[key]["auto_route"]
+            for path in [decision.get("summary"), *(r.get("artifact") for r in decision["results"])]:
+                if path:
+                    artifacts[path] = fingerprint(path)
+        _, stats, verdicts = run_backend(
+            "itp", args, source, output, selected, cases, digest
+        )
+        if source.read_bytes() != original or any(
+            fingerprint(path) != expected for path, expected in artifacts.items()
+        ):
+            raise JobError("Auto report or proof obligations changed during ITP")
+        if stats["status"] == "COMPLETED":
+            _validate_itp_result(report, cases, stats, verdicts, generate)
+        return stats, verdicts
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+        stats.update(status="BACKEND_ERROR", error=str(exc), report=None,
+                     eligible_executions=len(selected), verdict_counts={"ERROR": len(selected)},
+                     decided_executions=0)
+        return stats, dict.fromkeys(selected, "ERROR")
+
+
 def compare(args):
     fallback = getattr(args, "itp_fallback", False)
     if fallback and args.route != "auto":
@@ -232,19 +329,7 @@ def compare(args):
     cases = native_cases(report)
     selected = route_case_ids(report)
     raw_hash = hashlib.sha256(original).hexdigest()
-    artifacts = {}
-    for case_id in selected:
-        case = cases[case_id]
-        vc = case["vc"]
-        paths = [
-            case["stdout"],
-            vc["manifest"],
-            *vc["files"].values(),
-            *(dep["staged"] for dep in vc.get("generated_coq_dependencies", [])),
-        ]
-        for name in paths:
-            if name:
-                artifacts[name] = fingerprint(name)
+    artifacts = _obligation_hashes(cases, selected)
     rows = {
         key: {
             "case_id": key,
