@@ -86,56 +86,45 @@ Both inclusions follow by antitonicity in the subtracted set.
 An exhaustive finite scan decides the test wherever the bounds
 agree on $M\cup U$.
 
-A required call asks for an entry in a specified region. For a
-predicate $P(i,o)$, use $P$ as a restriction on permitted answers,
-or require an answer satisfying $P$ at each selected entry.
-For the latter, project
-$E^\pm\land P$ onto entries before applying the missing-output
-test, hiding all exit locals. We check that the
-selected relation or domain is inhabited. To compare calls,
-rename all variables in the second copy and relate them only
-by the client guard. Two distinct singleton answers expose both
-a forbidden event and a missing one despite equal cardinality.
+To require a $P$-answer at each selected entry, project
+$E^\pm\land P$ onto entries and apply the missing-output test.
+Check that the selected domain is inhabited. To compare calls,
+link fresh copies only through the client guard.
 
-\paragraph{Where expectations come from}
-For a visible input $x$, align a source input $u$ by $H(x,u)$,
-evaluate its relation $S(u,v)$ and project its answer by $p$.
-The candidate set is
-\[
- T(x)=\{p(x,u,v)\mid H(x,u)\land S(u,v)\}.
-\]
-Suppose one binding determines the full outcome $y$ and a
-common outcome exists. It must be $y$. If the intended answers
-form a nonempty subset of $T(x)$ and the observed part of $y$
-lies outside $T(x)$, the unique answer is wrong. This argument,
-checked in \rocq{}, needs coverage only at $x$. A sample from a
-second interface alone cannot supply it. If two interfaces give
-different answers, either singleton or their union could describe
-the task.
+\paragraph{Obtaining the answer relation}
+Align a visible input $x$ with a source input $u$ by $H(x,u)$.
+A relation $S$ and observation $p$ give
+$T(x)=\{p(x,u,v)\mid H(x,u)\land S(u,v)\}$.
+If one binding forces $y$, any common outcome equals $y$.
+Its observation outside $T(x)$ witnesses a wrong answer
+provided $T(x)$ covers the intended answers at $x$. Two
+disagreeing interfaces alone cannot establish this premise.
 
-\paragraph{From examples to the whole input domain}
-Let $R(i)$ denote entry and $E(i,e)$ a complete exit with
-return $z(e)$. Given an independent answer relation $T$, search for
-\[
- R(i)\land E(i,e)\land \neg T(i,z(e)).
-\]
-Both $i$ and $e$ are free. A deterministic contract can fail
-this test. To test determinism itself, replace the last conjunct
-by $E(i,f)\land h(z(e))\ne h(z(f))$, sharing only the entry.
+We parse task equations and result phrases using public
+parameter names. A count implies $z\geq0$. Positive lags
+with maximum $k$ and $k$ initial values define a recurrence
+on the index. For a contract using fuel $b$, we prove agreement
+for all $n\le b$ by induction on $b$. Each call lowers $n$
+by at least one. Indexed sums use the stated branch order
+and a common array binding across entry clauses. We discard
+interpretations contradicted by stated answers. The remaining
+interpretations are hypotheses about the task.
 
-For exclusion, weaken each entry and exit clause, then take
-their respective disjunctions $G(i)$ and $P(i,z)$. Proving
-$G(i)\land P(i,z)\Rightarrow T(i,z)$ suffices by substitution.
-For determinism we compare two members of $P$. Two maxima
-bound each other. Two duplicate-free enumerations of all
-solutions have equal lengths, even if their orders differ.
+\paragraph{Searching the entire domain}
+For return $z(e)$ seek
+$R(i)\land E(i,e)\land\neg T(i,z(e))$ with entry and exit
+both free. To test determinism replace the last conjunct by
+$E(i,f)\land h(z(e))\ne h(z(f))$.
+Disjoin weakened clauses to obtain $G(i)$ and $P(i,z)$.
+Then $G(i)\land P(i,z)\Rightarrow T(i,z)$ suffices for
+inclusion. For determinism compare two members of $P$.
+Two maxima bound each other. Duplicate-free enumerations
+of the same solutions have equal lengths.
 
-For discovery, suppose an exit measures $z$ through $h$.
-Search for $a,b$ with $h(a)=h(b)$ and $T(i,a)\land\neg T(i,b)$.
-A collision suggests a witness. We must still establish
-$R(i)\land E(i,e)$ with $z(e)=b$. We prove closed conjuncts
-in \rocq{} and solve for the remaining permissions and locals.
-A failed reconstruction leaves the question open.
+A collision $h(a)=h(b)$ with $T(i,a)\land\neg T(i,b)$
+suggests a counterexample. We still need $R(i)\land E(i,e)$
+with $z(e)=b$. We prove closed conjuncts in \rocq{} and
+solve for permissions and locals.
 
 \subsection{Building common outcomes}
 \label{sec:covers}

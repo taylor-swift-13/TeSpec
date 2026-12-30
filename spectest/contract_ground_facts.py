@@ -144,6 +144,7 @@ def atoms(c, point, defs, constants, *, ranked=False):
                 "prop": prop,
                 "relation": m[1],
                 "hints": hints,
+                "append": "++" in body,
             }
 
 
@@ -164,11 +165,53 @@ Ltac by_reduction := vm_compute; intuition discriminate.
 def tactic(atom, sign):
     options = []
     if sign == "IMAGE" and atom.get("domain"):
+        if atom.get("depth") is not None:
+            return (
+                "first [solve [repeat match goal with |- forall _, _ => intro end; "
+                "unfold DomainImage.models; intros _ z B; exact B] | "
+                f"solve [DomainImage.graph_proof {atom['depth']}%nat]]"
+            )
         return "solve [DomainImage.prove_domain]"
     if sign == "IMAGE":
         return "solve [ReturnImage.check_image]"
     if sign == "CONVERT":
         return "exact Coq.Init.Logic.eq_refl"
+    if sign == "PARTITION":
+        # Try prefixes in increasing length, skipping fixed factors that
+        # match exactly. The entire conjunction must then close in Rocq.
+        return r"""solve [hnf;
+  repeat first [match goal with |- _ /\ _ => split; [by_reduction|] end | match goal with |- exists _, _ => eexists end];
+  match goal with |- context [?s = ?x ++ ?ends] =>
+    let rec fill word parts :=
+      lazymatch parts with
+      | ?v ++ ?rest =>
+        tryif is_evar v then
+          let rec pick tail pos :=
+            first [let prefix := eval vm_compute in (firstn pos word) in
+                   unify v prefix; fill tail rest |
+                   lazymatch tail with _ :: ?t => pick t (S pos) end] in
+          pick word O
+        else
+          let k := eval vm_compute in (List.length v) in
+          let head := eval vm_compute in (firstn k word) in
+          let tail := eval vm_compute in (skipn k word) in
+          unify v head; fill tail rest
+      | _ => unify parts word
+      end in
+    fill s (x ++ ends)
+  end; repeat split; first [by_reduction |
+    hnf; intros; simpl in *; repeat match goal with
+    | H : _ \/ _ |- _ => destruct H
+    | H : _ = _ |- _ => subst
+    end; by_reduction]]"""
+    if sign == "PIN":
+        # An existential guarded by coincident inclusive bounds reduces to
+        # a single substitution. Retain the entire residual proposition.
+        return r"""solve [hnf; split; first [intros; reflexivity |
+          intros [i [L [U Q]]]; exfalso;
+          let E := fresh in match type of L with ?a <= i =>
+            assert (E : i = a) by (apply Z.le_antisymm; assumption);
+            subst i; vm_compute in Q; discriminate end]]"""
     if sign == "BUILD":
         return "solve [prove_observation]"
     if sign == "REFUTE":
@@ -234,9 +277,11 @@ def script(task, items, signs=None, *, closure=False, relations=False, spatial=F
                     # Signed search proves the full statement in either direction.
                     signed = [("BUILD", ""), ("REFUTE", "~")]
                     if a["side"] == "ensure":
-                        attempts = signed + attempts
+                        attempts = signed + attempts + [("PIN", "")]
                     else:
                         attempts.extend(signed)
+                    if a.get("append"):
+                        attempts.append(("PARTITION", ""))
                     if a.get("dependencies"):
                         attempts.insert(0, ("JOIN", ""))
                     # Try a structural refutation or direct range cover
@@ -375,7 +420,7 @@ def prove(
     found = {
         int(i): s
         for i, s in re.findall(
-            r"^hit(\d+) (YES|NO|RANGE|COVER|REL|CONVERT|JOIN|DENY|BUILD|REFUTE|IMAGE)$",
+            r"^hit(\d+) (YES|NO|RANGE|COVER|REL|CONVERT|JOIN|DENY|BUILD|REFUTE|PARTITION|PIN|IMAGE)$",
             compile_file(probe),
             re.MULTILINE,
         )

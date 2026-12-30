@@ -74,6 +74,24 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 [两套样本、题意来源和反例](../benchmark/formaleval/domain/README.md)
 
+### 从独立题面提取模型
+
+全域 `refines` 可用 `statement` 替代 `model`。输入为英文题面，`examples` 可省略。例子只用来排除相矛盾的解释，查询仍遍历所有合法入口。下面的声明应有参数 `x`。
+
+```json
+{
+  "id": "square",
+  "check": "refines",
+  "statement": "The answer = x * x.",
+  "examples": [{"args": {"x": 2}, "result": 4}]
+}
+```
+
+- `interpretation` 保存来源片段、规则、算术条件和可选公式。`kind=necessary` 表示该算术条件只给出部分约束。例如计数非负并不能决定正确数量。未识别的题面、无效参数及相矛盾的示例会产生输入错误。
+- 如果能恢复答案公式，`necessary` 和 `graph` 分别记录算术条件和答案关系。两项都通过才返回 `PASS`。公式证明未完成时，尝试构造一组标量输入上的必要等式，搜索被完整规约允许的错答。`FAIL` 保存见证，`graph.expected` 给出模型答案。有限搜索无反例仍为 `UNKNOWN`。
+- 递推式要求完整初值和正滞后量。幂取模的精确解释要求非负指数和正模数。带下标的分支求和要求明确的优先级和未命中时保持原值的描述。数组参数用 `a` 和 `a_size` 标明，只有每个入口分支都能定位到同一个逻辑序列时才证明公式。
+- [本轮逐题对照](../benchmark/formaleval/intent/README.md)区分了必要条件、给定域上的完整公式和仅有示例的结果。
+
 ### 固定答案后，能否返回其他值
 
 例如，要在上面的 `weak` 声明上检查返回值 7，可用下面的 bind。

@@ -26,14 +26,14 @@ def models():
     return {(r["suite"], i): r for r in load(DOMAIN / "models.json") for i in r["ids"]}
 
 
-def questions(suite, number):
+def questions(suite, number, catalog=None):
     out = [dict(id="integer", check="unique_return")]
     if suite == "formal" and any(
         int(r["task"][1:4]) == number and r["observe"] == "truth"
         for r in read(FE / "uniqueness/observations.jsonl")
     ):
         out.append(dict(id="truth", check="unique_return", observe="truth"))
-    model = models().get((suite, number))
+    model = (models() if catalog is None else catalog).get((suite, number))
     if model:
         out.append(dict(id="intent", check="refines", model=model["model"]))
     return out
@@ -75,23 +75,24 @@ def execute(pair):
         check(load(path / "job.json") == job, str(path))
 
 
-def plans(a):
+def plans(a, catalog=None):
     for s, i, t, p, job in tasks(a):
         c = load(p / "contracts/unbound/frontend.json")["contract"]
         if c["return_type"] in ("int32", "int64"):
             yield (
                 a.batch / "domain" / s / str(i),
-                job | dict(query="contract", binds=questions(s, i)),
+                job | dict(query="contract", binds=questions(s, i, catalog)),
             )
 
 
-def launch(a):
+def launch(a, catalog=None):
     with ProcessPoolExecutor(a.jobs) as pool:
-        list(pool.map(execute, plans(a)))
+        list(pool.map(execute, plans(a, catalog)))
 
 
-def collect(a):
+def collect(a, catalog=None):
     """Save every signed query, including failures. Keep the other return types in the denominator."""
+    catalog = models() if catalog is None else catalog
     rows = []
     proofs = {}
     for s, i, t, p, job in tasks(a):
@@ -104,7 +105,7 @@ def collect(a):
             entry.update(excluded="return_type")
             continue
         folder = a.batch / "domain" / s / str(i)
-        bs = questions(s, i)
+        bs = questions(s, i, catalog)
         check(load(folder / "job.json") == job | dict(query="contract", binds=bs), t)
         report = load(folder / "report.json")
         check(
@@ -137,7 +138,7 @@ def collect(a):
                 check(entry[r["by"]]["status"] == "PASS" and r["by"] == "integer", t)
                 q["by"] = r["by"]
             if "model" in b:
-                q.update(model=b["model"], kind=models()[s, i]["kind"])
+                q.update(model=b["model"], kind=catalog[s, i]["kind"])
             if receipt := r.get("domain_evidence"):
                 key = proof(folder, receipt, "domain_")
                 check(
@@ -187,8 +188,10 @@ def collect(a):
     return rows, list(proofs.values())
 
 
-def metrics(rows):
+def metrics(rows, catalog=None, dest=DOMAIN):
     from hashlib import sha256
+
+    catalog = models() if catalog is None else catalog
 
     sources = {int(r["task"][1:4]): r for r in read(FE / "sources.jsonl")}
     regression = {
@@ -203,8 +206,7 @@ def metrics(rows):
         "population",
     )
     scripts = {
-        sha256(p["script"].encode()).hexdigest(): p
-        for p in read(DOMAIN / "proofs.jsonl")
+        sha256(p["script"].encode()).hexdigest(): p for p in read(dest / "proofs.jsonl")
     }
     counts = {}
     fixed = {
@@ -229,12 +231,12 @@ def metrics(rows):
             check(
                 r.get("excluded") == "return_type"
                 and "integer" not in r
-                and (s, i) not in models(),
+                and (s, i) not in catalog,
                 i,
             )
             n["outside"] += 1
             continue
-        expected_ids = {b["id"] for b in questions(s, i)}
+        expected_ids = {b["id"] for b in questions(s, i, catalog)}
         check(expected_ids == r.keys() & {"integer", "truth", "intent"}, i)
         if s == "formal" and i in fixed:
             fixed_count[r[fixed[i]]["status"]] += 1
@@ -244,7 +246,7 @@ def metrics(rows):
             check(status in {"PASS", "FAIL", "UNKNOWN"}, i)
             n[k + "_" + status] += 1
             if k == "intent":
-                m = models()[s, i]
+                m = catalog[s, i]
                 check(q["model"] == m["model"] and q["kind"] == m["kind"], i)
                 n[q["kind"] + "_" + status] += 1
             if key := q.get("proof"):

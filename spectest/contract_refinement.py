@@ -125,7 +125,7 @@ def guard(contract, env, defs):
     return "(" + r" \/ ".join(arms) + ")" if arms else "True"
 
 
-def obligation(c, raw, defs):
+def obligation(c, raw, defs, *, graph_item=None):
     if c.get("type_parameters") or c.get("globals") or not c["result"]:
         raise ValueError("open source context")
     env = {}
@@ -148,7 +148,14 @@ def obligation(c, raw, defs):
         law = Law({"all": raw["model"]})
         law.validate(c)
         args = {d["name"]: env[d["symbol"]] for d in c["args"]}
-        q = model_term(law.goal, args, "tespec_client")
+        if graph_item is not None:
+            from .contract_intent import graph, graph_environment
+
+            args = graph_environment(graph_item["formula"],c,env)
+            q, depth = graph(graph_item["formula"], args, "tespec_client")
+            graph_item["depth"] = depth
+        else:
+            q = model_term(law.goal, args, "tespec_client")
         return prefix + f"DomainImage.models {g} {p} (fun tespec_client : Z => {q})"
     name = "truth_determined" if raw.get("observe") == "truth" else "determined"
     return prefix + f"DomainImage.{name} {g} {p}"
@@ -165,15 +172,22 @@ def lift(source, text, imports, config, c, rows, out, limit):
         targets = []
         for r in rows:
             try:
-                prop = obligation(c, r["bind"], defs)
+                prop = obligation(
+                    c, r["bind"], defs, graph_item=r if "formula" in r else None
+                )
             except (ValueError, KeyError, Unsupported, RecursionError) as exc:
                 r["domain_attempt"] = str(exc)
                 continue
-            items.append(dict(prop=prop, image=True, domain=True))
+            items.append(dict(prop=prop, image=True, domain=True, depth=r.get("depth")))
             targets.append(r)
         if not items or len(items) > 256:
             return
-        folder = out / "contracts" / targets[0]["id"] / "domain"
+        folder = (
+            out
+            / "contracts"
+            / targets[0]["id"]
+            / ("graph" if "formula" in targets[0] else "domain")
+        )
         found, receipt = _check(
             sources, visible, items, config, folder, time.monotonic() + limit / 1000
         )

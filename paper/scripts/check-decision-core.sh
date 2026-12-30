@@ -32,12 +32,12 @@ for m in $modules; do
     ' "$m.v" >> Audit.v
 done
 count=$(grep -c '^Print Assumptions ' Audit.v)
-test "$count" -eq 853 || { echo "Expected 853 theorem names, got $count" >&2; exit 1; }
+test "$count" -eq 862 || { echo "Expected 862 theorem names, got $count" >&2; exit 1; }
 if [ -f SourceExamples.v ]; then
     echo 'Require SourceExamples.' >> Audit.v
     awk '$1 == "Example" {print "Print Assumptions SourceExamples." $2 "."}' SourceExamples.v >> Audit.v
     count=$(grep -c '^Print Assumptions ' Audit.v)
-    test "$count" -eq 970 || exit 1
+    test "$count" -eq 979 || exit 1
 fi
 coqc -q Audit.v > audit.log || { cat audit.log >&2; exit 1; }
 awk -v count="$count" '

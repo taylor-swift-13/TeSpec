@@ -53,7 +53,7 @@ exclusion only with coverage. The kernel checks each generated proposition.
 The link from printed QCP clauses to that proposition and the residual
 SMT judgments remain outside the kernel.
 
-[DomainImage.v](DomainImage.v) adds seven closed results. Let the entry
+[DomainImage.v](DomainImage.v) adds sixteen closed results. Let the entry
 and return projections cover the concrete relation. Universal inclusion
 in an external answer relation and functionality then lift to complete
 exits. Conversely, replay of one forbidden exit suffices to refute
@@ -61,6 +61,15 @@ inclusion. The adapter lemma states the extra realization condition
 needed to turn a collision into such an exit. The anchor lemma requires
 a legal intended output at *every* entry and invariance of the model
 under the observation. A finite set of examples cannot supply that premise.
+
+The independent model lemmas separate a contradicted law from a wrong
+answer. Only a law entailed by the task can witness a task error. The
+remaining lemmas cover fold invariants, interval selection, residues and
+unique factorization at a separator outside the field alphabet. Generated
+proofs compare functions defined by structural recursion, induction on
+fuel or direct conversion. Each saved claim quantifies over the projected
+inputs. Reading natural language and extracting the projection from QCP
+remain outside the kernel.
 
 [LoopImages.v](LoopImages.v) proves eight results about symbolic loop heads.
 Collect exits at every depth. If no further back edge is reachable, their
@@ -127,9 +136,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 853
+The [declaration audit](../scripts/check-decision-core.sh) checks 862
 closed results across twenty-five modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 970. See the [build instructions](../README.md#build-and-checks)
+also checks 117 source examples, bringing the total to 979. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

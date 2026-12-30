@@ -22,6 +22,8 @@
 
 ## 无需实现的检查
 
+[独立模型提取](intent/README.md)从题面恢复 36 个条件，8 个有答案公式。原来未决的 12 条中，11 条按相同条件通过，另一条手工条件被题面示例否决。
+
 [全域检查](domain/README.md)直接搜索实参、初态和错误返回值，并将独立的题意条件与返回值唯一性分开统计。
 
 [逐命题](observations/atoms.jsonl) · [生成的 Rocq 脚本](observations/proofs.jsonl) · [完整入口和答案查询](observations/queries.jsonl)

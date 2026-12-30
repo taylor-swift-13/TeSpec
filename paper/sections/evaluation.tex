@@ -2,10 +2,10 @@
 \label{sec:evaluation}
 
 \subsection{Can proposed outcomes distinguish the contracts?}
-We tested Table~\ref{tab:read} with cells at 4096 holding
-$-2^{31},-1,0,1,7,2^{31}-1$. Each proposal used the cell value
-and its successor (predecessor at the upper limit). All 72
-decisions agreed. Returns alone never separated $E_1,E_2$.
+For Table~\ref{tab:read} we placed a cell at address 4096.
+We tried $-1$, 0, 1, 7 and both signed 32-bit limits, proposing
+each value and its successor (predecessor at the upper limit).
+All 72 decisions agreed. Returns alone never separated $E_1,E_2$.
 
 We next tested 224 declarations from C verifier examples
 and 174 from the \qcp{} distribution, spanning 367 file/function
@@ -302,18 +302,28 @@ evaluation 348 and witness synthesis 355. Of seven exclusions,
 four use \texttt{\&\&} for \texttt{and}, one violates a sign constraint
 and two supply an extra terminal zero.
 
-On 59 tasks all 171 stated scalar answers were legal and
-unique under the task observation. Eleven inputs admit
-both 1 and 2 for true. We then removed the examples.
-Of 76 signed integer interfaces, 59 determine the integer at
-every logical entry, five admit different integers and
-twelve remain open. All five determine the Boolean.
-At the task observation, 57 of the original 59 tasks
-retain uniqueness throughout the domain.
-For 33 tasks we supplied answer laws from the statements.
-We proved both exact models, the collision count $n^2$ and
-addition, and 19 of 31 necessary conditions. All twelve
-open cases already determine an integer.
+All 171 stated answers on 59 tasks were legal and unique
+under the task observation, though eleven inputs allow both
+1 and 2 for true. Uniqueness extends to the whole domain
+on 57 of those tasks. Of 76 integer interfaces, 60 determine
+the integer, five determine only the Boolean and eleven
+remain open.
+
+The grammar recovered laws for 36 tasks. Each admitted
+a call and satisfied its law. Eight laws specify the answer
+on their model domains, including two recurrences, a prime
+factor maximum and an indexed sum. The other 28 give
+partial information. For collisions, for example, we inferred
+nonnegativity where the manual model gave $n^2$.
+
+Eleven of twelve open laws on deterministic contracts now
+have proofs. The twelfth claimed a sum was nonnegative.
+The task squares entries at multiples of three, cubes them
+at other multiples of four and retains the rest. Its example
+$[-1,-5,2,-1,-5]$ yields $1-5+2+1-125=-126$.
+The contract admits this answer and agrees with the
+indexed sum at every exit. The manual law was wrong.
+We found no new unique wrong answer.
 Six of 398 regression declarations again admitted wrong answers
 to the dictionary and well tasks, this time without supplied inputs.
 

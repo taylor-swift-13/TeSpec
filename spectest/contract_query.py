@@ -1084,6 +1084,28 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         raise JobError("binds must be a nonempty array of objects")
     from . import contract_refinement as domain
 
+    cache = {}
+    interpretations = {}
+    if any("statement" in r for r in rows):
+        from .contract_intent import from_statement
+
+        # Validate selectors before the export. Send only the signature to
+        # the statement parser and use the ordinary model route thereafter.
+        requests = list(rows)
+        for i, raw in enumerate(rows):
+            if "statement" not in raw:
+                continue
+            spec = raw.get("spec", job.get("spec"))
+            if spec is not None and not isinstance(spec, str):
+                raise JobError("spec must be a string")
+            if spec not in cache:
+                cache[spec] = _export(config, source, function, spec)
+            args = cache[spec]["contract"]["args"]
+            requests[i], interpretation = from_statement(raw, args)
+            interpretations[i] = (raw, interpretation)
+        job = job | {"binds": requests}
+        rows = requests
+
     has_domains = any(map(domain.applies, rows))
     has_anchors = any(r.get("check") == "unique_return" and "outcome" in r for r in rows)
     if has_domains:
@@ -1110,7 +1132,6 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         source, config.include_dirs, primary_source=text
     )
     imports = core._source_coq_imports(combined)
-    cache = {}
     entries = {}
     results = []
     start = time.monotonic()
@@ -1232,6 +1253,17 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
             job, base, output, source, text, config, imports, cache, results,
             budget, proof_limit,
         )
+    for i, (raw, interpretation) in interpretations.items():
+        row = results[i]
+        if interpretation["formula"]:
+            from .contract_intent import check_graph
+
+            check_graph(
+                row, interpretation["formula"], job["binds"][i],
+                cache[row["spec"]]["contract"], job, base, source, text,
+                imports, config, output, budget, proof_limit,
+            )
+        row.update(bind=raw, interpretation=interpretation)
     counts = Counter(r["status"] for r in results)
     summary = {k: counts[k] for k in ("PASS", "FAIL", "INVALID_INPUT", "UNKNOWN")}
     summary.update(total=len(results), duration_seconds=time.monotonic() - start)
