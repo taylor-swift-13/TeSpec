@@ -9,6 +9,7 @@ python3 -I -S ../tools/benchmark/return_study.py
 python3 -I -S ../tools/benchmark/domain_study.py
 python3 -I -S ../tools/benchmark/intent_study.py
 python3 -I -S ../tools/benchmark/finite_regression.py
+python3 -I -S ../tools/benchmark/guided_study.py
 python3 scripts/audit-measurements.py
 python3 scripts/audit-review.py
 python3 scripts/audit-cardinality.py

@@ -136,7 +136,9 @@ def pages(bench, groups, pairs, cases, upstream, auto):
     lines = [
         "# CN–QCP 配对基准",
         "",
-        "[最新配对实验](comparison/README.md)保留本页 45 组，另有 [147 题 FormalEval](formaleval/README.md)。[逐组对照](comparison/tasks.csv)列出配对范围和判定数。",
+        "[执行引导实例化复跑](formaleval/guided/README.md)给出本轮结果，以下链接保留原始实验。",
+        "",
+        "[配对实验](comparison/README.md)保留本页 45 组，另有 [147 题 FormalEval](formaleval/README.md)。[逐组对照](comparison/tasks.csv)列出配对范围和判定数。",
         "",
         (
             f"共 {len(groups)} 组、{len(pairs)} 个函数配对、{len(cases):,} 行配对输入。"

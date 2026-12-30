@@ -94,7 +94,7 @@ def collect_jobs(batch, engine, source, queries):
             yield {"task": task, "id": ident, "side": side, **record}
 
 
-def collect(batch, binary, source):
+def execution_records(batch, binary, source, mode, *, observations=False):
     from tools.benchmark.formaleval_results import collect_mode, negative, proposed
     from tools.benchmark.formaleval_sources import build_index
 
@@ -142,11 +142,33 @@ def collect(batch, binary, source):
         checked = {}
         for key, d in modes.items():
             expected = q["sha256"] if key == "original" else original["negative"]
-            cases = collect_mode(d, "modular", expected, engine, points, runtime)
-            report = d / "modular/out/report.json"
+            cases = collect_mode(d, mode, expected, engine, points, runtime)
+            report = d / mode / "out/report.json"
             if report.is_file():
                 for result in load(report)["results"]:
                     case = cases[result["id"]]
+                    if observations:
+                        case["complete"] = bool(
+                            (result.get("instance") or {}).get("complete")
+                        )
+                        match = result.get("entry_match", {})
+                        case["entry_match"] = match.get("status")
+                        trials = match.get("attempts", [])
+                        case["entry_attempts"] = []
+                        for attempt in trials:
+                            proof = attempt.get("proof") or {}
+                            receipt = {"reason": attempt.get("reason")}
+                            if proof.get("certificate") == "KERNEL_CHECKED":
+                                check(
+                                    hashlib.sha256(proof["proof_program"].encode()).hexdigest()
+                                    == proof["proof_program_sha256"],
+                                    k,
+                                )
+                                receipt.update({
+                                    field: proof[field] for field in
+                                    ("certificate", "goal_sha256", "proof_program_sha256")
+                                })
+                            case["entry_attempts"].append(receipt)
                     case["events"] = result.get("abstraction_events", [])
                     case["entry"] = result.get("precondition_result")
                     case["frontier"] = sum(
@@ -166,6 +188,11 @@ def collect(batch, binary, source):
                 }
             )
     check(runtime == {align["runtime_source_sha256"]}, "runtime")
+    return evidence, build, runtime
+
+
+def collect(batch, binary, source):
+    evidence, build, runtime = execution_records(batch, binary, source, "modular")
     proof = batch / "finite"
     check(sha(proof / SUPPORT.name) == sha(SUPPORT), "checked support changed")
     scripts = {}
@@ -184,7 +211,7 @@ def collect(batch, binary, source):
     meta.update(runtime_source_sha256=runtime.pop(), support_sha256=sha(SUPPORT))
     queries = read(proof / "queries.jsonl")
     return {
-        "public.jsonl": jsonl(collect_jobs(batch, engine, source, queries)),
+        "public.jsonl": jsonl(collect_jobs(batch, build["binary_sha256"], source, queries)),
         "engine.json": json.dumps(meta, indent=2) + "\n",
         "modular.jsonl": jsonl(evidence),
         "atoms.jsonl": jsonl(read(proof / "atoms.jsonl")),

@@ -13,7 +13,7 @@ from .auto_decide import (
     record_inconclusive,
 )
 from .auto_definitions import require
-from .core import JobError, _sha256, _write_resolved_binds
+from .core import JobError, _coq_required_modules, _sha256, _write_resolved_binds
 from .itp_schedule import admitted_instance
 from .layout import IDENTIFIER, generate_layout_source, target_layout_digest
 
@@ -216,6 +216,8 @@ Ltac constructor_view :=
     | H : _ /\ _ |- _ => destruct H
     end; first [contradiction | discriminate | reflexivity | lia]
   end.
+Ltac entry_fact := bound_pure.
+Ltac entry_resource := fail.
 Ltac match_entry m mem :=
   lazymatch goal with
   | |- @ex _ _ => eexists; match_entry m mem
@@ -239,13 +241,13 @@ Ltac match_entry m mem :=
   | |- naive_C_Rules.andp _ _ m => split; [match_entry m mem | match_entry m mem]
   | |- naive_C_Rules.orp _ _ m =>
       first [solve [left; match_entry m mem] | right; match_entry m mem]
-  | |- naive_C_Rules.coq_prop ?P m => change P; bound_pure
+  | |- naive_C_Rules.coq_prop ?P m => change P; entry_fact
   | |- ?p m =>
       let source := type of mem in
       lazymatch source with
       | ?cells m =>
       let H := fresh in assert (H : cells |-- p) by
-        (first [solve [constructor_view] |
+        (first [solve [entry_resource] | solve [constructor_view] |
          let q := eval cbv beta iota zeta delta
            -[Z.add Z.mul Z.sub Z.opp sizeof_front_end_type naive_C_Rules.sepcon
              naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p in
@@ -261,6 +263,88 @@ Ltac match_entry m mem :=
       end
   end.
 """
+
+_RESOURCES = r"""
+(* Expose scalar byte widths by conversion. Rewriting under a long
+   separating conjunction builds a large congruence proof for every cell. *)
+Local Transparent sizeof_front_end_type.
+Ltac resource_fact := first [solve [reflexivity]
+  | solve [lazymatch goal with
+           | |- forall i : Z, _ =>
+             intros; match goal with
+             | |- context [Z.rem ?a ?p] =>
+               let H := fresh in pose proof (Z.rem_bound_abs a p ltac:(lia)) as H; lia
+             | |- context [Z.modulo ?a ?p] =>
+               let H := fresh in pose proof (Z.mod_pos_bound a p ltac:(lia)) as H;
+               lia
+             end
+           end]
+  | solve [relation_closure] | solve [bound_pure]].
+(* Match two streams of cells with a common empty suffix. The only
+   resources removable without matching a cell must hold on emp. *)
+Lemma tespec_suffix : forall a b, a ** emp |-- b ** emp -> a |-- b.
+Proof. intros a b H; eapply derivable1_trans; [apply derivable1_sepcon_emp_r |eapply derivable1_trans; [exact H|apply derivable1_sepcon_emp_l]]. Qed.
+Lemma tespec_guard : forall a b c, emp |-- b -> a |-- c -> a |-- b ** c.
+Proof.
+  intros a b c Q H.
+  eapply derivable1_trans; [apply derivable1_sepcon_emp_r | ].
+  eapply derivable1_trans; [apply derivable1_sepcon_comm | ].
+  apply derivable1_sepcon_mono; assumption.
+Qed.
+Lemma tespec_l : forall a b c d, a ** (b ** c) |-- d -> (a ** b) ** c |-- d.
+Proof. intros. eapply derivable1_trans; [apply tespec_assoc|assumption]. Qed.
+Lemma tespec_r : forall a b c d, d |-- a ** (b ** c) -> d |-- (a ** b) ** c.
+Proof. intros. eapply derivable1_trans; [|apply derivable1_sepcon_assoc1]; assumption. Qed.
+Ltac empty_view m e :=
+  lazymatch goal with
+  | |- naive_C_Rules.andp _ _ m => split; [empty_view m e | empty_view m e]
+  | |- naive_C_Rules.coq_prop ?P m => change P; entry_fact
+  | _ => exact e
+  end.
+Lemma tespec_require : forall a b c (P : Prop), P -> a |-- b ** c -> a |-- (“P” && b) ** c.
+Proof. intros a b c P Q H; eapply derivable1_trans; [|apply derivable1_coq_prop_andp_sepcon_r]; intros m M; split; [exact Q|apply H; exact M]. Qed.
+Lemma tespec_exists : forall a c (T : Type) (k : T -> Assertion) (x : T),
+    a |-- k x ** c -> a |-- (@naive_C_Rules.exp T k) ** c.
+Proof.
+  intros a c T k x H. eapply derivable1_trans; [exact H|].
+  apply derivable1_sepcon_mono; [intros m E; exists x; exact E|reflexivity].
+Qed.
+(* A list of pointer values is a candidate for a hidden sequence.
+   Its length, addresses and all pointed-to resources remain obligations. *)
+Ltac stored_pointers stores :=
+  lazymatch stores with
+  | ?x ** ?rest =>
+    let head := stored_pointers x in let tail := stored_pointers rest in eval cbv [app] in (app head tail)
+  | naive_C_Rules.store_ptr _ ?p => constr:((p :: nil)%list)
+  | _ => constr:(@nil Z)
+  end.
+Ltac reduce_view :=
+    lazymatch goal with
+    | |- ?cells |-- ?p =>
+      let q := eval cbv beta iota zeta delta
+           -[naive_C_Rules.sepcon naive_C_Rules.emp naive_C_Rules.andp
+             naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p in
+      change (cells |-- q)
+    end.
+Ltac consume_cells :=
+  lazymatch goal with
+  | |- (_ ** _) ** _ |-- _ => apply tespec_l; consume_cells
+  | |- _ |-- (_ ** _) ** _ => apply tespec_r; consume_cells
+  | |- ?cells |-- (@naive_C_Rules.exp (list Z) ?k) ** _ =>
+      let xs := stored_pointers cells in apply tespec_exists with (x:=xs); reduce_view; consume_cells
+  | |- _ |-- (naive_C_Rules.andp (naive_C_Rules.coq_prop _) _) ** _ => apply tespec_require; [entry_fact | consume_cells]
+  | |- _ |-- (naive_C_Rules.andp _ _) ** _ => apply tespec_guard; [let m := fresh in let e := fresh in intros m e; empty_view m e | consume_cells]
+  | |- _ |-- emp ** _ => apply tespec_guard; [reflexivity | consume_cells]
+  | |- ?x ** _ |-- ?x ** _ => apply derivable1_sepcon_mono; [reflexivity | consume_cells]
+  | _ => first [reflexivity | apply derivable1_sepcon_emp_l]
+  end.
+Ltac entry_resource ::=
+  lazymatch goal with
+  | |- _ |-- ?q => is_ground q;
+      timeout 4 (reduce_view; apply tespec_suffix; consume_cells)
+  end.
+"""
+
 
 _ENTRY = r"""
 Lemma checked_0 : FACTS forall state, THE_HEAP state ->
@@ -284,9 +368,9 @@ def _matcher(values=()):
 
 
 def bound_post_program(
-    roots, final, bindings, sizes, *, imported="", returned=None, check_return=True
+    roots, final, bindings, sizes, *, imported="", returned=None, check_return=True, guided=False
 ):
-    """Use the actual final heap to propose witnesses for the unmodified VC."""
+    """Recover witnesses from the original VC or propose terms from concrete cells."""
     from .auto_post_views import size_checks, witness_tactic
 
     facts = "".join(f"pose proof {identity}. " for identity, _, _ in sizes.values())
@@ -313,12 +397,21 @@ Ltac bound_post :=
     tactics += SYMBOLIC + imported
     from .auto_decide import proof_search
 
-    proof = proof_search(structural=True, imported=imported, observed=check_return, symbolic=True)
+    support = ""
+    if guided:
+        from .auto_exit import SUPPORT, exit_tactics
+
+        support = SUPPORT
+        tactics += _RESOURCES.replace("STORES", _store_symbols())
+        tactics += exit_tactics(_store_symbols())
+    proof = proof_search(
+        structural=True, imported=imported, observed=check_return, symbolic=True, guided=guided
+    )
     lemmas = [
         f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{proof}. Qed.\n"
         for i, root in enumerate(roots)
     ]
-    return _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
+    return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
 
 
 def _global_fields(case, memory):
@@ -354,10 +447,25 @@ def _global_fields(case, memory):
     return result
 
 
-def _program(roots, memory, sizes, *, addresses=None):
+def _finite_data(value):
+    """Only structural values can bound an eager unfold. Rocq terms can
+    denote functions even when the term itself contains no free variable.
+    """
+    if isinstance(value, list):
+        return all(_finite_data(x) for x in value)
+    if isinstance(value, dict):
+        return set(value) == {"ctor", "args"} and _finite_data(value["args"])
+    return type(value) in (int, bool)
+
+
+def _program(roots, memory, sizes, *, addresses=None, finite=True):
     (root,) = roots
     cells = []
-    for address, (ctype, value) in sorted(memory.cells.items()):
+    # A table of addresses usually precedes the resources reached through
+    # those addresses. This orders proof search only, never the C memory.
+    for address, (ctype, value) in sorted(
+        memory.cells.items(), key=lambda slot: (finite and slot[1][0] != "void*", slot[0])
+    ):
         store = "store_" + _STORES[ctype]
         require(
             type(address) is int and (value is None or type(value) is int),
@@ -393,7 +501,16 @@ def _program(roots, memory, sizes, *, addresses=None):
         for _, (ty, value) in sorted(memory.cells.items())
         if ty == "int" and value is not None
     ]
-    return _audited_program(_TACTICS + _matcher(values), [lemma], 1)
+    tactics = _TACTICS + _matcher(values)
+    if not finite:
+        return _audited_program(tactics, [lemma], 1)
+    tactics += _RESOURCES.replace("STORES", _store_symbols())
+    # Extend only the entry checker. Return matching can still have unfilled
+    # witnesses, which must not be committed by the closed entry solver.
+    tactics += "\nLtac entry_fact ::= resource_fact.\n"
+    return "\nRequire Import GroundIntervals GroundRelations.\n" + _audited_program(
+        tactics, [lemma], 1
+    )
 
 
 def has_logic_inputs(case):
@@ -497,12 +614,20 @@ def _check(case, memory, deadline):
     record = {"check_mode": "exact", "layout": layout, "vc": {"proof_roots": [root]}}
     addresses = _global_fields(case, memory)
     terms = _closed_terms(case)
+    finite = all(_finite_data(value) for value in case.get("bindings", {}).values())
     proof = check_original_decision(
         case,
         record,
         deadline,
-        lambda roots: terms + _program(roots, memory, sizes, addresses=addresses),
+        lambda roots: terms + _program(roots, memory, sizes, addresses=addresses, finite=finite),
     )
+    if scope := case.get("entry_scope"):
+        resolved = proof["compiler"].get("resolved_symbols", {})
+        require(
+            all(resolved.get(name) == [order[-1]] for name, order in scope.items()),
+            "ambiguous_predicate_reference",
+        )
+        proof["entry_scope"] = scope
     return {
         "proof": proof,
         "layout_premises": sizes,
@@ -526,6 +651,15 @@ def _validate_run(original, result, memory):
     for key in ("target_layout", "arguments", "bindings", "type_bindings", "spec"):
         require(original[key] == result[key], "changed_entry_context")
     require(original.get("externals") == result.get("externals"), "changed_entry_context")
+
+    if original.get("entry_scope"):
+        # Matching the dependency set alone does not preserve shadowing.
+        def imports(case):
+            vc = case["vc"]
+            raw = frozen_bytes(vc["files"]["goal"], vc["immutable_sha256"]["goal"])
+            return _coq_required_modules(raw.decode())
+
+        require(imports(original) == imports(result), "changed_entry_import_order")
 
     def inventory(case, group):
         return {
@@ -555,6 +689,9 @@ def _admit(original, pending, timeout_ms):
     execute, folder, initial, alternatives = pending
     deadline = time.monotonic() + timeout_ms / 1000
     attempts = []
+    # Scoped resolution is evidence for this fixed input and its original VC.
+    if original.get("entry_scope"):
+        alternatives = []
     for index, candidate in enumerate([initial, *alternatives]):
         _, _, memory = candidate
         if memory is None or memory.skipped or time.monotonic() >= deadline:
@@ -603,7 +740,7 @@ def _admit(original, pending, timeout_ms):
     # A missing heap witness does not refute Require. For a fully fixed
     # input, only a proof of the negated original entry can reject it.
     remaining = int((deadline - time.monotonic()) * 1000)
-    if remaining > 0 and original.get("generated_inputs") == []:
+    if remaining > 0 and original.get("generated_inputs") == [] and not original.get("entry_scope"):
         from .auto_entry_decide import decide_entry
 
         entry, = original["preconditions"]

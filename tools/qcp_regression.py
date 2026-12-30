@@ -345,6 +345,9 @@ def main():
     parser.add_argument("--execution", choices=("inline", "modular"), default="inline")
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument(
+        "--schedule-from", type=Path, help="Start longer tasks first using a prior output directory"
+    )
+    parser.add_argument(
         "--min-timeout-seconds",
         type=int,
         help="Raise the native time limit for a replay without modifying its inputs",
@@ -417,6 +420,12 @@ def main():
     scheduled = sorted(
         tasks, key=lambda pair: pair[1]["qcp"].get("timeout_seconds", 0), reverse=True
     )
+    if args.schedule_from:
+        seconds = {
+            f.parent.name: json.loads(f.read_bytes())["summary"]["duration_seconds"]
+            for f in args.schedule_from.glob("runs/*/report.json")
+        }
+        scheduled.sort(key=lambda pair: -seconds.get(str(pair[0]["id"]), 0))
     with ProcessPoolExecutor(args.jobs) as pool:
         by_id = {
             r["id"]: r

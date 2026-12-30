@@ -203,6 +203,16 @@ def run(a, rows=None):
             records[todo[f]] = f.result()
         print("Declarations", Counter(r["entry"] for r in records.values()), flush=True)
         todo = {}
+        # Use elapsed times only to schedule the queue. The plan, budgets
+        # and output order never depend on earlier execution results.
+        prior = getattr(a, "schedule_from", None)
+        if prior:
+            seconds = Counter()
+            for report in prior.glob("*/*/out/report.json"):
+                if report.parents[1].name in a.modes:
+                    summary = json.loads(report.read_bytes()).get("summary", {})
+                    seconds[report.parents[2].name] += summary.get("duration_seconds", 0)
+            tasks.sort(key=lambda task: -seconds[task[2]["task"]])
         for task in tasks:
             k = task[2]["task"]
             for mode in a.modes:
@@ -235,6 +245,9 @@ if __name__ == "__main__":
         nargs="+",
         choices=("entry", "inline", "modular"),
         default=["entry", "inline", "modular"],
+    )
+    parser.add_argument(
+        "--schedule-from", type=Path, help="Start longer tasks first using a prior output directory"
     )
     parser.add_argument("--resume", action="store_true")
     run(parser.parse_args())

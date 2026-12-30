@@ -1,0 +1,328 @@
+"""Recover witnesses from the symbolic stores of a return obligation.
+
+A completed path can retain symbolic allocation bases and unknown contents.
+Read its *left* assertion directly, so neither a concrete host address nor a
+guess from the input heap is needed. The resulting terms instantiate the
+original right assertion. Only the audited proof of that entailment counts.
+"""
+
+from string import Template
+
+from .qcp_import import ARRAYS
+
+
+SUPPORT = "Require Import GroundIntervals GroundRelations OutputWitnesses.\n"
+
+
+def exit_tactics(stores):
+    """Instantiate the same array laws for every scalar memory sort in QCP."""
+    return _EXIT.substitute(
+        stores=stores,
+        arrays="\n".join(
+            f"      | {name}.{kind} =>\n"
+            f"          lazymatch type of sizeof_{name.removesuffix('Array').lower()} with _ = ?stride =>\n"
+            f"            exit_slots heap naive_C_Rules.store_{name.removesuffix('Array').lower()}"
+            " base lo stride (@nil Z) finish end"
+            for name in ARRAYS
+            for kind in ("full", "seg")
+        ),
+        written="\n".join(
+            f"  | |- context [{a}.full ?p ?n (replace_Znth _ _ _)] =>\n"
+            f"      prop_apply ({a}.full_Zlength p n); Intros"
+            for a in ARRAYS
+        ),
+    )
+
+
+_EXIT = Template(r"""
+(* Both symbolic displacements and absolute addresses denote slots.
+   The order of conjuncts need not be the order of addresses. Look up
+   consecutive indices relative to a common base, stopping at the first gap.
+   A short or ill-typed prefix still has to pass the spatial check. *)
+Ltac exit_slots heap cell base ix stride xs finish :=
+  let next v :=
+      let i := eval vm_compute in (ix + 1)%Z in
+      exit_slots heap cell base i stride (v :: xs) finish in
+  first [
+    match heap with
+    | context [cell (base + ?i * sizeof_front_end_type _)%Z ?v] =>
+      is_ground i; let k := eval vm_compute in i in constr_eq ix k;
+      next v
+    | context [cell (base + ?off)%Z ?v] =>
+      is_ground off; let k := eval vm_compute in off in
+      let want := eval vm_compute in (ix * stride)%Z in constr_eq want k;
+      next v
+    | context [cell base ?v] => constr_eq ix 0%Z; next v
+    | context [cell ?a ?v] =>
+      is_ground base; is_ground a;
+      let expected := eval vm_compute in (base + ix * stride)%Z in
+      let addr := eval vm_compute in a in constr_eq expected addr; next v
+    end
+  | let values := eval cbv [rev app] in (rev xs) in finish values ].
+
+Ltac exit_list heap array base lo xs :=
+  let finish values :=
+    lazymatch xs with
+    | @app _ ?payload ?tail =>
+      is_evar payload; is_ground tail;
+      let prefix := eval vm_compute in
+        (firstn (length values - length tail)%nat values) in
+      unify payload prefix
+    (* Unification can bind several scalars in a constructor pattern. *)
+    | _ => has_evar xs; unify xs values
+    end in
+  first [match heap with
+         | context [?arr base ?size ?values] =>
+            let t := type of values in constr_eq t (list Z);
+            constr_eq lo 0%Z; finish values
+         | context [?arr base lo ?size ?values] =>
+            let t := type of values in constr_eq t (list Z); finish values
+         end
+        | lazymatch array with
+$arrays
+          end].
+
+(* Instantiate fields and pure equalities before reading dependent regions.
+   Check the result sort to avoid interpreting the arguments of a user
+   relation as a spatial assertion. *)
+Ltac exit_binding :=
+  match goal with |- ?heap |-- ?rhs =>
+    match rhs with
+    | context [?cell ?addr ?value] =>
+       is_evar value;
+       let t := type of value in constr_eq t Z;
+       match heap with context [cell addr ?v] => unify value v end
+    | context [@eq Z ?w ?v] =>
+       is_evar w; tryif has_evar v then fail else unify w v
+    | context [?array ?base ?size ?xs] =>
+       has_evar xs; let t := type of xs in constr_eq t (list Z);
+       let h := type of heap in let q := type of (array base size xs) in unify h q;
+       let b := type of base in constr_eq b Z;
+       lazymatch array with
+       | ?seg ?ptr =>
+          tryif has_evar ptr then fail else
+          is_ground base; let lo := eval vm_compute in base in exit_list heap seg ptr lo xs
+       | _ => tryif has_evar base then fail else exit_list heap array base 0%Z xs
+       end
+    end
+  end.
+
+(* One associativity and one commutativity step per removed head.
+   This also handles regions emitted in descending address order. *)
+Lemma exit_rotate : forall a b c d,
+   b ** (a ** c) |-- d -> (a ** b) ** c |-- d.
+Proof.
+  intros a b c d H; eapply derivable1_trans.
+  - apply derivable1_sepcon_mono; [apply derivable1_sepcon_comm | reflexivity].
+  - apply tespec_l; exact H.
+Qed.
+Ltac exit_descending :=
+  repeat apply tespec_l;
+  eapply derivable1_trans; [apply derivable1_sepcon_comm | ];
+  (* A descending prefix can precede an intact ascending frame. Stop
+     moving cells once the head of that frame matches the target. *)
+  first [solve [repeat apply exit_rotate; apply tespec_suffix; consume_cells]
+        | let rec head q := lazymatch q with
+            | ?a ** _ => head a
+            | _ => constr:(q)
+            end in
+          repeat (lazymatch goal with
+          | |- (?x ** _) ** _ |-- ?rhs =>
+             let y := head rhs in tryif constr_eq x y then fail else apply exit_rotate
+          end);
+          apply tespec_suffix; consume_cells].
+
+(* First expose the index arithmetic. The next reduction uses the
+   simplified indices to unfold ranges while preserving symbolic bases. *)
+Ltac exit_reduce :=
+  cbv beta iota zeta delta
+    -[Z.add naive_C_Rules.derivable1 naive_C_Rules.sepcon naive_C_Rules.emp
+      naive_C_Rules.andp naive_C_Rules.exp naive_C_Rules.coq_prop $stores];
+  cbn [Z.add Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ Pos.pred_double].
+Ltac exit_cells :=
+  exit_reduce; exit_reduce;
+  try rewrite !Z.add_0_r;
+  first [reflexivity | solve [apply tespec_suffix; consume_cells]
+        | solve [exit_descending] | solve [entailer!; forget_contents]].
+
+Ltac exit_relation :=
+  first [ground_leaf
+        | lazymatch goal with
+          | |- _ /\ _ => split; exit_relation
+          | |- exists i : nat, ?a = (?b + Z.of_nat i)%Z /\ _ =>
+            let ix := eval vm_compute in (Z.to_nat (a - b)) in exists ix; exit_relation
+          | |- forall j : nat, (j < ?k)%nat -> _ =>
+             refine (proj1 (check_nat_exact k _) _); cbn [check_nat]; exit_relation
+          | |- forall i : Z, _ <-> _ => intros; split; cbn [Z.min Z.max In]; intros; lia
+          | _ => first [solve [prove_observation | finite_closure | observed_fact] |
+                        solve [vm_compute; intuition (try discriminate; try lia)] |
+                        solve [constructor] | progress hnf; exit_relation]
+          end].
+
+(* Expose natural upper bounds that are packaged with a positive lower
+   bound. The zero branch still needs a proof if the guard admits it. *)
+Lemma exit_bounded_guard (n : nat) (P : nat -> Prop) :
+  check_nat n (fun i => i <> O -> P i) -> forall i, (0 < i < n)%nat -> P i.
+Proof. rewrite check_nat_exact; intros f i [a b]; apply f; lia. Qed.
+(* Decide nested existential products by computation. Every interval
+   needs its own coverage proof. The decision procedure on the body is
+   built under a universally quantified index, once per binder. *)
+Lemma exit_sound_answer P (d : {P}+{~P}) : (if d then true else false) = true -> P.
+Proof. destruct d; [auto|discriminate]. Qed.
+
+Fixpoint exit_search_index (P : Z -> Prop) (d : forall x, {P x}+{~P x})
+  (lo : Z) (n : nat) :
+  {exists x, lo <= x < lo + Z.of_nat n /\ P x} +
+  {~ exists x, lo <= x < lo + Z.of_nat n /\ P x}.
+Proof.
+  destruct n as [|n].
+  - right; intros [x [T _]]; lia.
+  - destruct (d lo).
+    + left; exists lo; split; [lia|assumption].
+    + destruct (exit_search_index P d (lo+1) n) as [W|N].
+      * left; destruct W as [x [B V]]; exists x; split; [lia|exact V].
+      * right; intros [x [B V]]. destruct (Z.eq_dec x lo) as [->|]; [contradiction|].
+        apply N; exists x; split; [lia|exact V].
+Defined.
+Definition exit_bounded_ex (P : Z -> Prop) (lo hi : Z)
+  (cover : forall x, P x -> lo <= x < hi)
+  (d : forall x, {P x}+{~P x}) : {exists x, P x}+{~exists x, P x}.
+Proof.
+  destruct (exit_search_index P d lo (Z.to_nat (hi-lo))) as [W|N].
+  - left. destruct W as [x [_ K]]; now exists x.
+  - right. intros [x K]. apply N; exists x; pose proof (cover x K); split; [lia|exact K].
+Defined.
+Ltac exit_cover :=
+  let x := fresh "i" in intro x; intros;
+  repeat match goal with
+    | H : _ /\ _ |- _ => destruct H
+    | H : exists _, _ |- _ => destruct H
+    end;
+  match goal with L : ?lo <= x, U : x < ?hi |- _ =>
+     is_ground lo; is_ground hi; small_width lo hi; split; [exact L | exact U]
+  end.
+Ltac exit_decide_bounded :=
+  first [apply Bool.bool_dec | solve [decide_guard]
+    | apply decide_and; exit_decide_bounded | apply decide_arrow; exit_decide_bounded
+    | eapply exit_bounded_ex; [exit_cover | intro; exit_decide_bounded]
+    | progress unfold iff; exit_decide_bounded
+    | unfold not; apply decide_arrow; [exit_decide_bounded|right; tauto]].
+Ltac exit_reflect_bounded :=
+  lazymatch goal with |- ?P =>
+    lazymatch P with context [@ex Z _] => idtac end;
+    let d := constr:(ltac:(exit_decide_bounded) : {P}+{~P}) in
+    apply (exit_sound_answer P d); vm_compute; reflexivity
+  end.
+
+(* Expensive search remains restricted to closed, residual propositions.
+   Descend into dependent intervals only after proving the outer cover. *)
+Ltac exit_finite fuel :=
+  lazymatch fuel with
+  | S ?k =>
+    first [ground_leaf | solve [exit_reflect_bounded] | solve [intros; apply Zlength_nonneg]
+      | lazymatch goal with
+        | |- forall i : nat, (0 < i < ?n)%nat -> @?P i =>
+          let limit := eval vm_compute in n in
+          let ok := eval vm_compute in (Nat.leb limit 128) in constr_eq ok true;
+          refine (exit_bounded_guard limit P _); cbn [check_nat]; repeat split; vm_compute; intuition lia
+        | |- forall i : Z, ?lo <= i < ?hi -> _ =>
+          small_width lo hi; refine (proj1 (interval_points lo hi _) _);
+          expose_points lo hi; exit_finite k
+        | |- forall i : Z, ?lo <= i <= ?hi -> _ =>
+          small_width lo (hi+1); refine (proj1 (interval_points_closed lo hi _) _);
+          expose_points lo (hi+1); exit_finite k
+        | |- exists i : Z, ?lo <= i <= ?hi /\ _ =>
+          small_width lo (hi+1); try_numbers lo hi ltac:(fun i => exists i; exit_finite k)
+        | |- _ /\ _ => first [solve [observed_arithmetic] | split; exit_finite k]
+        | _ => progress hnf; exit_finite k
+        end
+      | solve [relation_closure]
+      | solve [constructor; exit_finite k]]
+  end.
+
+(* For a guarded natural, the general arithmetic search can enumerate the
+   same range repeatedly. Try it briefly before using the explicit cover.
+   Retain the original unrestricted tactic if the cover cannot be used. *)
+Ltac exit_fact P :=
+  first [is_ground P;
+         let q := eval hnf in P in
+         lazymatch q with
+         | context [forall i : nat, (0 < i < _)%nat -> _] =>
+            first [solve [timeout 1 exit_relation] | solve [timeout 3 (exit_finite 48%nat)]]
+         end
+        | solve [exit_relation]
+        | is_ground P; solve [timeout 3 (exit_finite 48%nat)]].
+
+(* Keep all witnesses fixed across every conjunct on the same heap. *)
+Ltac exit_check m h :=
+  lazymatch goal with
+  | |- naive_C_Rules.andp _ _ m => split; exit_check m h
+  | |- naive_C_Rules.coq_prop ?P m =>
+    change P; first [assumption | reflexivity | clear; exit_fact P]
+  | |- ?q m =>
+      let H := fresh in let T := type of h in
+      lazymatch T with ?p m =>
+        assert (H : p |-- q) by (clear; exit_cells); exact (H m h)
+      end
+  end.
+
+Ltac exit_ranges :=
+  lazymatch goal with |- ?heap |-- ?rhs =>
+    tryif has_evar rhs then
+      match rhs with
+      | context [(?lo <= ?x)%Z] =>
+         is_evar x; is_ground lo;
+         match rhs with
+         | context [(x < ?hi)%Z] =>
+            is_ground hi; small_width lo hi;
+            try_numbers lo (hi - 1)%Z ltac:(fun k => unify x k; exit_ranges)
+         end
+      end
+    else
+      let m := fresh in let h := fresh in intros m h; exit_check m h
+  end.
+
+Ltac exit_subst :=
+  repeat match goal with H : ?P |- _ =>
+    let q := eval hnf in P in
+    lazymatch q with
+    | ?x = _ => is_var x; change q in H; subst x
+    | _ = ?x => is_var x; change q in H; subst x
+    end
+  end.
+
+(* A write changes a value but preserves the array length. Derive the
+   original spine from the left heap, leaving every old element arbitrary. *)
+Ltac exit_overwrite :=
+  match goal with
+$written
+  end;
+  match goal with
+  | H : Zlength (replace_Znth _ _ _) = ?n |- _ =>
+     is_ground n; repeat rewrite Zlength_replace_Znth in H;
+     let k := eval vm_compute in (Z.to_nat n) in
+     lazymatch type of H with
+     | Zlength ?xs = _ =>
+       let rec expand ys i :=
+         lazymatch i with
+         | O => destruct ys; [|rewrite Zlength_correct in H; cbn [List.length] in H; lia]
+         | S ?j => let tail := fresh in destruct ys as [|? tail]; [discriminate H | expand tail j]
+         end in
+       is_var xs; expand xs k
+     end
+  end.
+
+Ltac guided_return :=
+  lazymatch goal with
+  | |- _ \/ _ => first [solve [right; guided_return] | left; guided_return]
+  | |- naive_C_Rules.derivable1 ?src (naive_C_Rules.orp ?a ?b) =>
+      let H := fresh in let m := fresh "state" in let h := fresh "held" in
+      first [assert (H : src |-- b) by guided_return; intros m h; right; exact (H m h)
+            |assert (H : src |-- a) by guided_return; intros m h; left; exact (H m h)]
+  | |- naive_C_Rules.derivable1 _ _ =>
+      normalize_context; exit_subst; try exit_overwrite;
+      repeat (apply naive_C_Rules.exp_exp_right; eexists);
+      repeat exit_binding; exit_ranges
+  | |- forall _, _ => intros; guided_return
+  end.
+""")

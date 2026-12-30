@@ -168,6 +168,26 @@ def _fixed_load_paths(source):
     )
 
 
+_GROUND_MODULES = ("GroundIntervals", "GroundRelations", "OutputWitnesses")
+
+
+def _ground_support(suffix):
+    """The prover may request a prefix of the closed ground decision library.
+
+    The files are proof dependencies, never candidates for resolving a missing
+    declaration dependency. Each module extends the preceding one.
+    """
+    imports = set(_coq_required_modules(suffix))
+    count = max((i for i, mod in enumerate(_GROUND_MODULES, 1) if mod in imports), default=0)
+    directory = Path(__file__).resolve().parents[1] / "runtime" / "tespec"
+    support = {}
+    for name in _GROUND_MODULES[:count]:
+        data = (directory / f"{name}.v").read_bytes()
+        _fixed_load_paths(data.decode())
+        support[name] = data
+    return support
+
+
 def _compile_original(
     manifest,
     receipt,
@@ -372,11 +392,52 @@ def _compile_original(
             require(check_runtime() == (prelude, runtime_sources), "runtime_dependency_changed")
             coq_objects.remember(key, wd, paths)
         if strict:
+            # Stage proof tools only after compiling the frozen dependencies.
+            # Preserve the original namespace and audit every resolved import.
+            support = _ground_support(suffix)
+            if support:
+                require(
+                    not support.keys() & trusted_modules
+                    and source_name[:-2] not in support
+                    and not support.keys() & set(_coq_required_modules(raw.decode())),
+                    "ambiguous_proof_dependency",
+                )
+                support_key = ("tespec.proofs", coq_objects.dependency_key(
+                    qcip, prelude, identity, support, {}, (),
+                ))
+                support_paths = [Path(f"{name}.vo") for name in support]
+                trusted_modules.update(support)
+                if not (coq_objects.enabled.get() and coq_objects.restore(support_key, wd)):
+                    for name, data in support.items():
+                        compile_source(f"{name}.v", data, dependency=True)
+                    if coq_objects.enabled.get():
+                        require(digest(Path(identity["path"])) == identity["sha256"],
+                                "qcp_compiler_changed")
+                        coq_objects.remember(support_key, wd, support_paths)
+                if cache:
+                    paths.extend(support_paths)
+                if compiler_evidence is not None:
+                    compiler_evidence["proof_dependencies"] = {
+                        mod: hashlib.sha256(data).hexdigest() for mod, data in support.items()
+                    }
             # Loading this object *after* the proof leaves the proof's imports and
             # scopes intact. Coq rejects any inconsistent, previously loaded version
             # of one of its core libraries, including in older generated goal headers.
             suffix += f"\nRequire {_RUNTIME_PRELUDE}.\n"
         log = compile_source(source_name, raw + suffix.encode())
+        if strict and compiler_evidence is not None and support:
+            # Inspect references inside the original VC only. A proof tactic
+            # using another module cannot resolve a name in the declaration.
+            refs = {}
+            for pos, module, name in re.findall(
+                r"(?m)^R(\d+):\d+ (\S+) <> (\S+) (?:def|prf|ind|constr)$",
+                (wd / source_name).with_suffix(".glob").read_text(),
+            ):
+                if int(pos) < len(raw) and module in trusted_modules:
+                    refs.setdefault(name, set()).add(module)
+            compiler_evidence["resolved_symbols"] = {
+                name: sorted(modules) for name, modules in refs.items()
+            }
         if dependency_output is not None:
             require(cache, "unchecked_dependency_output")
             for path in paths:

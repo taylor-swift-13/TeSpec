@@ -240,6 +240,30 @@ class NativeExecutionStrategyTests(unittest.TestCase):
         kind = "contract-use" if kind == "contract-sample" else kind
         self.assertTrue(any(event.get("kind") == kind for event in case["abstraction_events"]), case)
 
+    def test_late_entry_into_a_nested_loop_preserves_the_continuation(self):
+        # The first iteration skips the branch containing the inner loop.
+        # Its successor must still execute exactly once on the second visit.
+        for strategy in ("inline", "modular"):
+            for limit in (0, 1, 3):
+                for expected in (limit + 10, limit):
+                    source = f"""int sample(void)
+                        /*@ Require emp Ensure __return == {expected} && emp */
+                    {{
+                        int i, j, result = 0;
+                        for (i = 0; i < 2; i++)
+                            if (i == 1) {{
+                                for (j = 0; j < {limit}; j++) result++;
+                                result += 10;
+                            }}
+                        return result;
+                    }}"""
+                    with self.subTest(strategy=strategy, limit=limit, expected=expected):
+                        case, _ = self.run_source(source, strategy, "all-boundaries")
+                        self.assertTrue(case["execution_completed"])
+                        self.assertEqual(case["status"], "FAIL" if expected == limit else "PASS")
+                        if strategy == "inline":
+                            self.assertEqual(case["instance"]["return_value"], limit + 10)
+
     def test_compact_boolean_product_still_checks_each_input(self):
         names = [f"flag{i}" for i in range(7)]
         declarations = ", ".join("int " + k for k in names)

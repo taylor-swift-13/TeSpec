@@ -1844,6 +1844,25 @@ def _runtime_coq_module(module: str, qcip_root: Path) -> Path | None:
     return None
 
 
+def _runtime_short_import(name: str, qcip_root: Path) -> str | None:
+    """Pin a unique compiled library visible by its short name under -R.
+
+    Keep the Require command unchanged. The compiler can still select a Coq
+    library of the same name, and the .glob audit checks what it actually used.
+    """
+    if "." in name:
+        return None
+    args = _runtime_load_paths(qcip_root / "SeparationLogic")
+    candidates = []
+    for index in range(0, len(args), 3):
+        flag, physical, logical = args[index:index + 3]
+        if flag == "-R" and (Path(physical) / f"{name}.vo").is_file():
+            candidates.append(f"{logical}.{name}")
+    if len(candidates) == 1 and _runtime_coq_module(candidates[0], qcip_root):
+        return candidates[0]
+    return None
+
+
 def _runtime_sibling(module: str, imported: str, qcip_root: Path) -> str | None:
     """Rocq -R roots permit unqualified imports of a sibling library."""
     if "." in imported or "." not in module:
@@ -1957,6 +1976,10 @@ def _stage_source_coq_dependencies(
                 if physical is None and original_source.parent.name == "examples":
                     physical = _example_coq_source(relative, qcip_root)
         if physical is None:
+            if runtime_dependencies is not None:
+                short = _runtime_short_import(module, qcip_root)
+                if short:
+                    stage(short)
             return
         visiting.add(module)
         coq_source = physical.read_text(encoding="utf-8", errors="replace")

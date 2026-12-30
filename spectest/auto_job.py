@@ -6,9 +6,10 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import auto_route
+from . import auto_route, core
 from .auto_bound_entry import admit_entries, check_logic_inputs, has_logic_inputs
 from .auto_boundaries import audit_boundaries
+from .auto_definitions import frozen_bytes
 from .coq_objects import entry_dependency_cache
 from .core import JobError, _coq_required_modules, _run_job
 from .itp_schedule import admitted_instance
@@ -103,6 +104,41 @@ def _same_execution(original, staged):
     )
 
 
+def _entry_scope(case, audit):
+    """Recognize explicit shadowing in a fixed, unmodified QCP input.
+
+    Two owners in one Require command or a re-export have no unambiguous
+    precedence here. Separate explicit imports give a proposed ordering.
+    The actual reference still has to be confirmed by the compiled VC.
+    """
+    if case.get("generated_inputs") != [] or not case.get("memory_search", {}).get("fixed"):
+        return {}
+    source = frozen_bytes(case["generated_source"], case["generated_source_sha256"]).decode()
+    groups = [
+        core._source_coq_imports(comment[0])
+        for comment in core.qcp_annotations(source, include_line=True)
+    ]
+    pins = {(d["module"], d["sha256"]) for d in case["vc"]["coq_dependencies"]}
+    scope = {}
+    for issue in audit["issues"]:
+        name = issue["name"]
+        paths = audit["predicates"][name]
+        owners = {
+            rec["module"] for rec in audit["modules"].values()
+            if rec["source"] in paths and (rec["module"], rec["sha256"]) in pins
+        }
+        order = [group for group in groups if owners.intersection(group)]
+        if (
+            len(owners) != len(paths)
+            or any(len(group) != 1 for group in order)
+            or len(order) != len(owners)
+            or {g[0] for g in order} != owners
+        ):
+            return {}
+        scope[name] = [group[0] for group in order]
+    return scope
+
+
 def _resolve_predicates(job, output, native, pending, layout):
     """Resolve missing imports for pending entries and concrete residual VCs."""
     if layout["status"] != "not_required":
@@ -128,6 +164,18 @@ def _resolve_predicates(job, output, native, pending, layout):
         audit = audit_job(job, case_ids=selected)
         layout["predicate_imports"] = audit
         if not audit["eligible"]:
+            if (
+                audit["issues"]
+                and not audit["aliases"]
+                and all(x["reason"] == "ambiguous_predicate" for x in audit["issues"])
+            ):
+                scoped, results = {}, []
+                for case in native["results"]:
+                    if case["id"] in pending and (scope := _entry_scope(case, audit)):
+                        case = dict(case, entry_scope=scope)
+                        scoped[case["id"]] = pending[case["id"]]
+                    results.append(case)
+                return dict(native, results=results), scoped
             if any(
                 x["reason"]
                 in {

@@ -7,13 +7,14 @@ for both the paper and the standalone PDF.
 
 ## Claims and measurements
 
-The [finite exploration study](../benchmark/formaleval/finite/README.md)
-compares both modular rows of Table IV on identical calls and contradictory
-postconditions. It also separates the checked declaration proofs from
-the public job interface with its per-declaration time limit. The paired
-CN examples, Fulminate runs and inline row retain their original builds.
-Run `python3 -I -S tools/benchmark/finite_study.py` to rebuild the
-counts from the archived per-input evidence. The [fixed-input rerun](../regression/qcp-398/finite/README.md) records the original retry roster separately from serial checks of every changed result.
+The [execution study](../benchmark/formaleval/guided/README.md) reports
+paired calls with both execution policies and the two Fulminate configurations
+in Table IV. It includes the fresh build identities, input hashes and
+[fixed-input regression](../regression/qcp-398/guided/README.md).
+Run `python3 -I -S tools/benchmark/guided_study.py` for the offline audit.
+The [earlier finite exploration study](../benchmark/formaleval/finite/README.md)
+supplies the baseline for classifying blocked inputs. The 45 groups of CN
+examples retain their original measurements.
 
 The [expectation study](../regression/qcp-398/expectations/README.md)
 tests models, source examples and interface relationships without C
@@ -172,8 +173,8 @@ bash paper/build.sh
 ```
 
 The first command checks the current counts, table cells, shared entries, and
-witness differences. The second uses Coq 8.20 to build twenty-five modules,
-run the examples and check 862 closed results. Passing a declaration
+witness differences. The second uses Coq 8.20 to build twenty-six modules,
+run the examples and check 875 closed results. Passing a declaration
 batch directory as its argument also checks 78 guard equivalences
 and 39 instances of the scalar theorem generated from both source and
 exported syntax. Use `bash paper/scripts/check-float-domain.sh /path/to/qcip`
@@ -185,7 +186,7 @@ checks source digests and recompiles the providers in a temporary copy.
 Of 25 referenced laws, 17 are closed. The other eight import integer
 trichotomy through a module parameter. Its type has a separate closed
 proof. One deletion lemma also uses classical excluded middle. These
-external laws are counted separately from the 979 closed project results.
+external laws are counted separately from the 992 closed project results.
 Run `bash paper/scripts/check-slice-review.sh /path/to/qcip` to check
 eight additional closed results about the two substring examples.
 The scripts run `coqchk` and check the output of `Print Assumptions`. See the [replay instructions](../regression/qcp-398/README.md) for checking generated SMT files.

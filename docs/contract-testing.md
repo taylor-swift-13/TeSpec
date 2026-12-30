@@ -30,6 +30,16 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 
 第一项找不到两个不同的返回值，符合预期。第二项给出同一入口下的两种终态，说明调用者不能依靠这条规约推断原值仍在。把函数换成同文件的 `read`，第二项就会失败。函数体即使存在也不会执行。文件必须能被 QCP 前端解析，指针是布局模型中的数值，整个过程不访问相应的主机地址。
 
+## 用一次执行实例化规约
+
+[execution.json](../examples/contracts/execution.json) 给出 `read` 的一次观测。指针 `p` 指向地址 4096，单元在调用前后都保存 7，函数返回 7。`check: "execution"` 固定所有可见参数、两份完整的自有内存和返回值。Auto 从初始内存反推 `v = 7`，再用它核对返回值和终态。把终态单元改成 8 会得到 `FAIL`，删除初始单元会得到 `INVALID_INPUT`。
+
+如果多个 `With` 绑定都符合入口，**每个绑定都必须接受同一次观测**。例如 `0 ≤ v ≤ 1` 且 `Ensure __return == v`，观测到 0 后，普通 `outcome` 查询可用 `v = 0` 证明存在性，执行检查会报告拒绝这次返回的 `v = 1`。每个绑定可独立选择 `Ensure` 内的存在量词见证。`relation` 记录的是“存在拒绝这次观测的绑定”这个反例查询，`status` 才是执行检查结论。
+
+可调用 `spectest.instance.execution_bind(result)` 从同一函数的一条完整 inline 报告提取 bind。它丢弃运行时选择的逻辑绑定，拒绝截断、多返回和只有入口的 modular 记录。复查时沿用源文件、规约和布局。两个 `memory` 都要显式给出，空列表表示空堆，`void` 返回值写 `null`。不允许附带 `values`、`types` 或外部函数效果。现阶段支持 32 位布局下的整数和指针观测。全局地址、浮点数或未覆盖的逻辑分支可能导致 `UNKNOWN`。复查本身不运行函数，报告中的 `execution` 为 `NOT_RUN`。安全性和中间断言由原执行报告单独记录。
+
+涉及导入的数学定义时，整数返回的复查可以进一步用 Rocq 求值。若有未绑定的 `With`，先从每个入口分支删去纯条件，在可穷尽的空间约束上反推整数或整数列表，再搜索不同的绑定。只有第二次搜索不可满足时才用该值实例化原始条件。这个步骤要求所有合法入口分支都被覆盖。`readback` 记录恢复出的值，`readback.smt2` 和 `alternate_binding.smt2` 分别记录候选和唯一性查询。若去掉纯条件后信息不够，仍保留最初的未知结果。
+
 ## 选择要问的问题
 
 | 每个 bind 的内容 | Auto 回答的问题 |
@@ -46,12 +56,13 @@ python3 -m spectest check examples/contracts/vary.json --output-dir .spectest/va
 | `{"check":"refines","model":"result == arg.x"}` | 所有合法出口是否都满足独立给出的返回关系 |
 | `{"check":"unique_return","outcome":{"return":7}}` | 固定完整入口后，7 是否合法且为唯一返回值 |
 | `{"check":"function"}` | 同时检查 total 与 unique，确认是否恰好一个完整出口 |
+| `{"check":"execution", ...}` | 固定一次完整观测，所有允许该入口的逻辑绑定是否都接受它 |
 | `{"check":"realizable"}` | 同一可见初态下，是否有一个所有逻辑绑定都接受的出口 |
 | `{"law":{"entry":true,"when":"arg.x == 3"}}` | 至少有一个符合指定条件的合法入口吗 |
 | `{"law":{"all":"result == arg.x"}}` | 所有选中入口的每个合法出口都满足要求吗 |
 | `{"law":{"some":"result == arg.x"}}` | 每个选中入口是否都至少有一个满足要求的出口 |
 
-除 `refines` 和两种 `unique_return` 外，查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
+除 `execution`、`refines` 和两种 `unique_return` 外，查询都可以部分指定 `args`、`values` 和 `memory`。用 `spec` 指定具名规约。`vary` 和 `outcome` 互斥。前者的两份 Ensure 共享实参、With 变量、入口分支和入口堆，分别选择返回值、终态、局部存在变量和出口分支。未持有或未初始化的存储内容不参与比较。浮点返回值区分正负零，合并 NaN 载荷。语义值 `"NaN"`、`"inf"`、`"-inf"` 可作为参数和结果回放。精确位串中的 NaN 载荷仍不能指定。
 
 ### 搜索整个输入域
 

@@ -2,6 +2,20 @@
 
 ## Declaration checks
 
+[ExecutionInstance.v](ExecutionInstance.v) proves thirteen results about
+replaying visible transitions. Restricting every exit to the same observation
+turns conformance into totality. Each hidden input retains its own local
+witnesses. Membership suffices when the input fixes the logical parameters.
+Even a larger entry relation may establish this property if every
+candidate in it agrees on the parameters.
+The finite decision theorem assumes coverage of legal inputs and at least
+one witness for each successful extension. The bounds theorems give separate
+conditions for certification and rejection without exhaustive enumeration.
+The resource lemmas characterize ordered readback, disjoint ownership and
+frame preservation over typed keys. Byte-range separation and the validity
+of the address translation are premises of applying this model to C.
+
+
 [ExpectationSources.v](ExpectationSources.v) contributes 39 results on
 aligning an independent relation with a visible input. The source image
 includes all interpretations of a call. Disjointness transfers to a
@@ -136,9 +150,9 @@ size or an empty slot. `check_total`, `check_correct` and
 characterize all optimal outputs on two inputs. Its eight closed
 results are audited separately.
 
-The [declaration audit](../scripts/check-decision-core.sh) checks 862
-closed results across twenty-five modules. Supplying a declaration batch
-also checks 117 source examples, bringing the total to 979. See the [build instructions](../README.md#build-and-checks)
+The [declaration audit](../scripts/check-decision-core.sh) checks 875
+closed results across twenty-six modules. Supplying a declaration batch
+also checks 117 source examples, bringing the total to 992. See the [build instructions](../README.md#build-and-checks)
 for the separate library and review checks.
 
 ## Execution and observation

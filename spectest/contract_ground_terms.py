@@ -96,9 +96,26 @@ def observations(contract, point, definitions):
         arms = [checked_branch(br) for br in contract[side]]
         if not arms or any(env.keys() & set(b.names) for b in arms):
             continue
-        for fact in sorted(set.intersection(*(set(b.facts) for b in arms))):
+        # A fixed transition permits local rewrites in alternatives. A
+        # fact mentioning a local of any arm cannot be floated out of it.
+        exact = point.get("execution", False)
+        combine = set.union if exact else set.intersection
+        locals_ = {n for b in arms for n in b.names}
+        scope = dict(env)
+        if exact:
+            for k in ("true", "false"):
+                if k not in env and k not in definitions:
+                    # Elaborate the short name under the very same imports.
+                    # The proof fails if it is shadowed by another value.
+                    scope[k] = (
+                        f"(let _ : {k} = Coq.Init.Datatypes.{k} "
+                        f":= eq_refl in {k})"
+                    )
+        for fact in sorted(combine(*(set(b.facts) for b in arms))):
             names = set(re.findall(r"\b\w+\b", fact))
-            if side == "ensure" and contract["result"] not in names:
+            if names & locals_:
+                continue
+            if not exact and side == "ensure" and contract["result"] not in names:
                 continue
             if (
                 not names.intersection(definitions)
@@ -108,7 +125,7 @@ def observations(contract, point, definitions):
             ):
                 continue
             try:
-                prop = expression(fact, env, definitions)
+                prop = expression(fact, scope, definitions)
             except (ValueError, SyntaxError, Unsupported):
                 continue
             yield dict(

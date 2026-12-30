@@ -8,17 +8,21 @@ the observed domain up to the permitted frame.
 observation of uninitialized storage fixes the flags to false.
 
 \paragraph{Recovering witnesses}
-For a fixed branch, an equality can determine a witness. A cell can
-do the same once its address is known. Consider
-\[
- \exists p,q,x.\; q=p+4\land
-       (64\mapsto_{\mathrm{ptr}}p * q\mapsto_{\mathrm{int}}x).
-\]
-Decode the pointer at 64, substitute it for $p$, compute $q$, then
-read $x$. Each substitution retains the cell's ownership, alignment,
-and initialization checks. Equality inside a disjunction determines
-a witness only within that alternative. A cycle of dependencies without
-a starting value leaves an unresolved quantifier.
+At a call, the caller may hold individual stores while the
+callee expects a sequence. For element width $w$, collect
+the stores at $p+iw$ over the requested interval in index
+order. Require a distinct, initialized cell of the right type
+at each position. Induction on the interval determines the
+sequence uniquely. Splitting it back into cells recovers
+exactly the consumed resources and leaves the frame intact.
+
+The same lookup works on a return path with a symbolic
+base. For instance, a store $r\mapsto_{\rm ptr}p$ fixes $p$,
+after which $p+4\mapsto_{\rm int}x$ fixes $x$. Read all
+fields and sequence elements from one path. Use the resulting
+terms in both the mathematical relation and the heap assertion
+and check the original entailment. A symbolic path provides
+no concrete final snapshot.
 
 \paragraph{Preserving live values}
 Return terms and saved arguments can outlive the heap formula in which

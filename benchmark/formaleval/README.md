@@ -1,5 +1,7 @@
 # FormalEval 的 147 条 QCP 规约
 
+[执行引导实例化复跑](guided/README.md)给出本轮结果，以下链接保留原始实验。
+
 [题面、规约和 CN 来源](sources.jsonl) · [逐输入结果](cases.csv) · [具体绑定和检查证据](results.jsonl) · [证明标注核对](alignment.json) · [运行时对照](runtime/README.md) · [联合统计](../comparison/README.md)
 
 来源为 [FormalEval 7699d9d8](https://github.com/taylor-swift-13/FormalEval/tree/7699d9d863b64a90e4a24c465b9d21b068aab822)，其 QualifiedCProgramming 子模块为 `8ed089eb91746e14ab04ad99eb97e29effa4ecc6`。保留原始路径、UTF-8 字符位置、各段 SHA-256 和完整输入。复跑需要可读的外部检出及依赖。题面只读取 `raw/humaneval` 中参考实现标题之前的文本，题面摘要也仅覆盖该范围。

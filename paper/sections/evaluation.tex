@@ -7,13 +7,10 @@ We tried $-1$, 0, 1, 7 and both signed 32-bit limits, proposing
 each value and its successor (predecessor at the upper limit).
 All 72 decisions agreed. Returns alone never separated $E_1,E_2$.
 
-We next tested 224 declarations from C verifier examples
-and 174 from the \qcp{} distribution, spanning 367 file/function
-pairs in 122 files. For each declaration we compared a search
-with no binding to one with a fixed input. In 88 inputs we
-specified the entire initial heap, including 14 empty heaps.
-For the rest we asked \tespec{} to construct it from the
-precondition and bindings.
+Our corpus comprises 224 declarations from verifier examples
+and 174 from the \qcp{} distribution. We tested each unbound
+and on a fixed input. We supplied 88 heaps (14 empty) and
+constructed the rest from preconditions and bindings.
 
 \subsection{How much of a declaration must we interpret?}
 \begin{table}[t]
@@ -149,14 +146,10 @@ loads admits seven. For \texttt{babad}, \rocq{} confirms both
 listed longest palindromes, \texttt{bab} and \texttt{aba}, and no
 others.
 
-Both searches found the same missing input. The task minimizes
-the largest sum over contiguous segments. For one segment the
-answer is the total. We chose the array sum as a sampling
-heuristic. Searching up to 32 elements near precondition
-constants recovered the example in the introduction. The declaration admits
-a unique common outcome on its domain. Using the original
-partition relation, we proved in \rocq{} that the cap excludes
-this input and no shorter one for any legal segment count.
+Both searches found the missing partition input in the
+introduction. The declaration determines a unique common
+outcome on its domain. Sampling sums near precondition
+constants exposed the exclusion within 32 elements.
 
 \paragraph{Interpreting the pairs}
 Of the other 157 unbound pairs, 60 fit the stated relation, including 41
@@ -240,20 +233,16 @@ even when inlining lacks a concrete effect.
 
 \paragraph{Transfer to programming tasks}
 We next took all 147 HumanEval tasks with \qcp{} contracts
-in FormalEval~\cite{formaleval}. They provide 110 primary CN ports with matching
-C signatures. For 82, the lexical tokens of the target and
-local helper bodies also agree. Preprocessor context, external
-functions and assertion languages can still differ. We used the
-statement preceding each reference implementation to extract
-310 calls, supplemented 51 by reviewing the argument mapping
-and specified six directly. An allocation plan projects the
-same objects, lengths, initialization and pointer edges into
-each target layout. The harness ignores the stated answer.
+in FormalEval~\cite{formaleval}. Of 110 CN ports with matching signatures,
+82 also match the C tokens of the target and local helpers.
+External functions, macros and contracts may differ.
+We extracted 310 calls from statements, reviewed argument
+mappings for 51 more and supplied six. We projected the
+same objects, lengths and pointer edges into each layout.
 
-For each paired call we contradicted the target postcondition.
-A detection requires the original to pass and the altered
-return check to fail. Table~\ref{tab:transfer} counts inputs
-and tasks with at least one detection.
+For paired calls we conjoined false to the target postcondition.
+Detection requires acceptance of the original and rejection
+of the changed return check (Table~\ref{tab:transfer}).
 
 \begin{table}[t]
 \centering\small
@@ -267,39 +256,50 @@ Strategy & All ports & Matching bodies\\
 \midrule
 Available & 273 / 110 & 209 / 82\\
 Fulminate & 80 / 35 & 47 / 19\\
-Inline & 51 / 23 & 42 / 17\\
-Modular, invariant required & 19 / 7 & 19 / 7\\
-Modular, finite exploration & 53 / 26 & 43 / 18\\
-Fulminate and modular, finite & 40 / 19 & 35 / 14\\
+Fulminate with assistance & 143 / 55 & 107 / 37\\
+Inline & 90 / 39 & 53 / 22\\
+Modular & 189 / 77 & 143 / 56\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On matching bodies, Fulminate alone detected 12 changes
-and modular exploration alone eight. Across all ports, 53 of
-105 modular rejections passed the original. Requiring every
-other check to pass retained all 53 and reduced inline
-detections from 51 to 45.
+Compilation failed on 149 of 273 CN inputs. The assisted
+run supplies uniquely inferred ghost arguments and repairs
+generated C after compiler errors. On matching bodies,
+45 inputs exposed the change only under modular checking
+and 9 only under the assisted monitor. Requiring all
+other checks to pass on the changed runs retained all 143
+modular detections and 47 of 53 inline detections.
 
-Fulminate stopped at instrumentation on two inputs,
-compilation on 149, linking on 36 and abnormal termination
-on six. Supplying inferred ghost arguments raised detections
-to 82. Repairing generated C after compilation failure
-brought this separate diagnostic run to 143 on 55 tasks.
+\paragraph{Where the heap matters}
+Across 367 original inputs, inline acceptances rose from 62
+to 116 and modular acceptances from 64 to 225.
+With finite loop exploration alone, modular checking detected
+43 changes on matching bodies. Among the remaining inputs,
+63 had legal entries but failed to start. All 63 now started,
+44 reached an exit and 29 passed every check. Of 62 calls
+blocked on permissions, 53 completed and 45 passed. In a
+third group, 26 of 29 pointer returns satisfied the postcondition.
+Three of those 26 left call obligations open.
+Across 85 pointer returns, modular checking detected 41
+changes and the assisted monitor one.
 
-\paragraph{Where loop summaries matter}
-Inline accepted 62 of 367 inputs, modular 20. Of 126
-missing invariants, imported annotations resolved 20.
-With code, contracts and inputs fixed, loop exploration
-retained all successes and resolved 44, including those 20.
-The remaining 82 lacked proofs (56), permissions (16) or
-entries (7), or hit the bound (3).
+\paragraph{When the executor is wrong}
+We removed the logical bindings from 123 complete inline
+runs and checked each transition against all compatible
+bindings. One run returned 7 for the digit sum of the largest
+prime. The final array still contained 181, the largest prime,
+so the answer was 10. Compiling the C code independently
+gave 10. An earlier iteration had skipped a branch containing
+a nested loop. On entering the branch, our executor skipped
+the assignment after that loop. Clearing the stale continuation
+restored the assignment. After the repair, 102 transitions
+passed and 21 remained open.
 
 \paragraph{Testing the statements directly}
-Excluding three inputs with arrays of doubles left 364.
-Auto alone decided 30 entries, closed proofs 249, recursive
-evaluation 348 and witness synthesis 355. Of seven exclusions,
-four use \texttt{\&\&} for \texttt{and}, one violates a sign constraint
+Three inputs required arrays of doubles. Of 364 others,
+348 satisfied the precondition. Of seven exclusions, four use
+\texttt{\&\&} for \texttt{and}, one violates a sign constraint
 and two supply an extra terminal zero.
 
 All 171 stated answers on 59 tasks were legal and unique
@@ -316,16 +316,13 @@ factor maximum and an indexed sum. The other 28 give
 partial information. For collisions, for example, we inferred
 nonnegativity where the manual model gave $n^2$.
 
-Eleven of twelve open laws on deterministic contracts now
-have proofs. The twelfth claimed a sum was nonnegative.
-The task squares entries at multiples of three, cubes them
-at other multiples of four and retains the rest. Its example
-$[-1,-5,2,-1,-5]$ yields $1-5+2+1-125=-126$.
-The contract admits this answer and agrees with the
-indexed sum at every exit. The manual law was wrong.
-We found no new unique wrong answer.
-Six of 398 regression declarations again admitted wrong answers
-to the dictionary and well tasks, this time without supplied inputs.
+Of twelve manual laws left open on deterministic contracts,
+eleven now have proofs. The twelfth claimed a sum was
+nonnegative. The task squares entries at multiples of three,
+cubes them at other multiples of four and keeps the rest.
+For $[-1,-5,2,-1,-5]$ we get $1-5+2+1-125=-126$.
+The contract agrees with this indexed sum on every exit.
+The manual law was wrong.
 
 \paragraph{What the oracle must compute}
 One \qcp{} relation quantifies over a duplicate-free list of
@@ -344,18 +341,12 @@ verdicts. The monitor checks the proposed answer. The
 relation yields the input and the offending answer together.
 
 \subsection{How does the choice of boundary affect coverage?}
-Four of 398 fixed inputs needed callback contracts.
-Inline checking accepted 388 and rejected six. With mandatory
-invariants, modular checking accepted 330 and rejected five.
-One postcondition omitted three null links, leaving twelve
-bytes unexplained. Complete reductions accounted for 248
-inline and 158 modular decisions. Among 92 entries with at
-least four cells, these counts fell to 22 and zero. We
-supplied 47 of those heaps and constructed 45.
-
-On rerun, finite exploration resolved two modular tests.
-Serial rechecks recovered two earlier successes, leaving
-61 open. Inline verdicts held after retries.
+Of 398 fixed calls, inline checking accepted 388 and rejected
+six. Modular checking accepted 330 and rejected five. A serial
+rerun of changes against the frozen baseline recovered two
+more acceptances at the original limit. Four inputs needed
+callback contracts. One postcondition omitted
+three null links, leaving twelve bytes unexplained.
 
 \paragraph{Costs and budgets}
 On macOS Arm64 we allowed two seconds for SMT, 20 for
@@ -363,8 +354,7 @@ On macOS Arm64 we allowed two seconds for SMT, 20 for
 entries. Limits were 512 bytes per endpoint, 128 list
 elements, 64 reductions and four choices per unknown length.
 Direct intersection allowed 32 bytes per graph and twelve
-bindings per conflict. Serial rechecks of timeouts and a
-totality discrepancy confirmed all 398 declaration verdicts.
+bindings per conflict. All 3,184 declaration verdicts reproduced.
 Paired runs allowed 30 seconds for execution and 64 loop
 iterations or nested calls. One modular success on the CN
 examples remained open on rerun.

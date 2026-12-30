@@ -477,7 +477,7 @@ def _exits(contract, query, rules, layout, shared, rhs, starts):
     return paths, omitted
 
 
-def _regions(plan, args, logic, shared, complete, contract):
+def _regions(plan, args, logic, shared, complete, contract, observation=None):
     """The same fixed coordinates, exit gaps and decoding for totality and laws."""
 
     def reader(start, path=None):
@@ -508,6 +508,8 @@ def _regions(plan, args, logic, shared, complete, contract):
             else z3.BoolVal(True)
         )
         paths = [p for p in plan.paths if p.entry.identity == start.identity]
+        if observation is not None:
+            paths = [p.observe(*observation) for p in paths]
         fiber = Fiber(
             start.guard,
             [*map(_var, sorted(fixed)), *start.heap.witnesses],
@@ -518,15 +520,19 @@ def _regions(plan, args, logic, shared, complete, contract):
         yield start, fiber, [(p, reader(start, p)) for p in paths]
 
 
-def _empty_input(plan, args, logic, shared, complete, record, output, budget, contract):
-    fibers = (f for _, f, _ in _regions(plan, args, logic, shared, complete, contract))
+def _empty_input(
+    plan, args, logic, shared, complete, record, output, budget, contract,
+    observation=None,
+):
+    regions = _regions(plan, args, logic, shared, complete, contract, observation)
+    fibers = (f for _, f, _ in regions)
     record["bounds"]["relation"] = plan.relation.describe()
     return check_total(fibers, any_of(plan.domain.gaps), record, output, budget)
 
 
 def decide(contract, layout, case, outcome, record, output, budget, rules):
-    if "law" in record:
-        # A fallback that answers membership alone cannot discharge a law.
+    if "law" in record or record.get("check") == "execution":
+        # A membership witness cannot establish universal coverage.
         return _decide(contract, layout, case, outcome, record, output, budget, rules)
     if record.get("check") == "realizable":
         from .contract_realizability import decide as uniform
@@ -631,6 +637,12 @@ def _decide(
     contract, layout, case, outcome, record, output, budget, rules, *, envelope=None
 ):
     """Test entry feasibility before any query about its outcomes."""
+    observed = record.get("check") == "execution"
+    if observed:
+        if case.arguments.keys() != {d["name"] for d in contract["args"]}:
+            raise JobError("execution requires exactly the visible arguments")
+        if contract.get("globals"):
+            raise Unsupported("execution_global_locations")
     entry_only = "entry" in record.get("law", {})
     _validate_names(contract, entry_only=entry_only)
     bits = layout["architecture_bits"]
@@ -642,6 +654,8 @@ def _decide(
         + contract["with"]
         + [contract["return_binder"] or {"type": "Z"}]
     ):
+        if observed:
+            raise Unsupported("execution_floating_point")
         from .contract_float import decide_float
 
         record["core"] = {"eligible": False, "reason": "floating_point"}
@@ -773,6 +787,20 @@ def _decide(
         regions = _regions(plan, args, logic, shared, complete, contract)
         params = {name: _var(d["symbol"]) for name, d in args.items()}
         return integer_events(regions, plan, params, decode, record, output, budget)
+    if observed:
+        # Fix the observation *inside* each exit before hiding its locals.
+        # Every legal With valuation for this same visible input must extend.
+        _empty_input(
+            plan, args, logic, shared, complete, record, output, budget, contract,
+            observation=(after, outcome),
+        )
+        if decode is not None and "witness" in record:
+            record["witness"] = decode(record["witness"])
+        record["reason"] = (
+            "execution_conforms" if record["status"] == "PASS"
+            else "rejecting_entry_binding"
+        )
+        return
     if record.get("check") == "total":
         if envelope is None:
             rules.uniform_plan = (plan, args, logic, shared, complete, decode)
@@ -1014,13 +1042,17 @@ def _properties(evaluate, rec, out):
     )
 
 
-def _request(data, source, config, imports, entries, case, outcome, budget, rec, out):
-    from .auto_route import _solver_lock, scoped_prelude
-
-    layout = {
+def _memory_layout(data):
+    return {
         k: data["target_layout"][k]
         for k in ("architecture_bits", "byte_order", "memory_rules")
     }
+
+
+def _request(data, source, config, imports, entries, case, outcome, budget, rec, out):
+    from .auto_route import _solver_lock, scoped_prelude
+
+    layout = _memory_layout(data)
     deps = {"qcip_root": str(config.qcip_root), "opaque_imports": imports}
 
     def evaluate(target, folder):
@@ -1034,7 +1066,7 @@ def _request(data, source, config, imports, entries, case, outcome, budget, rec,
             {"vc": deps}, set(), [{"path": str(data["contract"]), "goal": ""}]
         ),
     ):
-        if "check" in rec:
+        if "check" in rec and rec["check"] != "execution":
             _properties(evaluate, rec, out)
         else:
             evaluate(rec, out)
@@ -1142,6 +1174,8 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
         for folder in (out, out / "unique", out / "total"):
             for name in (
                 "candidate",
+                "readback",
+                "alternate_binding",
                 "extensions",
                 "active",
                 "violation",
@@ -1187,7 +1221,18 @@ def run(job, base, output, smt_timeout_ms, rocq_timeout_ms):
                 expect="reject",
                 law_scope="paired" if law.pair else "logical_entry",
             )
-        if "check" in raw:
+        if raw.get("check") == "execution":
+            if (
+                raw.keys() - {"id", "spec", "check", "args", "memory", "outcome"}
+                or not isinstance(raw.get("memory"), list)
+                or outcome.keys() != {"return", "memory"}
+            ):
+                raise JobError(
+                    "execution requires args, exact memory, outcome.return and "
+                    "outcome.memory, with no logical bindings"
+                )
+            rec.update(check="execution", expect="reject")
+        elif "check" in raw:
             if raw["check"] not in (
                 "total",
                 "unique",

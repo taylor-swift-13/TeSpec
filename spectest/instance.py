@@ -712,3 +712,52 @@ def check_observation(verdict, output, generated):
         satisfied=None,
         test_result="UNKNOWN" if status == "UNKNOWN" else None,
     )
+
+
+def execution_bind(result):
+    """Export just the visible transition of a checked inline report.
+
+    A With valuation used to run the program is deliberately absent here.
+    The caller must re-use the source, function, spec and layout of the job.
+    """
+    from .concrete_memory import Memory
+
+    trace = result.get("instance") or {}
+    if (
+        trace.get("schema") != "sac-concrete-instance/v1"
+        or trace.get("complete") is not True
+        or trace.get("entry_only")
+        or result.get("execution_strategy") != "inline"
+        or result.get("execution_completed") is not True
+        or trace.get("return_count") != 1
+        or "return_value" not in trace
+        or not isinstance(trace.get("initial_memory"), list)
+        or not isinstance(trace.get("final_memory"), list)
+    ):
+        raise NoInstance("incomplete_execution")
+    if result.get("architecture_bits") != 32 or result.get("type_bindings"):
+        raise NoInstance("unsupported_execution_layout_or_types")
+
+    def cells(raw):
+        observed = Memory._observed(raw)
+        if len(observed) != len(raw):
+            raise NoInstance("duplicate_observation")
+        return [
+            dict(address=loc, type=ty, value=val)
+            for loc, (ty, val) in sorted(observed.items())
+        ]
+
+    before = cells(trace["initial_memory"])
+    after = cells(trace["final_memory"])
+    value = trace["return_value"]
+    scalars = [value, *result["arguments"].values(), *(c["value"] for c in before + after)]
+    if any(x is not None and type(x) is not int for x in scalars):
+        raise NoInstance("non_integer_execution")
+    return {
+        "id": result["id"],
+        "check": "execution",
+        "args": dict(result["arguments"]),
+        "memory": before,
+        "outcome": {"return": value, "memory": after},
+        **({"spec": result["spec"]} if result.get("spec") else {}),
+    }

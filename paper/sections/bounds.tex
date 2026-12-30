@@ -6,18 +6,30 @@ under normal return requires
 \label{eq:realizable}
  \forall x\in V(D).\ \exists o.\ \forall i\in D_x.\ o\in O(i).
 \end{equation}
-For exits $\{a,b\}$ and $\{b,c\}$, the first binding admits
-$a$ in \eqref{eq:admit}. Only $b$ works for both.
-Local witnesses may vary with $i$. The intersection gives
-the largest conforming relation on active inputs. A C
-implementation would additionally have to compute such a
-response and respect the caller's disjoint resources. When $V$
-determines all parameters read by the exit, the sets $O(i)$
-coincide within each class and totality suffices. Projection
-must follow intersection when testing a common observation.
-Two bindings may both allow return 7 while requiring different
-stores at the same address. Projecting out the store first would
-wrongly certify a common answer.
+For exits $\{a,b\}$ and $\{b,c\}$, membership admits $a$
+for the first binding. Only $b$ works for both. Intersection
+gives the largest conforming relation on active inputs.
+It precedes projection. Two bindings may both allow return 7
+yet require incompatible stores.
+
+\paragraph{Checking a recorded transition}
+Fix the observed input $x$ and outcome $o$. Test $D_x\ne
+\varnothing$ and search for
+\[
+ i\in D_x\ \land\ \neg\bigvee_j\exists w.\ E_j(i,o,w).
+\]
+This is the missing-outcome test with each exit restricted
+to $o$ before projection. Different bindings may use different
+witnesses. To evaluate an imported relation on closed terms,
+erase the pure entry tests and solve the remaining spatial
+constraints. Given a candidate $g$ for the logical parameters,
+ask if any arm admits a different scalar, list length or element.
+If none does, every legal binding agrees with $g$ since erasure
+only enlarges the entry set. Recheck the original precondition
+and postcondition at $g$. Given exact entry and exit tests,
+our \rocq{} proof establishes correctness of finite enumeration
+covering every legal binding and one witness per successful
+extension.
 
 \begin{proposition}[Finite conflict]
 If one binding admits $n$ outcomes and the intersection is

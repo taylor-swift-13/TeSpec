@@ -206,7 +206,9 @@ def _check(sources, imports, items, config, folder, deadline):
 
 def _point(record, case):
     raw = record["bind"]
-    if record["status"] != "UNKNOWN" or "check" in raw or "vary" in raw:
+    if record["status"] != "UNKNOWN" or "vary" in raw:
+        return None
+    if "check" in raw and raw["check"] != "execution":
         return None
     entry = "entry" in raw.get("law", {})
     if not entry and type(raw.get("outcome", {}).get("return")) is not int:
@@ -216,6 +218,8 @@ def _point(record, case):
         "memory": case.memory,
         "bind": {"args": case.arguments, "values": case.values},
     }
+    if raw.get("check") == "execution":
+        point["execution"] = True
     if not entry:
         point["expected"] = raw["outcome"]["return"]
     return point
@@ -280,7 +284,25 @@ def replay(data, source, text, config, imports, pairs, output, budget, rocq_budg
 
     if not imports or not rocq_budget:
         return
-    candidates = [(r, c, p) for r, c in pairs if (p := _point(r, c))]
+    candidates = []
+    for r, c in pairs:
+        point = _point(r, c)
+        if point is None:
+            continue
+        if r.get("check") == "execution" and data["contract"]["with"]:
+            from .contract_readback import readback
+
+            try:
+                c = readback(
+                    data, source, config, imports, c,
+                    output / "contracts" / c.case_id, budget,
+                )
+            except (Unsupported, ValueError, z3.Z3Exception, RecursionError) as exc:
+                r["ground_attempt"] = str(exc)
+                continue
+            point["bind"]["values"] = c.values
+            r["readback"] = c.values
+        candidates.append((r, c, point))
     if not candidates:
         return
     contract = data["contract"]
@@ -344,6 +366,10 @@ def replay(data, source, text, config, imports, pairs, output, budget, rocq_budg
         trial = {
             k: rec[k] for k in ("id", "spec", "scope", "execution", "expect", "bind")
         }
+        if rec.get("check") == "execution":
+            trial["check"] = "execution"
+            if "readback" in rec:
+                trial["readback"] = rec["readback"]
         if "law" in rec:
             trial.update(law=rec["law"], law_scope=rec["law_scope"])
         trial.update(

@@ -60,11 +60,15 @@ missing outcomes establishes exactly one outcome per entry.
 
 \subsection{Observing a function body}
 \label{sec:boundaries}
-After checking \texttt{Require}, \qcp{} symbolically executes
-the body. Inline execution follows loop tests and calls, retiring
-fresh stack slots on return. The caller observes shared writes
-and the return value. A declaration-only dependency may use a
-model whose effects are checked against its contract.
+We encode a supplied heap as typed cells. When the precondition
+uses an abstract predicate, we instantiate its witnesses and
+prove the original assertion on those cells before accepting the run.
+A test with a specified logical binding checks that instance.
+Replaying the visible transition asks whether every legal
+binding accepts it.
+Inline execution follows loop tests and calls, retiring stack
+slots on return. A declaration may use a model whose effects
+are checked against its contract.
 
 Inline tests independently select calls and assertions, including
 loop invariants. For state $P$ and annotation $A$ we record

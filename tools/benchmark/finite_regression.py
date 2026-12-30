@@ -129,9 +129,9 @@ def selections(batch, mode, targets):
         )
 
 
-def recheck(batch, binary, runtime):
+def recheck(batch, binary, runtime, modes=MODES):
     _, targets, _ = active_suite()
-    for mode in MODES:
+    for mode in modes:
         for _, dest, limit, selected in selections(batch, mode, targets):
             args = [
                 sys.executable,
@@ -155,9 +155,9 @@ def recheck(batch, binary, runtime):
             subprocess.run(args, check=True)
 
 
-def collect(batch):
+def collect(batch, engine=None):
     manifest, targets, refs = active_suite()
-    engine = load(ARCHIVE / "engine.json")
+    engine = engine or load(ARCHIVE / "engine.json")
     rows = []
     for mode in MODES:
         primary = list(measure(batch / mode, mode, targets, engine, refs, manifest))
@@ -254,11 +254,14 @@ if __name__ == "__main__":
     )
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--runtime", type=Path)
+    parser.add_argument("--mode", choices=MODES, help="recheck one finished mode")
     a = parser.parse_args()
+    if a.mode and not a.recheck:
+        parser.error("--mode applies only to --recheck")
     if a.recheck:
         if not a.binary or not a.runtime:
             parser.error("--recheck requires --binary and --runtime")
-        recheck(a.recheck, a.binary, a.runtime)
+        recheck(a.recheck, a.binary, a.runtime, (a.mode,) if a.mode else MODES)
         sys.exit(0)
     verify_declarations(DEST / "declarations.csv")
     results = DEST / "runs.csv"

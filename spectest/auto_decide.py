@@ -255,9 +255,11 @@ def _audited_program(tactics, lemmas, count, *, extra_names=()):
     return "".join(parts)
 
 
-def proof_search(*, structural, imported, observed=False, symbolic=False):
+def proof_search(*, structural, imported, observed=False, symbolic=False, guided=False):
     """One schedule for the original obligation, regardless of the caller."""
     steps = []
+    if guided:
+        steps.append("timeout 9 guided_return")
     if observed:
         steps.append("timeout 8 observed_return")
     if symbolic:
@@ -410,6 +412,7 @@ def check_original_decision(
             imported=imported,
             returned=instance.get("return_value") if complete else None,
             check_return=is_return,
+            guided=is_return,
         )
     else:
         program = _proof_program(
