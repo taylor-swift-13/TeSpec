@@ -416,6 +416,72 @@ class ConcreteInstanceTests(unittest.TestCase):
         self.assertIsNone(obs["final_memory"])
         self.assertEqual(modular["result_scope"], "contract-and-invariant-symbolic")
 
+    def test_recursive_allocation_preserves_hidden_stack_slots(self):
+        source = """
+        int *reserve(void) /*@ Require emp Ensure data_at(__return,int,5) */;
+        void discard(int *p) /*@ Require data_at(p,int,5) Ensure emp */;
+        int down(int n, int *q)
+        /*@ Require 0 <= n && n <= 4 && data_at(q,int,9)
+            Ensure __return == n + 9 && data_at(q,int,9) */
+        {
+            int saved = n;
+            int *p = reserve();
+            int sum;
+            if (n == 0) sum = *q;
+            else sum = down(n - 1, q) + 1;
+            if (saved != n || *p != 5) sum = 0;
+            discard(p);
+            return sum;
+        }
+        """
+        # Occupy the first candidate page. All four reservations coexist at
+        # the deepest call, alongside hidden local and parameter bindings.
+        q = 0x10000000
+        [row] = self.execute(
+            source,
+            "down",
+            config={"call_vc": True},
+            binds=[{"args": {"n": 3, "q": q}}],
+        )
+        self.assertEqual(row["status"], "PASS", row["reason"])
+        obs = row["instance"]
+        self.assertEqual(obs["return_value"], 12)
+        self.assertEqual(obs["initial_memory"], obs["final_memory"])
+        events = obs["external_calls"]
+        self.assertEqual([e["created"] for e in events], [1] * 4 + [0] * 4)
+        addresses = {int(e["result"]) for e in events[:4]}
+        self.assertEqual(len(addresses), 4)
+        self.assertNotIn(q, addresses)
+
+    def test_recover_constructor_guard_from_selected_pointer(self):
+        # No explicit non-null fact in make's declaration. The next call
+        # needs the guard to infer its abstract input from the returned cells.
+        source = """
+        #include "verification_stdlib.h"
+        #include "sll_def.h"
+        struct list *make(void)
+        /*@ Require emp Ensure data_at(&__return->data,int,9) *
+                               data_at(&__return->next,struct list *,0) */;
+        int read_head(struct list *p)
+        /*@ With (l: list Z) Require sll(p,l) Ensure sll(p,l) */
+        { return p->data; }
+        int f(void)
+        /*@ Require emp Ensure exists x, __return == 9 &&
+            data_at(field_addr(x,list,data),int,9) *
+            data_at(field_addr(x,list,next),struct list *,0) */
+        { struct list *x = make(); return read_head(x); }
+        """
+        [row] = self.execute(
+            source,
+            "f",
+            config={"call_vc": True, "include_dirs": ["QCP_examples/QCP_demos_human"]},
+            binds=[{"args": {}}],
+        )
+        self.assertEqual(row["status"], "PASS", row["reason"])
+        [event] = row["instance"]["external_calls"]
+        self.assertEqual(event["created"], 2)
+        self.assertEqual(row["instance"]["return_value"], 9)
+
     def test_external_allocate_write_release_preserves_frame(self):
         program = """
         int *reserve(void) /*@ Require emp
@@ -925,6 +991,36 @@ class ConcreteInstanceTests(unittest.TestCase):
         )
         self.assertGreater(row["arguments"]["x"], row["arguments"]["y"])
         self.assertEqual(row["status"], "PASS")
+
+    def test_empty_constructor_requires_proved_guards_and_body(self):
+        (self.base / "edge.h").write_text("/*@ Extern (edge : Z -> Z -> Assertion) */")
+        program = """#include "edge.h"
+        /*@ include strategies "edge.strategies" */
+        int f(int x, int y)
+        /*@ Require edge(x,y) Ensure __return == 6 && emp */
+        { return 6; }"""
+        rules = """#include "edge.h"
+        id : 74
+        priority : core(2)
+        right : edge(?x, ?y) at 0
+        check : infer(x == 5);
+        action : right_erase(0); right_add(y == 9);
+        """
+        path = self.base / "edge.strategies"
+        path.write_text(rules)
+        binds = [
+            {"id": name, "args": {"x": x, "y": y}}
+            for name, x, y in (("ok", 5, 9), ("guard", 4, 9), ("body", 5, 8))
+        ]
+        good, guard, body = self.execute(program, "f", binds=binds)
+        self.assertEqual(good["status"], "PASS", good["reason"])
+        self.assertEqual(good["instance"]["predicate_unfolds"], 1)
+        # Absence is a search heuristic, never a proof of the guard.
+        path.write_text(rules.replace("infer(x == 5)", "absense(x == 4)"))
+        [unchecked] = self.execute(program, "f", binds=binds[:1])
+        for row in (guard, body, unchecked):
+            self.assertNotEqual(row["precondition_result"], "SAT")
+            self.assertFalse(row["instance"]["complete"])
 
     def test_only_goal_rules_can_construct_an_external_predicate(self):
         header = """/*@ Extern (ribbon : Z -> list Z -> Assertion) */"""
