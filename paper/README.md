@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/instantiation.md) · [comparison with Fulminate](../docs/instantiation.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/footprints.md) · [comparison with Fulminate](../docs/footprints.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -10,6 +10,7 @@ Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectoni
 each named lemma, theorem and example. Run `python3 paper/scripts/audit-effects.py`
 for the first comparison and `python3 paper/scripts/audit-observations.py` for
 the previous measurements. Run `python3 paper/scripts/audit-observations.py --series instantiation`
+for the preceding version and `python3 paper/scripts/audit-observations.py --series footprints`
 for the current endpoint. This also checks the driver captures, transitions on
 unchanged VC inputs, definition and proof reuse experiments and CN joins. `--pdf-only` typesets the manuscript.
 
@@ -24,16 +25,19 @@ unchanged VC inputs, definition and proof reuse experiments and CN joins. `--pdf
 | Observing a private by-value copy up to its storage location | [RecordReadback.v](theory/RecordReadback.v), `project_exact` and `private_copy_invariance` |
 | Necessary and sufficient samples for continuation VCs | [ObservationBasis.v](theory/ObservationBasis.v), `indistinguishable`, `finite_basis`, `one_test` and `formula_basis` |
 | Coverage of existential assignments under residual guards | [LocalWitnesses.v](theory/LocalWitnesses.v), `pruned_sound`, `local_decision_exact`, `guard_basis_exact` and `projection_basis_exact` |
+| Fixed-frame matching, entry replay and checked computations | [FootprintReplay.v](theory/FootprintReplay.v), `shared_complement`, `borrow_exact`, `replay_exact`, `checked_context` and `arrangements_exact` |
 
 The theories formalize resolved observations with a fixed layout and logical
 interpretation. The experiment uses QCP to generate the original goals.
-The [proof sample](evidence/instantiation-sample.json) checks the same goal and proof
-digests under both dependency settings. The [paired measurements](evidence/instantiation.json)
+The [proof sample](evidence/footprints-sample.json) checks the same goal and proof
+digests under both dependency settings. The [paired measurements](evidence/footprints.json)
 are computed from the two sets of C driver runs.
-The [VC ledger](evidence/instantiation-vcs.csv) distinguishes unchanged,
-changed and absent obligations. The [loader experiment](evidence/instantiation-definitions.json)
-compares resolved definitions, visibility, layout and refusal reasons. The [additional bound
-experiment](evidence/effect-limits.json) retains its own denominator.
+The [VC ledger](evidence/footprints-vcs.csv) distinguishes unchanged,
+changed and absent obligations. The [loader experiment](evidence/footprints-definitions.json)
+compares resolved definitions, visibility, layout and refusal reasons. The [open checks](evidence/footprints-automation.json)
+distinguish entry refusals from timeouts after an entry proof.
+[Changed proposals](evidence/footprints-words.json), [entry replay](evidence/footprints-owned.json)
+and the [unfolding experiment](evidence/footprints-depth.json) have separate ledgers.
 
 ## TeSpec ICSE manuscript
 

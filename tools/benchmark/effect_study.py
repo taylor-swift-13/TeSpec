@@ -459,6 +459,10 @@ def main():
         report["open_vcs"] = export(
             args.before, args.after, args.out / "paper/evidence" / f"{basename}-vcs.csv"
         )
+        if args.series == "footprints":
+            report["reverse_vcs"] = export(
+                args.after, args.before, args.out / "paper/evidence" / f"{basename}-reverse.csv"
+            )
     path = (
         args.out
         / "paper/evidence"

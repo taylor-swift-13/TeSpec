@@ -1,0 +1,44 @@
+\paragraph{Changing the view of a borrowed region}
+A call can return exactly the cells it borrowed under a different
+predicate. For example, the caller can own a sequence $s$ and the
+declaration can promise a sequence of length $m$ whose elements
+satisfy a relation. The old cells are a candidate for this promise.
+To check them we need to know \emph{which} cells the promise concerns.
+
+Fix a legal heap $H$ and the concrete frame $F$ selected at the call.
+For any predicate $P$ on heaps, write
+\[
+  V_{H,F}(P) \quad\equiv\quad
+    \exists D.\ H=D\uplus F \land P(D).
+\]
+For predicates on enumerations of cells we require invariance under
+permutation. Let $H\setminus F$ remove one occurrence of each cell of
+$F$, including its type and initialization state. Subtraction fails
+if any occurrence is absent.
+
+\begin{theorem}[Two views of a fixed footprint]
+\label{thm:complement}
+For arbitrary spatial predicates $P$ and $Q$,
+\[
+ V_{H,F}(P)\land V_{H,F}(Q)
+ \quad\Longleftrightarrow\quad
+ \exists D.\ H\setminus F=D \land P(D)\land Q(D).
+\]
+Consequently, for a fixed result and witnesses, these two checks
+characterize the spatial part of a step that leaves $H$ unchanged,
+with demand $P$ and promised resource $Q$.
+\end{theorem}
+\begin{proof}
+By Theorem~\ref{thm:ground-effect}, removing $F$ succeeds on either
+split. Cancellation makes the remainders equal up to permutation,
+so both predicates hold on the computed remainder. Conversely,
+adjoining $F$ witnesses each split. For the step, the proposed
+resource is compatible with itself by separation. Any step returning
+$H$ with frame $F$ must return this resource by the same cancellation.
+\end{proof}
+
+The predicates may each admit several subheaps of $H$. Fixing only
+the \emph{assertion} for the frame would lose the result. On a heap
+of one cell, let $P$ demand the cell and $Q$ demand the empty heap.
+Both splits exist if the frame assertion accepts either heap, but
+their demands have no common witness.

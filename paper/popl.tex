@@ -104,8 +104,11 @@ symbolic check running alongside an example, even after finding a
 concrete continuation.
 
 We characterize coverage at two levels. Client observations determine
-which outcomes a test suite must represent. The observations available to a family of residual guards determine
-which existential bindings suffice for that family. We give a
+which outcomes a test suite must represent. The observations available
+to a family of residual guards determine which existential bindings
+suffice for that family. We show how a fixed frame permits separate
+checks of two descriptions of the same cells, even when either
+description admits several subheaps. We give a
 construction that turns outstanding call conditions into VCs while
 retaining their logical scope and implement it over QCP's
 separation-logic VC generator~\cite{qcp}. We prove the results for
@@ -364,6 +367,37 @@ execution. Our current check conservatively declines that combination.
 Even a correct final split could mask a temporary collision followed
 by deallocation.
 
+\paragraph{Recovering a fixed entry after abstraction}
+A verifier can fold observed cells into a predicate before generating
+the VC for a load. This can hide a fact the driver fixed. Suppose the
+predicate describes two cells with values $a$ and $b$ but records
+only $a+b$. A client that returns the first value can have a
+different answer on another heap satisfying the same description.
+The VC for all those heaps can fail even when the result on the
+test input is correct.
+
+Let $A_\beta$ be the original precondition at the fixed binding,
+$H$ the capture and $F$ the driver's retained cells. Write $W(D)$
+for the modular obligation on the owned heap $D$. The test requires
+a match and checks every matching entry under that split,
+\[
+ V_{H,F}(A_\beta) \ \land\
+ \forall D.\ \bigl(H=D\uplus F \land A_\beta(D) \Longrightarrow W(D)\bigr).
+\]
+By cancellation this is equivalent to proving $A_\beta$ on
+$H\setminus F$ and proving $W$ on that heap in any enumeration.
+The universal quantifiers inside $W$, including those over permitted
+callee results, remain intact.
+
+For a single confirmed entry with fully initialized cells, we can
+therefore submit a second VC generation run. We first prove the
+original entry with its bindings and the exact owned cells. The
+second run exposes those cells to the verifier. We compare the
+function body, postcondition, logical environment, control policy
+and resource transfers. This produces a proof specific to the
+driver. The earlier obligation over all heaps represented by the
+predicate may still be open.
+
 \input{by-value}
 
 \subsection{From a call witness to a successor}
@@ -441,6 +475,26 @@ of the known sequence. This proposal is useful even when the
 relation is defined inductively. It carries no assumption that the
 relation respects rearrangement.
 
+\paragraph{Computing a demand or a promise}
+A declaration can mention a closed expression $e$ as the contents of
+a region. The caller needs the individual elements to execute its
+next load. We collect such expressions from both sides of a call and
+evaluate them together in the logical environment of the original VC.
+The resulting lists guide a replay of the same input. For each
+replacement of $e_i$ by $y_i$ we add a conclusion
+$\vdash e_i=y_i$ to the call's obligations. This includes replacements
+in the demand, even for a call returning no memory. The equality is
+independent of the caller's hypotheses. For example, if a proposed
+word supplies the value of a later read, that read cannot justify
+the proposal.
+
+For a list of occurrences $e_1,\ldots,e_k$, discharging the equalities
+is equivalent to equality of the two vectors of values, by induction
+on $k$. Substitution therefore preserves every use of the vector in
+the demand, returned resources and continuation. Two occurrences
+can share a proposal even when their printed names are ambiguous.
+If their denotations differ, the two obligations cannot both hold.
+
 \paragraph{Produce}
 Each returned slot must either agree in type and location with an
 unspent consumed slot or belong to an independently fresh region.
@@ -449,9 +503,10 @@ a slot and returning a slot with unknown data have different effects
 on the next write. For an opaque predicate with identical spatial
 arguments on both sides, the reuse argument in
 Section~\ref{sec:call-effects} gives a third option. We retain the
-same subheap and require a proof of the original split. Changing a
-logical argument would invalidate that argument even if the predicate
-name and root pointer stayed the same.
+same subheap and require a proof of the original split. If the views
+differ we subtract the exact frame and match the returned predicate
+against the entire remainder by Theorem~\ref{thm:complement}. Matching
+a prefix would permit the call to discard ownership silently.
 
 
 \paragraph{Authorize}
@@ -479,7 +534,9 @@ The search opens at most eight output binders and visits at most 96
 search nodes. It materializes finite spans of up to 1,024 cells,
 tries rearrangements of at most 128 integer elements, and reserves
 one disjoint 4,096-byte region for a fresh result. Projection of a
-C aggregate admits up to 256 scalar fields. These bounds concern
+C aggregate admits up to 256 scalar fields. Imported computations
+use at most four rounds of 32 requests for words of up to 128 integers
+within the original execution timeout. These bounds concern
 proposal generation. A bound on the size of proposed lists does not
 bound a universal quantifier in a guard.
 
@@ -519,8 +576,17 @@ computed in the scope of that binder. For a recursive relation,
 constructor proofs reduce the obligation on the observed values.
 For example, a sortedness check on $a::b::t$ can expose the edge
 between $a$ and $b$ and a smaller obligation about $b::t$.
-A permutation proof accounts for multiplicity even when the proposed
-witness was constructed by ordering its input.
+To prove a guard $\forall y.\, \mathit{Permutation}(y,x)\Rightarrow P(y)$
+on a concrete $x$, we cover the possible positions of the head.
+For every permutation of the tail, insert the head at every split
+and prove $P$ on the result. Removing one occurrence of the head
+from any permutation of $x$ gives a permutation of the tail.
+Conversely, insertion preserves the permutation relation. Induction
+therefore gives an equivalence, including for repeated values. Taking
+$P(y)=R(y)\Rightarrow C(y)$ checks a continuation on exactly those
+permutations allowed by an additional constraint $R$. We implement
+the rule for closed guards up to length five. It costs at most 120 leaves and
+does not require an equality decision on the elements.
 
 For existential conclusions we match resources in the antecedent
 of the current goal by predicate and fixed arguments. The remaining
@@ -579,6 +645,8 @@ logical operators, a call relation and a continuation. It proves
 the finite matcher correct in both directions, recovery for readable
 derivations, exact projection of aggregate values, preservation under
 instantiation, both coverage theorems, and soundness of guarded traces.
+It also proves the fixed-frame rule, its application to entry replay,
+and the equality check on computed values.
 Moving to a source declaration requires inclusion of realized outcomes
 in the source relation. Moving a universal result to that declaration
 also requires coverage. The development makes both premises explicit.
@@ -607,7 +675,7 @@ examples. The examples determine inputs. The expected answers play
 no role in proving the postconditions. Both corpora include complete
 C functions whose callees may have only declarations.
 
-We pair three configurations by C driver, program and contract.
+We pair four configurations by C driver, program and contract.
 None receives archived assignments to logical values or types.
 We retain six supplied external bodies among the drivers of the first
 corpus. Four further bindings lack callback symbols. Their archived
@@ -618,12 +686,14 @@ contribute to the 398-contract total and remain open.
 Base has both checking policies and an evaluator for simple
 declarations. Cells adds resource matching, guarded outcomes,
 typed projections, staged binding recovery and dependency sharing.
-Full adds local witness recovery, follows typed pointers through
+Bind adds local witness recovery, follows typed pointers through
 the observed cells, and checks constructor side conditions and
-freshness across recursive activations. It also extends the proof
-search for relations and the resolution of imported definitions. We compare the bundles
-end to end. We isolate dependency sharing in a separate experiment.
-For two by-value arguments, Cells and Full also record the private
+freshness across recursive activations. It extends proof search for
+relations and resolves imported definitions. Full adds the fixed-frame
+rule, entry replay, computed array contents and finite coverage of
+permutations in guards. We compare these configurations end to end.
+We isolate dependency sharing in a separate experiment.
+For two by-value arguments, all versions after Base record the private
 parameter copy. Every other capture agrees across all configurations.
 
 We fix a subset of 169 FormalEval calls whose earlier inline run
@@ -671,6 +741,23 @@ Full proves both return obligations in Rocq. In each arm the
 original goal file, dependencies, layout and logical input agree
 between the two runs. The improvement here comes after the choice
 of the helper's result.
+
+A second client uses a more demanding definition of sortedness.
+It keeps the integers with only odd digits and calls a reordering
+operation. Writing $N$ for pointwise conversion to naturals, the
+postcondition for an ascending result $y$ includes
+\[
+   \forall z.\ \mathit{Permutation}(z,y) \Longrightarrow
+          N(y)=\mathit{sort}(N(z)).
+\]
+For input $[15,33,1422,1]$ the proposed prefix is $[1,15,33]$.
+There are six cases for $z$. The guard closes by reduction in each
+case. For the second input the prefix is empty, leaving one case.
+The two path tests pass. Both modular checks still have a return
+obligation. Here $y$ is symbolic and the universal property is a
+hypothesis. Using it requires identifying a suitable $z$ and proving
+its relation to the prefix produced by the filter. The path proof
+alone gives no such fact about a symbolic $y$.
 
 \input{dependency-cost}
 

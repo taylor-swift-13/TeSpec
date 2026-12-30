@@ -60,10 +60,11 @@ The full comparison covers all 1,505 reviewed pairs. These use
 1,493 distinct QCP invocations. The original CN configuration stops
 at instrumentation on 1,126 pairs and at linking on seven. A port
 of the annotations to the installed CN checker gives 1,093 successes
-and 412 failures. The two systems agree on every one of the 1,466 pairs on which
-\sys{} reports a contract verdict. On the remaining pairs the port
-reports ten successes for open tests and seven successes and 22
-failures for safety diagnostics.
+and 412 failures. On the 1,476 pairs for which \sys{} returns a
+contract verdict, the two systems agree in every case. On the
+29 safety diagnostics the port reports seven successes and 22
+failures. Counting the diagnostics as either class of contract
+verdict would therefore introduce disagreements.
 
 \begin{table}[t]
 \caption{Reviewed CN--QCP pairs. The argument and memory captures
@@ -75,29 +76,35 @@ are identical across QCP configurations. Faults are safety diagnostics.}
 Inputs & QCP configuration & Pass & Fail & Fault & Error & Open \\
 \midrule
 All 1,505 & Cells & 1,052 & 390 & 29 & 0 & 34 \\
- & Full & 1,076 & 390 & 29 & 0 & 10 \\
+ & Bind & 1,076 & 390 & 29 & 0 & 10 \\
+ & Full & 1,086 & 390 & 29 & 0 & 0 \\
 Matching C, 1,033 & Cells & 607 & 390 & 29 & 0 & 7 \\
+ & Bind & 614 & 390 & 29 & 0 & 0 \\
  & Full & 614 & 390 & 29 & 0 & 0 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Full retains every earlier verdict (Table~\ref{tab:all-pairs}).
-Ten new successes involve allocation under recursive calls. A
-repeated parameter name hides a live stack slot. Keeping the
-outer slot in the occupied footprint lets the allocator prove
-freshness. Seven more tests require establishing side conditions
-of constructors from the input. Six need a binding recovered
-through a sequence of fields. One needs a proof of a loop invariant.
-The number of groups decided on every call rises from 33 to 35
-out of 44 with eligible pairs. With two workers, elapsed time for
-the distinct QCP invocations rises from 1,192 to 1,266 seconds.
+The ten open tests in Bind all pass one arm. Full resolves the
+other arm on each input (Table~\ref{tab:all-pairs}). Three path
+tests require two predicate views of the same borrowed region.
+The call returns the same two, four or six cells under a different
+predicate. One further path test needs the values of integer bounds
+inside a sequence witness.
 
-All ten open tests pass exactly one check. Six have a complete
-inline test and an open modular proof. In the other four the
-modular proof succeeds. Three lack an inline external result and
-one has an open inline entailment. Counting a success on either
-arm would hide both limitations.
+The other six tests have open modular proofs. Each driver retains
+two cells. Replaying on the six or eight cells owned by the client
+keeps both cells outside the proof. We check the original entry in
+Rocq, preserve the resource transfers and generate two new VCs for
+each test. The twelve earlier abstract goals remain separate.
+All ten changes occur outside the matching-code stratum.
+
+Eight path tests still stop at a symbolic result. The modular check
+refutes the contract on all eight. This accounts for the difference
+between an open path and an open joint test. Of the 44 groups with
+eligible pairs, the number with a contract verdict on every input
+rises from 33 in Cells to 35 in Bind and 37 in Full. With two workers,
+the corresponding elapsed times are 1,192, 1,266 and 1,217 seconds.
 
 \paragraph{What changes with a proposition-valued contract?}
 An executable check can obtain a pointer or a permutation by running

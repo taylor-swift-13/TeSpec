@@ -13,12 +13,14 @@ Paired & Fulminate & 80 & 187 & 6 & --- & 273 \\
  & Fulminate, supplementary & 150 & 106 & 17 & --- & 273 \\
  & \sys{}, Base & 100 & --- & --- & 173 & 273 \\
  & \sys{}, Cells & 204 & --- & --- & 69 & 273 \\
+ & \sys{}, Bind & 213 & --- & --- & 60 & 273 \\
  & \sys{}, Full & 213 & --- & --- & 60 & 273 \\
 \midrule
 Matching C & Fulminate & 47 & 160 & 2 & --- & 209 \\
  & Fulminate, supplementary & 111 & 88 & 10 & --- & 209 \\
  & \sys{}, Base & 59 & --- & --- & 150 & 209 \\
  & \sys{}, Cells & 150 & --- & --- & 59 & 209 \\
+ & \sys{}, Bind & 159 & --- & --- & 50 & 209 \\
  & \sys{}, Full & 159 & --- & --- & 50 & 209 \\
 \bottomrule
 \end{tabular}
@@ -33,10 +35,15 @@ actually given a relational outcome on that input. All 25 original
 link failures with matching C name at least one such call.
 All 25 have complete inline executions and pass both checks.
 In the supplementary configuration, 73 of 82 link failures with
-matching code have such an intersection. Of those 73, 60 reach a
+matching code have such an intersection. Of those 73, 67 reach a
 complete execution and 50 pass both checks. A shared symbol
 identifies the missing operation. It does not establish that the
 two declarations specify the same relation.
+
+On matching code, Fulminate takes 57 seconds across all stages,
+with 160 inputs contributing only build costs. The two QCP
+checks take 1,921 seconds summed across jobs, including symbolic
+continuations and proofs of logical conditions.
 
 The supplementary configuration also exposes a disagreement.
 On matching code the two tools give 98 common verdicts and agree

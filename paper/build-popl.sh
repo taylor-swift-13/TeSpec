@@ -4,7 +4,7 @@ cd -- "$(dirname -- "$0")"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 if [[ "${1:-}" != "--pdf-only" ]]; then
-    modules=(CallEffects ObservationBasis GuardedChoices ObservedCells RecordReadback LocalWitnesses)
+    modules=(CallEffects ObservationBasis GuardedChoices ObservedCells RecordReadback LocalWitnesses FootprintReplay)
     for module in "${modules[@]}"; do
         cp "theory/$module.v" "$tmp/"
     done
@@ -14,7 +14,7 @@ if [[ "${1:-}" != "--pdf-only" ]]; then
         coqchk -silent "${modules[@]}"
         {
             echo "Require Import ${modules[*]}."
-            echo "Import Checks TraceChecks GuardChecks LocalInversion."
+            echo "Import Checks TraceChecks GuardChecks LocalInversion Replay."
             for module in "${modules[@]}"; do
                 awk '$1 ~ /^(Lemma|Theorem|Corollary|Example)$/ {print "Print Assumptions " $2 "."}' "$module.v"
             done

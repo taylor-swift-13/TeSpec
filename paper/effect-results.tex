@@ -2,59 +2,73 @@
 \input{effect-counts}
 
 \paragraph{Does a declaration still stop the test?}
-For the 169 previously blocked inputs, Full obtains a candidate
-return on 166 (Table~\ref{tab:results}). Four candidates have open
-guards. This leaves 162 executions with justified external outcomes.
-Of these, 18 still have open inline proofs. Among the 144 successful
-path tests, six modular checks stop at entry and three leave a proof
-open. Thus 135 inputs pass both checks. On three inputs the search
-still cannot construct the external result.
+Full obtains a return and a final heap on all 169 previously
+blocked inputs (Table~\ref{tab:results}). Of the 435 external steps,
+322 close
+locally, 43 borrow an unchanged resource, three require a separate
+entry proof, 45 have a pure postcondition guard and 22 require
+guards for both the input resource and the chosen result.
 
-These inputs generate 428 proposed effects. Of these, 322 close
-by reduction, 43 retain a proof of an unchanged resource, three
-retain a separate entry obligation, and 44 require a pure
-postcondition proof. The remaining 16 need both the resource and
-postcondition proofs. Counting each call as a separate verdict
-would favor clients with more calls.
+Bind had three missing results and four candidate executions with
+unproved call guards. Full resolves all seven. Each new execution
+passes the path test. None passes the modular check. Of the 34
+open tests in this subset, 16 pass only the path check, four pass
+only the modular check, and 14 pass neither. Of the 30 open
+modular tests, 16 time out after a successful entry proof.
+The other 14 generate 459 open queries, 402 on three inputs.
 
-\paragraph{What changes once we can reach the exit?}
-Cells and Full agree on all 291 completed FormalEval executions,
-including the returns and final heaps. Full retains every joint
-success and adds 19, all in the external subset. Of these, 17 had
-an open path proof and two passed that check but lacked a modular
-proof. The number of tasks decided on every example rises from
-46 in Base to 86 in Cells and 97 in Full. Of the 105 open inputs
-in Full, 29 have a checked exit. Among the 76 without one, 46 stop
-while binding inputs or matching an entry, 12 reach the unfolding
-limit, five lack an external result, four lack a proof of a proposed
-result and nine have another incomplete execution.
+\paragraph{Can an incorrect proposal authorize a result?}
+Six tests use 19 list proposals over 11 rounds. All 34 postcondition
+guards along these paths have proofs, including guards unrelated to
+the lists. For each test we perturb one integer in the last round
+containing a nonempty list. Each replay tries the changed value,
+leaves a guard open and withholds the client verdict.
 
-On the verifier examples, Full retains all 285 successes and seven
-refutations of Cells. Thirteen additional inputs pass the path
-check. Five also pass the modular check. The other eight expose
-the cost of requiring both verdicts. Each still needs a modular
-proof. All 351 earlier exits agree and one additional path returns.
-Fifty-five open examples have checked exits.
+\paragraph{Which tests would benefit from a stronger proof procedure?}
+Across both corpora, Bind and Full give the same 559 joint
+verdicts and leave the same 206 tests open. The 643 exits common
+to the two configurations agree in their returned values and final
+memory. Full adds ten exits in Tasks, including the seven above.
+The number of tasks decided on every example rises from 46 in Base
+to 86 in Cells and 97 in both Bind and Full.
+
+Of the 206 open tests, 69 already pass one arm. On 50 of those,
+the other arm stops at residual proof obligations. Fifteen have
+a single open query. Eight more tests report a missing modular
+entry. In all eight we find a kernel proof of the entry followed by
+a timeout during execution on that entry. The other eleven involve
+binding, permissions, the caller's frame or the type of a result.
+
+\paragraph{Would more unfolding suffice?}
+We rerun the twelve inputs that exhaust the unfolding bound
+in Bind. Raising it from 64 to 2,048 gives four joint successes.
+On the other eight, both arms exceed the 30-second limit after
+the entry proof. The six jobs take 300 seconds in sequence,
+separate from Table~\ref{tab:results}.
 
 \paragraph{Do the same proof obligations become easier?}
 A changed execution can eliminate an obligation without proving it.
-We track all 1,238 open Auto queries in Cells by input, arm and VC
-index. We require identity of the original goal file, named roots,
-dependencies, layout, binding and query. Of 775 identical queries,
-58 now have kernel-checked proofs, 37 entailments and 21 returns
-across 36 inputs. Six of the 58 had timed out. The remaining 717
-stay open. We give no credit for 205 changed queries or 258 missing
-indices. A single modular execution hitting its time limit accounts
-for 257 missing indices. A separate run of the task recovered
-all 257 queries with identical contexts. All remained open.
+We track all 910 open Auto queries from Bind by input, arm and
+VC index. We require identity of the original goal file, named
+roots, dependencies, layout, binding and query. Of 893 identical
+queries, 19 now have kernel proofs across five inputs. Eleven
+justify calls and eight establish entailments. Sixteen of the
+19 had timed out in Bind. We give no credit for 17 changed queries.
+
+In the reverse direction, six queries proved in Bind time out
+in Full. A serial repeat of the two affected examples recovers all
+six proofs, with both joint tests still open. A further 257 open
+queries in Full come from one modular execution that timed out
+in Bind. A separate run of Bind on this task produces all 257
+queries with identical contexts, also open. Counting individual
+open queries would penalize a checker for finishing this execution.
 
 \paragraph{End-to-end cost}
 Wall times across both corpora, including capture, are 2,033,
-2,139 and 2,066 seconds for Base, Cells and Full. The runs share
-a host with other experiments. From Cells to Full, summed checking
-time across jobs falls from 2,404 to 2,366 seconds on the verifier
-examples and from 3,895 to 3,710 seconds on FormalEval. Only 70
-of 147 tasks run faster. Excluding the entire task with 257 missing
-indices gives 3,674 and 3,507 seconds respectively. Dividing
-FormalEval checking time by joint verdicts, charging open inputs
-to the same budget, gives 24.4, 16.0 and 14.2 seconds respectively.
+2,139, 2,066 and 2,054 seconds for Base, Cells, Bind and Full.
+The runs share a host with other experiments. From Bind to Full,
+summed checking time across jobs falls from 2,366 to 2,361
+seconds on the verifier examples and from 3,710 to 3,684 seconds
+on FormalEval. Dividing FormalEval checking time by joint verdicts,
+charging open inputs to the same budget, gives 24.4, 16.0, 14.2
+and 14.1 seconds respectively.

@@ -16,9 +16,7 @@ of compiled original goals including proof scripts and compiler
 outcomes. For staged headers we reconstruct the files from the
 original sources and verify their bytes before factoring out the
 temporary directory. These checks hold across all four runs of each
-workload. An initial attempt with a lower scheduling priority
-timed out before establishing a common entry. We discarded that
-attempt and repeated the full sequence at ordinary priority.
+workload.
 
 \begin{table}[t]
 \caption{Dependency reuse with identical proof attempts. The first
@@ -31,22 +29,22 @@ are medians. CPU time includes child processes.}
 \toprule
 Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
 \midrule
-5 & Off & 35 & 59 & 2 & 33 & 65.15 & 76.30 \\
- & On  &  2 &  3 & 1 & 33 & 35.30 & 39.73 \\
+5 & Off & 35 & 59 & 2 & 33 & 67.21 & 78.45 \\
+ & On  &  2 &  3 & 1 & 33 & 33.29 & 37.48 \\
 \midrule
-11 & Off & 306 & 106 & 6 & 58 & 248.81 & 418.08 \\
- & On  &  24 &   3 & 4 & 58 &  87.76 & 116.04 \\
+11 & Off & 306 & 106 & 6 & 58 & 251.76 & 421.65 \\
+ & On  &  24 &   3 & 4 & 58 &  85.20 & 113.20 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 In the second workload, auxiliary compilations fall from 418 to 31
-and elapsed time falls by 64.7\% (Table~\ref{tab:reuse}). CPU time falls
-by 72.2\%. Each original goal still goes through the checker.
+and elapsed time falls by 66.2\% (Table~\ref{tab:reuse}). CPU time falls
+by 73.2\%. Each original goal still goes through the checker.
 
-We also replay the definition loader on 1,427 original goal
+We also replay the definition loader on 1,428 original goal
 contexts. With a 32-entry syntax cache, parsing calls fall from
-1,316 to 171. The returned environments and refusals match on all
-requests. Median time over two runs falls from 3.36 to 3.08 seconds,
+1,318 to 171. The returned environments and refusals match on all
+requests. Median time over two runs changes from 3.48 to 3.17 seconds,
 including the checks on source bytes. Most of the measured savings
 come from sharing compiled dependencies.

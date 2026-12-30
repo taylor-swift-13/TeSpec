@@ -267,7 +267,7 @@ def verify_reuse(data, main, binary, series):
 
 def verify_replays(data, base, folder, calls, binary):
     """Cross-check the controls against the released input ledgers."""
-    from tools.benchmark.automation import summarize
+    from tools.benchmark.automation import summarize, timeout_targets
     from tools.benchmark.depth_study import cohort
     from tools.benchmark.word_controls import summary
 
@@ -275,6 +275,46 @@ def verify_replays(data, base, folder, calls, binary):
     diagnostics = read(evidence / "footprints-automation.json")
     check(diagnostics["binary_sha256"] == binary, "diagnostic executor")
     check(summarize(calls, diagnostics["arms"]) == diagnostics["summary"], "open arms")
+    keys = ("suite", "task", "input", "arm", "index")
+    rev = evidence / "footprints-reverse.csv"
+    reverse = table(rev, *keys)
+    counts = vc_transitions.summary(list(reverse.values()))
+    meta = read(evidence / "footprints.json")
+    check(meta["reverse_vcs"] == {"csv_sha256": sha(rev), "counts": counts}, rev)
+    check(
+        Counter(key[:4] for key in reverse if calls[key[:3]]["after_paired"] == "UNKNOWN")
+        == Counter({
+            tuple(r[k] for k in keys[:4]): sum(r["queries"].values())
+            for r in diagnostics["arms"]
+        }),
+        "open queries by input and arm",
+    )
+    forward = table(evidence / "footprints-vcs.csv", *keys)
+    check(
+        {key: r["before_identity"] for key, r in reverse.items() if r["result"] == "UNKNOWN"}
+        == {key: r["after_identity"] for key, r in forward.items() if r["result"] == "UNKNOWN"},
+        "unchanged open queries",
+    )
+    earlier_repeat = table(ROOT / "paper/evidence/instantiation-repeat.csv", *keys)
+    recovered = 0
+    for key, row in reverse.items():
+        check(calls[key[:3]]["after_" + key[3]] == "UNKNOWN", key)
+        if row["result"] == "ABSENT" and key in earlier_repeat:
+            old = earlier_repeat[key]
+            check(old["after_identity"] == row["before_identity"], key)
+            check(old["result"] == "UNKNOWN", key)
+            recovered += 1
+    repeated = diagnostics.get("repeated", [])
+    if repeated:
+        targets = timeout_targets(rev)
+        for item in repeated:
+            key = tuple(item[k] for k in keys)
+            old = targets.pop(key)
+            check(item["identity"] == old["before_identity"], key)
+            check(item["result"] in {"VALID", "UNKNOWN"}, key)
+            if item["result"] == "VALID":
+                check(len(item["proof_sha256"]) == 64, key)
+        check(not targets, "all reopened timeouts")
     selected = cohort()
     depth = read(evidence / "footprints-depth.json")
     check(depth["binary_sha256"] == binary and depth["factor"] > 1, "depth trial")
@@ -345,6 +385,9 @@ def verify_replays(data, base, folder, calls, binary):
         )
     check(owned["verified"] == len(ids), "owned replay count")
     return {
+        "recovered_from_prior_repeat": recovered,
+        "currently_open_vcs": counts,
+        "reopened_repeat": Counter(item["result"] for item in repeated),
         "open_driver_arms": len(diagnostics["arms"]),
         "depth_trial": depth["paired"],
         "proposal_controls": words["summary"],

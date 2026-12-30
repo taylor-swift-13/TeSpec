@@ -117,6 +117,67 @@ def summarize(calls, rows):
     return counts
 
 
+def repeated_proofs(directory, calls, binary, reverse):
+    """Replay jobs where a previously proved query now times out."""
+    from tools.benchmark.vc_transitions import inventory
+
+    check(read(directory / "run.json")["binary_sha256"] == binary, directory)
+    targets = timeout_targets(reverse)
+    wanted = {k[:4] for k in targets}
+    subjects = {k[:2] for k in targets}
+    groups = read(directory / "manifest.json")
+    check({tuple(g["task"].split("/")) for g in groups} == subjects, "repeat tasks")
+    verdicts = {}
+    for group in groups:
+        task = tuple(group["task"].split("/"))
+        paired = read(directory / group["task"] / "report.json")
+        for c in paired["results"]:
+            verdicts[(*task, c["id"])] = {
+                **{arm: c[arm]["status"] for arm in ARMS},
+                "paired": c["status"],
+            }
+        for point in group["inputs"]:
+            key = (*group["task"].split("/"), point["id"])
+            check(
+                all(
+                    calls[key][k] == point[k]
+                    for k in ("main_sha256", "entry_sha256", "source_sha256")
+                ),
+                key,
+            )
+    decisions = inventory(records(directory, wanted=wanted))
+    out = []
+    for key in sorted(targets):
+        record = decisions[key]
+        check(record["identity"] == targets[key]["before_identity"], key)
+        suite, task, uid, arm, index = key
+        out.append(
+            {
+                "suite": suite,
+                "task": task,
+                "input": uid,
+                "arm": arm,
+                "index": index,
+                "verdicts": verdicts[key[:3]],
+                "identity": record["identity"],
+                "result": record["status"],
+                "proof_sha256": record["proof"],
+            }
+        )
+    return out
+
+
+def timeout_targets(reverse):
+    import csv
+
+    with reverse.open() as f:
+        return {
+            (r["suite"], r["task"], r["input"], r["arm"], int(r["index"])): r
+            for r in csv.DictReader(f)
+            if r["result"] == "VALID" and r["proof_sha256"] and r["reason"] == "timeout"
+        }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, help="raw run with both arms")
@@ -124,6 +185,9 @@ def main():
         "data", type=Path, help="directory containing the exported tables"
     )
     parser.add_argument("--series", default="footprints")
+    parser.add_argument(
+        "--repeat", type=Path, help="serial repeat of jobs with reopened proofs"
+    )
     args = parser.parse_args()
     calls = {
         (r["suite"], r["task"], r["input"]): r
@@ -137,6 +201,13 @@ def main():
         "summary": summarize(calls, rows),
         "arms": rows,
     }
+    if args.repeat:
+        result["repeated"] = repeated_proofs(
+            args.repeat,
+            calls,
+            result["binary_sha256"],
+            evidence / (args.series + "-reverse.csv"),
+        )
     (evidence / (args.series + "-automation.json")).write_text(
         json.dumps(result, indent=2) + "\n"
     )
