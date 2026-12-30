@@ -152,9 +152,6 @@ Ltac exit_binding :=
        let t := type of value in constr_eq t Z;
        match heap with context [cell addr ?v] => unify value v end
     | context [@eq _ ?u ?v] => exit_equation u v
-    | context [naive_C_Rules.coq_prop ?P] =>
-       has_evar P; let q := eval hnf in P in
-       lazymatch q with @eq _ ?u ?v => exit_equation u v end
     | context [Zlength ?rows = Zlength ?ptrs] =>
        is_evar rows; let rowtype := type of rows in constr_eq rowtype (list (list Z));
        let ptype := type of ptrs in constr_eq ptype (list Z);
@@ -173,6 +170,11 @@ Ltac exit_binding :=
           is_ground base; let lo := eval vm_compute in base in exit_list heap seg ptr lo xs
        | _ => tryif has_evar base then fail else exit_list heap array base 0%Z xs
        end
+    (* Prefer the value read from a typed region to an unevaluated model
+       term. The defining equation remains a proof obligation either way. *)
+    | context [naive_C_Rules.coq_prop ?P] =>
+       has_evar P; let q := eval hnf in P in
+       lazymatch q with @eq _ ?u ?v => exit_equation u v end
     end
   end.
 

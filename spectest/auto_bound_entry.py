@@ -434,6 +434,11 @@ Ltac consume_cells :=
   | |- _ |-- _ ** _ => eapply tespec_take; [take_cell | consume_cells]
   | _ => first [reflexivity | apply derivable1_sepcon_emp_l]
   end.
+"""
+
+# Selecting cells to infer a local witness must not change the matcher
+# for other goals in the batch. Install this search only on a bound view.
+_ENTRY_RESOURCE = r"""
 Ltac entry_resource ::=
   lazymatch goal with
   | |- _ |-- ?q => is_ground q;
@@ -566,6 +571,8 @@ Ltac bound_post :=
 
         support = SUPPORT
         tactics += _RESOURCES.replace("STORES", _store_symbols())
+        if guided:
+            tactics += _ENTRY_RESOURCE
         tactics += exit_tactics(_store_symbols())
         tactics += r"""
 (* Collapse only slices with proved full extent before checking whether
@@ -731,7 +738,7 @@ def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=Fals
         return _audited_program(tactics, [lemma], 1)
     from .auto_entry_decide import GROUND_REFUTATION
 
-    tactics += _RESOURCES.replace("STORES", _store_symbols())
+    tactics += _RESOURCES.replace("STORES", _store_symbols()) + _ENTRY_RESOURCE
     # Extend only the entry checker. Return matching can still have unfilled
     # witnesses, which must not be committed by the closed entry solver.
     tactics += "\nLtac entry_fact ::= resource_fact.\n"
