@@ -106,6 +106,12 @@ class RunCertificateTests(unittest.TestCase):
             )
             return result, checker.call_count
 
+    def _assert_original_manifest(self, case):
+        manifest = dict(case["vc"])
+        path = Path(manifest.pop("manifest"))
+        self.assertTrue(path.is_file())
+        self.assertEqual(json.loads(path.read_bytes()), manifest)
+
     def test_dll_entry_task_preserves_automatic_vcs_and_original_manifest(self):
         from spectest.core import run_job
 
@@ -117,19 +123,63 @@ class RunCertificateTests(unittest.TestCase):
             "binds": [{"id": "head_one_successor", "args": {"element": 7, "n": 4096},
                        "values": {"h": 10, "p": 0, "q": 12288, "ll": [], "lr": [20]}}],
             "qcp": {"binary": str(repo / "bin/tespec-symexec"), "execution_strategy": "modular",
-                    "call_vc": True, "assertion_vc": True,
+                    "architecture_bits": 32, "call_vc": True, "assertion_vc": True,
                     "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),
                                      str(repo / "arxiv/benchmark-support/selection/qcp-migration/supplemental/dll_add_orig")]},
         }))
         auto = run_job(job, self.root / "run", backend="native")
         case = auto["results"][0]
+        self.assertEqual(case["status"], "PASS", case["reason"])
+        self.assertEqual(case["precondition_result"], "SAT")
+        self.assertTrue(case["execution_completed"])
+        # Modular execution observes the two nodes before continuing symbolically.
+        instance = case["instance"]
+        self.assertTrue(instance["entry_confirmed"])
+        self.assertTrue(instance["entry_only"])
+        self.assertFalse(instance["complete"])
+        self.assertIsNone(instance["final_memory"])
+        self.assertIsNone(instance["return_value"])
+        self.assertCountEqual(
+            [(c["address"], c["type"], c["value"]) for c in instance["initial_memory"]],
+            [(4096, "signed int", 10), (4100, "PTR", 0), (4104, "PTR", 12288),
+             (12288, "signed int", 20), (12292, "PTR", 4096), (12296, "PTR", 0)],
+        )
+        self.assertCountEqual(
+            [(vc["kind"], vc["status"]) for vc in case["vc_results"]],
+            [("safety", "VALID")] * 6 + [("return", "VALID")],
+        )
+        self.assertEqual(case["vc"]["status"], "auto_proved")
+        self.assertEqual(case["vc"]["residual_goals"], [])
+        self.assertEqual(auto["itp_vcs"], [])
+        self._assert_original_manifest(case)
+
+    def test_opaque_entry_preserves_residual_vc_without_scheduling_itp(self):
+        from spectest.core import run_job
+
+        repo = Path(__file__).resolve().parents[1]
+        source = self.root / "opaque.c"
+        source.write_text(
+            "/*@ Extern Coq (opaque : Z -> Assertion) */\n"
+            "int read_cell(int *p) /*@ Require opaque(p) Ensure opaque(p) */ "
+            "{ return *p; }\n"
+        )
+        job = self.root / "opaque.json"
+        job.write_text(json.dumps({
+            "source": str(source), "function": "read_cell",
+            "binds": [{"id": "blocked", "args": {"p": 4096}}],
+            "qcp": {"binary": str(repo / "bin/tespec-symexec"), "execution": "modular"},
+        }))
+        auto = run_job(job, self.root / "run", backend="native")
+        case = auto["results"][0]
         # A proof of satisfiability cannot substitute for observing the
         # initial heap and running the previously blocked continuation.
+        self.assertEqual(case["status"], "UNKNOWN")
         self.assertEqual(case["reason"], "concrete_entry_unavailable", case)
         self.assertFalse(case["instance"].get("entry_confirmed"))
+        self.assertFalse(case["execution_completed"])
         self.assertEqual(auto["itp_vcs"], [])
-        self.assertIn("proof_of_add_precondition_wit_1", case["vc"]["residual_goals"])
-        self.assertTrue(Path(case["vc"]["manifest"]).is_file())
+        self.assertIn("proof_of_read_cell_precondition_wit_1", case["vc"]["residual_goals"])
+        self._assert_original_manifest(case)
 
     def test_partial_decision_requires_matching_auto_receipt(self):
         from spectest.core import run_job
