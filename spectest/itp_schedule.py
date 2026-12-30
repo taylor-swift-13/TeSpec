@@ -34,6 +34,29 @@ def bind_proof_roots(function, records, binding):
     return {root: owners[root] for root in sorted(roots & owners.keys())}
 
 
+def guarded_return_index(case, owners=None):
+    """Locate a provisional native failure, never a refuted auxiliary or call guard."""
+    instance = case.get("instance") or {}
+    if not (instance.get("pending_effect_vcs") and instance.get("complete") is False
+            and case.get("execution_strategy") == "inline"
+            and case.get("result_scope") == "inline-with-concrete-models"
+            and case.get("scope") == "execution" and case.get("execution_completed") is True
+            and case.get("precondition_result") == "SAT" and case.get("returncode") == 0
+            and case.get("status") == "UNKNOWN" and case.get("reason") == "unverified_external_call"
+            and case.get("phases", {}).get("postcondition") == "FAIL"):
+        return None
+    records = case.get("vc_results", [])
+    failures = [i for i, row in enumerate(records) if row["status"] == "INVALID"]
+    if len(failures) != 1:
+        return None
+    i = failures[0]
+    roots = records[i].get("proof_roots")
+    if (records[i]["kind"] != "return" or not roots
+            or (owners is not None and any(owners.get("proof_of_" + r) != i for r in roots))):
+        return None
+    return i
+
+
 def decision_goals(case, binding, owners, *, native_negative=False):
     """A VALID raw disjunct suffices. A raw INVALID alone cannot refute an OR."""
     residual = case["residual_vcs"]
@@ -41,6 +64,11 @@ def decision_goals(case, binding, owners, *, native_negative=False):
     roots = set(binding["interface_roots"])
     pending = {root for root in roots if root not in owners
                or records[owners[root]]["status"] != "VALID"}
+    # Re-establish the execution first. Asking ITP to prove the refuted
+    # return itself would hide the counterexample forever.
+    guarded = guarded_return_index(case, owners)
+    if guarded is not None:
+        pending = {root for root in pending if owners.get(root) != guarded}
     # An already validated native counterexample settles the execution verdict,
     # subject to higher-priority safety failures. Require complete origin coverage
     # before concluding there are no unreported safety obligations.
@@ -84,7 +112,8 @@ def native_negative_for_test(case, original, owners):
 
 def _native_decision_goals(case):
     records = case.get("vc_results", [])
-    if (case.get("reason") not in {"invalid_path_vc", "invalid_safety_vc"}
+    if (guarded_return_index(case) is None
+            and case.get("reason") not in {"invalid_path_vc", "invalid_safety_vc"}
             or not any(v.get("proof_roots") and v.get("status") == "INVALID" for v in records)):
         return None
     from .native_obligations import _checked_events, _obligation_artifacts
@@ -98,8 +127,9 @@ def _native_decision_goals(case):
             return None
         binding = _obligation_artifacts(case, raw)
         owners = bind_proof_roots(raw["functionName"], records, binding)
-        if native_negative_for_test(case, records, owners):
-            return decision_goals(case, binding, owners, native_negative=True)
+        negative = native_negative_for_test(case, records, owners)
+        if negative or guarded_return_index(case, owners) is not None:
+            return decision_goals(case, binding, owners, native_negative=negative)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     return None
@@ -159,6 +189,12 @@ def completed_boundary_residual(case):
 def admitted_instance(case):
     instance = case.get("instance") or {}
     return instance.get("complete") is True or (
+        case.get("execution_strategy") == "inline"
+        and case.get("result_scope") == "inline-with-concrete-models"
+        and bool(instance.get("pending_effect_vcs"))
+        and case.get("execution_completed") is True
+        and case.get("precondition_result") == "SAT"
+    ) or (
         case.get("execution_strategy") == "modular"
         and instance.get("entry_confirmed") is True
         and instance.get("entry_only") is True

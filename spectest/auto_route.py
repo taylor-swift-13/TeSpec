@@ -12,7 +12,7 @@ import threading
 from .core import JobError, _consume_balanced, _safe_case_id
 from .itp_schedule import (
     admitted_instance, bind_proof_roots, completed_boundary_residual, decision_goals,
-    decision_itp_task, native_negative_for_test, route_case_ids,
+    decision_itp_task, guarded_return_index, native_negative_for_test, route_case_ids,
 )
 from .rocq_predicates import _strip_outer_parens
 from .auto_vc import _has_unmapped_local_scope, _refine_records, _solve_record
@@ -363,6 +363,9 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
     # Older reports without printer identities cannot establish which raw
     # countermodel belongs to which parent, even if their line numbers match.
     owners = bind_proof_roots(function, original, binding)
+    deferred = guarded_return_index(case, owners)
+    if deferred is None and guarded_return_index(case) is not None:
+        raise ValueError("unmapped_guarded_return")
     info["proof_root_vc_indices"] = owners
     info["result_scope"] = case.get("result_scope")
     info["original_goal_sha256"] = binding["sha256"]["goal"]
@@ -466,6 +469,8 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
     by_phase = {"safety": {"safety"}, "postcondition": {"return"}, "annotations": {"entailment", "which_implies", "partial_solve"}}
     states = [vc["status"] for vc in refined]
     status, reason = original_status, case["reason"]
+    instance = case.get("instance") or {}
+    guards = instance.get("pending_effect_vcs", [])
     if entry == "UNSAT":
         status, reason = "FAIL", "bindings_violate_require"
     elif entry == "SAT" and coverage:
@@ -548,6 +553,19 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
                   and (phases["annotations"] == "PASS" or
                        (not any(boundary_flags(case)) and phases["annotations"] == "NOT_RUN"))))):
             status, reason = "PASS", "auto_original_obligations_valid"
+    if guards and coverage and entry == "SAT" and all(states[i] == "VALID" for i in guards):
+        # Native has already refuted the return on this exact candidate.
+        # It becomes a counterexample only after all path prerequisites hold.
+        if deferred is not None and (phases["safety"] == phases["annotations"] == "PASS"
+                and all(s == "VALID" for i, s in enumerate(states) if i != deferred)):
+            status, reason = "FAIL", "invalid_path_vc"
+            info["replayed_return_vc"] = deferred
+        if deferred is None or "replayed_return_vc" in info:
+            instance.pop("pending_effect_vcs")
+            instance["complete"] = True
+    if instance.get("pending_effect_vcs"):
+        status, reason = "UNKNOWN", "unverified_external_call"
+        info["pending_effect_vcs"] = guards
     if status != original_status:
         attempts = info["results"] + ([info["entry"]] if "entry" in info else [])
         backends = {d.get("decision_backend", "auto-heap") for d in attempts

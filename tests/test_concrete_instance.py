@@ -287,14 +287,115 @@ class ConcreteInstanceTests(unittest.TestCase):
         self.assertEqual(row["status"], "PASS")
         self.assertEqual(row["instance"]["return_value"], "fp32:0x3f800000")
 
-    def test_opaque_contract_does_not_count_as_a_concrete_exit(self):
+    def test_constant_return_is_a_model_of_the_declaration(self):
         [row] = self.execute(
             """int get(void) /*@ Require emp Ensure __return == 1 */;
             int f(void) /*@ Require emp Ensure __return == 1 */ { return get(); }""",
             "f",
         )
-        self.assertEqual(row["status"], "UNKNOWN")
-        self.assertFalse(row["instance"]["complete"])
+        self.assertEqual(row["status"], "PASS", row["reason"])
+        self.assertEqual(row["result_scope"], "inline-with-concrete-models")
+        self.assertEqual(row["instance"]["return_value"], 1)
+        self.assertEqual(row["instance"]["external_calls"][0]["result"], "1")
+
+    def test_external_can_forget_but_not_recover_a_cell_value(self):
+        template = """
+        void drop(int *p) /*@ Require DEMAND Ensure emp */;
+        int f(int *p) /*@ Require SUPPLY * data_at(p+1,int,19)
+                        Ensure __return == 19 && data_at(p+1,int,19) */
+        { drop(p); return p[1]; }
+        """
+        defined = "data_at(p,int,7)"
+        permission = "undef_data_at(p,int)"
+        for supply, demand, ok in (
+            (defined, permission, True),
+            (permission, defined, False),
+            (defined, "undef_data_at(p,unsigned int)", False),
+            (defined, "undef_data_at(p,int) * undef_data_at(p,int)", False),
+        ):
+            with self.subTest(supply=supply, demand=demand):
+                source = template.replace("SUPPLY", supply).replace("DEMAND", demand)
+                [row] = self.execute(
+                    source,
+                    "f",
+                    config={"call_vc": True},
+                    binds=[{"args": {"p": 4096}}],
+                )
+                obs = row["instance"]
+                self.assertEqual(bool(obs.get("external_calls")), ok)
+                if ok:
+                    self.assertEqual(row["status"], "PASS", row["reason"])
+                    self.assertEqual(obs["return_value"], 19)
+                    self.assertEqual(obs["external_calls"][0]["consumed"], 1)
+
+    def test_external_borrow_and_release_use_the_same_realized_cells(self):
+        source = """
+        #include "verification_stdlib.h"
+        #include "verification_list.h"
+        #include "int_array_def.h"
+        int observe(int *p, int n)
+        /*@ With xs
+            Require 0 < n && n == Zlength(xs) && IntArray::full(p, n, xs)
+            Ensure __return == Znth(n - 1, xs, 0) && IntArray::full(p, n, xs) */;
+        void drop(int *p)
+        /*@ Require exists xs, IntArray::full(p, 2, xs) Ensure emp */;
+        int f(int *p)
+        /*@ Require data_at(p, int, 4) * data_at(p+1, int, 7)
+            Ensure __return == 7 && emp */
+        { int x = observe(p,2); drop(p); return x; }
+        """
+        [row] = self.execute(
+            source,
+            "f",
+            config={"call_vc": True, "include_dirs": ["QCP_examples/QCP_demos_human"]},
+            binds=[{"args": {"p": 4096}}],
+        )
+        obs = row["instance"]
+        self.assertTrue(obs["complete"], row["reason"])
+        self.assertEqual(obs["return_value"], 7)
+        self.assertEqual(obs["final_memory"], [])
+        self.assertEqual(
+            [
+                (e["consumed"], e["returned"], e["created"])
+                for e in obs["external_calls"]
+            ],
+            [(2, 2, 0), (2, 0, 0)],
+        )
+
+    def test_external_array_initialization_and_freshness(self):
+        source = """
+        #include "verification_stdlib.h"
+        #include "verification_list.h"
+        #include "int_array_def.h"
+        int *reserve(int n) /*@ Require n > 0 && emp
+           Ensure __return != 0 && IntArray::undef_full(__return,n) */;
+        void init(int *p) /*@ Require IntArray::undef_full(p,2)
+           Ensure IntArray::full(p,2,cons(11,cons(5,nil))) */;
+        int *f(int *q) /*@ Require data_at(q,int,6)
+           Ensure data_at(q,int,6) * IntArray::full(__return,2,cons(11,cons(5,nil))) */
+        { int *p = reserve(2); init(p); return p; }
+        """
+        [row] = self.execute(
+            source,
+            "f",
+            config={"call_vc": True, "include_dirs": ["QCP_examples/QCP_demos_human"]},
+            binds=[{"args": {"q": 268435456}}],
+        )
+        obs = row["instance"]
+        self.assertTrue(obs["complete"], row["reason"])
+        address = obs["return_value"]
+        self.assertNotEqual(address, 268435456)
+        self.assertEqual(
+            {c["address"]: c["value"] for c in obs["final_memory"]},
+            {268435456: 6, address: 11, address + 4: 5},
+        )
+        self.assertEqual(
+            [
+                (e["consumed"], e["returned"], e["created"])
+                for e in obs["external_calls"]
+            ],
+            [(0, 0, 2), (2, 2, 0)],
+        )
 
     def test_modular_uses_same_concrete_entry_without_inventing_an_exit(self):
         [inline] = self.execute(BUMP, "bump", spec="inc")
@@ -339,6 +440,11 @@ class ConcreteInstanceTests(unittest.TestCase):
         from spectest.instance import check_observation
 
         raw = json.loads(Path(case["stdout"]).read_bytes())
+        event = raw["spec_test"]["instance"]["external_calls"][0]
+        event["returned"] = 1
+        with self.assertRaisesRegex(JobError, "resource counts"):
+            check_observation(case, json.dumps(raw), case["generated_inputs"])
+        event["returned"] = 0
         raw["spec_test"]["instance"]["external_calls"].pop()
         with self.assertRaisesRegex(JobError, "external call"):
             check_observation(case, json.dumps(raw), case["generated_inputs"])
@@ -368,6 +474,73 @@ class ConcreteInstanceTests(unittest.TestCase):
         )
         self.assertNotEqual(case["status"], "PASS")
         self.assertFalse(case.get("instance", {}).get("external_calls"))
+
+    def test_unproved_effect_is_not_an_exit_or_a_counterexample(self):
+        program = """
+        /*@ Extern Coq (allowed : Z -> Prop) */
+        void put(int *p)
+        /*@ Require data_at(p,int,4)
+            Ensure allowed(8) && data_at(p,int,8) */;
+        int f(int *p)
+        /*@ Require data_at(p,int,4) Ensure __return == WANT && data_at(p,int,8) */
+        { put(p); return *p; }
+        """
+        for want in (8, 9):
+            with self.subTest(want=want):
+                [row] = self.execute(
+                    program.replace("WANT", str(want)),
+                    "f",
+                    config={"call_vc": True},
+                    binds=[{"args": {"p": 4096}}],
+                )
+                self.assertEqual(row["status"], "UNKNOWN", row["reason"])
+                obs = row["instance"]
+                self.assertFalse(obs["complete"])
+                [effect] = obs["external_calls"]
+                self.assertEqual(effect["validation"], "post")
+                vc = row["vc_results"][effect["guard_vc"]]
+                self.assertEqual(vc["kind"], "partial_solve")
+                self.assertNotIn("allowed", vc["path"])
+                self.assertIn("allowed", vc["goal"])
+                self.assertNotIn(
+                    "allowed",
+                    next(v for v in row["vc_results"] if v["kind"] == "return")["path"],
+                )
+                if want == 9:
+                    self.assertEqual(row["auto_route"]["status"], "UNKNOWN")
+                    self.assertTrue(row["auto_route"]["decision_goals"])
+                    self.assertTrue(
+                        all(
+                            "partial_solve" in root
+                            for root in row["auto_route"]["decision_goals"]
+                        )
+                    )
+
+    def test_guard_indices_are_injective_and_bound_to_their_vc_family(self):
+        from spectest.instance import _effect_guards
+
+        vcs = [
+            {"kind": "return", "status": "VALID"},
+            {"kind": "partial_solve", "status": "UNKNOWN"},
+        ]
+        event = {
+            "consumed": 2,
+            "returned": 2,
+            "created": 0,
+            "validation": "borrow",
+            "guard_vc": 1,
+        }
+        self.assertEqual(_effect_guards([event], vcs), [1])
+        for calls in (
+            [event, event],
+            [dict(event, guard_vc=0)],
+            [dict(event, guard_vc=False)],
+            [dict(event, validation="local")],
+            [dict(event, returned=1)],
+            [dict(event, created=1)],
+        ):
+            with self.assertRaises(JobError):
+                _effect_guards(calls, vcs)
 
     def test_external_cannot_choose_caller_or_unsupported_return(self):
         for contract in (

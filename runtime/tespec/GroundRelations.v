@@ -1,6 +1,7 @@
 (* Finite observations over ranked values. No rectangularity hypothesis:
    the children of two siblings may have different cardinalities. *)
 From Coq Require Import ZArith List Lia Sorting.Permutation.
+Require Coq.Sorting.Sorted.
 Require Import GroundIntervals.
 Local Open Scope Z_scope.
 
@@ -122,8 +123,66 @@ Proof.
   - intros H [x y]. apply H.
 Qed.
 
+(* Insertion proposes an image. Uniqueness needs a checked permutation,
+   strong ordering on both sides and antisymmetry of the actual relation. *)
+Module TeSpecOrder.
+Import Coq.Sorting.Sorted.
+Section Ordering.
+Context {A : Type} (R : A -> A -> Prop).
+Fixpoint insert (cmp : forall x y, {R x y}+{~R x y}) x xs :=
+  match xs with
+  | nil => x :: nil
+  | y :: ys => if cmp x y then x :: xs else y :: insert cmp x ys
+  end.
+Definition arrange cmp xs := fold_right (insert cmp) nil xs.
+
+Theorem unique (anti : forall x y, R x y -> R y x -> x = y) :
+  forall xs ys, StronglySorted R xs -> StronglySorted R ys ->
+  Permutation xs ys -> xs = ys.
+Proof.
+  intros xs ys S; revert ys.
+  induction S as [|x xs S IH H]; intros ys K E.
+  - symmetry. now apply Permutation_nil.
+  - destruct ys as [|y ys].
+    + apply Permutation_sym, Permutation_nil in E. discriminate.
+    + apply StronglySorted_inv in K as [T F].
+      assert (D : x = y).
+      { assert (L : In x (y :: ys)) by
+          (eapply Permutation_in; [exact E | left; reflexivity]).
+        assert (M : In y (x :: xs)) by
+          (eapply Permutation_in; [apply Permutation_sym; exact E | left; reflexivity]).
+        destruct L as [L|L], M as [M|M]; try congruence.
+        rewrite Forall_forall in H,F. exact (anti x y (H y M) (F x L)). }
+      subst y; f_equal; apply IH; [exact T | now apply Permutation_cons_inv in E].
+Qed.
+End Ordering.
+End TeSpecOrder.
+
+(* Reduce the list spine once and build the original constructors. Strong
+   ordering checks the entire suffix for each head. No transitivity, totality
+   or choice of comparison is implicit in the adjacent-pair case. *)
+Ltac ordered_spine edge :=
+  let rec walk :=
+    lazymatch goal with
+    | |- Coq.Sorting.Sorted.Sorted _ _ => constructor; walk
+    | |- Coq.Sorting.Sorted.StronglySorted _ _ => constructor; walk
+    | |- Coq.Sorting.Sorted.HdRel _ _ _ => constructor; edge
+    | |- Forall _ nil => constructor
+    | |- Forall _ (_ :: _) => constructor; [edge | walk]
+    end in
+  let check xs :=
+    is_ground xs;
+    let ys := eval vm_compute in xs in
+    change xs with ys; walk in
+  lazymatch goal with
+  | |- Coq.Sorting.Sorted.Sorted _ ?xs => check xs
+  | |- Coq.Sorting.Sorted.StronglySorted _ ?xs => check xs
+  | |- Coq.Sorting.Sorted.HdRel _ _ ?xs => check xs
+  end.
+
 Ltac relation_closure :=
   first [ solve [ground_leaf]
+  | solve [ordered_spine ltac:(relation_closure)]
   | lazymatch goal with
     | |- _ /\ _ => split; relation_closure
     | |- _ \/ _ => first [left; relation_closure | right; relation_closure]
@@ -193,3 +252,75 @@ Ltac join_witnesses :=
     | |- exists _, _ => eexists; join_witnesses
     | |- _ /\ _ => split; join_witnesses
     end | progress hnf; join_witnesses | solve [ground_leaf]].
+
+(* Tree-shaped claims and a stream of source cells. A cell is an entire
+   assertion, so types, addresses, values and multiplicities survive. *)
+Module TeSpecCellStream.
+Section Laws.
+Context {A : Type}.
+Inductive tree : Type :=
+| cell (x : A)
+| empty
+| pair (l r : tree)
+| guard (P : Prop) (t : tree).
+
+Fixpoint conditions t (tail : Prop) :=
+  match t with
+  | cell _ | empty => tail
+  | pair l r => conditions l (conditions r tail)
+  | guard P child => P /\ conditions child tail
+  end.
+
+Context (sep : A -> A -> A) (unit : A) (require : Prop -> A -> A).
+Fixpoint meaning t :=
+  match t with
+  | cell x => x
+  | empty => unit
+  | pair l r => sep (meaning l) (meaning r)
+  | guard P child => require P (meaning child)
+  end.
+
+(* A missing accumulator emits no trailing unit. The same traversal
+   handles descending left-associated and ascending right-associated heaps. *)
+Variable backward : bool.
+Fixpoint collect t (tail : option A) :=
+  match t with
+  | cell x => Some (match tail with
+                   | None => x
+                   | Some y => if backward then sep y x else sep x y
+                   end)
+  | empty => tail
+  | pair l r => collect l (collect r tail)
+  | guard _ child => collect child tail
+  end.
+Definition unpack (acc : option A) := match acc with None => unit | Some y => y end.
+
+Variable entails : A -> A -> Prop.
+Hypothesis refl : forall x, entails x x.
+Hypothesis trans : forall x y z, entails x y -> entails y z -> entails x z.
+Hypothesis step : forall x y z, entails y z -> entails (sep x y) (sep x z).
+Hypothesis assoc : forall x y z, entails (sep x (sep y z)) (sep (sep x y) z).
+Hypothesis commute : forall x y, entails (sep x y) (sep y x).
+Hypothesis grow : forall x, entails x (sep x unit).
+Hypothesis shrink : forall x, entails (sep x unit) x.
+Hypothesis inject : forall P x y, P -> entails (sep x y) (sep (require P x) y).
+
+Lemma advance t : forall Q : Prop, conditions t Q -> Q.
+Proof.
+  induction t; cbn; intros Q H; [exact H | exact H | apply IHt2, IHt1, H | apply IHt, H].
+Qed.
+
+Lemma collect_valid t : forall tail (Q : Prop), conditions t Q ->
+  entails (unpack (collect t tail)) (sep (meaning t) (unpack tail)).
+Proof.
+  induction t; cbn; intros tail Q H.
+  - destruct tail as [y|]; cbn; [destruct backward; [apply commute | apply refl] | apply grow].
+  - eapply trans; [apply grow | apply commute].
+  - eapply trans; [exact (IHt1 _ _ H) | ].
+    eapply trans; [apply step; exact (IHt2 _ _ (advance _ _ H)) | apply assoc].
+  - destruct H as [p rest]. eapply trans; [exact (IHt _ _ rest) | apply inject, p].
+Qed.
+Theorem sound t : conditions t True -> entails (unpack (collect t None)) (meaning t).
+Proof. intro H; eapply trans; [exact (collect_valid t None True H) | apply shrink]. Qed.
+End Laws.
+End TeSpecCellStream.

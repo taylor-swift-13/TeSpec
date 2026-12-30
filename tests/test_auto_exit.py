@@ -7,11 +7,12 @@ import time
 import unittest
 
 from spectest.auto_bound_entry import bound_post_program
-from spectest.auto_decide import _verified_assumptions
+from spectest.auto_decide import _exit_hints, _verified_assumptions
 from spectest.auto_original_arm import _compile_original, _ground_support
 from spectest.core import bundled_qcip_root
 
 _SOURCE = r"""From SimpleC.Verification Require Import VCPrelude.
+From Coq Require Import Sorting.Sorted Sorting.Permutation.
 Import naive_C_Rules.
 Local Open Scope sac.
 Local Open Scope Z_scope.
@@ -52,6 +53,19 @@ Definition nat_bound := emp |--
 Definition window := forall p : Z,
   (p + 12) # Int |-> 5 ** (p + 8) # Int |-> 6
   |-- EX xs : list Z, “ xs = (6 :: 5 :: nil)%list ” && IntArray.seg p 2 4 xs.
+
+Definition adjacent (x y : Z) := x + 1 = y.
+Definition candidate :=
+  TT && emp |--
+    “ Sorted adjacent (0 :: 1 :: 2 :: nil) ” &&
+    “ StronglySorted Z.le (List.rev (4 :: 4 :: 2 :: nil)) ” &&
+    “ HdRel Z.lt 3 (4 :: 0 :: nil) ” &&
+    “ Permutation (4 :: 2 :: 4 :: nil) (2 :: 4 :: 4 :: nil) ”.
+Definition ordered (xs : list Z) := Sorted Z.le xs.
+Definition forced := forall (ys zs : list Z),
+   3 = Zlength zs -> sublist 0 3 zs = ys ->
+   Permutation (3 :: 1 :: 3 :: nil) ys -> ordered ys ->
+   emp |-- “ zs = (1 :: 3 :: 3 :: nil)%list ” && emp.
 """
 
 _CHECKS = r"""Goal choices (-3).
@@ -69,10 +83,46 @@ Proof. unfold written. Fail solve [guided_return]. Abort.
 Goal forall p : Z, (p + 4) # Int |-> 2 ** p # Int |-> 1
   |-- EX xs : list Z, “ xs = (1 :: nil)%list ” && IntArray.full p 1 xs.
 Proof. Fail solve [guided_return]. Abort.
+Goal StronglySorted adjacent (0 :: 1 :: 2 :: nil).
+Proof. Fail solve [ordered_spine ltac:(ground_leaf)]. Abort.
+Goal Sorted Z.le (3 :: 2 :: nil).
+Proof. Fail solve [ordered_spine ltac:(ground_leaf)]. Abort.
+Goal forall ys, StronglySorted Z.le ys ->
+     Permutation ys (2 :: -1 :: 3 :: nil) -> ys = (-1 :: 2 :: 3 :: nil)%list.
+Proof. intros; normalize_order; reflexivity. Qed.
+Goal forall ys, Sorted (fun x y : Z => x - x <= y - y) ys ->
+     Permutation (2 :: 1 :: nil) ys -> ys = (1 :: 2 :: nil)%list.
+Proof. intros. Fail solve [normalize_order; reflexivity]. Abort.
+Goal forall ys, Sorted adjacent ys ->
+     Permutation (0 :: 1 :: 2 :: nil) ys -> ys = (0 :: 1 :: 2 :: nil)%list.
+Proof. intros. Fail solve [normalize_order; reflexivity]. Abort.
+Goal 12 # Int |->_ ** 8 # Int |-> 3 ** 4 # Int |-> 1
+  |-- IntArray.seg 4 0 2 (1 :: 3 :: nil) ** IntArray.undef_seg 4 2 3.
+Proof. exit_reduce; exit_reduce; solve [checked_range]. Qed.
+Goal 4 # Int |-> 1 ** (8 # Int |-> 3 ** 12 # Char |-> 9)
+  |-- (4 # Int |-> 1 ** 8 # Int |-> 3) ** (“ 0 = 0 ” && 12 # Char |-> 9).
+Proof. solve [checked_stream]. Qed.
+Goal 4 # Ptr |-> 1 |-- 4 # Int |-> 1.
+Proof. Fail solve [checked_stream]. Abort.
+Goal 4 # Int |->_ |-- 4 # Int |-> 1.
+Proof. Fail solve [checked_stream]. Abort.
+Goal 4 # Int |-> 1 |-- 4 # Int |-> 1 ** 4 # Int |-> 1.
+Proof. Fail solve [checked_stream]. Abort.
+Goal 4 # Int |-> 1 |-- “ 1 = 2 ” && 4 # Int |-> 1.
+Proof. Fail solve [checked_stream]. Abort.
 """
 
 
 class ExitTests(unittest.TestCase):
+    def test_provisional_cells_suggest_terms_without_marking_completion(self):
+        instance = {"complete": False, "final_memory": []}
+        self.assertFalse(_exit_hints(instance))
+        instance["pending_effect_vcs"] = [3]
+        self.assertTrue(_exit_hints(instance))
+        self.assertFalse(instance["complete"])
+        self.assertEqual(instance["pending_effect_vcs"], [3])
+        self.assertFalse(_exit_hints(dict(instance, final_memory=None)))
+
     def test_execution_proof_reuses_the_audited_ground_library(self):
         guided = bound_post_program(["result"], [], {}, {}, guided=True)
         self.assertEqual(
@@ -100,6 +150,8 @@ class ExitTests(unittest.TestCase):
             "framed",
             "covered",
             "nat_bound",
+            "candidate",
+            "forced",
         ]
         program = bound_post_program(roots, [], {}, {}, guided=True)
         # Exercise the cover proof directly, including failed coverage.

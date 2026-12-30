@@ -48,10 +48,23 @@ def _inputs(job, bits):
     return binds, outcomes
 
 
+def _caller_instance(case):
+    """Reattach the checked frame for replay only, outside the assertion prover."""
+    obs = case.get("instance", {})
+    frame = case.get("memory_search", {}).get("caller_frame")
+    if not frame or "caller_frame" in obs:
+        return obs
+    full = dict(obs, caller_frame=frame)
+    for key in ("initial_memory", "final_memory"):
+        if obs.get(key) is not None:
+            full[key] = Memory.observed_cells(obs[key] + frame)
+    return full
+
+
 def _entry(case):
     """Freeze the observed heap, preserving lvalue names needed for globals."""
     row = core.resolved_binding(case)
-    before = case.get("instance", {}).get("initial_memory")
+    before = _caller_instance(case).get("initial_memory")
     if before is not None:
         cells = Memory.observed_cells(before)
         planned = case.get("memory_search", {}).get("plan", {}).get("cells", [])
@@ -60,6 +73,8 @@ def _entry(case):
 
 
 def _same_entry(left, right):
+    if left.get("memory_search", {}).get("caller_frame") != right.get("memory_search", {}).get("caller_frame"):
+        return False
     for key in (
         "arguments",
         "type_bindings",
@@ -217,7 +232,7 @@ def run_pair(path, raw, job, output, smt_ms, rocq_ms):
     for case in inline["results"]:
         name = case["id"]
         matches[name] = _same_entry(case, by_id[name]) if name in by_id else None
-        replays[name] = _replay(case.get("instance", {}), outcomes.get(name))
+        replays[name] = _replay(_caller_instance(case), outcomes.get(name))
         if matches[name] is False or replays[name] == "MISMATCH":
             excluded.add(name)
 
@@ -243,7 +258,8 @@ def run_pair(path, raw, job, output, smt_ms, rocq_ms):
     results, executions = [], []
     for case in inline["results"]:
         name = case["id"]
-        instance = case.get("instance", {})
+        instance = _caller_instance(case)
+        case = dict(case, instance=instance)
         other = by_id.get(name)
         left = _arm(case, decisions["inline"])
         right = (
@@ -252,6 +268,11 @@ def run_pair(path, raw, job, output, smt_ms, rocq_ms):
             else {"status": "NOT_RUN", "reason": "no_concrete_entry"}
         )
         same, replay = matches[name], replays[name]
+        if left["itp_status"] == "PASS" and instance.get("pending_effect_vcs"):
+            instance = dict(instance, complete=True)
+            instance.pop("pending_effect_vcs")
+            case = dict(case, instance=instance)
+            replay = _replay(instance, outcomes.get(name))
         status, reason = _verdict(left, right, same, instance, replay)
         driver = {}
         if instance.get("complete") and status != "ERROR":

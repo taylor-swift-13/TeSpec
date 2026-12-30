@@ -409,8 +409,20 @@ def frozen_bytes(path, expected):
 
 
 @lru_cache(maxsize=32)
+def _module_syntax(raw, modules):
+    # Only this deterministic, filesystem-free parser can memoize rejection.
+    # Keep exception tracebacks and per-query mutable dictionaries out of cache.
+    try:
+        return tuple(parse_library(raw.decode("utf-8"), dict(modules)).items()), None
+    except Unsupported as error:
+        return (), str(error)
+
+
 def parsed_module(raw, modules):
-    return parse_library(raw.decode("utf-8"), dict(modules))
+    items, reason = _module_syntax(raw, modules)
+    if reason is not None:
+        raise Unsupported(reason)
+    return dict(items)
 
 
 # The legacy library's field_address is abstract in its Rocq context.

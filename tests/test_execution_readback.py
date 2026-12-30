@@ -34,6 +34,92 @@ def read(source, args, memory, *, values=None, types=None, layout=None):
 
 
 class FixedEntryTests(unittest.TestCase):
+    def test_frame_requires_a_typed_value_preserving_partition(self):
+        from spectest.concrete_memory import Memory
+
+        src = [cell(128, 4), cell(132, 5)]
+        heap = Memory.from_binding(32, src)
+        self.assertEqual(heap.caller_frame([]), src)
+        self.assertEqual(heap.caller_frame(src[:1]), src[1:])
+        for bad in (
+            [cell(128, 99)],
+            [cell(128, 4, "unsigned int")],
+            [cell(136, 4)],
+            [src[0], src[0]],
+            None,
+        ):
+            self.assertIsNone(heap.caller_frame(bad))
+
+    @unittest.skipUnless(os.environ.get("SAC_SYMEXEC"), "requires QCP")
+    def test_callers_storage_is_not_read_permission(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "read.c"
+            source.write_text(
+                "int f(int *p) /*@ Require emp Ensure emp */ { return *p; }"
+            )
+            job = {
+                "function": "f",
+                "source": str(source),
+                "qcp": {
+                    "execution": "both",
+                    "binary": os.environ["SAC_SYMEXEC"],
+                    "memory_scope": "caller",
+                },
+                "binds": [{"id": "x", "args": {"p": 128}, "memory": [cell(128, 4)]}],
+            }
+            path = root / "job.json"
+            path.write_text(json.dumps(job))
+            report = core.run_job(path, root / "out")
+            for mode in ("inline", "modular"):
+                arm = json.loads(Path(report["branches"][mode]["report"]).read_text())
+                [case] = arm["results"]
+                self.assertEqual(case["status"], "CRASH", case["reason"])
+                self.assertEqual(case["instance"]["initial_memory"], [])
+                self.assertEqual(case["memory_search"]["caller_frame"], [cell(128, 4)])
+
+    @unittest.skipUnless(os.environ.get("SAC_SYMEXEC"), "requires QCP")
+    def test_only_owned_cell_is_changed_and_output_covers_the_caller(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "write.c"
+            source.write_text(
+                "void update(int *p) /*@ Require data_at(p,int,7) "
+                "Ensure data_at(p,int,8) */ { *p = 8; }"
+            )
+            before = [cell(128, 2), cell(132, 7), cell(136, 3)]
+            after = [before[0], cell(132, 8), before[2]]
+            job = {
+                "function": "update",
+                "source": str(source),
+                "qcp": {
+                    "execution": "both",
+                    "binary": os.environ["SAC_SYMEXEC"],
+                    "memory_scope": "caller",
+                },
+                "binds": [{"id": "x", "args": {"p": 132}, "memory": before}],
+            }
+            path = root / "job.json"
+            path.write_text(json.dumps(job))
+            report = core.run_job(path, root / "out")
+            [case] = report["results"]
+            self.assertEqual(case["status"], "PASS", case["reason"])
+            self.assertEqual(case["instance"]["caller_frame"], before[::2])
+            self.assertEqual(case["instance"]["initial_memory"], before)
+            self.assertEqual(case["instance"]["final_memory"], after)
+            [execution] = json.loads(Path(report["executions"]).read_bytes())
+            self.assertEqual(execution["memory"], before)
+            self.assertEqual(execution["outcome"]["memory"], after)
+
+    def test_caller_frame_cannot_overlap_even_temporarily(self):
+        from spectest.concrete_memory import Memory
+
+        a, b = cell(128, 1), cell(132, 2)
+        heap = Memory.from_binding(32, [a, b])
+        for tail in ({"final_memory": [b]}, {"external_calls": [{"created": 1}]}):
+            with self.assertRaises(core.JobError):
+                heap.check_frame({"initial_memory": [a], **tail})
+
     def test_no_default_integer_for_a_hidden_untyped_result(self):
         src = """int f(int n)
           /*@ With secret Require emp Ensure __return == secret && emp */

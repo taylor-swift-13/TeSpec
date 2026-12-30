@@ -308,6 +308,7 @@ def _run_source(argv: list[str]) -> int:
             includes = [Path(job["qcp"]["qcip_root"]) / d for d in args.include_dir]
             job["binds"] = []
             job["drivers"] = []
+            job["qcp"]["memory_scope"] = "caller"
             for index, path in enumerate(args.main, start=1):
                 path = path.expanduser().resolve()
                 digest = _sha256(path)

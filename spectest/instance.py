@@ -583,6 +583,35 @@ def propose(
     return replace(case, arguments=args, values=bindings, spec=spec.name), generated
 
 
+def _effect_guards(calls, records):
+    """Bind each provisional effect to exactly one original QCP obligation."""
+    pending, used = [], set()
+    for call in calls:
+        counts = [call.get(k) for k in ("consumed", "returned", "created")]
+        if (any(type(n) is not int or n < 0 for n in counts)
+                or counts[1] > counts[0]):
+            raise JobError("invalid external call resource counts")
+        kind = call.get("validation")
+        if kind == "local" and "guard_vc" not in call:
+            continue
+        i = call.get("guard_vc")
+        if (
+            kind not in ("borrow", "require", "post")
+            or type(i) is not int
+            or not 0 <= i < len(records)
+            or i in used
+            or records[i].get("kind") != "partial_solve"
+            or (kind == "require" and not counts[0])
+            or (kind == "borrow" and
+                (not counts[0] or counts[0] != counts[1] or counts[2]))
+        ):
+            raise JobError("unbound external call obligation")
+        used.add(i)
+        if records[i]["status"] != "VALID":
+            pending.append(i)
+    return pending
+
+
 def check_observation(verdict, output, generated):
     """Never present a symbolic proof, bad input or cutoff as a concrete test."""
     import json
@@ -653,6 +682,7 @@ def check_observation(verdict, output, generated):
             raise JobError("expected an entry-only modular observation")
     elif "entry_only" in record:
         raise JobError("inline observation lacks a concrete exit")
+    pending = []
     if model or "external_calls" in record:
         from collections import Counter
 
@@ -661,7 +691,7 @@ def check_observation(verdict, output, generated):
         if (
             not isinstance(calls, list)
             or not calls
-            or native.get("declaration_call_policy") != "checked-effects/v1"
+            or native.get("declaration_call_policy") != "checked-effects/v2"
             or any(
                 not isinstance(c, dict)
                 or not isinstance(c.get("function"), str)
@@ -686,6 +716,7 @@ def check_observation(verdict, output, generated):
         for c in calls:
             if c["result"] is not None:
                 scalar(c["result"])
+        pending = _effect_guards(calls, native["vc_results"])
     admitted = (
         verdict["precondition_result"] == "SAT"
         and record["entry_branch"] > 0
@@ -711,9 +742,21 @@ def check_observation(verdict, output, generated):
         **record,
         "initial_memory": before,
         "final_memory": after,
-        "complete": complete,
+        "complete": complete and not pending,
         "return_value": None if value is None else scalar(value),
     }
+    if pending:
+        # A provisional exit can guide proof search. A downstream failure
+        # is not a counterexample until this execution is feasible.
+        if complete and all(
+            verdict["vc_results"][i]["status"] == "UNKNOWN"
+            and verdict["vc_results"][i].get("proof_roots")
+            for i in pending
+        ):
+            verdict["instance"]["pending_effect_vcs"] = pending
+        if verdict["status"] in ("FAIL", "CRASH", "PASS"):
+            verdict.update(status="UNKNOWN", overall="UNKNOWN", satisfied=None,
+                           test_result="UNKNOWN", reason="unverified_external_call")
     if (
         modular
         and verdict["precondition_result"] == "SAT"

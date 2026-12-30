@@ -248,6 +248,7 @@ def _resolve_predicates(job, output, native, pending, layout):
         return native, {}
 
 
+@entry_dependency_cache()
 def prepare_job_layout(job, output):
     try:
         return prepare_auto_layout(job, output / "layout")

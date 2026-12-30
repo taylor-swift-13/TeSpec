@@ -26,7 +26,7 @@ required = (b"--spec-test-contract", b"sac-contract/v1", b"--spec-test", b"--exe
             b"uninitialized_read", b"missing_call_permission",
             b"unresolved_call_permission", b"--concrete-instance",
             b"sac-concrete-instance/v1", b"--concrete-entry",
-            b"checked-effects/v1", b"inline-with-concrete-models",
+            b"checked-effects/v2", b"inline-with-concrete-models",
             b"--call-vc", b"--assertion-vc", b"--invariant-vc", b"predicate_view", b"modular-loop-frontier", b"resource_transfers")
 missing = [item.decode() for item in required if item not in payload]
 if missing:
@@ -107,7 +107,7 @@ metadata.update({
         "A live back edge beyond the bound leaves the test incomplete."
     ),
     "concrete_entry_strategies": ["inline", "modular"],
-    "inline_concrete_declaration_policy": "checked-effects/v1",
+    "inline_concrete_declaration_policy": "checked-effects/v2",
     "sampling_policy": "none",
     "boundary_instance_normalization": (
         "Modular calls retain symbolic contract states. Inline "

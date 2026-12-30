@@ -15,8 +15,8 @@ from .auto_decide import (
 from .auto_definitions import require
 from .core import JobError, _coq_required_modules, _sha256, _write_resolved_binds
 from .itp_schedule import admitted_instance
-from .resource_slots import slot_tactics
 from .layout import IDENTIFIER, generate_layout_source, target_layout_digest
+from .resource_slots import slot_tactics
 
 _STORES = {
     "void*": "ptr",
@@ -332,6 +332,74 @@ Ltac reduce_view :=
              naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p in
       change (cells |-- q)
     end.
+Lemma prepend_cell : forall a b c, b |-- c -> a ** b |-- a ** c.
+Proof. intros; apply derivable1_sepcon_mono; [reflexivity|assumption]. Qed.
+Lemma inject_cell : forall (P:Prop) x y, P -> x ** y |-- (“P” && x) ** y.
+Proof. intros; apply tespec_require; [assumption|reflexivity]. Qed.
+
+Ltac quote_pure_guard g :=
+  lazymatch g with
+  | naive_C_Rules.coq_prop ?P => constr:(P)
+  | naive_C_Rules.andp ?a ?b =>
+      let u := quote_pure_guard a in let v := quote_pure_guard b in uconstr:(u /\ v)
+  end.
+Ltac quote_cell_stream t :=
+  lazymatch t with
+  | ?a ** ?b =>
+     let x := quote_cell_stream a in let y := quote_cell_stream b in
+     uconstr:(@TeSpecCellStream.pair Assertion x y)
+  | naive_C_Rules.andp ?guard ?r =>
+     let P := quote_pure_guard guard in
+     let y := quote_cell_stream r in
+     uconstr:(@TeSpecCellStream.guard Assertion P y)
+  | naive_C_Rules.emp => uconstr:(@TeSpecCellStream.empty Assertion)
+  | _ => uconstr:(@TeSpecCellStream.cell Assertion t)
+  end.
+
+(* Reify only the goal. Its source must agree exactly with the computed
+   stream. In particular, no trace value can replace the contents of a slot. *)
+Ltac checked_stream :=
+  lazymatch goal with
+  | |- ?lhs |-- ?rhs =>
+    let syntax := quote_cell_stream rhs in
+    let t := constr:(syntax : @TeSpecCellStream.tree Assertion) in
+    let check backward :=
+      let want := eval cbv [TeSpecCellStream.unpack TeSpecCellStream.collect] in
+        (TeSpecCellStream.unpack emp
+          (TeSpecCellStream.collect naive_C_Rules.sepcon backward t None)) in
+      constr_eq lhs want;
+      refine (@TeSpecCellStream.sound Assertion naive_C_Rules.sepcon emp
+          (fun P a => “P” && a) backward naive_C_Rules.derivable1
+          derivable1_refl derivable1_trans prepend_cell derivable1_sepcon_assoc1
+          derivable1_sepcon_comm derivable1_sepcon_emp_r derivable1_sepcon_emp_l
+          inject_cell t _);
+      cbn [TeSpecCellStream.conditions]; repeat split; solve [ground_leaf] in
+    lazymatch lhs with
+    | (_ ** _) ** _ => check true
+    | _ ** (_ ** _) => check false
+    | _ => first [check true | check false]
+    end
+  end.
+
+(* Keep a folded frame atomic if it already matches. Only expand a closed,
+   small residual range whose concrete cells might match the current source. *)
+Ltac checked_range :=
+  lazymatch goal with
+  | |- ?lhs |-- ?rhs =>
+      is_ground lhs; is_ground rhs;
+      match rhs with
+      | context [?range ?base ?lo ?hi] =>
+          let signature := type of range in
+          unify signature (Z -> Z -> Z -> Assertion);
+          small_width lo hi;
+          let atom := constr:(range base lo hi) in
+          let expanded := eval cbv beta iota zeta delta
+            -[naive_C_Rules.sepcon naive_C_Rules.emp naive_C_Rules.andp
+              naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in atom in
+          progress change atom with expanded; checked_stream
+      end
+  end.
+
 Ltac consume_cells :=
   lazymatch goal with
   | |- (_ ** _) ** _ |-- _ => apply tespec_l; consume_cells
@@ -349,7 +417,7 @@ Ltac consume_cells :=
 Ltac entry_resource ::=
   lazymatch goal with
   | |- _ |-- ?q => is_ground q;
-      timeout 4 (reduce_view; apply tespec_suffix; consume_cells)
+      timeout 4 (reduce_view; first [solve [checked_stream] | apply tespec_suffix; consume_cells])
   end.
 """
 
@@ -446,6 +514,23 @@ Ltac bound_post :=
         support = SUPPORT
         tactics += _RESOURCES.replace("STORES", _store_symbols())
         tactics += exit_tactics(_store_symbols())
+        tactics += r"""
+(* Collapse only slices with proved full extent before checking whether
+   permutation and order determine a symbolic output. *)
+Ltac ordered_context ::=
+  try match goal with
+  | _ : Coq.Sorting.Permutation.Permutation _ _ |- _ =>
+    repeat match goal with
+    | L : ?n = Zlength ?xs, H : context [sublist 0 ?n ?xs] |- _ =>
+        let E := fresh in
+        assert (E : sublist 0 n xs = xs) by (apply sublist_self; exact L);
+        rewrite E in *; clear E
+    end;
+    normalize_order
+  end.
+Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked_range]
+                          | solve [exit_descending] | solve [apply tespec_suffix; consume_cells]].
+"""
     proof = proof_search(
         structural=True, imported=imported, observed=check_return, symbolic=True, guided=guided
     )

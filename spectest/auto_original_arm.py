@@ -198,6 +198,7 @@ def _compile_original(
     legacy_timeout=None,
     compiler_evidence=None,
     dependency_output=None,
+    namespace_probe=False,
 ):
     """Compile the frozen goal and proof suffix in its original logical namespace."""
     source_name = Path(manifest["files"]["goal"]).name
@@ -300,7 +301,7 @@ def _compile_original(
             *_coq_load_path_args(qcip / "SeparationLogic", wd),
         ]
 
-        def compile_source(name, data, *, dependency=False, load_path=()):
+        def compile_source(name, data, *, dependency=False, load_path=(), support_imports=None):
             path = wd / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
@@ -327,70 +328,82 @@ def _compile_original(
                     path.with_suffix(".glob").read_text(),
                 )
                 for module in set(resolved):
-                    require(
-                        module in trusted_modules
-                        or module.startswith("Coq.")
-                        or module in PRELUDE,
-                        "undeclared_compiled_library",
-                    )
+                    # Shared proof tools must depend only on Coq and their
+                    # checked predecessors, never on this goal's namespace.
+                    if module.startswith("Coq."):
+                        continue
+                    if support_imports is not None:
+                        require(module in support_imports, "undeclared_proof_library")
+                    else:
+                        require(module in trusted_modules or module in PRELUDE,
+                                "undeclared_compiled_library")
             return result.stdout
 
-        # -Q <workdir> "" only supports fully qualified imports. Preserve
-        # relative sibling imports from recursively mapped runtime libraries,
-        # while keeping task modules outside those recursive load paths.
-        prerequisites = {}
-        load_paths = {}
-        for name, data in pending.items():
-            imports = set(_coq_required_modules(data.decode()))
-            if name in runtime_sources:
-                for module in list(imports):
-                    sibling = _runtime_sibling(name, module, qcip)
-                    if sibling in runtime_sources:
-                        imports.add(sibling)
-                        prefix = name.rpartition(".")[0]
-                        directory = wd.joinpath(*prefix.split("."))
-                        load_paths[name] = ("-R", str(directory), prefix)
-            prerequisites[name] = imports & pending.keys()
+        def build_dependencies():
+            # -Q <workdir> "" only supports fully qualified imports. Preserve
+            # relative sibling imports from recursively mapped runtime libraries,
+            # while keeping task modules outside those recursive load paths.
+            prerequisites = {}
+            load_paths = {}
+            for name, data in pending.items():
+                imports = set(_coq_required_modules(data.decode()))
+                if name in runtime_sources:
+                    for module in list(imports):
+                        sibling = _runtime_sibling(name, module, qcip)
+                        if sibling in runtime_sources:
+                            imports.add(sibling)
+                            prefix = name.rpartition(".")[0]
+                            directory = wd.joinpath(*prefix.split("."))
+                            load_paths[name] = ("-R", str(directory), prefix)
+                prerequisites[name] = imports & pending.keys()
 
-        def compile_dependency(name):
-            compile_source(
-                Path(*name.split(".")).with_suffix(".v"), pending[name],
-                dependency=True, load_path=load_paths.get(name, ()),
-            )
+            def compile_dependency(name):
+                compile_source(
+                    Path(*name.split(".")).with_suffix(".v"), pending[name],
+                    dependency=True, load_path=load_paths.get(name, ()),
+                )
 
-        cache = strict and bool(pending) and coq_objects.enabled.get()
-        if cache:
-            key = coq_objects.dependency_key(
-                qcip, prelude, identity, pending, runtime_sources,
+            # Independent libraries can build concurrently within one deadline.
+            workers = 3 if runtime_sources else 1
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                running = {}
+                while pending:
+                    for name in pending:
+                        if len(running) == workers:
+                            break
+                        if name in running.values() or prerequisites[name] & pending.keys():
+                            continue
+                        running[pool.submit(compile_dependency, name)] = name
+                    require(running, "cyclic_original_dependencies")
+                    completed, _ = wait(running, return_when=FIRST_COMPLETED)
+                    for future in completed:
+                        future.result()
+                        del pending[running.pop(future)]
+
+        reuse = strict and coq_objects.enabled.get()
+        cache = reuse and bool(pending)
+        if reuse:
+            # The compiler sees a scrubbed environment. Keep its fingerprint
+            # in process memory only, including the logical runtime mapping.
+            flags = tuple("$work" if a == str(wd) else a for a in args)
+            fingerprint = hashlib.sha256(repr((sorted(env.items()), flags)).encode())
+            context = dict(identity, environment_sha256=fingerprint.digest())
+            closure = coq_objects.dependency_key(
+                qcip, prelude, context, pending, runtime_sources,
                 manifest["runtime_dependencies"],
             )
-            paths = [Path(*name.split(".")).with_suffix(".vo") for name in pending]
-            hit = coq_objects.restore(key, wd)
-            if hit:
-                pending.clear()
+        paths = [Path(*name.split(".")).with_suffix(".vo") for name in pending]
 
-        # A single large layout module and independent runtime libraries can
-        # compile concurrently. All subprocesses share the original deadline.
-        workers = 3 if runtime_sources else 1
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            running = {}
-            while pending:
-                for name in pending:
-                    if len(running) == workers:
-                        break
-                    if name in running.values() or prerequisites[name] & pending.keys():
-                        continue
-                    running[pool.submit(compile_dependency, name)] = name
-                require(running, "cyclic_original_dependencies")
-                completed, _ = wait(running, return_when=FIRST_COMPLETED)
-                for future in completed:
-                    future.result()
-                    del pending[running.pop(future)]
-        # Goal bytes and proof suffixes are always compiled afresh.
-        if cache and not hit:
+        def audit_build():
             require(digest(Path(identity["path"])) == identity["sha256"], "qcp_compiler_changed")
             require(check_runtime() == (prelude, runtime_sources), "runtime_dependency_changed")
-            coq_objects.remember(key, wd, paths)
+            _remaining(deadline)
+
+        with coq_objects.checked_build(closure if cache else None, wd, paths, deadline) as hit:
+            if pending and not hit:
+                build_dependencies()
+                if cache:
+                    audit_build()
         if strict:
             # Stage proof tools only after compiling the frozen dependencies.
             # Preserve the original namespace and audit every resolved import.
@@ -402,20 +415,25 @@ def _compile_original(
                     and not support.keys() & set(_coq_required_modules(raw.decode())),
                     "ambiguous_proof_dependency",
                 )
-                support_key = ("tespec.proofs", coq_objects.dependency_key(
-                    qcip, prelude, identity, support, {}, (),
-                ))
-                support_paths = [Path(f"{name}.vo") for name in support]
+                # Store each object under the digest of its entire prefix.
+                # Extending a proof library never recompiles an unchanged prefix.
+                prefix = {}
+                for name, data in support.items():
+                    path = Path(f"{name}.vo")
+                    key = None
+                    if reuse:
+                        key = ("tespec.proofs", name, coq_objects.dependency_key(
+                            qcip, prelude, context, {**prefix, name: data}, {}, (),
+                        ))
+                    with coq_objects.checked_build(key, wd, [path], deadline) as found:
+                        if not found:
+                            compile_source(f"{name}.v", data, dependency=True,
+                                           support_imports=prefix)
+                            if reuse:
+                                audit_build()
+                    prefix[name] = data
+                    paths.append(path)
                 trusted_modules.update(support)
-                if not (coq_objects.enabled.get() and coq_objects.restore(support_key, wd)):
-                    for name, data in support.items():
-                        compile_source(f"{name}.v", data, dependency=True)
-                    if coq_objects.enabled.get():
-                        require(digest(Path(identity["path"])) == identity["sha256"],
-                                "qcp_compiler_changed")
-                        coq_objects.remember(support_key, wd, support_paths)
-                if cache:
-                    paths.extend(support_paths)
                 if compiler_evidence is not None:
                     compiler_evidence["proof_dependencies"] = {
                         mod: hashlib.sha256(data).hexdigest() for mod, data in support.items()
@@ -424,7 +442,30 @@ def _compile_original(
             # scopes intact. Coq rejects any inconsistent, previously loaded version
             # of one of its core libraries, including in older generated goal headers.
             suffix += f"\nRequire {_RUNTIME_PRELUDE}.\n"
-        log = compile_source(source_name, raw + suffix.encode())
+        # Only the two synthetic declaration probes have no goal, proof,
+        # receipt or caller-visible output. Original VCs always run coqc.
+        program = raw + suffix.encode()
+        if namespace_probe and reuse:
+            require(
+                receipt is None and compiler_evidence is None and not support
+                and "immutable_sha256" not in manifest
+                and all(
+                    re.fullmatch(
+                        rf"(?:From {QUALIFIED} )?(?:Require(?: Import)? |Import |Check @)"
+                        rf"{QUALIFIED}(?: {QUALIFIED})*\.", line,
+                    )
+                    for line in program.decode().splitlines() if line
+                ),
+                "invalid_namespace_probe",
+            )
+            key = ("namespace", closure, source_name, hashlib.sha256(program).digest())
+            with coq_objects.checked_build(key, wd, (), deadline) as found:
+                if not found:
+                    compile_source(source_name, program)
+                    audit_build()
+            log = b""
+        else:
+            log = compile_source(source_name, program)
         if strict and compiler_evidence is not None and support:
             # Inspect references inside the original VC only. A proof tactic
             # using another module cannot resolve a name in the declaration.

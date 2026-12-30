@@ -200,7 +200,7 @@ def _compile_auto_libraries(depdir, build, runtime, modules, other_runtime):
         try:
             _compile_original(
                 manifest, None, header.encode(), "\n", time.monotonic() + 120,
-                dependency_output=build,
+                dependency_output=build, namespace_probe=True,
             )
         except subprocess.CalledProcessError as error:
             message = _subprocess_text(error.stderr)

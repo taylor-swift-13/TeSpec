@@ -238,9 +238,10 @@ def _checked_events(case: dict, native: dict, function: str) -> bool:
     modeled = native.get("result_scope") == "inline-with-concrete-models"
     effects = (case.get("instance") or {}).get("external_calls")
     if modeled and not (
-        effects and case.get("instance", {}).get("complete") is True
+        effects and (case["instance"].get("complete") is True
+                     or case["instance"].get("pending_effect_vcs"))
         and native.get("instance", {}).get("external_calls") == effects
-        and native.get("declaration_call_policy") == "checked-effects/v1"
+        and native.get("declaration_call_policy") == "checked-effects/v2"
     ):
         return False
     if not events:

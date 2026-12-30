@@ -34,12 +34,13 @@ Ltac reflected :=
     let d := constr:(_ : DecidableClass.Decidable P) in
     apply (@DecidableClass.Decidable_sound P d); vm_compute; reflexivity
   end.
+Ltac ordered_context := idtac.
 Ltac normalize_context :=
   repeat match goal with
   | H : _ /\ _ |- _ => destruct H
   | H : ?x = _ |- _ => is_var x; subst x
   | H : _ = ?x |- _ => is_var x; subst x
-  end.
+  end; ordered_context.
 Ltac fixed_integer :=
   match goal with
   | H : (?lo <= ?x)%Z |- _ =>
@@ -334,12 +335,17 @@ def _verified_assumptions(log, count, *, sizes=None):
     return sorted(identities.values())
 
 
+def _exit_hints(instance):
+    """An exit awaiting effect VCs may propose terms, never premises."""
+    pending = instance.get("pending_effect_vcs")
+    return isinstance(instance.get("final_memory"), list) and (
+        instance.get("complete") is True or (isinstance(pending, list) and bool(pending))
+    )
+
+
 def _use_post_views(case, raw, *, is_return):
     instance = case.get("instance") or {}
-    observed = (
-        instance.get("complete")
-        and isinstance(instance.get("final_memory"), list)
-    ) or instance.get("entry_confirmed") is True
+    observed = _exit_hints(instance) or instance.get("entry_confirmed") is True
     if not observed:
         return False
     if case.get("entry_match", {}).get("status") == "MATCHED":
@@ -402,16 +408,16 @@ def check_original_decision(
         from .auto_post_views import checked_sizes
 
         sizes = checked_sizes(case)
-        # Only complete executions have observed exits. For other VCs the
-        # initial cells can suggest terms but supply no facts about the exit.
-        complete = instance.get("complete")
+        # Each suggestion must prove its own original root. Only the caller
+        # can mark the trace complete after discharging all effect obligations.
+        use_exit = _exit_hints(instance)
         program = bound_post_program(
             roots,
-            instance.get("final_memory" if complete else "initial_memory") or [],
+            instance.get("final_memory" if use_exit else "initial_memory") or [],
             case.get("bindings", {}),
             sizes,
             imported=imported,
-            returned=instance.get("return_value") if complete else None,
+            returned=instance.get("return_value") if use_exit else None,
             check_return=is_return,
             guided=guided,
         )

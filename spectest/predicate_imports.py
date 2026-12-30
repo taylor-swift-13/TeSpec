@@ -12,6 +12,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import MappingProxyType
 
 from . import core
 from .certificates import strip_comments
@@ -49,6 +50,7 @@ def _normalized_commands(raw):
     return tuple(" ".join(c.split()) for c in _commands(raw))
 
 
+@lru_cache(maxsize=64)
 def _declarations(raw, namespace):
     """Compare declarations, allowing only opaque, tactic-only lemma differences.
 
@@ -85,7 +87,8 @@ def _declarations(raw, namespace):
                 "From " + namespace + " Require ", "From @sibling Require ", 1
             )
         declarations.append(command)
-    return declarations, lemmas, imports
+    statements = MappingProxyType({k: tuple(v) for k, v in lemmas.items()})
+    return tuple(declarations), statements, frozenset(imports)
 
 
 @lru_cache(maxsize=32)
@@ -110,7 +113,8 @@ def _equivalent(candidates, root, evidence, seen):
         data = path.read_bytes()
         evidence[logical] = hashlib.sha256(data).hexdigest()
         namespace = logical.rpartition(".")[0]
-        declarations, lemmas, imports = _declarations(data, namespace)
+        declarations, lemmas, direct = _declarations(data, namespace)
+        imports = set(direct)
         if reference is not None and reference != declarations:
             raise JobError("different computational declarations")
         reference = declarations
@@ -184,11 +188,9 @@ def _predicates(source, spec):
                 yield from used.intersection(decl[:colon].split())
 
 
-def _exports(path, root, seen):
-    if path in seen or len(seen) >= 64:
-        return
-    seen.add(path)
-    raw = path.read_bytes()
+@lru_cache(maxsize=64)
+def _export_index(raw):
+    """Cache declaration syntax, leaving provider resolution to each job."""
     commands = _commands(raw)
     local = set()
     # Ordinary modules qualify declarations. Sections do not. Leave
@@ -209,16 +211,26 @@ def _exports(path, root, seen):
             and (m := _DECL.match(command))
         ):
             local.add("::".join([*(s for s in scopes if s), m[1]]))
-    for name in local:
-        yield name, str(path)
+    dependencies = []
     for command in commands:
         if command.startswith(("From ", "Require ")) and "Require Export" in command:
-            for dep in core._coq_required_modules(command + "."):
-                target = core._runtime_coq_module(dep, root)
-                if target:
-                    for name, provider in _exports(target, root, seen):
-                        if name not in local:
-                            yield name, provider
+            dependencies.extend(core._coq_required_modules(command + "."))
+    return frozenset(local), tuple(dependencies)
+
+
+def _exports(path, root, seen):
+    if path in seen or len(seen) >= 64:
+        return
+    seen.add(path)
+    local, deps = _export_index(path.read_bytes())
+    for name in local:
+        yield name, str(path)
+    for dep in deps:
+        target = core._runtime_coq_module(dep, root)
+        if target:
+            for name, provider in _exports(target, root, seen):
+                if name not in local:
+                    yield name, provider
 
 
 def _check_names(source, config, modules, missing, visibility):
@@ -281,7 +293,8 @@ def _check_names(source, config, modules, missing, visibility):
                 if visibility.get(key, set()).issuperset(names):
                     return None
             _compile_original(
-                manifest, None, (header + imports).encode(), program, deadline
+                manifest, None, (header + imports).encode(), program, deadline,
+                namespace_probe=True,
             )
             if visibility is not None:
                 visibility.setdefault(key, set()).update(names)

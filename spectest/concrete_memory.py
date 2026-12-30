@@ -249,6 +249,30 @@ class Memory:
             and self._observed(actual) == self.cells
         )
 
+    def caller_frame(self, actual):
+        """Compute the unique complement of a verified subheap of the caller."""
+        if not self.fixed or actual is None:
+            return None
+        owned = self._observed(actual)
+        if len(owned) != len(actual) or not owned.items() <= self.cells.items():
+            return None
+        # from_binding already checked alignment, ranges and byte disjointness.
+        return [cell for cell in self.snapshot() if cell["address"] not in owned]
+
+    def check_frame(self, instance):
+        """Keep the caller's storage out of the VCs. Check the split at both ends."""
+        frame = self.caller_frame(instance["initial_memory"])
+        if not frame:
+            raise JobError("observed entry differs from the fixed memory binding")
+        # A local allocation could alias a framed slot even if freed before exit.
+        # Do not extrapolate final separation to intermediate allocations.
+        if any(c.get("created") for c in instance.get("external_calls", [])):
+            raise JobError("external allocation with hidden caller storage")
+        after = instance.get("final_memory")
+        if after is not None:
+            self.from_binding(self.bits, self.observed_cells(after) + frame)
+        return frame
+
     def readback(self, actual, arguments):
         """Check the full graph up to renaming of internal allocations.
 

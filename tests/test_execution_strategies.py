@@ -305,12 +305,10 @@ int sample(void)
                     case, _ = self.run_source(
                         source.replace("ARG", arg), strategy, "all-boundaries"
                     )
+                    self.assertEqual(case["status"], expected)
                     if strategy == "inline" and arg == "&y":
-                        # No verified model for this external procedure.
-                        self.assertEqual(case["status"], "UNKNOWN")
-                        self.assertEqual(case["reason"], "symbolic_external_call")
-                    else:
-                        self.assertEqual(case["status"], expected)
+                        [effect] = case["instance"]["external_calls"]
+                        self.assertEqual((effect["consumed"], effect["returned"]), (2, 2))
                     if arg == "&x":
                         self.assertFalse(case["instance"]["complete"])
                     invalid = [v["kind"] for v in case["vc_results"] if v["status"] == "INVALID"]

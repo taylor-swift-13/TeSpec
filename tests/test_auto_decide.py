@@ -370,7 +370,8 @@ int update(int *p, int delta, int value)
         path = self.root / "caller.json"
         path.write_text(json.dumps(job))
         (case,) = run_job(path, self.root / "symbolic-call", backend="native")["results"]
-        self.assertEqual(case["result_scope"], "inline-with-symbolic-contracts")
+        self.assertEqual(case["result_scope"], "inline-with-concrete-models")
+        self.assertTrue(case["instance"]["complete"])
         pending = [
             vc
             for vc in case["vc_results"]

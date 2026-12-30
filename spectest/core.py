@@ -1536,6 +1536,8 @@ def _parse_qcp_config(job: dict[str, Any], base: Path, source_dir: Path) -> QcpC
     if "modular_instantiation" in raw:
         raise JobError("qcp.modular_instantiation was removed; select qcp.execution=modular")
     architecture_bits = raw.get("architecture_bits", 32)
+    if raw.get("memory_scope", "owned") not in ("owned", "caller"):
+        raise JobError("qcp.memory_scope must be owned or caller")
     if type(architecture_bits) is not int or architecture_bits not in (32, 64):
         raise JobError("qcp.architecture_bits must be 32 or 64")
     for name in ("spatial_smt", "spatial_smt_timeout_ms"):
@@ -2484,7 +2486,9 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                     info["exact_memory_match"] = memory.matches(actual)
                     if (case.memory is not None and verdict.get("precondition_result") == "SAT"
                             and not info["exact_memory_match"]):
-                        raise JobError("observed entry differs from the fixed memory binding")
+                        if job.get("qcp", {}).get("memory_scope") != "caller":
+                            raise JobError("observed entry differs from the fixed memory binding")
+                        info["caller_frame"] = memory.check_frame(verdict["instance"])
                     if memory.sources:
                         info["observed_read_addresses"] = memory.readback(
                             actual, (value for value in case.arguments.values() if type(value) is int)
@@ -2679,7 +2683,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             "intermediate_boundaries": config.call_vc or config.assertion_vc or config.invariant_vc,
             "declaration_calls": (
                 "checked_concrete_models_or_symbolic"
-                if any(result.get("declaration_call_policy") == "checked-effects/v1" for result in results)
+                if any(result.get("declaration_call_policy") == "checked-effects/v2" for result in results)
                 else "sample_contract_postconditions"
                 if any(result.get("declaration_call_policy") == "contract-sample/v1"
                        for result in results)

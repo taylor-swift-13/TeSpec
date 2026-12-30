@@ -69,7 +69,8 @@ def tasks(qcp, fe, binary, runtime, *, without_hints=False, callback_fallback=Fa
                 )
             }
             settings.update(
-                execution="both", binary=str(binary), qcip_root=str(runtime)
+                execution="both", binary=str(binary), qcip_root=str(runtime),
+                memory_scope="caller" if "main" in row else "owned",
             )
             job = {
                 k: original[k] for k in ("source", "function", "spec") if k in original

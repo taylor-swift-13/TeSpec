@@ -11,7 +11,10 @@ import re
 
 from .certificates import ASSUMPTION_IDENTITIES, check_certificate, digest, prepare_certificate
 from .core import JobError
-from .itp_schedule import admitted_instance, bind_proof_roots, completed_boundary_residual, decision_itp_task
+from .itp_schedule import (
+    admitted_instance, bind_proof_roots, completed_boundary_residual,
+    decision_itp_task, guarded_return_index,
+)
 from .modes import EXECUTION_SEMANTICS
 from .kernel_replay import KernelReplayCache
 from .verdict import CASE_STATUSES
@@ -27,9 +30,10 @@ def _eligible(case: dict, *, decision_only=False) -> bool:
         and any(v.get("kind") == "safety" and v.get("status") == "UNKNOWN"
                 for v in case.get("vc_results", []))
     )
+    guarded = decision_only and guarded_return_index(case) is not None
     if (
-        (not pending_safety and any(v.get("status") == "INVALID" for v in case.get("vc_results", [])))
-        or (not pending_safety and (
+        (not (guarded or pending_safety) and (
+            any(v.get("status") == "INVALID" for v in case.get("vc_results", [])) or
             case.get("status") != "UNKNOWN" or (
                 case.get("reason") not in {"precondition_requires_proof", "residual_vc_requires_proof"}
                 and not completed_boundary_residual(case))
@@ -51,10 +55,10 @@ def _eligible(case: dict, *, decision_only=False) -> bool:
         and phases.get("execution") == "PASS"
         and (pending_safety or all(
             phases.get(k) in {"PASS", "UNKNOWN", "NOT_CHECKED", "NOT_RUN"}
-            for k in ("safety", "postcondition", "annotations")
+            for k in ("safety", "annotations")
         ))
         and phases.get("safety") in {"PASS", "UNKNOWN"}
-        and (pending_safety or phases.get("postcondition") in {"PASS", "UNKNOWN"})
+        and (guarded or pending_safety or phases.get("postcondition") in {"PASS", "UNKNOWN"})
     )
 
 
@@ -200,6 +204,20 @@ def _decision_binding(case):
         owners = bind_proof_roots(case["vc"]["function"], native, binding)
         if executor.get("preconditions") != case.get("preconditions"):
             return None
+        if guarded_return_index(case) is not None:
+            from .instance import check_observation
+            from .native_obligations import _checked_events
+            from .verdict import _executor_result
+
+            baseline = _executor_result(stdout.decode(), case["returncode"], case["vc"],
+                                        expected_strategy="inline")
+            check_observation(baseline, stdout.decode(), case.get("generated_inputs"))
+            failure = guarded_return_index(case, owners)
+            if (failure is None or baseline.get("instance") != case["instance"]
+                    or native[failure]["status"] != "INVALID"
+                    or baseline.get("reason") != case["reason"]
+                    or not _checked_events(case, executor["spec_test"], executor["functionName"])):
+                return None
     except (OSError, AttributeError, KeyError, TypeError, ValueError):
         # Older executors and synthetic reports keep full-group checking.
         return None
@@ -225,11 +243,14 @@ def _decision_roots(case, goals, origin):
         roots.add(name if name in interface else parent)
     if not roots or not roots <= interface:
         return None
+    deferred = guarded_return_index(case, owners)
     # Every omitted manual root must have an independent automatic decision.
     # For an established functional failure, only safety can change its class.
     for omitted in interface - roots:
         if omitted not in owners:
             return None
+        if owners[omitted] == deferred:
+            continue
         row = records[owners[omitted]]
         if row["status"] != "VALID" and not (case["status"] == "FAIL" and row["kind"] != "safety"):
             return None
@@ -335,6 +356,11 @@ def prepare_run_certificates(
         refute = refute_entry or refute_vc
         origin = _decision_binding(case) if task and not refute else None
         selected = _decision_roots(case, task["goals"], origin) if task and not refute else None
+        if not refute and guarded_return_index(case) is not None:
+            # A full-group fallback would try to prove the failed Ensure.
+            # Only accept the exact mapped prerequisites of this execution.
+            if not selected or any(origin[1].get(root) == guarded_return_index(case) for root in selected):
+                continue
         prepared = prepare_certificate(
             original, output / f"case_{index:04d}", refute=refute,
             only={refute} if refute is not None else selected,
@@ -494,9 +520,20 @@ def check_run_certificates(
         if not proved_unsat and (refute is not None or certificate["status"] != "PASS"):
             continue
         selected = entry.get("selected_decision_roots")
+        deferred = guarded_return_index(case)
+        instance = case.get("instance") or {}
+        guards = instance.get("pending_effect_vcs", [])
+        if guards and not proved_unsat:
+            if selected:
+                owners = entry.get("decision_parent_owners", {})
+                if any(case["vc_results"][i]["status"] != "VALID"
+                       and not any(owners.get(root) == i for root in selected) for i in guards):
+                    raise JobError("certificate does not cover every external effect")
+            instance.pop("pending_effect_vcs")
+            instance["complete"] = True
         previous_fail = case["status"] == "FAIL"
         case["automatic_status"] = case["status"]
-        status = "FAIL" if proved_unsat or previous_fail else "PASS"
+        status = "FAIL" if proved_unsat or previous_fail or deferred is not None else "PASS"
         if proved_unsat:
             reason = "precondition_refutation_checked"
             label = "CHECKED_PRECONDITION_REFUTATION"
@@ -510,7 +547,8 @@ def check_run_certificates(
             status=status,
             overall=status,
             satisfied=not (proved_unsat or previous_fail),
-            reason=case["reason"] if previous_fail else reason,
+            reason="invalid_path_vc" if deferred is not None and not proved_unsat
+            else case["reason"] if previous_fail else reason,
         )
         case["phases"]["precondition"] = "UNSAT" if proved_unsat else "SAT"
         case["precondition_result"] = "UNSAT" if proved_unsat else "SAT"

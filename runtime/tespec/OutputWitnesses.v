@@ -170,6 +170,39 @@ Ltac decide_guard :=
     apply decide_and; decide_guard | apply decide_arrow; decide_guard |
     progress hnf; decide_guard].
 
+(* A symbolic output is replaceable only after a proof of equality.
+   A mere Permutation, an arbitrary comparison or a failed candidate
+   leaves the original list untouched. *)
+Ltac settle_order A source ys perm :=
+  is_var ys; is_ground source;
+  let ok := eval vm_compute in (Nat.leb (List.length source) 64) in constr_eq ok true;
+  match goal with
+  | H : ?rel ys |- _ =>
+    let ord := eval hnf in (rel ys) in
+    let settle R :=
+      let cmp := constr:(ltac:(intros; decide_guard) : forall x y, {R x y}+{~R x y}) in
+      let image := eval vm_compute in (@TeSpecOrder.arrange A R cmp source) in
+      let E := fresh "canonical" in
+      assert (E : ys = image) by
+        (refine (@TeSpecOrder.unique A R _ ys image _ _ _);
+         [intros; lia |
+          first [exact H | apply Coq.Sorting.Sorted.Sorted_StronglySorted;
+                  [unfold Relations_1.Transitive; intros; lia | exact H]] |
+          ordered_spine ltac:(ground_leaf) |
+          eapply Permutation_trans; [exact perm | vm_compute; permute_closed]]);
+      subst ys in
+    lazymatch ord with
+    | Coq.Sorting.Sorted.Sorted ?R ys => settle R
+    | Coq.Sorting.Sorted.StronglySorted ?R ys => settle R
+    end
+  end.
+
+Ltac normalize_order :=
+  repeat match goal with
+  | E : @Permutation ?A ?xs ?ys |- _ =>
+      first [settle_order A xs ys (Permutation_sym E) | settle_order A ys xs E]
+  end.
+
 Lemma cover_divisors n (P : Z -> Prop) (D : forall x, {P x}+{~P x}) :
   n <> 0 ->
   every (Z.to_nat (Z.abs n + 1 - - Z.abs n)) (- Z.abs n)
@@ -507,6 +540,7 @@ Ltac finite_extension :=
 
 Ltac prove_observation :=
   first [solve [ground_leaf | observed_arithmetic] |
+  solve [ordered_spine ltac:(prove_observation)] |
   lazymatch goal with
   | |- prime _ => fail
   | |- _ = _ => vm_compute; reflexivity
@@ -524,6 +558,7 @@ Ltac prove_observation :=
   | |- forall x y, In (x,y) ?xs -> _ =>
       let ys := eval vm_compute in xs in
       refine (proj1 (check_pairs ys _) _); cbn [check_list fst snd]; prove_observation
+  | |- @Permutation _ _ _ => vm_compute; permute_closed
   | |- @Forall _ ?P ?xs =>
       let ys := eval vm_compute in xs in
       refine (proj1 (check_list_exact P ys) _); cbn [check_list]; prove_observation
