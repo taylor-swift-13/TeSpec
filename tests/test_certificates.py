@@ -233,7 +233,7 @@ End VC_Correct.
     def test_all_printed_axiom_names_are_preserved(self):
         observed, unsupported = assumption_audit_from_output(
             "Axioms:\nUnsafe.α : False\nUnsafe.bad' : False\n"
-            "Classical_Prop.classic : forall P : Prop, P \/ ~ P\n")
+            "Classical_Prop.classic : forall P : Prop, P \\/ ~ P\n")
         self.assertEqual(observed, {"Unsafe.α", "Unsafe.bad'", "Classical_Prop.classic"})
         self.assertEqual(unsupported, [])
 
@@ -245,7 +245,7 @@ End VC_Correct.
                       "a new unrecognized axiom entry"):
             with self.subTest(entry=entry):
                 observed, unsupported = assumption_audit_from_output(
-                    "Axioms:\n" + entry + "\nClassical_Prop.classic : forall P, P \/ ~ P\n")
+                    "Axioms:\n" + entry + "\nClassical_Prop.classic : forall P, P \\/ ~ P\n")
                 self.assertEqual(observed, {"Classical_Prop.classic"})
                 self.assertEqual(unsupported, [entry])
 
@@ -255,7 +255,7 @@ End VC_Correct.
                       "Type hierarchy is collapsed (logic is inconsistent)"):
             with self.subTest(entry=entry):
                 _, unsupported = assumption_audit_from_output(
-                    "Axioms:\nClassical_Prop.classic : forall P, P \/ ~ P\nTheory:\n" + entry)
+                    "Axioms:\nClassical_Prop.classic : forall P, P \\/ ~ P\nTheory:\n" + entry)
                 self.assertEqual(unsupported, ["Theory: " + entry])
 
     def prepare_fixture(self, root, layout=None):
@@ -352,6 +352,20 @@ End VC_Correct.
             with self.assertRaisesRegex(JobError, "duplicate"):
                 prepare_certificate(original, root / "duplicate")
 
+    def test_missing_limiter_never_launches_an_uncapped_candidate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            request, _ = self.prepare_fixture(Path(directory))
+            with (
+                patch.dict(os.environ, {"TESPEC_ITP_RESOURCE_DIR": directory}),
+                patch("spectest.certificates._PRLIMIT", str(Path(directory) / "missing")),
+                patch("spectest.certificates.subprocess.Popen") as launch,
+            ):
+                audit = check_certificate(Path(request["manifest"]), request["manifest_sha256"])
+            launch.assert_not_called()
+            self.assertEqual(audit["status"], "UNKNOWN")
+            self.assertEqual(audit["reason"], "candidate_address_space_limiter_unavailable")
+
+    @unittest.skipUnless(sys.platform == "linux", "requires Linux prlimit and RLIMIT_AS")
     def test_benchmark_candidate_limit_is_enforced_and_remains_unknown(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -391,6 +405,8 @@ End VC_Correct.
             stage, = audit["stages"]
             self.assertEqual(stage["exit_code"], "TIMEOUT")
             self.assertGreater(stage["resources"]["max_process_rss_kib"], 16000)
+            saved = Path(request["manifest"]).parent / "version.resources.json"
+            self.assertEqual(json.loads(saved.read_text()), stage["resources"])
 
     def test_target_layout_is_frozen_with_certificate_inputs(self):
         layout = {
@@ -524,33 +540,34 @@ class CertificateKernelTests(unittest.TestCase):
         self.assertEqual(source.with_suffix(".vo").exists(), before)
 
     def test_evidence_deleted_after_kernel_check_produces_unknown_report(self):
-        real_popen = subprocess.Popen
+        def verify_deletion(relative):
+            read = Path.read_text
+            deleted = []
+
+            # The checker reads this log only after a successful replay.
+            # This exercises the real wait4 and GNU time paths alike.
+            def read_and_delete(path, *args, **kwargs):
+                content = read(path, *args, **kwargs)
+                if path.name == "kernel_replay.log" and not deleted:
+                    target = path.parent / relative
+                    target.unlink()
+                    deleted.append(str(target))
+                return content
+
+            with patch.object(Path, "read_text", read_and_delete):
+                report = self.check_fixture(
+                    "True", "Require Import Goal. Module Proofs. "
+                    "Lemma proof_of_required : Goal.required. Proof. exact I. Qed. End Proofs.",
+                    {"Extra": "Definition unused : nat := 0.\n"})
+            self.assertEqual(report["status"], "UNKNOWN", report)
+            self.assertEqual(report["reason"], "evidence_unavailable_during_check")
+            self.assertEqual(deleted, [report["unavailable_evidence"]])
+            self.assertEqual(report["stages"][-1]["stage"], "kernel_replay")
+            self.assertEqual(report["stages"][-1]["exit_code"], 0)
+
         for relative in ("Candidate.v", "manifest.json", "Goal.v", "dependencies/Extra.v"):
             with self.subTest(file=relative):
-                deleted = []
-                def launch(*args, **kwargs):
-                    process = real_popen(*args, **kwargs)
-                    if "coqchk" in args[0]:
-                        original_wait = process.wait
-                        def finish_and_delete(*wait_args, **wait_kwargs):
-                            code = original_wait(*wait_args, **wait_kwargs)
-                            if code == 0 and not deleted:
-                                target = Path(kwargs["cwd"]) / relative
-                                target.unlink()
-                                deleted.append(str(target))
-                            return code
-                        process.wait = finish_and_delete
-                    return process
-                with patch("spectest.certificates.subprocess.Popen", side_effect=launch):
-                    report = self.check_fixture(
-                        "True", "Require Import Goal. Module Proofs. "
-                        "Lemma proof_of_required : Goal.required. Proof. exact I. Qed. End Proofs.",
-                        {"Extra": "Definition unused : nat := 0.\n"})
-                self.assertEqual(report["status"], "UNKNOWN", report)
-                self.assertEqual(report["reason"], "evidence_unavailable_during_check")
-                self.assertEqual(report["unavailable_evidence"], deleted[0])
-                self.assertEqual(report["stages"][-1]["stage"], "kernel_replay")
-                self.assertEqual(report["stages"][-1]["exit_code"], 0)
+                verify_deletion(relative)
 
     def test_checked_reuse_still_checks_a_changed_proof(self):
         cache = KernelReplayCache()
@@ -670,7 +687,7 @@ class CertificateKernelTests(unittest.TestCase):
 
     def test_trusted_classic_still_passes_complete_kernel_check(self):
         report = self.check_fixture(
-            "forall P : Prop, P \/ ~ P",
+            "forall P : Prop, P \\/ ~ P",
             "Require Import Goal Coq.Logic.Classical_Prop. Module Proofs. "
             "Lemma proof_of_required : Goal.required. Proof. exact classic. Qed. End Proofs.")
         self.assertEqual(report["status"], "PASS", report)

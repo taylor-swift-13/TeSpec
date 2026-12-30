@@ -24,6 +24,7 @@ from .kernel_replay import KernelReplayCache
 
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
 QUALIFIED = IDENT + r"(?:\." + IDENT + r")*"
+_PRLIMIT = "/usr/bin/prlimit"
 
 # Logical foundations already used by the bundled QCP library. No generated
 # proof, domain axiom or arbitrary runtime namespace is implicitly trusted.
@@ -618,10 +619,8 @@ def check_certificate(
             limit = int(os.environ.get("TESPEC_ITP_CANDIDATE_ADDRESS_SPACE_BYTES", 4 * 1024**3))
             if limit <= 0:
                 raise JobError("invalid ITP candidate process address-space limit")
-            checked_command = ["/usr/bin/prlimit", "--as=" + str(limit), "--", *command]
-        # BSD time lacks GNU -f, and macOS has no /usr/bin/timeout.
-        # Run the very same checker in the controller's process group
-        # wrapper and measure CPU and peak memory using wait4.
+            checked_command = [_PRLIMIT, "--as=" + str(limit), "--", *command]
+        # BSD time lacks GNU -f. Reap the checker directly with wait4.
         direct = sys.platform == "darwin"
         measured = checked_command if direct else [
             "/usr/bin/time",
@@ -651,7 +650,6 @@ def check_certificate(
                     if direct:
                         usage = _wait4_darwin(process, timeout)
                         code = process.returncode
-                        resource.write_text(json.dumps(usage))
                     else:
                         code = process.wait(timeout=timeout + 10)
                     if code in (124, 137) and time.monotonic() - start >= timeout:
@@ -661,10 +659,18 @@ def check_certificate(
                         os.killpg(process.pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
-                    process.wait()
+                    if direct:
+                        # wait() would discard the child's peak RSS. SIGKILL
+                        # has already ended the proof attempt at its deadline.
+                        usage = _wait4_darwin(process, 10)
+                    else:
+                        process.wait()
                     code = "TIMEOUT"
         resources = None
-        if resource.exists() and (not direct or code != "TIMEOUT"):
+        if direct:
+            resources = usage
+            resource.write_text(json.dumps(resources))
+        elif resource.exists():
             try:
                 resources = json.loads(resource.read_text())
             except json.JSONDecodeError:
@@ -690,6 +696,9 @@ def check_certificate(
     # Keep derived objects outside both the pinned runtime and model-editable files.
     # A private directory also prevents reused .vo files from shadowing other modules.
     runtime_work = TemporaryDirectory(prefix="tespec-itp-runtime-")
+    if os.environ.get("TESPEC_ITP_RESOURCE_DIR") and not os.access(_PRLIMIT, os.X_OK):
+        # A budgeted candidate must never run without its address-space cap.
+        return finish("candidate_address_space_limiter_unavailable")
     runtime_units = _uncompiled_runtime_modules(manifest, runtime, Path(runtime_work.name))
     for module_dir, logical in sorted({(unit.parent, name.rsplit(".", 1)[0])
                                        for name, unit in runtime_units.items()}):
