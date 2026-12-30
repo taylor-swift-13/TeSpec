@@ -14,47 +14,11 @@ from tools.benchmark.effect_study import (
     check,
     historical,
     read,
+    rows_at,
     sha,
     summary,
     unique,
 )
-
-
-def rows_at(path):
-    with path.open() as table:
-        for row in csv.DictReader(table):
-            row["external_cohort"] = int(row["external_cohort"])
-            for prefix in ("before_", "after_"):
-                for suffix in (
-                    "complete",
-                    "effects",
-                    "pending",
-                    "frame",
-                    "candidate_return",
-                    "guarded_return_conflicts",
-                    "inline_kernel_vcs",
-                    "modular_kernel_vcs",
-                ):
-                    row[prefix + suffix] = int(row[prefix + suffix])
-                row[prefix + "job_seconds"] = float(row[prefix + "job_seconds"] or 0)
-                if row[prefix + "pending"]:
-                    check(
-                        not row[prefix + "complete"]
-                        and row[prefix + "inline"] == "UNKNOWN",
-                        row["task"],
-                    )
-                if row[prefix + "paired"] == "PASS":
-                    check(
-                        row[prefix + "inline"] == row[prefix + "modular"] == "PASS"
-                        and row[prefix + "same_entry"] == "True"
-                        and row[prefix + "complete"],
-                        row["task"],
-                    )
-            same = ""
-            if row["before_complete"] and row["after_complete"]:
-                same = str(row["before_outcome_sha256"] == row["after_outcome_sha256"])
-            check(same == row["same_outcome"], "outcome hash")
-            yield row
 
 
 def check_comparisons(folder, pairs):

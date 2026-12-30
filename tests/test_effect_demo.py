@@ -64,3 +64,29 @@ class EffectDemoTests(unittest.TestCase):
                 else:
                     self.assertEqual(case["inline"]["status"], "UNKNOWN")
                     self.assertIsNone(report["executions"])
+
+    def test_choice_between_legal_returns_cannot_prove_a_universal_postcondition(self):
+        program = DEMO / "choice.c"
+        entry = capture(program, "client", DEMO / "bounds.c")
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            job = {
+                "source": str(program),
+                "function": "client",
+                "qcp": {
+                    "execution": "both",
+                    "memory_scope": "caller",
+                    "binary": os.environ.get(
+                        "TESPEC_TEST_EXECUTOR", str(core.bundled_qcp_binary())
+                    ),
+                },
+                "binds": [entry],
+            }
+            path = folder / "job.json"
+            path.write_text(json.dumps(job))
+            report = run_job(path, folder / "result")
+            [row] = report["results"]
+            self.assertEqual(report["summary"]["paired_outcomes"], {"PASS/FAIL": 1})
+            self.assertTrue(row["instance"]["complete"])
+            self.assertEqual(row["instance"]["return_value"], 3)
+            self.assertEqual(row["status"], "FAIL")

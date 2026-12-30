@@ -7,6 +7,7 @@ is retained beside it in a fresh directory with the same stem.
 """
 
 import argparse
+import csv
 import json
 import multiprocessing
 import os
@@ -208,6 +209,35 @@ def compare(samples):
     }
 
 
+def proof_sample(k):
+    """Use the previous run to sample proof-bearing jobs without timing filters."""
+    from tools.benchmark.effect_study import SUITES
+
+    selected = []
+    populations = {}
+    for suite, folder in SUITES.items():
+        path = ROOT / folder / "effects.csv"
+        with path.open() as table:
+            eligible = {
+                suite + "/" + r["task"]
+                for r in csv.DictReader(table)
+                if r["entry"] == "C"
+                and any(
+                    int(r["after_" + m + "_kernel_vcs"]) for m in ("inline", "modular")
+                )
+            }
+        if not 1 <= k <= len(eligible):
+            raise ValueError(f"sample must be in 1..{len(eligible)} for {suite}")
+        populations[suite] = {
+            "eligible_jobs": len(eligible),
+            "previous_sha256": study.sha(path),
+        }
+        selected.extend(
+            sorted(eligible, key=lambda key: sha256(key.encode()).digest())[:k]
+        )
+    return selected, populations
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -215,9 +245,21 @@ def main():
     parser.add_argument("--qcp", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--runtime", type=Path, required=True)
-    parser.add_argument("--tasks", nargs="+", required=True, help="suite/task IDs")
+    choice = parser.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--tasks", nargs="+", help="suite/task IDs")
+    choice.add_argument(
+        "--sample-per-suite",
+        type=int,
+        help="Select jobs in SHA-256 order among those with prior kernel decisions",
+    )
     parser.add_argument("--repeats", type=int, default=2)
     args = parser.parse_args()
+    populations = None
+    if args.sample_per_suite is not None:
+        try:
+            args.tasks, populations = proof_sample(args.sample_per_suite)
+        except ValueError as error:
+            parser.error(str(error))
     if args.repeats < 1 or len(set(args.tasks)) != len(args.tasks):
         parser.error("use positive repeats and distinct task IDs")
     tasks = dict(
@@ -267,6 +309,11 @@ def main():
             }
         ),
     }
+    if populations is not None:
+        metadata["sampling"] = {
+            "jobs_per_suite": args.sample_per_suite,
+            "populations": populations,
+        }
     samples = []
     with multiprocessing.get_context("spawn").Pool(1, maxtasksperchild=1) as pool:
         for i in range(args.repeats):

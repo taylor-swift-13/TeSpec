@@ -13,6 +13,25 @@ from tools.benchmark import effect_reuse as reuse
 
 
 class EffectReuseTests(unittest.TestCase):
+    def test_sampling_counts_jobs_once_and_uses_only_previous_kernel_evidence(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(reuse, "ROOT", Path(tmp)),
+            patch("tools.benchmark.effect_study.SUITES", {"suite": "data"}),
+        ):
+            folder = Path(tmp) / "data"
+            folder.mkdir()
+            (folder / "effects.csv").write_text(
+                "task,entry,after_inline_kernel_vcs,after_modular_kernel_vcs\n"
+                "one,C,1,0\none,C,2,1\ntwo,C,0,2\nthree,callback,1,1\nfour,C,0,0\n"
+            )
+            jobs, meta = reuse.proof_sample(2)
+            self.assertEqual(set(jobs), {"suite/one", "suite/two"})
+            self.assertEqual(meta["suite"]["eligible_jobs"], 2)
+            self.assertEqual(reuse.proof_sample(1)[0], jobs[:1])
+            with self.assertRaises(ValueError):
+                reuse.proof_sample(3)
+
     def test_switch_reaches_both_workers_and_restores_caller(self):
         barrier = Barrier(2, timeout=5)
 

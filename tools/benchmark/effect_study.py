@@ -108,7 +108,7 @@ def measurements(report, left, right):
     return row
 
 
-def collect(folder):
+def collect(folder, *, driver_pairing=False):
     meta = read(folder / "run.json")
     binary = meta["binary_sha256"]
     check(meta["without_hints"] and meta["callback_fallback"], folder)
@@ -218,6 +218,12 @@ def collect(folder):
                     )
                 ),
             }
+            if driver_pairing:
+                # Changing how the driver is captured may change arguments and
+                # memory, never an external model or a spec selection.
+                facts["environment_sha256"] = digest(
+                    {k: x for k, x in bind.items() if k not in ("args", "memory")}
+                )
             right = arms["modular"].get(
                 name, {"status": "NOT_RUN", "reason": "no_concrete_entry"}
             )
@@ -241,12 +247,30 @@ def historical():
     return rows
 
 
-def join(old, new, cohort):
+def join(old, new, cohort, *, driver_pairing=False):
     check(old.keys() == new.keys() == cohort.keys(), "incomplete study")
     for key in sorted(old):
         facts, a = old[key]
         after, b = new[key]
-        check(facts == after, key)
+        if driver_pairing:
+            old_hashes = {k: facts[k] for k in ("entry_sha256", "bind_sha256")}
+            if facts != after:
+                check(
+                    facts["entry"] == "C"
+                    and facts["main_sha256"]
+                    and facts["entry_sha256"] != after["entry_sha256"]
+                    and facts["bind_sha256"] != after["bind_sha256"]
+                    and facts["environment_sha256"]
+                    and facts == {**after, **old_hashes},
+                    key,
+                )
+            facts = dict(
+                after,
+                recaptured=int(facts != after),
+                **{"before_" + k: v for k, v in old_hashes.items()},
+            )
+        else:
+            check(facts == after, key)
         h = cohort[key]
         check(h["main_sha256"] == facts["main_sha256"], key)
         row = dict(
@@ -318,6 +342,43 @@ def summary(rows, *, whole_jobs=True):
     return out
 
 
+def rows_at(path):
+    with path.open() as table:
+        for row in csv.DictReader(table):
+            row["external_cohort"] = int(row["external_cohort"])
+            for prefix in ("before_", "after_"):
+                for suffix in (
+                    "complete",
+                    "effects",
+                    "pending",
+                    "frame",
+                    "candidate_return",
+                    "guarded_return_conflicts",
+                    "inline_kernel_vcs",
+                    "modular_kernel_vcs",
+                ):
+                    row[prefix + suffix] = int(row[prefix + suffix])
+                row[prefix + "job_seconds"] = float(row[prefix + "job_seconds"] or 0)
+                if row[prefix + "pending"]:
+                    check(
+                        not row[prefix + "complete"]
+                        and row[prefix + "inline"] == "UNKNOWN",
+                        row["task"],
+                    )
+                if row[prefix + "paired"] == "PASS":
+                    check(
+                        row[prefix + "inline"] == row[prefix + "modular"] == "PASS"
+                        and row[prefix + "same_entry"] == "True"
+                        and row[prefix + "complete"],
+                        row["task"],
+                    )
+            same = ""
+            if row["before_complete"] and row["after_complete"]:
+                same = str(row["before_outcome_sha256"] == row["after_outcome_sha256"])
+            check(same == row["same_outcome"], "outcome hash")
+            yield row
+
+
 def timing(path):
     if not path:
         return None
@@ -334,20 +395,26 @@ def main():
         parser.add_argument("--" + k, type=Path, required=True)
         parser.add_argument("--" + k + "-time", type=Path)
     parser.add_argument("--out", type=Path, default=ROOT)
+    parser.add_argument(
+        "--driver-pairing",
+        action="store_true",
+        help="Compare the same C mains across capture versions and stratify changed entries",
+    )
     args = parser.parse_args()
-    a, old = collect(args.before)
-    b, new = collect(args.after)
+    a, old = collect(args.before, driver_pairing=args.driver_pairing)
+    b, new = collect(args.after, driver_pairing=args.driver_pairing)
     check(
         sorted(a["manifests"].values()) == sorted(b["manifests"].values()), "manifests"
     )
-    rows = list(join(old, new, historical()))
+    rows = list(join(old, new, historical(), driver_pairing=args.driver_pairing))
+    basename = "observations" if args.driver_pairing else "effects"
     report = {
         "binary_sha256": [x["binary_sha256"] for x in (a, b)],
         "timing": [timing(args.before_time), timing(args.after_time)],
     }
     for suite, directory in SUITES.items():
         subset = [r for r in rows if r["suite"] == suite]
-        path = args.out / directory / "effects.csv"
+        path = args.out / directory / (basename + ".csv")
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("w", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
@@ -355,13 +422,22 @@ def main():
             writer.writerows(subset)
         report[suite] = summary(subset)
         report[suite]["csv_sha256"] = sha(path)
+        if args.driver_pairing:
+            for flag, field in enumerate(("unchanged_capture", "changed_capture")):
+                report[suite][field] = summary(
+                    [r for r in subset if r["recaptured"] == flag], whole_jobs=False
+                )
         if suite == "qcp":
             for kind in ("C", "callback"):
                 report[kind] = summary([r for r in subset if r["entry"] == kind])
     report["external_cohort"] = summary(
         [r for r in rows if r["external_cohort"]], whole_jobs=False
     )
-    path = args.out / "paper/evidence/effect-study.json"
+    path = (
+        args.out
+        / "paper/evidence"
+        / ("observations.json" if args.driver_pairing else "effect-study.json")
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2) + "\n")
 

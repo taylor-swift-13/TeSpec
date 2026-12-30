@@ -1,0 +1,213 @@
+"""Reconstruct the driver-level comparison using only released evidence."""
+
+import argparse
+import csv
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tools.benchmark import effect_study as study
+from tools.benchmark import effects_comparison as comparison
+from tools.benchmark import effects_coverage as coverage
+from tools.benchmark.effect_study import check, read, rows_at, sha, unique
+
+
+def table(path, *keys):
+    with path.open() as f:
+        return unique(csv.DictReader(f), lambda row: tuple(row[k] for k in keys))
+
+
+def main_results(data):
+    totals = read(data / "paper/evidence/observations.json")
+    check(
+        totals["binary_sha256"][0]
+        == read(ROOT / "paper/evidence/effect-study.json")["binary_sha256"][1],
+        "baseline binary",
+    )
+    prior = study.historical()
+    main = {}
+    for suite, folder in study.SUITES.items():
+        path = data / folder / "observations.csv"
+        previous = unique(
+            rows_at(ROOT / folder / "effects.csv"),
+            lambda r: (r["suite"], r["task"], r["input"]),
+        )
+        rows = list(rows_at(path))
+        totals_for_suite = study.summary(rows)
+        for changed, label in enumerate(("unchanged_capture", "changed_capture")):
+            totals_for_suite[label] = study.summary(
+                [r for r in rows if int(r["recaptured"]) == changed], whole_jobs=False
+            )
+        check(totals[suite] == dict(totals_for_suite, csv_sha256=sha(path)), path)
+        for row in rows:
+            k = row["suite"], row["task"], row["input"]
+            old = previous.pop(k)
+            check(
+                bool(row["external_cohort"])
+                == (prior[k]["unassisted_reason"] == "inline_symbolic_external_call"),
+                k,
+            )
+            for key, value in old.items():
+                if key.startswith("after_"):
+                    check(value == row["before_" + key[6:]], (k, key))
+                elif key in {"entry_sha256", "bind_sha256"}:
+                    check(value == row["before_" + key], (k, key))
+                    check((value != row[key]) == bool(int(row["recaptured"])), (k, key))
+                elif not key.startswith("before_") and key != "same_outcome":
+                    check(value == row[key], (k, key))
+            check(k not in main, k)
+            main[k] = row
+        check(not previous, suite)
+    check(main.keys() == prior.keys(), "all tasks")
+    for kind in ("C", "callback"):
+        subset = [
+            r for r in main.values() if r["suite"] == "qcp" and r["entry"] == kind
+        ]
+        check(totals[kind] == study.summary(subset), kind)
+    subset = [r for r in main.values() if r["external_cohort"]]
+    check(
+        totals["external_cohort"] == study.summary(subset, whole_jobs=False), "cohort"
+    )
+    return totals, main
+
+
+def decode(rows):
+    for row in rows:
+        yield {
+            k: (v == "True" if v in {"True", "False"} else v) for k, v in row.items()
+        }
+
+
+def verify_fe(base, folder, main, binaries):
+    keys = ("task", "id")
+    rows = table(folder / "formaleval.csv", *keys)
+    before = table(base / "formaleval.csv", *keys)
+    runs = {(t, i): r for (s, t, i), r in main.items() if s == "fe"}
+    check(rows.keys() == runs.keys() == before.keys(), "FormalEval population")
+    for k, r in rows.items():
+        for field in r:
+            if not field.startswith(("control_", "latest_")):
+                check(before[k][field] == r[field], (k, field))
+        for field in ("main_sha256", "entry_sha256"):
+            check(r[field] == runs[k][field], (k, field))
+        for x, y in (("control", "before"), ("latest", "after")):
+            for mode in study.MODES:
+                check(r[x + "_" + mode] == runs[k][y + "_" + mode], (k, x, mode))
+            check((r[x + "_complete"] == "True") == bool(runs[k][y + "_complete"]), k)
+    links = table(folder / "links.csv", *keys)
+    old_links = table(base / "links.csv", *keys)
+    check(links.keys() == old_links.keys(), "link coverage")
+    for k, r in links.items():
+        for f in r.keys() & rows[k].keys():
+            check(r[f] == rows[k][f], (k, f))
+        for f in ("log_sha256", "unresolved_symbols"):
+            check(r[f] == old_links[k][f], (k, f))
+        overlap = set(r["unresolved_symbols"].split()) & set(
+            r["external_calls"].split()
+        )
+        check(overlap == set(r["intersection"].split()), k)
+    result = read(folder / "formaleval.json")
+    arms = ("control", "latest")
+    check(
+        result["strata"] == comparison.summary(list(decode(rows.values())), arms),
+        "FormalEval totals",
+    )
+    check(
+        [result["costs"][m]["binary_sha256"] for m in arms] == binaries,
+        "FormalEval executors",
+    )
+    return len(links)
+
+
+def verify_pairs(base, folder, binary):
+    keys = ("pair_id", "case_id")
+    old = table(base / "coverage/legacy.csv", *keys)
+    new = table(folder / "legacy.csv", *keys)
+    check(new.keys() == old.keys(), "paired CN inputs")
+    changed = 0
+    transitions = Counter()
+    seen = {}
+    for k, r in new.items():
+        for f in (
+            "group",
+            "cn",
+            "adapted",
+            "same_code",
+            "body_sha256",
+            "main_sha256",
+            "qcp_input_id",
+            "origin",
+        ):
+            check(r[f] == old[k][f], (k, f))
+        changed += int(r["entry_sha256"] != old[k]["entry_sha256"])
+        transitions[old[k]["latest_paired"] + "/" + r["latest_paired"]] += 1
+        record = {
+            f: v
+            for f, v in r.items()
+            if f.startswith("latest_") or f in ("main_sha256", "entry_sha256")
+        }
+        check(seen.setdefault(r["qcp_input_id"], record) == record, k)
+        if r["latest_paired"] == "PASS":
+            check(
+                r["latest_inline"] == r["latest_modular"] == "PASS"
+                and r["latest_same_entry"] == r["latest_complete"] == "True"
+                and r["latest_pending_effect_vcs"] == "False",
+                k,
+            )
+    meta = read(folder / "legacy.json")
+    check(meta["costs"]["latest"]["binary_sha256"] == binary, "CN comparison executor")
+    rows = list(decode(new.values()))
+    groups = {
+        "all_reviewed": rows,
+        "same_code": [r for r in rows if r["same_code"]],
+        "original": [r for r in rows if r["origin"] == "original_cn"],
+        "constructed": [r for r in rows if r["origin"] == "constructed_paired"],
+        "without_native_verdict": [
+            r for r in rows if r["cn"] not in comparison.DECIDED
+        ],
+    }
+    check(
+        meta["coverage"]
+        == {name: coverage.describe(xs) for name, xs in groups.items()},
+        "CN coverage",
+    )
+    check(
+        meta["trials"]["outcomes"]
+        == Counter(r["latest_paired"] for r in seen.values()),
+        "distinct QCP calls",
+    )
+    return {
+        "pairs": len(rows),
+        "unique": len(seen),
+        "recaptured": changed,
+        "transitions": transitions,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=ROOT)
+    data = parser.parse_args().data
+    totals, calls = main_results(data)
+    base = ROOT / "benchmark/comparison/effects"
+    folder = data / "benchmark/comparison/observations"
+    links = verify_fe(base, folder, calls, totals["binary_sha256"])
+    results = verify_pairs(base, folder, totals["binary_sha256"][1])
+    print(
+        json.dumps(
+            {
+                "calls": len(calls),
+                "external": totals["external_cohort"]["inputs"],
+                "links": links,
+                **results,
+            },
+            indent=2,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()
