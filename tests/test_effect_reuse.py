@@ -33,6 +33,42 @@ class EffectReuseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 reuse.proof_sample(3)
 
+    def test_request_cost_requires_matching_owner_and_source_counts(self):
+        program = "a" * 64
+        rows = []
+        for pid, on in enumerate((False, True, True, False)):
+            requests = []
+            if on:
+                for arm in ("inline", "modular"):
+                    requests.append({
+                        "task": "suite/task", "arm": arm, "kind": "projection",
+                        "marker": {
+                            "owner": "inline", "shared": arm == "modular",
+                            "program_sha256": program, "log_sha256": "b" * 64,
+                        },
+                    })
+            rows.append({
+                "enabled": on, "pid": pid, "requests": requests,
+                "coqc": {"goal": 2 - on}, "wall_seconds": 1, "cpu_seconds": 1,
+                "goal_compile_multiset": {program + "/0": 2 - on},
+            })
+        costs = reuse.request_cost(rows)["times"]
+        self.assertEqual(costs["enabled"]["shared_requests"], [1, 1])
+        self.assertEqual(costs["disabled"]["shared_requests"], [0, 0])
+        for key, value in (("owner", "modular"), ("log_sha256", "c" * 64),
+                           ("program_sha256", "d" * 64)):
+            wrong = deepcopy(rows)
+            wrong[1]["requests"][1]["marker"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                reuse.request_cost(wrong)
+        wrong = deepcopy(rows)
+        wrong[2]["goal_compile_multiset"] = {program + "/1": 1}
+        with self.assertRaisesRegex(ValueError, "unexplained change"):
+            reuse.request_cost(wrong)
+        rows[1]["pid"] = rows[0]["pid"]
+        with self.assertRaisesRegex(ValueError, "fresh workers"):
+            reuse.request_cost(rows)
+
     def test_switch_reaches_both_workers_and_restores_caller(self):
         barrier = Barrier(2, timeout=5)
 

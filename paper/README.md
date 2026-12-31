@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/closure.md) · [comparison with Fulminate](../docs/closure.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/sharing.md) · [comparison with Fulminate](../docs/sharing.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -17,7 +17,8 @@ for shared proof modules. Run `python3 paper/scripts/audit-observations.py --ser
 for scalar proposals. Use `python3 paper/scripts/audit-observations.py --series observers`
 for Adaptive and its guard interventions. Run
 `python3 paper/scripts/audit-observations.py --series branches` for zero tests and index specialization. Use
-`python3 paper/scripts/audit-observations.py --series closure` for Full. It checks the
+`python3 paper/scripts/audit-observations.py --series closure` for proof scheduling
+and `python3 paper/scripts/audit-observations.py --series sharing` for Full. It checks the
 driver captures, VC transitions, entry and call receipts, negative binding replays,
 retry selection and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
 to compare the manuscript's two main tables against all six configurations. `--pdf-only` typesets the manuscript.
@@ -43,6 +44,7 @@ to compare the manuscript's two main tables against all six configurations. `--p
 | Fixing a zero test while retaining every allowed value and heap | [BranchProjection.v](theory/BranchProjection.v), `NullObservation.guard_exact`, `continuation_exact`, `proposal_exact` and `undecided_exact` |
 | Quantification over arbitrary payloads at a known length | [GuardReflection.v](theory/GuardReflection.v), `spine_exact`, `grid_exact`, `finite_view_sound` and `finite_view_complete` |
 | Nested guard coverage and branch selection at permitted returns | [GuardReflection.v](theory/GuardReflection.v), `coverage_iff_uniform`, `negative_witnesses`, `uniform_branch` and `permitted_returns_exact` |
+| Frame-preserving spatial composition | [ResourceCuts.v](theory/ResourceCuts.v), `cuts_sound`, `frame_plan`, `compose_cuts` and `no_copy` |
 | Preservation and minimality for ordered, transparent declarations | [DependencySlice.v](theory/DependencySlice.v), `project_preserves`, `project_admissible`, `project_minimal` and `replay_roots` |
 | Substitution and branch exclusion for proofs and reachability | [DependencySlice.v](theory/DependencySlice.v), `all_observers`, `some_observers`, `witness_local` and `projected_calls` |
 | Repeated exclusions and residual proof obligations | `shared_contradictions`, `coverage_exact`, `minimum_schedule` and `projected_trace` |
@@ -61,14 +63,22 @@ postcondition. The identity continuation realizes the least such relation.
 `exact_return` applies this rule to one fixed return and exit predicate.
 The relation can be empty, so safety alone gives no termination guarantee.
 
-Full has [one row per C entry](evidence/closure-c-main.csv), including four
-[callback drivers](evidence/closure-callbacks.json). The [fixed comparison](evidence/closure.json)
-retains numeric captures for those four inputs. The [binding receipts](evidence/closure-bindings.json)
+Full has [one row per C entry](evidence/sharing-c-main.csv), including four
+[callback drivers](evidence/sharing-callbacks.json). The [fixed comparison](evidence/sharing.json)
+retains numeric captures for those four inputs. The [binding receipts](evidence/sharing-bindings.json)
 associate inferred higher-order values with checked entry scripts. They identify the
-original proof roots for proposed arguments at a call. [Negative replays](evidence/closure-rejections.json)
-test an inferred binding on a failed entry. [Uniform](evidence/closure-depth.json)
-and [scheduled](evidence/closure-scheduled.json) retries preserve both first-run verdicts.
-See the [experimental protocol](../docs/closure.md) and [remaining obligations](evidence/closure-automation.json).
+original proof roots for proposed arguments at a call. [Negative replays](evidence/sharing-rejections.json)
+test an inferred binding on a failed entry. [Uniform](evidence/sharing-depth.json)
+and [scheduled](evidence/sharing-scheduled.json) retries preserve both first-run verdicts.
+See the [experimental protocol](../docs/sharing.md) and [remaining obligations](evidence/sharing-automation.json).
+
+[Compilation receipts](evidence/sharing-requests.json) match proof and quotation
+requests to their original owners. The [counterbalanced experiment](evidence/sharing-cost.json)
+varies only sharing after entry. The [CLI replay](evidence/sharing-cli.json)
+recaptures each previously limited C call through the public command and
+checks the entire pair at the selected bound. The [proof replay](evidence/sharing-replay.json)
+compiles previous scripts for reopened targets in the new contexts. It checks
+root order and layout assumptions and has no effect on the Auto decisions.
 
 The [checkpoint control](evidence/closure-checkpoints.json) replays the
 [multi-VC timeouts](evidence/branches-reverse.csv) from the

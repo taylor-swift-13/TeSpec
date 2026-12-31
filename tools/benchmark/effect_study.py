@@ -34,6 +34,7 @@ PREVIOUS = {
     "witnesses": "observers",
     "branches": "witnesses",
     "closure": "branches",
+    "sharing": "closure",
 }
 
 

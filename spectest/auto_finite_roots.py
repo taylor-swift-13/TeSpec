@@ -14,6 +14,7 @@ from .auto_definitions import ID, require, write_branch
 from .auto_original_arm import _compile_original
 from .auto_projection import _QUOTE, _decode_branches, frozen_goal
 from .heap_encoding import encode
+from .paired_entry import Projection
 from .qcp_import import assertions
 
 # Revert the entire context after substitution. Any remaining unsupported
@@ -135,7 +136,7 @@ def _root(text, layout):
     )
 
 
-def finite_roots(case, seconds=12, *, groups=None):
+def finite_roots(case, seconds=12, *, groups=None, evidence=None):
     """Return one counterexample formula per VC, including every owned root."""
     vc = case["vc"]
     target = case["target_layout"]
@@ -168,6 +169,8 @@ def finite_roots(case, seconds=12, *, groups=None):
         raw,
         "".join(program),
         time.monotonic() + seconds,
+        compiler_evidence=evidence,
+        request=Projection(tuple(map(tuple, groups))),
     )
     queries = {}
     for i, name in enumerate(names):

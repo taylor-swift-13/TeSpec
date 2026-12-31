@@ -534,7 +534,7 @@ def bound_post_program(
     """Recover witnesses from the original VC or propose terms from concrete cells."""
     from .auto_finite_views import finite_views, try_finite
     from .auto_post_views import size_checks, witness_tactic
-    from .auto_root_witnesses import propose_bodies, root_bodies
+    from .auto_root_witnesses import propose_bodies, pure_projection, root_bodies
 
     facts = "".join(f"pose proof {identity}. " for identity, _, _ in sizes.values())
     tactics = (
@@ -613,7 +613,8 @@ Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked
         if folds:
             tactics += SPATIAL_SEARCH
     proof = proof_search(
-        structural=True, imported=imported, observed=check_return, symbolic=True, guided=guided
+        structural=True, imported=imported, observed=check_return, symbolic=True, guided=guided,
+        roots=roots, batch_seconds=batch_seconds,
     )
     candidates = propose_bodies(bodies)
     if candidates and not guided:
@@ -626,6 +627,10 @@ Ltac entry_resource ::=
     lemmas = []
     for i, root in enumerate(roots):
         search = proof
+        if pure_projection(bodies.get(root, "")):
+            # Check the original proposition before spatial normalization
+            # can introduce extensionality for an unchanged empty heap.
+            search = f"first [solve [timeout 1 original] | {search}]"
         if root in local and not guided:
             search = f"first [solve [timeout 4 guided_return] | {search}]"
         if root in candidates:

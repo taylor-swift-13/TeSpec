@@ -1,0 +1,256 @@
+"""One cost-guided retry at the same captured C entries, in both modes."""
+
+import json
+import math
+import tempfile
+import time
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+
+from .errors import JobError
+from .modes import EXECUTION_STRATEGIES
+from .verdict import CASE_STATUSES
+
+INITIAL_LIMIT = 64
+FACTOR = 32
+
+
+def fits(arms, factor, timeout):
+    """Predict native cost from exhausted arms only. Never infer a verdict."""
+    if not (
+        type(factor) is int
+        and factor > 1
+        and type(timeout) in (int, float)
+        and math.isfinite(timeout)
+        and timeout > 0
+        and set(arms) == set(EXECUTION_STRATEGIES)
+    ):
+        raise ValueError("retry policy")
+    limited = False
+    for arm in arms.values():
+        elapsed = arm["duration_seconds"]
+        if (
+            type(elapsed) not in (int, float)
+            or not math.isfinite(elapsed)
+            or elapsed < 0
+        ):
+            raise ValueError("invalid measured duration")
+        if arm["status"] == "PASS":
+            continue
+        if arm["status"] != "UNKNOWN" or arm["reason"] != "loop_unroll_limit":
+            return False
+        if elapsed * factor > timeout:
+            return False
+        limited = True
+    return limited
+
+
+def _environment(report):
+    return {k: v for k, v in report["provenance"].items() if k != "job_sha256"}
+
+
+def _inventory(report, names, *, paired=False):
+    rows = report.get("results", ())
+    if len(rows) != len(names) or {r.get("id") for r in rows} != set(names):
+        raise JobError("missing, duplicate or unexpected C main results")
+    if paired:
+        for mode in EXECUTION_STRATEGIES:
+            if not report.get("branches", {}).get(mode, {}).get("report") or any(
+                r.get(mode, {}).get("status") not in CASE_STATUSES for r in rows
+            ):
+                raise JobError(f"missing {mode} result during loop scheduling")
+
+
+def _arms(pair, names):
+    from .routes import read
+
+    cases = {name: {} for name in names}
+    for mode in EXECUTION_STRATEGIES:
+        branch = read(pair["branches"][mode]["report"])
+        _inventory(branch, [c["id"] for c in pair["results"]])
+        if _environment(branch) != _environment(pair):
+            raise JobError(f"changed {mode} context during loop scheduling")
+        for case in branch["results"]:
+            if case["id"] in cases:
+                cases[case["id"]][mode] = case
+    return cases
+
+
+def _plan(pair, timeout):
+    # Use only Auto results. An ITP answer in one arm cannot authorize a retry.
+    limited = [
+        case["id"]
+        for case in pair["results"]
+        if case["status"] == "UNKNOWN"
+        and case["same_entry"] is True
+        and any(case[m]["reason"] == "loop_unroll_limit" for m in EXECUTION_STRATEGIES)
+    ]
+    if not limited:
+        return {}, {}
+    cases = _arms(pair, limited)
+    plan = {}
+    for name, branches in cases.items():
+        measurements = {
+            mode: {k: arm[k] for k in ("status", "reason", "duration_seconds")}
+            for mode, arm in branches.items()
+        }
+        plan[name] = {
+            "arms": measurements,
+            "selected": fits(measurements, FACTOR, timeout),
+        }
+    return cases, plan
+
+
+def _retry_job(job, path, selected, cases):
+    # Retain the full caller heap, including the frame outside Require.
+    # Freeze the logical choices of the first confirmed entry.
+    binds = []
+    for row in job["binds"]:
+        if row["id"] in selected:
+            left = cases[row["id"]]["inline"]
+            binds.append(
+                dict(
+                    row,
+                    values=left["bindings"],
+                    types=left["type_bindings"],
+                    spec=left["spec"],
+                )
+            )
+    return dict(
+        job,
+        output_dir=str(path.parent),
+        binds=binds,
+        drivers=[d for d in job["drivers"] if d["id"] in selected],
+        qcp=dict(
+            job["qcp"], loop_unroll_limit=job["qcp"]["loop_unroll_limit"] * FACTOR
+        ),
+    )
+
+
+def _dependencies(case):
+    # Imported definitions can live beside the program, outside the runtime.
+    # Preserve module order and bytes, ignoring run-specific staging paths.
+    vc = case.get("vc") or {}
+    return tuple(
+        [(d["module"], d["sha256"], d.get("compiled_sha256")) for d in vc.get(k, ())]
+        for k in (
+            "coq_dependencies",
+            "generated_coq_dependencies",
+            "runtime_dependencies",
+        )
+    ), vc.get("opaque_imports")
+
+
+def _validate(first, second, selected, before):
+    from .execution_pair import _same_entry
+
+    if _environment(first) != _environment(second):
+        raise JobError("changed input or executor during loop retry")
+    after = _arms(second, selected)
+    for case in second["results"]:
+        name = case["id"]
+        for mode in EXECUTION_STRATEGIES:
+            old, new = before[name][mode], after[name][mode]
+            same = _same_entry(old, new)
+            if same and (
+                _dependencies(old) != _dependencies(new)
+                or old.get("generated_source_sha256")
+                != new.get("generated_source_sha256")
+            ):
+                raise JobError(f"changed loop retry definitions for {name} ({mode})")
+            if same and old["instance"].get("entry_branch") != new["instance"].get(
+                "entry_branch"
+            ):
+                same = False
+            if same is False or (same is None and case["status"] in {"PASS", "FAIL"}):
+                raise JobError(
+                    f"unconfirmed entry during loop retry of {name} ({mode})"
+                )
+
+
+def _combine(first, second, schedule, folder, started):
+    """Select one entire paired report per input, including any new failures."""
+    from .routes import read, write
+
+    later = {c["id"]: c for c in second["results"]}
+    results, executions, records = [], [], {}
+    for stage, pair in (("first", first), ("retry", second)):
+        schedule[stage] = {k: pair[k] for k in ("report", "summary", "branches")}
+        rows = read(pair["executions"]) if pair["executions"] else []
+        records[stage] = {r["id"]: r for r in rows}
+    for c in first["results"]:
+        stage = "retry" if c["id"] in later else "first"
+        results.append(dict(later.get(c["id"], c), stage=stage))
+        if c["id"] in records[stage]:
+            executions.append(records[stage][c["id"]])
+    if executions:
+        write(folder / "executions.json", executions)
+    counts = Counter(c["status"] for c in results)
+    summary = {
+        "total": len(results),
+        **{s: counts[s] for s in CASE_STATUSES},
+        "concrete_executions": len(executions),
+        "replays": dict(Counter(c["replay"] for c in results)),
+        "paired_outcomes": dict(
+            Counter(
+                c["inline"]["status"] + "/" + c["modular"]["status"] for c in results
+            )
+        ),
+        "duration_seconds": round(time.monotonic() - started, 6),
+    }
+    # The constituent Auto reports belong to two different jobs. Keep their
+    # provenance and ITP statistics separate.
+    return {
+        "schema": "qcp-spectest-scheduled-pair/v1",
+        **{k: first[k] for k in ("job", "function", "provenance", "resolved_binds")},
+        "executions": str(folder / "executions.json") if executions else None,
+        "loop_schedule": schedule,
+        "results": results,
+        "summary": summary,
+    }
+
+
+def run_mains(path, output, **options):
+    """Schedule one fresh check. Explicit bounds and saved jobs bypass this API."""
+    from .core import run_job
+    from .routes import fingerprint, write
+
+    started = time.monotonic()
+    raw = path.read_bytes()
+    job = json.loads(raw)
+    folder = Path(tempfile.mkdtemp(dir=output, prefix="loops-"))
+    first = run_job(path, folder / "first", **options)
+    _inventory(first, [b["id"] for b in job["binds"]], paired=True)
+    if sha256(raw).hexdigest() != first["provenance"]["job_sha256"]:
+        raise JobError("job changed before first loop check")
+    qcp = job["qcp"]
+    cases, plan = _plan(first, qcp["timeout_seconds"])
+    report = dict(first)
+    if plan:
+        schedule = {
+            "factor": FACTOR,
+            "initial_limit": qcp["loop_unroll_limit"],
+            "timeout_seconds": qcp["timeout_seconds"],
+            "plan": plan,
+        }
+        write(folder / "plan.json", schedule)
+        report["loop_schedule"] = schedule
+        selected = {name for name, row in plan.items() if row["selected"]}
+        if selected:
+            retry = folder / "retry" / "job.json"
+            retry.parent.mkdir()
+            write(retry, _retry_job(job, retry, selected, cases))
+            expected = fingerprint(retry)
+            second = run_job(retry, retry.parent, **options)
+            checked = second["provenance"]["job_sha256"]
+            if expected != checked or expected != fingerprint(retry):
+                raise JobError("changed retry job")
+            _inventory(second, selected, paired=True)
+            _validate(first, second, selected, cases)
+            report = _combine(first, second, schedule, folder, started)
+    if fingerprint(path) != first["provenance"]["job_sha256"]:
+        raise JobError("job changed during execution")
+    report["report"] = str(output / "report.json")
+    write(output / "report.json", report)
+    return report

@@ -5,6 +5,7 @@ import csv
 import json
 import sys
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 from statistics import median
 
@@ -934,6 +935,78 @@ def verify_branches(data, folder, calls, totals):
     return {"finite": finite["summary"], "zero": zero["summary"]}
 
 
+def verify_sharing(data, calls, binary):
+    from tools.benchmark import (
+        cli_depth,
+        literal_audit,
+        paired_requests,
+        receipt_replay,
+    )
+
+    evidence = data / "paper/evidence"
+    ledger = read(evidence / "sharing-requests.json")
+    entries = read(evidence / "sharing-admissions.json")
+    summary = paired_requests.audit(ledger)
+    ordinary = {k for k, row in calls.items() if row["entry"] == "C"}
+    check(ledger["binary_sha256"] == binary
+          and ledger["manifest_sha256"] == entries["manifest_sha256"]
+          and ledger["excluded_callbacks"] == len(calls) - len(ordinary), "request origin")
+    for item in ledger["inputs"]:
+        key = (*item["task"].split("/"), item["id"])
+        check(key in ordinary and all(item[m] == calls[key]["after_" + m] for m in study.MODES),
+              "shared request outcomes")
+        ordinary.remove(key)
+    check(not ordinary, "request panel")
+
+    experiment = read(evidence / "sharing-cost.json")
+    check(experiment["schema"] == "tespec-paired-request-cost/v1"
+          and experiment["workers"] == 1 and experiment["fresh_process_per_arm"]
+          and experiment["without_hints"] and experiment["repeats"] == 2
+          and experiment["rocq_timeout_ms"] == 20000, "request cost protocol")
+    selected = []
+    for suite in ("fe", "qcp"):
+        eligible, excluded = set(), set()
+        for (s, task, _), row in calls.items():
+            if s != suite:
+                continue
+            ok = row["entry"] == "C" and row["before_paired"] == "PASS" and (
+                row["before_inline_kernel_vcs"] == row["before_modular_kernel_vcs"] == 1)
+            (eligible if ok else excluded).add(s + "/" + task)
+        selected += sorted(eligible - excluded, key=lambda t: sha256(t.encode()).digest())[:3]
+    check(experiment["tasks"] == selected and set(experiment["results"]) == set(selected),
+          "control selected from prior kernel decisions")
+    for task, job in experiment["results"].items():
+        check(job["provenance"]["binary_sha256"] == binary, "control executor")
+        todo = {k for k in calls if "/".join(k[:2]) == task}
+        for c in job["cases"]:
+            key = (*task.split("/"), c["id"])
+            check(key in todo and c["same_entry"] and
+                  all(c[f] == calls[key][f] for f in ("main_sha256", "entry_sha256")), key)
+            todo.remove(key)
+        check(not todo, "omitted control input")
+    cost = effect_reuse.request_cost(experiment["samples"])
+    check(cost == experiment["summary"], "request cost accounting")
+    prior = ROOT / "paper/evidence"
+    cli = read(evidence / "sharing-cli.json")
+    cohort = prior / "closure-depth.json"
+    check(cli["cohort_sha256"] == sha(cohort) and cli["binary_sha256"] == binary
+          and set(cli["job_seconds"]) == {r["task"] for r in cli["inputs"]}
+          and all(t > 0 for t in cli["job_seconds"].values()), "CLI replay provenance")
+    replay = cli_depth.audit(cli["inputs"], read(cohort))
+    check(cli["summary"] == replay, "CLI outcomes")
+    literals = literal_audit.verify(
+        read(prior / "literal-audit.json"), read(evidence / "sharing-rejections.json"),
+        read(prior / "closure.json")["binary_sha256"][0],
+    )
+    return {
+        "requests": summary, "request_cost": cost["times"], "cli": replay,
+        "archived_proofs_rechecked": receipt_replay.audit(
+            read(evidence / "sharing-replay.json"), evidence / "sharing-reverse.csv"
+        ),
+        "conditional_entry_refutations": literals,
+    }
+
+
 def verify_closure(data, totals):
     from tools.benchmark import checkpoint_study, literal_audit, receipt_replay
 
@@ -1096,12 +1169,15 @@ def main():
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
     if series == "branches":
         results.update(verify_branches(data, folder, calls, totals))
-    if series == "closure":
+    if series in series_from("closure"):
         from tools.benchmark.automation import audit_recovered
 
-        diagnostics = read(data / "paper/evidence/closure-automation.json")
+        diagnostics = read(data / f"paper/evidence/{series}-automation.json")
         results["slack"] = audit_recovered(diagnostics["recovered"], calls)
+    if series == "closure":
         results.update(verify_closure(data, totals))
+    if series == "sharing":
+        results.update(verify_sharing(data, calls, binary))
     if series in series_from("branches"):
         results["original_safety"] = verify_safety(folder)
     if series in REVERSE_SERIES:

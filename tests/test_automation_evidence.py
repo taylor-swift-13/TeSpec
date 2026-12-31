@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.benchmark import receipt_replay
 from tools.benchmark.automation import (
@@ -18,6 +19,31 @@ from tools.benchmark.effect_study import sha
 
 
 class AutomationEvidenceTests(unittest.TestCase):
+    def test_replay_reconstructs_exact_roots_and_size_premises(self):
+        script = "Lemma checked_0 : goal.\nPrint Assumptions checked_0.\n"
+        proof = {
+            "proof_program": script, "proof_roots": ["goal"],
+            "certificate": "KERNEL_CHECKED", "reason": "original_decide_kernel_checked",
+        }
+        self.assertEqual(receipt_replay.replay_inputs(proof, {}), (["goal"], {}))
+        for change in ({"proof_roots": ["wrong"]}, {"certificate": "unknown"},
+                       {"proof_program": script.splitlines()[0]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                receipt_replay.replay_inputs(proof | change, {})
+        sizes = {"width": ("Module.width", "Pair", 8)}
+        proof.update(
+            assumptions=["Module.width"],
+            checked_layout_sizes=[{"identity": "Module.width", "alias": "Pair", "bytes": 8}],
+        )
+        with patch.object(receipt_replay, "checked_sizes", return_value=sizes):
+            with self.assertRaises(ValueError):
+                receipt_replay.replay_inputs(proof, {})
+            proof["proof_program"] = receipt_replay.size_checks(sizes) + script
+            self.assertEqual(receipt_replay.replay_inputs(proof, {}), (["goal"], sizes))
+            proof["checked_layout_sizes"][0]["bytes"] = 4
+            with self.assertRaises(ValueError):
+                receipt_replay.replay_inputs(proof, {})
+
     def test_archive_replay_requires_the_same_goal_and_all_roots(self):
         with tempfile.TemporaryDirectory() as tmp:
             ledger = Path(tmp) / "reverse.csv"

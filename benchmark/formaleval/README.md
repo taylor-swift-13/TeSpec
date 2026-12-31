@@ -1,6 +1,6 @@
 # FormalEval 的 147 条 QCP 规约
 
-[367 次 C 调用对照](closure.csv) · [实验分析](../../docs/closure.md) · [Fulminate 配对](../comparison/closure/formaleval.csv) · [上一轮](branches.csv) · [Scalar 独立复跑](streams-repeat.csv)
+[367 次 C 调用对照](sharing.csv) · [实验分析](../../docs/sharing.md) · [Fulminate 配对](../comparison/sharing/formaleval.csv) · [上一轮](closure.csv) · [Scalar 独立复跑](streams-repeat.csv)
 
 [从 C main 启动双路检查](../../docs/main-study.md) · [147 道题的 367 个输入逐项对照](main-study.csv) · [此前的跨调用资源组合实验](composition/README.md)
 

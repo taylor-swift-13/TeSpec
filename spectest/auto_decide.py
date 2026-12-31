@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import goal_module
+from . import goal_module, paired_entry
 from .auto_definitions import frozen_bytes, require
 from .auto_list_cuts import LIST_CUT_TACTICS
 from .auto_original_arm import _compile_original
@@ -258,32 +258,49 @@ def _audited_program(tactics, lemmas, count, *, extra_names=()):
     return "".join(parts)
 
 
-def proof_search(*, structural, imported, observed=False, symbolic=False, guided=False):
+def _root_seconds(roots, batch_seconds):
+    if batch_seconds is None or len(roots) < 2:
+        return None
+    return max(1, batch_seconds // (len(roots) + 1))
+
+
+def proof_search(
+    *, structural, imported, observed=False, symbolic=False, guided=False,
+    roots=(), batch_seconds=None,
+):
     """One schedule for the original obligation, regardless of the caller."""
     steps = []
     if guided:
-        steps.append("timeout 9 guided_return")
+        steps.append((9, "guided_return"))
     if observed:
-        steps.append("timeout 8 observed_return")
+        steps.append((8, "observed_return"))
     if symbolic:
-        steps.append("timeout 3 symbolic_goal")
+        steps.append((3, "symbolic_goal"))
     if imported:
-        steps.append("timeout 3 expand_target")
+        steps.append((3, "expand_target"))
     if structural:
-        steps.append("timeout 2 structural_entailment")
+        steps.append((2, "structural_entailment"))
     if symbolic:
-        steps.append("timeout 4 bound_post")
+        steps.append((4, "bound_post"))
     # The last recursive search can otherwise spend the entire compiler
     # budget re-enumerating the same finite candidates on one root.
-    steps.append("timeout 3 original")
-    return "first [" + " | ".join(f"solve [{step}]" for step in steps) + "]"
+    steps.append((3, "original"))
+    # Cap competing tactics inside the root's own deadline. A failed first
+    # attempt must leave a chance for a different witness construction.
+    # The last alternative may consume whatever remains of its usual cap.
+    share = _root_seconds(roots, batch_seconds)
+    if share is not None:
+        quantum = max(1, share // len(steps))
+        steps[:-1] = [(min(cap, quantum), name) for cap, name in steps[:-1]]
+    calls = (f"solve [timeout {cap} {name}]" for cap, name in steps)
+    return "first [" + " | ".join(calls) + "]"
 
 
 def fair_search(search, roots, batch_seconds):
     """Limit *all* alternatives of a root together, reserving one audit share."""
-    if batch_seconds is None or len(roots) < 2:
+    share = _root_seconds(roots, batch_seconds)
+    if share is None:
         return search
-    share = max(1, batch_seconds // (len(roots) + 1))
     return f"timeout {share} ({search})"
 
 
@@ -291,7 +308,9 @@ def _proof_program(roots, *, structural=False, imported="", raw=b"", batch_secon
     from .auto_finite_views import finite_views, try_finite
 
     tactics = (_TACTICS if structural else _COMMON_TACTICS + _ORIGINAL) + imported
-    proof = proof_search(structural=structural, imported=imported)
+    proof = proof_search(
+        structural=structural, imported=imported, roots=roots, batch_seconds=batch_seconds
+    )
     extra, finite = finite_views(raw, roots) if structural else ("", set())
     lemmas = [
         f"Lemma checked_{index} : {root}.\nProof. unfold {root}. "
@@ -464,6 +483,11 @@ def check_original_decision(
     if batch:
         program = _batch_program(program, names)
     compiler = {}
+    # A successful non-batch program proves every requested root. A batch
+    # may also compile after giving up and returning tt at one of its roots.
+    request = None
+    if program_builder is None and not batch and module is None:
+        request = paired_entry.Original(tuple(roots), tuple(sorted(sizes.items())))
     log = _compile_original(
         manifest,
         case.get("auto_guard_recheck"),
@@ -473,6 +497,7 @@ def check_original_decision(
         compiler_evidence=compiler,
         goal_module=module,
         budget=budget,
+        request=request,
     )
     assumptions = _verified_assumptions(log, len(roots), sizes=sizes)
     evidence = {

@@ -30,6 +30,14 @@ python3 -m spectest run cases/add_one/add_one.c --function add_one \
 - `artifacts/job.json` 保存驱动路径、摘要和实际捕获的入口。双路报告的 `results[].driver.path` 可再次交给 `--main`。导出只重建 C 存储，可能还需要原规约的类型参数、逻辑见证或外部模型。要逐项核对已有返回值和终态，可用[完整记录](../examples/increment-execution.json)重放。
 - 兼容 32 位整数、指针和有限的二进制浮点存储，浮点值按位核对。128 位整数和 `long double` 只允许导入未初始化存储。入口可编码及逻辑值可恢复，不保证递归谓词、数组谓词和高阶关系都能在 Auto 中证明。
 
+### 循环受限后如何继续
+
+直接运行 `run --main` 并使用默认的双路 Auto 时，首次循环展开上限是 64。只有两路已确认同一入口、联合结果为 UNKNOWN、至少一路因 `loop_unroll_limit` 停止且另一路已通过或也触及上限，才会考虑重试。每个受限分支的首次耗时乘以 32 都不超过 `--timeout` 时，工具在原入口把上限提到 2,048，两路一起重跑一次。这个估算用于选择输入。两次执行、证明搜索和另一分支的成本都可能增加总用时。
+
+重试保留调用者内存、帧和首次推得的变量、类型及规约选择。工具核对程序、执行器、附加定义及两路各自的入口。整对采用第二次的结果，包括 FAIL 或 UNKNOWN。未选中的输入沿用首轮结果。显式指定 `--loop-unroll-limit 64` 可以固定测试预算。单路、已有作业、`--binds` 和其他后端均沿用给定上限。
+
+存在候选时，报告的 `loop_schedule.plan` 记录两路状态、耗时和选择。实际发生重试时，汇总报告版本为 `qcp-spectest-scheduled-pair/v1`。`results[].stage` 标明 `first` 或 `retry`，从 `loop_schedule.first.report` 和 `loop_schedule.retry.report` 可追溯各自的双路报告和 VC。
+
 ## 自动构造具体初态
 
 安装 `python3 -m pip install -e .`。最小作业是 `{"source":"input.c","function":"f"}`。省略 `binds` 时生成一组输入。显式提供时使用[非空数组](binds.schema.json)，每项独立运行一次。命令行 `--binds` 读取同一数组，`analyze --write-binds` 输出可直接填写的模板。

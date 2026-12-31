@@ -70,7 +70,7 @@ class CheckedBuildTests(unittest.TestCase):
         with coq_objects.checked_build(key, self.base, [path], self.deadline) as hit:
             self.assertTrue(hit)
 
-    def fake_compiler(self, imports=None):
+    def fake_compiler(self, imports=None, stdout=b"ok"):
         from contextlib import ExitStack
 
         stack = ExitStack()
@@ -82,7 +82,7 @@ class CheckedBuildTests(unittest.TestCase):
             calls.append(unit.name)
             unit.with_suffix(".vo").write_bytes(b"object")
             unit.with_suffix(".glob").write_bytes((imports or {}).get(unit.name, b""))
-            return subprocess.CompletedProcess(command, 0, stdout=b"ok")
+            return subprocess.CompletedProcess(command, 0, stdout=stdout)
 
         tool = self.base / "coqc"
         tool.write_bytes(b"compiler")
@@ -141,7 +141,7 @@ class CheckedBuildTests(unittest.TestCase):
             self.assertEqual(run(probe=False), "ok")
         self.assertEqual(calls.count("Query.v"), 6)
 
-    def test_only_a_common_admission_can_have_one_compiler_invocation(self):
+    def test_a_common_admission_can_have_one_compiler_invocation(self):
         from spectest import auto_decide
 
         manifest, calls = self.fake_compiler()
@@ -177,6 +177,54 @@ class CheckedBuildTests(unittest.TestCase):
         manifest["target_layout"]["bits"] = 64
         self.assertFalse(run("inline")["shared"])
         self.assertEqual(audit.call_count, len(calls))
+
+    def test_only_identical_typed_requests_share_their_checked_transcript(self):
+        manifest, calls = self.fake_compiler(stdout=b"ROOT_0\nEND_0\n")
+        manifest["target_layout"] = {"bits": 32}
+        pair = paired_entry.Admissions()
+        positive = paired_entry.Original(("root",), ())
+        quote = paired_entry.Projection((("root",),))
+
+        def run(arm, request, raw=b"Goal.", proof="Proof."):
+            evidence = {}
+            with pair.arm(arm):
+                self.arm._compile_original(
+                    manifest, None, raw, proof, self.deadline,
+                    compiler_evidence=evidence, request=request,
+                )
+            return evidence
+
+        with patch("spectest.auto_decide._verified_assumptions", return_value=[]) as audit:
+            owner = run("inline", positive)["paired_original"]
+            self.assertEqual(run("modular", positive)["paired_original"], dict(owner, shared=True))
+            self.assertEqual(len(calls), 1)
+            audit.assert_called_once_with("ROOT_0\nEND_0\n", 1, sizes={})
+            self.assertFalse(run("modular", quote)["paired_projection"]["shared"])
+            self.assertTrue(run("inline", quote)["paired_projection"]["shared"])
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(audit.call_count, 1)
+            with paired_entry.admission():
+                self.assertFalse(run("modular", None)["paired_entry"]["shared"])
+            for changed in (
+                paired_entry.Original(("different",), ()),
+                paired_entry.Original(("root",), (("size", ("M.size", "t", 4)),)),
+            ):
+                self.assertFalse(run("modular", changed)["paired_original"]["shared"])
+            self.assertFalse(run("modular", positive, b"Goal.P", "roof.")["paired_original"]["shared"])
+            self.assertNotIn("paired_original", run("modular", None))
+            self.assertEqual(len(calls), 7)
+
+    def test_incomplete_projection_is_never_published(self):
+        manifest, calls = self.fake_compiler(stdout=b"ROOT_0\n")
+        manifest["target_layout"] = {"bits": 32}
+        pair = paired_entry.Admissions()
+        for arm in ("inline", "modular"):
+            with pair.arm(arm), self.assertRaisesRegex(self.arm.Unsupported, "ambiguous_root"):
+                self.arm._compile_original(
+                    manifest, None, b"Goal.", "Quote.", self.deadline,
+                    compiler_evidence={}, request=paired_entry.Projection((("root",),)),
+                )
+        self.assertEqual(len(calls), 2)
 
     def test_pair_recovers_after_failed_audit_and_preserves_deadlines(self):
         pair = paired_entry.Admissions()

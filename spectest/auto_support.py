@@ -227,7 +227,10 @@ def _prepare(case, info, seconds):
         names = [n for group in spatial for n in group]
         try:
             with entry_dependency_cache():
-                terms = finite_roots(case, seconds, groups=spatial)
+                compiler = {}
+                terms = finite_roots(case, seconds, groups=spatial, evidence=compiler)
+                if "paired_projection" in compiler:
+                    info["paired_projection"] = compiler["paired_projection"]
         except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
             status, reason, root, detail = _projection_error(exc, names)
             return reject(status, reason, detail, root)

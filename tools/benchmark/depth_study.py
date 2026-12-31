@@ -7,7 +7,6 @@ Run both arms again from each original C main, with all other limits fixed.
 import argparse
 import csv
 import json
-import math
 import sys
 import time
 from collections import Counter
@@ -15,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from spectest.loop_schedule import FACTOR, fits
 from tools.benchmark.effect_study import MODES, SUITES, check, collect, read, sha
 from tools.benchmark.main_study import tasks, trial
 
@@ -46,29 +46,6 @@ def retry_cohort(folder, binary):
         for (suite, task, uid), (facts, values) in inputs.items()
         if facts["entry"] == "C" and limited(values)
     }
-
-
-def fits(arms, factor, timeout):
-    """Estimate the cost of a deeper path using only the first run.
-
-    Only an unfolding stop can motivate this retry. A timeout or proof
-    failure in the other arm needs a different intervention. This estimate
-    affects scheduling only. Every selected input gets a fresh paired run.
-    """
-    check(factor > 1 and timeout > 0 and set(arms) == set(MODES[:2]), "retry policy")
-    limited_arm = False
-    for arm in arms.values():
-        elapsed = arm["duration_seconds"]
-        check(type(elapsed) in (int, float) and math.isfinite(elapsed) and elapsed >= 0,
-              "invalid measured duration")
-        if arm["status"] == "PASS":
-            continue
-        if arm["status"] != "UNKNOWN" or arm["reason"] != "loop_unroll_limit":
-            return False
-        limited_arm = True
-        if elapsed * factor > timeout:
-            return False
-    return limited_arm
 
 
 def schedule(folder, selected, factor):
@@ -212,7 +189,7 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     for field in ("qcp", "fe", "binary", "runtime"):
         parser.add_argument("--" + field, type=Path, required=True)
-    parser.add_argument("--factor", type=int, default=32)
+    parser.add_argument("--factor", type=int, default=FACTOR)
     parser.add_argument("--retry-from", type=Path, help="select all current unfolding failures from a main study")
     parser.add_argument("--fit-timeout", action="store_true",
                         help="retry if extrapolated arm times fit the original per-arm timeout")

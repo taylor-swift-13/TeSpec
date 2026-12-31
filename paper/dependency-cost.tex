@@ -24,18 +24,22 @@ Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
 \end{tabular}
 \end{table}
 
-On five calls all 33 scripts and outcomes agree. Auxiliary
-invocations fall from 96 to six. Median elapsed time falls by
-45.0\% (Table~\ref{tab:reuse}). On eleven calls the verdicts agree.
-Auxiliary invocations fall from 418 to 31 and elapsed time by 64.4\%.
-Four more goal compilations fit the deadline with sharing.
+For five calls all 33 scripts and outcomes agree. On eleven the
+verdicts agree and four more compilations fit the budget. Reuse
+saves 45.0\% and 64.4\% of elapsed time (Table~\ref{tab:reuse}).
 On 1,473 requests a 32-entry cache cuts parser calls from 1,384
-to 175, saving 0.15 seconds with identical environments and refusals.
+to 175, saving 0.20 seconds with identical environments and refusals.
 
-In Adaptive we share dependencies throughout. Sharing entry proofs
-halves the ten entry compilations on five calls. The other 23 scripts
-and outcomes agree. Median CPU time falls from 64.5 to 57.1 seconds.
-With concurrent arms median elapsed time changes from 60.7 to
-60.4 seconds. Across 761 ordinary drivers in Full, 398 compilations
-serve 796 successful entry requests. On 397 pairs both arms confirm
-the entry by reading back the initial heap.
+In Adaptive we hold dependencies fixed. Sharing halves the ten entry
+compilations on five calls. The other 23 scripts and outcomes agree.
+Median CPU time falls from 64.5 to 57.1 seconds and elapsed time
+from 60.7 to 60.4. In Full, 398 compilations serve 796 successful
+entry requests. Among requests with complete records after entry,
+the two checks share 113 of 852 proofs and 71 of 326 quotations.
+
+We isolate sharing after entry on jobs with one checked VC per arm
+on every input in the prior run. We take the first three passing jobs
+per corpus in hash order. On eleven calls, two runs per setting in
+opposite orders save six proof and four quotation compilations each
+time. Reinstating the ten duplicates recovers all 48 compiler inputs
+and outcomes. Median elapsed time falls from 86.74 to 74.28 seconds.

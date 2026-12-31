@@ -2,11 +2,11 @@
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from spectest.verdict import _executor_result
 
@@ -36,7 +36,7 @@ class VCStatusTests(unittest.TestCase):
                     f"--coq-output-dir={root / 'vc'}",
                 ],
                 capture_output=True,
-                text=True,
+                text=True, check=False,
                 timeout=20,
             )
             payload = json.loads(run.stdout)
@@ -127,18 +127,25 @@ class VCStatusTests(unittest.TestCase):
                     sys.executable, "-m", "spectest", "run", str(source),
                     "--function", json.loads((cases / name / "case.json").read_text())["function"],
                     "--binds", str(binds), "--output-dir", str(report_dir),
-                    "--compact", "--timeout", "30",
+                    "--compact", "--timeout", "30", "--qcp-binary", BINARY,
                     "-I", str(root / "runtime/qcip/QCP_examples/QCP_demos_human"),
                 ]
-                run = subprocess.run(command, cwd=root, text=True, capture_output=True,
+                run = subprocess.run(command, cwd=root, text=True, check=False, capture_output=True,
                                      timeout=120, env={**os.environ, "SAC_SYMEXEC": BINARY})
                 self.assertEqual(run.returncode, 1, run.stderr[-2000:])
                 report = json.loads((report_dir / "report.json").read_text())
-                self.assertEqual([r["test_result"] for r in report["results"]],
-                                 ["FAIL"] * 4)
-                self.assertTrue(all(r["precondition_result"] == "SAT" for r in report["results"]))
-                self.assertTrue(all(any(v["status"] == "INVALID" for v in r["vc_results"])
-                                    for r in report["results"]))
+                self.assertEqual([r["status"] for r in report["results"]], ["FAIL"] * 4)
+                for mode in ("inline", "modular"):
+                    branch = json.loads(Path(report["branches"][mode]["report"]).read_text())
+                    for pair, result in zip(report["results"], branch["results"], strict=True):
+                        self.assertEqual(pair["id"], result["id"])
+                        self.assertEqual(pair[mode]["auto_status"], "FAIL")
+                        self.assertEqual(result["test_result"], "FAIL")
+                        self.assertEqual(result["precondition_result"], "SAT")
+                        self.assertTrue(any(
+                            v["kind"] == "return" and v["status"] == "INVALID"
+                            for v in result["vc_results"]
+                        ))
 
     def test_tree_strategy_allows_field_reads(self):
         root = Path(__file__).resolve().parents[1]
@@ -148,10 +155,10 @@ class VCStatusTests(unittest.TestCase):
                 [sys.executable, "-m", "spectest", "run", str(case / "subject.qcp.c"),
                  "--function", "sample", "--binds", str(case / "binds.json"),
                  "--output-dir", str(Path(directory) / "report"),
-                 "--compact", "--timeout", "30",
+                 "--compact", "--timeout", "30", "--qcp-binary", BINARY,
                  "-I", str(root / "runtime/qcip/QCP_examples/QCP_demos_human"),
                  "-I", str(root / "runtime/qcip/QCP_examples")],
-                cwd=root, text=True, capture_output=True, timeout=120,
+                cwd=root, text=True, check=False, capture_output=True, timeout=120,
                 env={**os.environ, "SAC_SYMEXEC": BINARY},
             )
             self.assertEqual(run.returncode, 1, run.stderr[-2000:])
@@ -162,7 +169,9 @@ class VCStatusTests(unittest.TestCase):
             from tests.native_symbolic import symbolic_case
 
             for result, bind in zip(report["results"], json.loads((case / "binds.json").read_text()), strict=True):
-                self.assertEqual(result["reason"], "concrete_entry_unavailable")
+                self.assertEqual(result["status"], "UNKNOWN")
+                self.assertEqual(result["reason"], "inline_concrete_entry_unavailable")
+                self.assertEqual(result["inline"]["reason"], "concrete_entry_unavailable")
                 self.assertFalse(result["instance"]["complete"])
                 raw = symbolic_case(case / "subject.qcp.c", Path(directory) / bind["id"], {
                     "function": "sample", "binds": [bind],

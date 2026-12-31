@@ -30,34 +30,23 @@ Matching C & Fulminate & 47 & 160 & 2 & --- & 209 \\
 \end{tabular}
 \end{table}
 
-On matching code, \sys{} decides 200 of 209 calls
-(Table~\ref{tab:shared}). Of the 47 that Fulminate decides, the
-tools agree on 46. On the remaining input the client takes 1,101
-iterations. Both QCP checks reach the unfolding limit.
-The uniform retry at 2,048 iterations gives agreement on all 47
-inputs and 201 decisions in total. Of the 154 additional verdicts
-at the original bound, 129 stop before linking or terminate abnormally
-in Fulminate. The other 25 calls across eleven tasks fail to link.
-The linker reports three distinct allocation helpers. The path
-test constructs their effects from declarations. All 25 pass both checks.
-In the supplementary configuration, 81 of 82 link failures on
-matching code name a function on the QCP path. Of those, 78 pass
-both checks.
-These include all sixteen calls for which the linker reports
-a missing sorting routine on the QCP path. The declarations can still differ in meaning.
+On matching code \sys{} decides 200 of 209 calls
+(Table~\ref{tab:shared}) and agrees on 46 of Fulminate's 47
+decisions. The last requires 1,101 iterations. Deepening gives
+agreement on all 47 and 201 decisions overall. At the initial
+bound, 25 of our 154 additional verdicts concern three missing
+allocation helpers across eleven tasks. The rest stop before
+linking or terminate abnormally in Fulminate. Of 82 supplementary
+link failures, 81 name a function on the QCP path. Both arms pass
+on 78, including all sixteen missing a sorting routine.
 
-For the 49 matching calls that reach execution in Fulminate, the
-original instrumentation and all subsequent stages take 28.5 seconds
-in total, including 16.4 seconds of execution. The corresponding
-20 jobs in \sys{} take 252.2 seconds in total, including both
-symbolic continuations and the cost of proving logical conditions.
+On 49 matching launches, native instrumentation and subsequent
+stages take 28.5 seconds including 16.4 for execution. The corresponding
+20 jobs in \sys{} take 246.5 seconds for both checks including proofs.
 
-On matching code the supplementary configuration and \sys{}
-agree on 106 of 110 common verdicts. The four disagreements and
-three further tests with different C bodies report a leak in CN.
-The specifications require unchanged arrays at exit.
-In all seven, generated code registers a loop-local address in
-the ownership map but omits the removal at scope exit. Adding a
-scope-exit action for that variable makes all seven pass. All
-seven contradictory postconditions still fail. The table uses the
-original measurements.
+The supplementary configuration and \sys{} agree on 106 of 110
+common verdicts on matching code. The four disagreements and
+three with different bodies report leaks in CN. Generated checks
+register a loop-local address but omit its removal. Adding the
+scope-exit action makes all seven pass. Contradictory postconditions
+still fail. The table retains the original measurements.

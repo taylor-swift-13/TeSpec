@@ -1,4 +1,4 @@
-"""Prove a common Require once within a single pair of executions.
+"""Compile identical Rocq requests once within a pair of executions.
 
 A request denotes a complete Rocq compilation after staging and auditing the
 inputs. No verdict, unsuccessful attempt, or proof from another job is used.
@@ -9,6 +9,7 @@ import time
 from concurrent.futures import Future, TimeoutError
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from threading import Lock
 
 _branch = ContextVar("paired_branch", default=None)
@@ -24,8 +25,23 @@ def admission():
         _entry.reset(token)
 
 
-def current():
-    if _entry.get() and (branch := _branch.get()) and branch[0].pid == os.getpid():
+@dataclass(frozen=True)
+class Original:
+    roots: tuple
+    sizes: tuple
+
+
+@dataclass(frozen=True)
+class Projection:
+    """Only the quoted source is shared. Each consumer decodes fresh terms."""
+
+    groups: tuple
+
+
+def current(request=None):
+    if (_entry.get() or isinstance(request, (Original, Projection))) and (
+        (branch := _branch.get()) and branch[0].pid == os.getpid()
+    ):
         return branch
     return None
 

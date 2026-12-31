@@ -777,6 +777,30 @@ The proof must establish the original entailment, including any
 equalities omitted during extraction. Search exhaustion leaves the
 goal open.
 
+\paragraph{Composing spatial rules}
+An imported entailment $L\vdash\exists x.\,R(x)$ can change the
+view of a subheap. To prove $S\vdash T$, split $S$ into $L*F$
+up to permutation, discharge the rule's premises under one
+substitution, then prove $R(x)*F\vdash T$ for every $x$.
+
+\begin{proposition}[Spatial composition]
+Every finite derivation by this rule and permutation preserves
+entailment. Such derivations compose and admit an additional frame.
+\end{proposition}
+\begin{proof}
+Split the heap along the permutation. The part satisfying $L$
+inherits legality, so the rule supplies a witness on that part.
+Reattach the untouched frame and apply the induction hypothesis
+for this witness. To compose derivations, graft the second at
+every leaf of the first. To extend a frame, carry it through each
+split in the untouched part.
+\end{proof}
+
+We select up to four imported rules per operation by predicate
+head. We try exposing an existential or packing cells and joining
+views, with at most eight packing and eight joining steps. Reusing
+a rule twice still requires two disjoint footprints.
+
 For a sequence of proved length $n\le 8$, we expose $n$ constructors
 with fresh variables. For predicates of two indices, we instantiate
 premises on the grid $[0,n)^2$. To reduce a universal conclusion to
@@ -821,8 +845,15 @@ We cache syntax by content and resolve names in the importing
 scope, including re-exports and shadowing. Compiled objects also
 require matching load paths, compiler identity, runtime objects and
 source digests for the dependency closure. One thread builds each
-closure. Others wait within their own deadlines. Each arm audits
-the assumptions of a shared entry proof independently.
+closure. Others wait within their own deadlines.
+
+Within one job the two arms can also request the same compilation.
+We match the task (entry, proof or quotation), ordered roots,
+layout premises, staged objects and complete source, including
+the boundary between goal and proof. Each arm audits the assumptions
+of a shared proof. A quotation only prints terms. Each arm decodes
+them anew and checks its own constraints. Failed compilations and
+batches that can leave roots open are ineligible.
 
 We group roots by obligation kind and matching rule. A search
 that fails yields a term of unit type. Only a term whose type
@@ -902,37 +933,28 @@ numeric callbacks throughout. Full reports verdicts for all 765 C
 drivers. The four callbacks stay open in both representations.
 Three lack a contract and one a logical interpretation.
 
-Base supports both checks and simple declarations.
-Replay adds resource matching, hidden witnesses, checked external
-outcomes and fixed-frame replay. Shared also projects branch
-observations, recovers bindings in the current call frame and shares
-declarations across groups of proofs. Scalar adds checked scalar
-proposals at the call site, reduction under local equalities, search
-for relational witnesses and projection of declarations onto proof
-roots. Adaptive adds branch exclusions, graph queries, nested
-resource matching and shared entry proofs. Full adds least images,
-inductive entry proofs and call witnesses from typed subregions
-and repeated observations. It computes zero tests on relational
-results, specializes quantified premises and caller frames,
-and checks groups of roots incrementally.
-Two by-value arguments acquire a private parameter copy after
-Base. All other captures agree. We fix the external subset before
-comparison by taking the 169 FormalEval inputs whose earlier
-inline run stopped at a symbolic external result.
+Base handles simple declarations. Each step adds capabilities.
+Replay adds resource matching, hidden witnesses and checked replay.
+Shared projects branch observations and shares declarations.
+Scalar proposes checked scalar values and projects dependencies
+onto proof roots. Adaptive adds branch exclusions, graph queries,
+nested matching and shared entry proofs. Full adds least images,
+inductive entry proofs, witnesses from typed subregions, relational
+zero tests, spatial composition and shared compilations.
 
-We keep the limits fixed across versions for each input.
-Auto allows two seconds per SMT query and twenty seconds per
-group of original proof obligations in the main comparison.
-A shared preparation of cost $c$, including dependency checks
-and loading, must fit the first group's original deadline.
-We charge $c/g$ to each group, leaving the aggregate
-allowance at $20g$ seconds. We checkpoint at 16 roots, assigning
-each search one of $k+1$ shares of remaining time for a block of
-$k$ roots, rounded down to whole seconds with a one-second minimum.
-After this pass we can pool unspent time. If just one group
-has open roots, has proved at least one VC and has no interrupted
-attempts, we try its remaining VCs once more with at most
-twenty seconds from the unused allowance.
+After Base, two by-value arguments acquire private copies. Other
+captures agree. We fix the external subset at the 169 FormalEval
+inputs where Base stopped at a symbolic external result.
+
+Each input keeps its limits across versions. Auto allows two
+seconds per SMT query and twenty per proof group. Preparation must
+fit the first deadline. We amortize it over all groups. We checkpoint
+at 16 roots. In a block of $k>1$ roots each gets $1/(k+1)$ of the
+remaining time. Of $m$ alternative strategies the first $m-1$ each
+get at most $1/m$ of that share. Both allocations round down to
+seconds with a minimum of one. All outer deadlines still apply.
+If a single group remains open with partial success and no interrupted
+attempts, we retry its open VCs once with up to twenty unused seconds.
 For FormalEval the unfolding and call-depth bounds are 64, with
 30 seconds for native execution. The verifier examples use depth
 16 and an unfolding bound of 16, raised to 128 in four cases.
@@ -950,14 +972,12 @@ can still be open. We measure Auto before interactive fallback.
 \input{effect-related}
 
 \section{Conclusion}
-A continuation can distinguish two legal outcomes. A residual guard
-can distinguish two bindings for the same outcome. For observers
-that can describe exact heaps, an adequate finite test set must
-represent every permitted return and owned successor. For a single
-path, membership of its outcomes suffices. Keeping those membership
-conditions as explicit goals lets a test use concrete values early
-and justify them later. It also gives a checkable explanation of why
-a failed client assertion is reachable.
+A path test needs a witness for each call. A modular guarantee
+depends on which other outcomes a continuation can distinguish.
+An exact heap observation forces coverage of all reachable heaps,
+while a branch may need only one bit. Separating the observation
+from its justification lets the client run before we discharge
+the conditions that make its path reachable.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{effect-related}

@@ -201,6 +201,7 @@ def _compile_original(
     namespace_probe=False,
     goal_module=None,
     budget=None,
+    request=None,
 ):
     """Compile the frozen goal and proof suffix in its original logical namespace."""
     started = time.monotonic()
@@ -479,7 +480,8 @@ def _compile_original(
             # of one of its core libraries, including in older generated goal headers.
             suffix += f"\nRequire {_RUNTIME_PRELUDE}.\n"
         # Only the two synthetic declaration probes have no goal, proof,
-        # receipt or caller-visible output. Original VCs always run coqc.
+        # receipt or caller-visible output. A paired request may share
+        # the other arm's exact coqc invocation within this job.
         program = raw + suffix.encode()
         references = None
         if namespace_probe and reuse:
@@ -515,33 +517,57 @@ def _compile_original(
                 if projection:
                     compiler_evidence["declarations"]["projection"] = projection.evidence()
         elif (reuse and compiler_evidence is not None and dependency_output is None
-              and (branch := paired_entry.current())):
+              and (branch := paired_entry.current(request))):
             from .auto_decide import _verified_assumptions
             from .layout import target_layout_digest
 
             group, arm = branch
+            label = {
+                type(None): "paired_entry",
+                paired_entry.Original: "paired_original",
+                paired_entry.Projection: "paired_projection",
+            }[type(request)]
             # Both stages have checked the immutable manifest and prepared
             # their own objects. Pin the goal/suffix boundary as well as the
             # assembled bytes: only source references count for name lookup.
             key = (
+                label, request,
                 closure, source_name, target_layout_digest(manifest["target_layout"]),
                 len(raw), hashlib.sha256(program).digest(),
                 tuple(sorted((name, hashlib.sha256(data).digest()) for name, data in support.items())),
                 tuple(sorted((path, digest(wd / path)) for path in paths)),
             )
 
-            def compile_entry():
+            def compile_checked():
                 output = compile_source(source_name, program)
-                refs = (wd / source_name).with_suffix(".glob").read_text()
-                _verified_assumptions(output.decode(), 1)
+                refs = (wd / source_name).with_suffix(".glob").read_text() if support else None
+                if request is None:
+                    _verified_assumptions(output.decode(), 1)
+                elif isinstance(request, paired_entry.Original):
+                    _verified_assumptions(
+                        output.decode(), len(request.roots), sizes=dict(request.sizes)
+                    )
+                else:
+                    # These goals end in Abort. Only share complete quotation
+                    # transcripts, never a decision or a solver expression.
+                    count = sum(map(len, request.groups))
+                    expected = [(tag, str(i)) for i in range(count) for tag in ("ROOT", "END")]
+                    tags = re.findall(r"(?m)^(ROOT|END)_(\d+)$", output.decode())
+                    require(tags == expected, "ambiguous_root")
                 audit_build()
                 return output, refs
 
-            (log, references), owner = group.prove(arm, key, deadline, compile_entry)
-            compiler_evidence["paired_entry"] = {
+            (log, references), owner = group.prove(arm, key, deadline, compile_checked)
+            compiler_evidence[label] = {
                 "owner": owner, "shared": owner != arm,
                 "request_sha256": hashlib.sha256(repr(key).encode()).hexdigest(),
             }
+            if request is not None:
+                compiler_evidence[label].update(
+                    program_sha256=hashlib.sha256(program).hexdigest(),
+                    log_sha256=hashlib.sha256(log).hexdigest(),
+                    compiler_sha256=identity["sha256"],
+                )
         else:
             log = compile_source(source_name, program)
         if strict and compiler_evidence is not None and support and goal_module is None:

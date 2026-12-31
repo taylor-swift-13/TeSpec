@@ -6,21 +6,21 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .modes import EXECUTION_STRATEGIES
-
 from .core import (
+    JobError,
+    _write_vc_manifest,
+    analyze_catalog,
+    analyze_source,
     attach_spec_to_source,
     bundled_qcip_root,
     bundled_qcp_binary,
     check_vc_proof,
-    _write_vc_manifest,
-    JobError,
-    analyze_catalog,
-    analyze_source,
     read_source_text,
     run_job,
     source_with_local_includes,
 )
+from .loop_schedule import FACTOR, INITIAL_LIMIT
+from .modes import EXECUTION_STRATEGIES
 
 
 def _backend_arguments(parser: argparse.ArgumentParser) -> None:
@@ -230,7 +230,8 @@ def _run_parser() -> argparse.ArgumentParser:
         "--loop-unroll-limit",
         type=int,
         default=None,
-        help="concrete loop bound (default: 64 in both modes)",
+        help=f"hard loop bound (default {INITIAL_LIMIT}). Paired Auto with --main "
+             f"may retry once at {INITIAL_LIMIT * FACTOR} when the estimate fits --timeout.",
     )
     parser.add_argument(
         "--call-depth-limit",
@@ -275,7 +276,9 @@ def _run_source(argv: list[str]) -> int:
                 "qcip_root": str(args.qcip_root.expanduser().resolve()),
                 "binary": str(args.qcp_binary.expanduser().resolve()),
                 "architecture_bits": args.architecture_bits,
-                "loop_unroll_limit": args.loop_unroll_limit if args.loop_unroll_limit is not None else 64,
+                "loop_unroll_limit": (
+                    args.loop_unroll_limit if args.loop_unroll_limit is not None else INITIAL_LIMIT
+                ),
                 "execution": strategy,
                 "instance_trace": args.instance_trace,
                 "call_depth_limit": args.call_depth_limit,
@@ -305,13 +308,17 @@ def _run_source(argv: list[str]) -> int:
             from .core import _sha256
 
             (output_dir / "report.json").unlink(missing_ok=True)
+            captured = {source: _sha256(source)}
+            if "spec_file" in job:
+                sidecar = Path(job["spec_file"])
+                captured[sidecar] = _sha256(sidecar)
             includes = [Path(job["qcp"]["qcip_root"]) / d for d in args.include_dir]
             job["binds"] = []
             job["drivers"] = []
             job["qcp"]["memory_scope"] = "caller"
             for index, path in enumerate(args.main, start=1):
                 path = path.expanduser().resolve()
-                digest = _sha256(path)
+                digest = captured.setdefault(path, _sha256(path))
                 entry = capture(
                     source, args.function, path, spec=args.spec,
                     spec_file=job.get("spec_file"), include_dirs=includes,
@@ -320,15 +327,30 @@ def _run_source(argv: list[str]) -> int:
                 if _sha256(path) != digest:
                     raise JobError(f"C main changed during capture: {path}")
                 name = f"main_{index}"
-                job["drivers"].append(dict(id=name, path=str(path), sha256=digest))
+                job["drivers"].append({"id": name, "path": str(path), "sha256": digest})
                 job["binds"].append(dict(id=name, **entry))
+            if any(_sha256(p) != digest for p, digest in captured.items()):
+                raise JobError("source, spec or C main changed during capture")
         job_path = output_dir / "artifacts" / "job.json"
         job_path.parent.mkdir(parents=True, exist_ok=True)
         job_path.write_text(
             json.dumps(job, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-        report = run_job(job_path, output_dir, **_backend_options(args))
+        if (args.main and strategy == "both" and args.backend == "auto"
+                and args.loop_unroll_limit is None):
+            from .loop_schedule import run_mains
+
+            report = run_mains(job_path, output_dir, **_backend_options(args))
+        else:
+            report = run_job(job_path, output_dir, **_backend_options(args))
+        if args.main:
+            try:
+                if any(_sha256(p) != digest for p, digest in captured.items()):
+                    raise JobError("source, spec or C main changed during execution")
+            except (OSError, JobError):
+                (output_dir / "report.json").unlink(missing_ok=True)
+                raise
     except (JobError, OSError, json.JSONDecodeError) as error:
         print(
             json.dumps(

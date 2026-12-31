@@ -5,6 +5,7 @@ Rocq programs again with a separate limit. It never updates an Auto verdict.
 """
 
 import argparse
+import re
 import sys
 from collections import defaultdict
 from hashlib import sha256
@@ -14,6 +15,7 @@ from time import monotonic
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from spectest import goal_module
 from spectest.auto_decide import _batch_roots, _compile_original, _verified_assumptions
+from spectest.auto_post_views import checked_sizes, size_checks
 from tools.benchmark.automation import reopened_targets
 from tools.benchmark.effect_study import check, read, sha
 from tools.benchmark.main_study import save
@@ -36,6 +38,28 @@ def plans(ledger):
         }
 
 
+def replay_inputs(proof, case):
+    """Recover the root protocol and rederive any footprint premises at the new entry."""
+    script = proof["proof_program"]
+    check(proof["certificate"] == "KERNEL_CHECKED"
+          and proof["reason"] == "original_decide_kernel_checked", "expected positive proof")
+    if "batch_roots" in proof:
+        roots = proof["batch_roots"]
+    else:
+        roots = proof["proof_roots"]
+        check(re.findall(r"(?m)^Lemma checked_(\d+) : (\w+)\.$", script)
+              == [(str(i), root) for i, root in enumerate(roots)]
+              and re.findall(r"(?m)^Print Assumptions checked_(\d+)\.$", script)
+              == list(map(str, range(len(roots)))), "unbound proof target")
+    check(roots and len(roots) == len(set(roots)), "ambiguous proof roots")
+    sizes = checked_sizes(case) if proof.get("checked_layout_sizes") else {}
+    check(proof.get("checked_layout_sizes", []) == [
+        {"identity": name, "alias": tag, "bytes": width}
+        for name, tag, width in sizes.values() if name in proof["assumptions"]
+    ] and (not sizes or size_checks(sizes) in script), "unverified layout premises")
+    return roots, sizes
+
+
 def replay(previous, current, ledger):
     batches = list(plans(ledger))
     wanted = {tuple(plan["arm"]) for plan in batches}
@@ -56,11 +80,11 @@ def replay(previous, current, ledger):
         receipt = prior[key]["vc_results"][plan["queries"][0]["index"]]["auto_decision"]
         check(sha(Path(receipt["artifact"])) == receipt["sha256"], "altered receipt")
         proof = read(Path(receipt["artifact"]))
-        script, roots = proof["proof_program"], proof["batch_roots"]
+        script = proof["proof_program"]
+        case = live[key]
+        roots, sizes = replay_inputs(proof, case)
         check(sha256(script.encode()).hexdigest() == plan["program"], "different program")
         check(all(set(q["roots"]) <= set(roots) for q in plan["queries"]), "missing roots")
-        check(not proof.get("checked_layout_sizes"), "needs a layout-specific audit")
-        case = live[key]
         manifest = case["vc"]
         path = Path(manifest["files"]["goal"])
         raw = path.read_bytes()
@@ -71,9 +95,9 @@ def replay(previous, current, ledger):
             manifest, case.get("auto_guard_recheck"), raw, script, start + 60,
             goal_module=module,
         )
-        assumptions = _verified_assumptions(log, len(roots), sizes={})
+        assumptions = _verified_assumptions(log, len(roots), sizes=sizes)
         check(set(assumptions) <= set(proof["assumptions"]), "new proof assumption")
-        verified = _batch_roots(log, roots)
+        verified = _batch_roots(log, roots) if "batch_roots" in proof else roots
         plan.update(checked=verified, batch=roots, seconds=round(monotonic() - start, 6),
                     assumptions=assumptions, manifest=sha(Path(manifest["manifest"])))
     return {"ledger": sha(ledger), "seconds_per_batch": 60, "batches": batches}

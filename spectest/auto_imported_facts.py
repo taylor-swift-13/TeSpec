@@ -9,6 +9,7 @@ from functools import lru_cache
 
 from .auto_definitions import _REQUIRE, PRELUDE, _modules, _reexports, frozen_bytes
 from .auto_induction import induction_tactics
+from .auto_spatial_rules import resource_tactics
 from .certificates import strip_comments
 
 _CONSTRUCTORS = r"""
@@ -190,6 +191,10 @@ def imported_tactics(manifest, raw, vc):
         fold = fold_tactics()
     rules = _TACTICS.replace("INDUCTION_RULES", induction_tactics(steps, names))
     search = "solve [timeout 2 fold_views] | " if fold else ""
+    resource = resource_tactics(steps, vc, hidden_model)
+    if resource:
+        rules += resource
+        search = "solve [timeout 2 imported_resource] | " + search
     if inductive:
         rules += _CONSTRUCTORS
         search += "solve [timeout 1 constructor_image] | "

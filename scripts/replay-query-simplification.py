@@ -6,12 +6,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import sys
+from collections import Counter
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tests.native_symbolic import symbolic_case  # noqa: E402
+from tests.native_symbolic import symbolic_case
 
 MANIFEST = ROOT / "tests/fixtures/query_simplification/cases.json"
 MODES = ("entry-exit", "all-boundaries")
@@ -41,6 +42,12 @@ def expectations_met(case, mode, row):
         checks.append(
             (row.get("phases") or {}).get("execution") == case["expect_execution"]
         )
+    # Loop invariants remain observable even without ordinary assertion VCs.
+    # Account separately for the return, safety, and every open loop check.
+    if "expect_invariant_vc" in case:
+        checks.append(row["invariant_vc"] is case["expect_invariant_vc"])
+    if "expect_vcs" in case:
+        checks.append(row["vcs"] == case["expect_vcs"])
     return all(checks) if checks else None
 
 
@@ -107,6 +114,10 @@ def replay(binary, output, cases, modes=MODES):
                     )
                 },
             }
+            row["invariant_vc"] = result.get("invariant_vc")
+            row["vcs"] = dict(Counter(
+                v["kind"] + "/" + v["status"] for v in result.get("vc_results", [])
+            ))
             row["return_vc_statuses"] = [
                 v["status"]
                 for v in result.get("vc_results", [])

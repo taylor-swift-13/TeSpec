@@ -7,7 +7,12 @@ import time
 import unittest
 
 from spectest.auto_bound_entry import bound_post_program
-from spectest.auto_decide import _batch_program, _batch_roots, _verified_assumptions
+from spectest.auto_decide import (
+    _batch_program,
+    _batch_roots,
+    _verified_assumptions,
+    proof_search,
+)
 from spectest.auto_original_arm import _compile_original
 from spectest.auto_spatial_search import can_bind_fold
 from spectest.core import bundled_qcip_root
@@ -66,6 +71,16 @@ class SpatialSearchTests(unittest.TestCase):
             self.assertIn(f") : {root}) in exact t", program)
         self.assertEqual(program.count("unshelve local_entailment"), len(_CASES))
         self.assertEqual(program.count("timeout 3 original"), len(_CASES))
+
+    def test_competing_searches_share_a_root_budget(self):
+        args = {"structural": True, "imported": True, "symbolic": True, "batch_seconds": 18}
+        batch = proof_search(roots=range(5), **args)
+        for step in ("symbolic_goal", "expand_target", "structural_entailment", "bound_post"):
+            self.assertIn(f"timeout 1 {step}", batch)
+        self.assertIn("timeout 3 original", batch)
+        single = proof_search(roots=["root"], **args)
+        self.assertIn("timeout 3 symbolic_goal", single)
+        self.assertIn("timeout 4 bound_post", single)
 
     def test_mixed_batch_keeps_nonfold_siblings_in_budget(self):
         raw = _SOURCE + b"Definition flat := (64 # Int |-> 7) |-- EX (x: Z), (64 # Int |-> x).\n"

@@ -214,6 +214,23 @@ def root_bodies(raw, roots):
     }
 
 
+def pure_projection(body):
+    """Prefer computation when a pure goal reads only bound inputs."""
+    if "emp" not in body or len(body) > 16384:
+        return False
+    try:
+        arms = split_operator(body, r"\/")
+        lhs, rhs = split_operator(unparen(arms[0] if arms else body), "|--")
+        atom = re.fullmatch(r"“\s*\(([^()]*)\)\s*”\s*&&\s*emp", rhs)
+        if not atom:
+            return False
+        _, heap, aliases = _header(lhs)
+        args = atom[1].split()[1:]
+        return heap == "TT && emp" and bool(args) and set(args) <= aliases.keys()
+    except (Unsupported, JobError, ValueError, TypeError, IndexError, RecursionError):
+        return False
+
+
 def proposals(raw, roots):
     return propose_bodies(root_bodies(raw, roots))
 
