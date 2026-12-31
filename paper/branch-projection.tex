@@ -55,39 +55,50 @@ Neither proves that the rest of $R$ is satisfiable. A path still
 needs a witness for the full successor. A finite cover also suffices
 when all its surviving elements have the same observation.
 
-\paragraph{From exclusions to VCs}
-Consider a batch of proof roots $i$ of the form
-$\forall s.\ H_i(s)\Rightarrow\exists w.\ Q_i(s,w)$.
-For each exclusion $k$ we prove once that
-$\forall v.\ R_k(v)\Rightarrow B_k(v)\Rightarrow\bot$.
-Using it at $i$ requires a derivation from $H_i(s)$ of
-$\exists v.\ R_k(v)\land B_k(v)$. The two premises must concern
-the same result. A different occurrence of the same declaration
-can return a different value.
+\paragraph{Determining a branch without determining the return}
+Suppose a successor returns an address $r$ and resumes with heap $h'$.
+The next node has the form $K([r\ne 0],r,h')$. Even if we know the
+first argument, replacing $r$ by a representative can change a
+subsequent alias test. Let $G(r)$ be a conjunct of the successor
+relation after instantiating all its other arguments.
 
-\begin{proposition}[Residual roots]
-For a fixed collection of checked exclusions and their local uses,
-remove the roots with such a use and take one copy of each remaining
-root. The conjunction is equivalent to the original one. Among
-schedules that cover a requested root by a checked exclusion or a
-direct proof of that root, this schedule minimizes the number of
-distinct roots sent for direct proof in the batch.
+\begin{proposition}[Zero tests]
+\label{prop:bit}
+The checks $\neg G(0)$ and $\forall r.\ G(r)\Rightarrow r=0$
+respectively justify fixing the first argument of $K$ to true and
+false. Each check preserves both the client's guarantee and every
+call trace. For a nonempty image of $G$ built from closed propositions,
+$r=c$, Boolean operations and bounded integer quantifiers with bounds
+independent of $r$, one can decide exactly when $G$ alone determines
+this argument.
 \end{proposition}
 \begin{proof}
-A removed root has an impossible antecedent by composition of its
-local use with the exclusion. Thus every root with a feasible
-antecedent survives. Repetition preserves a conjunction, so the
-remaining roots suffice and are necessary under the stated coverage
-rule. Any covering schedule must contain each distinct survivor.
+Every permitted outcome satisfies $G$. In either case the selected
+continuation receives the original return and heap, with the original
+witnesses. Its arguments agree pointwise, so the quantifiers over
+matches and outcomes are unchanged. In particular, the check cannot
+supply an outcome for an empty call relation.
+
+Represent the image by a default bit $d$ and a finite exception set
+$E$, with membership $d\mathbin{\mathrm{xor}}[r\in E]$.
+Equality gives $(0,\{c\})$. Negation flips $d$. A binary operation
+on two images acts on the defaults outside $E_1\cup E_2$.
+Inside this union keep just the points where the result differs
+from the new default. Existentials fold union and universals fold
+intersection over their finite ranges. Induction gives exact
+membership. A nonzero member exists iff $d=1$ or $E$ contains a
+nonzero integer. Testing membership of zero now distinguishes an
+empty image, a single branch and two possible branches.
 \end{proof}
 
-The verifier may also present a root as $A\lor B$. Establishing an
-implication $A$ by contradiction proves the root. It says nothing
-about feasibility in $B$. For a VC with several roots we require a
-derivation of the VC from their conjunction. We require a nonempty
-list and account for every member before discharging the VC. Applying this rule at
-each pending call condition preserves the trace justification even
-when several conditions use the same proof.
+For example, $G(r)\equiv r\ne0$ admits infinitely many returns
+and determines one branch. If the evaluator cannot compute an image,
+the verifier can still exclude a path later. It proves
+$\forall r.\ G(r)\Rightarrow B(r)\Rightarrow\bot$ once and
+discharges each path that supplies both premises for the same $r$.
+An occurrence at another call need not have the same witness.
+Every remaining root requires a proof. We check a VC against the
+conjunction of its roots before using it to justify the trace.
 
 \paragraph{A guard with two quantifiers}
 A branch can depend on a mathematical search. For example, the
@@ -98,7 +109,10 @@ of the other variables. Write the guard as
  G(P,R) = \exists i\in A.\ P(i)\land
                    \forall j\in B_i.\ R(i,j).
 \]
-Here $A$ and $B_i$ are decidable sets of integers. Let $I$ and
+For example, to find a rotation of $b$ in $a$ at shift $s$, take
+$A=[0,|a|-|b|+1)$, $B_i=[0,|b|)$, $P$ true and
+$R(i,j)$ to be $a[i+j]=b[(s+j)\bmod |b|]$, with $0<|b|\le |a|$.
+In general $A$ and $B_i$ are decidable sets of integers. Let $I$ and
 $J_i$ be finite intervals. The search computes $G'$ by replacing
 $A$ with $A\cap I$ and $B_i$ with $B_i\cap J_i$. Taking
 intersections lets the intervals include points that fail a guard.

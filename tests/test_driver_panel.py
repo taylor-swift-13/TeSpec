@@ -112,3 +112,17 @@ class DriverPanelTests(unittest.TestCase):
         self.assertEqual((a["repeat_paired"], b["repeat_paired"]), ("", ""))
         self.assertEqual((a["paired"], a["depth_paired"]), ("UNKNOWN", "PASS"))
         self.assertEqual(b["driver"], "callback_main")
+
+    def test_schedule_preserves_initial_and_independent_retry_results(self):
+        path = self.evidence / "branches-scheduled.json"
+        path.write_text(json.dumps({"inputs": []}))
+        a, b = csv.DictReader(io.StringIO(self.render("branches").decode()))
+        self.assertEqual((a["depth_paired"], a["paired_after_schedule"]), ("PASS", "UNKNOWN"))
+        self.assertEqual(b["paired_after_schedule"], b["paired"])
+        path.write_text(json.dumps({"inputs": self.depth}))
+        a, _ = csv.DictReader(io.StringIO(self.render("branches").decode()))
+        self.assertEqual((a["paired"], a["scheduled_limit"], a["paired_after_schedule"]),
+                         ("UNKNOWN", "8", "PASS"))
+        path.write_text(json.dumps({"inputs": [dict(self.depth[0], entry_sha256="0" * 64)]}))
+        with self.assertRaises(ValueError):
+            self.render("branches")

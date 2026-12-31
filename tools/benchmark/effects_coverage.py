@@ -182,8 +182,8 @@ def entry_diagnostics(run, manifest, rows):
         row.update(bindings.get(key, {}))
 
 
-def recheck_adapted(rows, root, work):
-    """Recheck each adapted PASS paired with a safety fault on the same C."""
+def recheck_safety(rows, root, work):
+    """Replay uninstrumented harnesses, retaining their pair multiplicity."""
     tools = study.read(root / "toolchain.json")
     study.check(study.sha(Path(tools["clang"])) == tools["clang_sha256"], "Clang")
     source = root / "results.jsonl"
@@ -194,7 +194,7 @@ def recheck_adapted(rows, root, work):
     seen = {}
     checked = []
     for row in rows:
-        if row["adapted"] != "PASS" or row["latest_paired"] != "CRASH":
+        if row["latest_paired"] != "CRASH":
             continue
         item = inputs[row["pair_id"], row["case_id"]]
         key = item["harness_sha256"], tuple(item["include_dirs"])
@@ -282,7 +282,13 @@ def export(primary, run, out, safety_work=None):
     }
     meta["coverage"] = {k: describe(xs) for k, xs in subsets.items()}
     if safety_work:
-        meta["adapted_safety"] = recheck_adapted(rows, primary / "compat", safety_work)
+        meta["adapted_safety"] = recheck_safety(
+            (r for r in rows if r["adapted"] == "PASS"),
+            primary / "compat", safety_work / "adapted",
+        )
+        meta["original_safety"] = recheck_safety(
+            rows, primary / "original", safety_work / "original",
+        )
     study.save(out, "legacy", rows, meta, ["latest"])
     print(len(rows), "paired rows", len(unique), "distinct QCP inputs", capture)
     print("paired outcomes", meta["coverage"]["all_reviewed"]["paired"])

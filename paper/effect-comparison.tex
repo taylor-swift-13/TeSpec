@@ -1,26 +1,18 @@
 \subsection{Comparison with Fulminate}
 \label{sec:cn}
 
-We use two comparisons to separate coverage of the input language
-from differences in the checks that run. Fulminate instruments C
-with runtime checks for CN specifications~\cite{fulminate,cnworkflow}.
-We pair each QCP configuration with the same native runs of the instrumented code. In \sys{} the C initialization
-runs on a 32-bit target and QCP checks the function. We use the same
-input values, object extents and pointer relationships. Our stricter
-stratum requires matching C tokens for the function signatures,
-bodies and local helper definitions after removing annotations, white
-space and preprocessing directives. This condition controls for
-different algorithms. It leaves possible differences in annotations,
-headers and machine arithmetic.
+Fulminate instruments C with runtime checks for CN
+specifications~\cite{fulminate,cnworkflow}. We pair each configuration
+with the same native runs using the same input values, object extents
+and pointer relationships. The matching-code stratum also requires
+identical C tokens for signatures, bodies and local helpers after
+removing annotations, whitespace and preprocessing directives.
+Annotations, headers and machine arithmetic may differ.
 
 \paragraph{Can the input reach a verdict?}
-FormalEval supplies both languages for 110 of the 147 tasks. These
-account for 273 of the 367 calls. The remaining 94 calls do not
-enter any comparison with CN. Of the paired calls, 209 across 82
-tasks have matching code. We count instrumentation, compilation,
-linking and execution separately. A build failure prevents an
-end-to-end verdict. It gives no evidence about whether the logical
-condition would have been decidable at run time.
+FormalEval supplies both languages for 110 tasks (273 calls).
+Of these, 82 tasks (209 calls) have matching code. A build failure
+prevents a verdict and leaves runtime decidability untested.
 
 The original CN annotations yield 80 completed checks. To verify
 that the target actually carried a check, we repeat each successful
@@ -47,10 +39,7 @@ that wraps around. Making reduction modulo $2^{32}$ explicit in the
 annotation gives agreement. A further 17 CN access failures correspond
 exactly to missing read or write permissions reported by \sys{}.
 The remaining six invocations complete the CN checks and trigger
-safety diagnostics in \sys{}. There are four distinct drivers.
-Re-executing three with the undefined-behavior sanitizer confirms
-signed overflow. Clang's static analyzer reports an uninitialized
-read in the fourth, which occurs three times in the comparison.
+safety diagnostics in \sys{}. These six invocations use four drivers.
 
 \paragraph{Removing the selection on execution}
 The 1,505 pairs use 1,493 distinct QCP invocations. Original CN
@@ -58,7 +47,13 @@ instrumentation stops on 1,126 pairs and linking on seven more.
 Porting the annotations to the installed CN checker yields 1,093
 successes and 412 failures. All 1,476 contract verdicts from \sys{}
 agree with the port. The 29 safety diagnostics span seven CN
-successes and 22 CN failures.
+successes and 22 CN failures. We replay all 29 uninstrumented
+drivers (27 distinct). The undefined-behavior sanitizer reports nine
+signed overflows and a null dereference. Clang's static analyzer
+identifies an uninitialized read in one driver used three times.
+In the remaining sixteen pairs the client has a valid address but
+lacks the permission to access the cell. Both tools flag the access
+with the original annotations.
 
 On 1,033 matching-code pairs Full reports 614 successes,
 390 failures and all 29 diagnostics. Eight refutations use only

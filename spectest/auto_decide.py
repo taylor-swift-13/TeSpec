@@ -51,7 +51,7 @@ Ltac fixed_integer :=
   end.
 (* Enumerate at most eight indices. The interval is an obligation, not
    an assumption about the C input or the range of logical integers. *)
-Ltac split_index :=
+Ltac split_index_upto top :=
   let rec cases x fuel :=
     lazymatch fuel with
     | O => constr:(x = 0%Z)
@@ -67,7 +67,7 @@ Ltac split_index :=
   match goal with
   | x : Z |- ?G =>
     lazymatch G with context [x] => idtac end;
-    let cover := cases x 7%nat in let H := fresh in
+    let cover := cases x top in let H := fresh in
     assert (H : cover) by
       first [lia | match goal with
               | K : (x < ?hi)%Z |- _ =>
@@ -79,6 +79,7 @@ Ltac split_index :=
               end];
     eliminate x H; try solve [lia]
   end.
+Ltac split_index := split_index_upto 7%nat.
 Ltac compute_list_argument :=
   lazymatch goal with
   | |- ?p ?xs ?n =>
@@ -278,14 +279,18 @@ def proof_search(*, structural, imported, observed=False, symbolic=False, guided
     return "first [" + " | ".join(f"solve [{step}]" for step in steps) + "]"
 
 
-def _proof_program(roots, *, structural=False, imported=""):
+def _proof_program(roots, *, structural=False, imported="", raw=b""):
+    from .auto_finite_views import finite_views, try_finite
+
     tactics = (_TACTICS if structural else _COMMON_TACTICS + _ORIGINAL) + imported
     proof = proof_search(structural=structural, imported=imported)
+    extra, finite = finite_views(raw, roots) if structural else ("", set())
     lemmas = [
-        f"Lemma checked_{index} : {root}.\nProof. unfold {root}. {proof}. Qed.\n"
+        f"Lemma checked_{index} : {root}.\nProof. unfold {root}. "
+        f"{try_finite(proof) if root in finite else proof}. Qed.\n"
         for index, root in enumerate(roots)
     ]
-    return _audited_program(tactics, lemmas, len(roots))
+    return _audited_program(tactics + extra, lemmas, len(roots))
 
 
 def _verified_assumptions(log, count, *, sizes=None):
@@ -438,7 +443,8 @@ def check_original_decision(
         )
     else:
         program = _proof_program(
-            roots, imported=imported, structural=bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw))
+            roots, imported=imported, raw=raw,
+            structural=bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw))
         )
     module, names = None, roots
     if (program_builder is None and budget is not None

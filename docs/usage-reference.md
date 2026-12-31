@@ -379,6 +379,8 @@ constructor 的多态实参；`type_args` 用于明确记录/校验输入意图�
 
 使用外部调用提案时，原生输出中的 `spec_test.test_result` 和 `phases` 只描述当前候选下的 VC。举例来说，错误的长度提案可能使客户端的返回 VC 成为 `INVALID`。在其前提尚未证明时，原生的 `overall` 仍是 `UNKNOWN`，TeSpec 也不会把它计为规约失败。`instance.result_projections` 将每次使用的提案连到独立的 `guard_vc`。检查 `instance.pending_effect_vcs` 可以定位仍需证明的前提。中断时可能尚未生成根，缺少该列表不能证明执行成功。
 
+在 `instance.result_projections` 中，`N:rel(5,?,[1,2])` 表示查询逻辑关系 `rel`。问号是调用返回值，其他位置已实例化。`value` 为 `"1"` 表示排除零，`"0"` 表示排除所有非零结果。两者都只限定分支，不能用作实际返回地址。`predicate_queries` 记录按需查询，空答案表示没有建议。同一个查询在不同调用处可以共享求值，但每次使用都要核对自己的 `guard_vc`。详见[调用处的分支证明](branches.md#从调用关系里提取分支条件)。
+
 modular 对调用结果做条件推理。一个自相矛盾的后件可以让后续蕴含式平凡成立。仅有 modular 的 `PASS` 不能证明存在合法返回。双路检查还要求 inline 在同一个入口得到有依据的返回值和终态。
 
 已知输出目录的重试会先撤下旧 `report.json`，不删除原证明产物。程序、job 和外置规约的

@@ -1,7 +1,7 @@
 (* Finite observations, reusable contradictions and original VC roots.
    A filter can retain undecided candidates. Only a proof of exclusion
    can remove a possible observation or discharge a path. *)
-From Coq Require Import List Sorting.Permutation Bool ZArith.
+From Coq Require Import List Sorting.Permutation Bool ZArith Lia.
 Require Import CallEffects GuardedChoices FootprintReplay.
 Import ListNotations.
 Set Implicit Arguments.
@@ -216,6 +216,184 @@ Section Projection.
       intros v [t [T <-]]. now apply U.
   Qed.
 End Projection.
+
+(* Only the branch selector is projected. The original continuation
+   still receives every permitted return value and its own resumed heap. *)
+Module NullObservation.
+  Local Open Scope Z_scope.
+
+  Definition bit (x : Z) := negb (x =? 0).
+  Definition checked (R : Z -> Prop) (answer : option bool) : Prop :=
+    match answer with
+    | Some true => ~ R 0
+    | Some false => forall x, R x -> x = 0
+    | None => True
+    end.
+
+  Theorem guard_exact R b :
+      checked R (Some b) <-> interchangeable R bit b.
+  Proof.
+    rewrite substitution_exact. unfold bit. destruct b; simpl.
+    - split.
+      + intros N x H. apply negb_true_iff, Z.eqb_neq. intros ->. contradiction.
+      + intros H R0. discriminate (H 0 R0).
+    - setoid_rewrite negb_false_iff. now setoid_rewrite Z.eqb_eq.
+  Qed.
+
+  Section Continuation.
+    Context {X B : Type} (n : Z) (c : contract X B) (h : heap).
+    Variable next : bool -> Z -> heap -> @tree X B.
+    Definition branch (o : option bool) v :=
+      match o with Some b => b | None => bit v end.
+    Definition call o := Invoke c (fun v k => next (branch o v) v k).
+
+    (* R may overapproximate the values in permits. A guard gives no
+       evidence for the separate nonemptiness condition in winning. *)
+    Theorem continuation_exact (R : Z -> Prop) o :
+        (forall d f w v k, matches n c h d f -> permits n c d f w v k -> R v) ->
+        checked R o ->
+        (winning n (call o) h <-> winning n (call None) h) /\
+        (forall es a, follows n (call o) h es a <-> follows n (call None) h es a).
+    Proof.
+      intros C G.
+      assert (E : forall d f w v k, matches n c h d f -> permits n c d f w v k ->
+                    branch o v = branch None v).
+      { intros d f w v k M P. destruct o as [b|]; [|reflexivity].
+        rewrite guard_exact, substitution_exact in G. symmetry. apply G. eauto. }
+      split.
+      - cbn [call winning]. split; intros [A [F [d [f [M [H U]]]]]];
+          do 2 (split; [assumption|]); exists d, f;
+          do 2 (split; [assumption|]); intros w v k P;
+          specialize (U w v k P); now rewrite (E d f w v k M P) in *.
+      - intros es a. split; intro T; inversion T; subst;
+          eapply CallRun; eauto;
+          match goal with
+          | M : matches _ _ _ ?d ?f, P : permits _ _ ?d ?f ?w ?v ?k |- _ =>
+            now rewrite (E d f w v k M P) in *
+          end.
+    Qed.
+  End Continuation.
+
+  (* Membership is constant outside a finite support. Combination
+     needs to inspect only the union of the two exception sets. *)
+  Record image := Image { outside : bool; points : list Z }.
+  Definition member s x :=
+    if in_dec Z.eq_dec x (points s) then negb (outside s) else outside s.
+  Definition admits s x := member s x = true.
+  Definition complement s := Image (negb (outside s)) (points s).
+  Definition combine (op : bool -> bool -> bool) s t :=
+    let d := op (outside s) (outside t) in
+    Image d (filter (fun x => xorb d (op (member s x) (member t x)))
+                    (nodup Z.eq_dec (points s ++ points t))).
+
+  Lemma complement_exact s x :
+      member (complement s) x = negb (member s x).
+  Proof. unfold member, complement. simpl. now destruct in_dec. Qed.
+
+  Theorem combine_exact op s t x :
+      member (combine op s t) x = op (member s x) (member t x).
+  Proof.
+    unfold member at 1. cbn [combine points outside].
+    destruct in_dec as [I|N].
+    - apply filter_In in I as [_ D].
+      destruct (op (outside s) (outside t)), (op (member s x) (member t x));
+        simpl in *; congruence.
+    - destruct (in_dec Z.eq_dec x (points s ++ points t)) as [I|A].
+      + rewrite filter_In, nodup_In in N.
+        destruct (op (outside s) (outside t)), (op (member s x) (member t x));
+          simpl in *; intuition congruence.
+      + rewrite in_app_iff in A. unfold member. destruct in_dec, in_dec; tauto.
+  Qed.
+
+  (* Taking (andb,true) or (orb,false) yields guarded universal or
+     existential quantification over the supplied finite domain. *)
+  Corollary fold_exact {I} op d (body : I -> image) indices x :
+      member (fold_right (fun i => combine op (body i)) (Image d []) indices) x =
+      fold_right (fun i => op (member (body i) x)) d indices.
+  Proof.
+    induction indices; [reflexivity|]. cbn [fold_right].
+    now rewrite combine_exact, IHindices.
+  Qed.
+
+  Definition other s := outside s || existsb bit (points s).
+  Definition bits s :=
+    (if member s 0 then [false] else []) ++ (if other s then [true] else []).
+  Definition propose s := agree_image Bool.bool_dec (bits s).
+
+  Lemma other_exact s :
+      other s = true <-> exists x, admits s x /\ x <> 0.
+  Proof.
+    unfold other, admits. rewrite orb_true_iff, existsb_exists. split.
+    - destruct (outside s) eqn:D.
+      + intros _. assert (F : forall xs : list Z,
+            exists z, 0 < z /\ forall y, In y xs -> y < z).
+        { induction xs as [|a xs [z [P H]]].
+          - exists 1. split; [lia|contradiction].
+          - exists (Z.max a z + 1). split; [lia|].
+            intros y [<-|I]; [lia|specialize (H y I); lia]. }
+        destruct (F (points s)) as [x [P H]]. exists x. split; [|lia].
+        unfold member. destruct in_dec as [I|]; [specialize (H x I); lia|assumption].
+      + intros [H|[x [I E]]]; [discriminate|].
+        unfold bit in E. apply negb_true_iff, Z.eqb_neq in E.
+        exists x. split; [|exact E]. unfold member. rewrite D. now destruct in_dec.
+    - intros [x [H N]]. unfold member in H. destruct in_dec as [I|].
+      + right. exists x. split; [assumption|]. now apply negb_true_iff, Z.eqb_neq.
+      + now left.
+  Qed.
+
+  Lemma bits_exact s b :
+      In b (bits s) <-> visible (admits s) bit b.
+  Proof.
+    unfold bits, visible, bit. rewrite in_app_iff. destruct b.
+    - setoid_rewrite negb_true_iff. setoid_rewrite Z.eqb_neq.
+      rewrite <- other_exact. destruct (member s 0), (other s); simpl; intuition congruence.
+    - setoid_rewrite negb_false_iff. setoid_rewrite Z.eqb_eq.
+      assert (E : (exists x, admits s x /\ x = 0) <-> member s 0 = true).
+      { split; [intros [x [H ->]]; exact H|intro H; now exists 0]. }
+      rewrite E. destruct (member s 0), (other s); simpl; intuition congruence.
+  Qed.
+
+  Theorem proposal_exact s b :
+      propose s = Some b <-> visible (admits s) bit b /\ checked (admits s) (Some b).
+  Proof.
+    unfold propose. rewrite agreement_exact, guard_exact, substitution_exact.
+    setoid_rewrite bits_exact. split.
+    - intros [H U]. split; [assumption|]. intros x I. apply U. now exists x.
+    - intros [H U]. split; [assumption|]. intros y [x [I <-]]. now apply U.
+  Qed.
+
+  (* An overapproximation suffices for the guard. Inhabitation of
+     the image need not imply inhabitation of the actual relation. *)
+  Corollary checked_from_cover (R : Z -> Prop) s :
+      (forall x, R x -> admits s x) -> checked R (propose s).
+  Proof.
+    intro C. destruct (propose s) as [b|] eqn:E; [|exact I].
+    apply proposal_exact in E as [_ G].
+    rewrite guard_exact, substitution_exact in G |- *.
+    intros x H. now apply G, C.
+  Qed.
+
+  Example same_bit_distinct_values :
+      propose (Image true [0]) = Some true /\
+      ~ exists v, interchangeable (admits (Image true [0])) (fun x => x) v.
+  Proof.
+    split; [reflexivity|]. intros [v H]. rewrite substitution_exact in H.
+    pose proof (H 1 eq_refl). pose proof (H 2 eq_refl). congruence.
+  Qed.
+
+  Theorem undecided_exact s :
+      propose s = None <->
+      (forall x, ~ admits s x) \/ (admits s 0 /\ exists x, admits s x /\ x <> 0).
+  Proof.
+    assert (E : (forall x, ~ admits s x) <-> ~ admits s 0 /\ other s <> true).
+    { rewrite other_exact. split.
+      - intro N. split; [apply N|intros [x [I _]]; exact (N x I)].
+      - intros [N M] x I. destruct (Z.eq_dec x 0); subst; [contradiction|].
+        apply M. now exists x. }
+    rewrite E, <- other_exact. unfold admits, propose, bits.
+    destruct (member s 0), (other s); simpl; intuition congruence.
+  Qed.
+End NullObservation.
 
 Lemma arrangement_support {A : Type} (xs : list A)
     (guard : list A -> Prop) (keep : list A -> bool) :

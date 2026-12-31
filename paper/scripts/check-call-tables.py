@@ -14,7 +14,7 @@ CONFIGS = {
     "Shared": "modules",
     "Scalar": "streams",
     "Adaptive": "observers",
-    "Full": "witnesses",
+    "Full": "branches",
 }
 DECISIONS = {"PASS", "FAIL"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
@@ -25,13 +25,22 @@ def results(root, series):
     file = "effect-study" if series == "effects" else series
     evidence = json.loads((root / f"paper/evidence/{file}.json").read_bytes())
     side = "before" if series == "effects" else "after"
+    if series == CONFIGS["Full"]:
+        with (root / f"paper/evidence/{series}-c-main.csv").open() as stream:
+            drivers = list(csv.DictReader(stream))
     for section in ("qcp", "fe", "external_cohort"):
         counts = evidence[section][side]
+        panel = series == CONFIGS["Full"] and section != "external_cohort"
+        if panel:
+            group = [row for row in drivers if row["suite"] == section]
+            counts = {mode: Counter(row[mode] for row in group)
+                      for mode in ("inline", "modular", "paired")}
+            counts["complete"] = sum(int(row["complete"]) for row in group)
         line = [counts["complete"]]
         for mode in ("inline", "modular", "paired"):
             bucket = Counter(counts[mode])
             values = [bucket[key] for key in ("PASS", "FAIL", "UNKNOWN")]
-            absent = int(mode == "modular" and section == "qcp")
+            absent = int(not panel and mode == "modular" and section == "qcp")
             if sum(values) + absent != evidence[section]["inputs"] or bucket["NOT_RUN"] != absent:
                 raise ValueError((series, section, mode, bucket))
             line.extend(values)

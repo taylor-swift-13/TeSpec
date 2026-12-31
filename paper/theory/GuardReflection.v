@@ -237,3 +237,76 @@ Section Calls.
       apply (preserved_branch b v k rho A E). now apply V.
   Qed.
 End Calls.
+
+(* Expanding a spine quantifies over arbitrary elements. Materializing
+   selected instances of a premise is sound even without coverage. It is
+   the conclusion that needs bounds, under the original premises. *)
+Section SymbolicIndices.
+  Context {A : Type}.
+
+  Fixpoint spine (n : nat) (P : list A -> Prop) : Prop :=
+    match n with
+    | O => P nil
+    | S k => forall x : A, spine k (fun xs => P (cons x xs))
+    end.
+
+  Lemma spine_exact n P :
+      spine n P <-> forall xs, length xs = n -> P xs.
+  Proof.
+    revert P. induction n as [|n IH]; intro P; simpl.
+    - split; [intros H [|x xs] E; [exact H|discriminate] | intro H; apply H; reflexivity].
+    - split.
+      + intros H [|x xs] E; [discriminate|].
+        apply (proj1 (IH _) (H x) xs). now injection E.
+      + intros H x. apply IH. intros xs E. apply H. simpl. now rewrite E.
+  Qed.
+
+  Variable n : nat.
+  Definition in_grid i j :=
+    0 <= i < Z.of_nat n /\ 0 <= j < Z.of_nat n.
+  Definition grid (P : Z -> Z -> Prop) :=
+    check_points n 0 (fun i => check_points n 0 (P i)).
+
+  Lemma grid_exact P : grid P <-> forall i j, in_grid i j -> P i j.
+  Proof.
+    unfold grid, in_grid. rewrite check_point_range. split.
+    - intros H i j [U V]. exact (proj1 (check_point_range _ _ _) (H i U) j V).
+    - intros H i U. apply check_point_range. intros j V. now apply H.
+  Qed.
+
+  Variable C : list A -> Prop.
+  Variables H G P : list A -> Z -> Z -> Prop.
+  Definition full_view :=
+    forall xs, length xs = n -> C xs ->
+      (forall i j, H xs i j) -> forall i j, G xs i j -> P xs i j.
+  Definition finite_view :=
+    spine n (fun xs => C xs -> grid (H xs) ->
+      grid (fun i j => G xs i j -> P xs i j)).
+
+  Theorem finite_view_sound :
+      (forall xs, length xs = n -> C xs -> (forall i j, H xs i j) ->
+        forall i j, G xs i j -> in_grid i j) ->
+      finite_view -> full_view.
+  Proof.
+    intros bound proof xs L D premise i j guard.
+    unfold finite_view in proof. rewrite spine_exact in proof.
+    assert (Q : grid (H xs)) by (apply grid_exact; auto).
+    exact (proj1 (grid_exact _) (proof xs L D Q) i j
+             (bound xs L D premise i j guard) guard).
+  Qed.
+
+  Theorem finite_view_complete :
+      (forall xs, length xs = n -> C xs -> forall i j,
+        ~ in_grid i j -> H xs i j) ->
+      full_view -> finite_view.
+  Proof.
+    intros outside proof. unfold finite_view. apply spine_exact.
+    intros xs L D premise. apply grid_exact. intros i j _ guard.
+    apply (proof xs L D); [|exact guard].
+    intros u v.
+    assert (Duv : in_grid u v \/ ~ in_grid u v) by (unfold in_grid; lia).
+    destruct Duv as [B|B].
+    - exact (proj1 (grid_exact _) premise u v B).
+    - exact (outside xs L D u v B).
+  Qed.
+End SymbolicIndices.

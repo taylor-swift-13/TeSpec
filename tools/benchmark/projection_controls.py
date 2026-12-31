@@ -100,7 +100,7 @@ def proposal_channels(case):
         encoded = [
             item
             for item in command[index].split(";")
-            if item[:2] in ("Z:", "B:", "R:", "P:")
+            if item[:2] in ("Z:", "B:", "R:", "P:", "N:")
         ]
         check(
             sorted(encoded) == sorted(f"{k}={v}" for k, v in values.items()),
@@ -114,7 +114,10 @@ def proposal_channels(case):
         for key, bit in requests.items():
             check(
                 isinstance(key, str)
-                and key.startswith("P:")
+                and (key.startswith("P:") or (
+                    key.startswith("N:") and key.count("?") == 1
+                    and re.search(r"[(,]\?[,)]", key)
+                ))
                 and (bit is None or type(bit) is bool),
                 "invalid predicate answer",
             )
@@ -322,7 +325,7 @@ def predicate_transcript(row):
         and len(answers) == row["predicate_queries"]
         and sum(v is not None for v in answers.values()) == row["predicate_answers"]
         and all(
-            isinstance(k, str) and k.startswith("P:") and (v is None or type(v) is bool)
+            isinstance(k, str) and k.startswith(("P:", "N:")) and (v is None or type(v) is bool)
             for k, v in answers.items()
         ),
         "changed predicate transcript",

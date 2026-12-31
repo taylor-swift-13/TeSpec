@@ -11,63 +11,47 @@ borrow and six that also need an entry proof.
 The returns and final heaps agree with Scalar, yet thirteen more
 inputs pass both checks.
 
-\paragraph{What changes when we evaluate a return before branching?}
-For Scalar and Adaptive we select the external inputs on which
-the preceding configuration proved the entry and timed out in
-the modular check. We repeat each check with and without proposals,
-holding budgets fixed, alternating the order and using fresh processes.
+\paragraph{What does early evaluation buy?}
+For each of Scalar and Adaptive we replay the external inputs
+where its predecessor proved the entry and timed out in the modular
+check. We toggle proposals, alternating order in fresh processes.
 Without proposals all sixteen Scalar and five Adaptive checks time out.
 With proposals, eleven Scalar checks finish symbolic execution and
-seven pass. The kernel checks 111 guards. Total time falls from 567
-to 431 seconds. All five Adaptive checks pass. Of 377 VCs, 77 need
-kernel proofs, including 38 branch exclusions, 24 integer equalities
-and five proofs of membership and uniqueness. Total time falls from
-176.8 to 85.2 seconds.
+seven pass. All five Adaptive checks pass. Total times fall from
+567 to 431 and from 177 to 85 seconds respectively.
 
-\paragraph{Can a bad proposal authorize a verdict?}
-Adaptive uses 295 projections on 35 modular tests. The kernel
-checks 291 guards. The four missing roots belong to one interrupted
-test, which stays open. For each kind of projection we choose a
-passing test by fewest guards, breaking ties by fewest VCs. We change
-an integer, flip a Boolean, substitute a wrong graph value or declare
-a true conjunct false. In the last test we leave the opposite branch
-undecided so execution continues. All four tests use the erroneous
-value and withhold a verdict. The kernel separately refutes the last
-two guards. Perturbing a sequence element on six other tests also
-leaves all six open.
+\paragraph{Fault injection}
+Adaptive uses 295 projections on 35 modular tests. The kernel checks
+291 guards. Four belong to one interrupted test. For each kind of
+projection we select a passing test by fewest guards, then fewest VCs.
+We change an integer, flip a Boolean, supply an incorrect graph value
+or declare a true conjunct false. All four use the proposal and
+withhold a verdict. The kernel refutes the last two guards.
+Changing one element of a sequence leaves six other tests open.
 
 \paragraph{Where do the additional verdicts come from?}
-Base gives 417 joint verdicts, Replay 559, Shared 608, Scalar 622
-and Adaptive 642. Adaptive preserves every Scalar verdict. Of its
-twenty gains, six reach a new exit. Of the other fourteen, seven
-lacked a modular proof, one a path proof and six lacked both.
-Full decides 652 inputs, gaining eleven verdicts and losing one
-to a timeout. All seven failures persist. All 689 common exits
-agree on the return and final heap. Full decides every example on
-128 of 147 tasks, up from 125. Of 113 open inputs, forty need only
-proof. All forty have open entailments. Only one has a single
-VC left.
+Full decides 660 of 765 inputs, including seven failures.
+It decides every example on 129 of 147 tasks. Of 105 open inputs,
+46 already reach an exit. To separate proof gains from changes in
+execution, we compare Full with the configuration before zero tests
+and index specialization. All 706 common exits agree on the return
+and final heap. Eight open inputs become successes. Six benefit
+from index specialization and one from a zero test. The eighth
+had already passed a serial replay after a timeout.
+All previous verdicts persist.
 
-A least image supplies a missing relation on twelve verifier
-examples. Three also need a continuation. All twelve now reach
-an exit, seven pass the path check and five pass both checks.
-Thus even an exact entry can leave the client proof open.
+A least image supplies a missing relation on twelve examples.
+Three also need a continuation. All twelve reach an exit.
+A different call needs two sequences but only one appears in the
+heap. Using it twice works on three inputs, with six checked guards.
+A constraint on the first element rules out the same proposal on
+a fourth input. The test stays open despite the expected return.
 
-Three tests illustrate why a binding needs a guard. A call
-asks for two sequences of the input length, only one of which
-occurs in the heap. Full proposes the recovered sequence for both.
-It reuses the original entry proofs and discharges all six call VCs,
-one per arm per input. A separate test adds a condition on the
-first element that rules out this choice. The test stays open even
-when the caller subsequently returns the expected result.
-
-\paragraph{Can a failed entry reveal a conflict?}
-At sixteen failed FormalEval entries we ask whether the inferred
-binding contradicts the precondition.
-Four examples contain \code{\&\&} where the logical definition requires
+We also ask whether a failed entry contradicts the inferred binding.
+Four examples contain \code{\&\&} where the precondition requires
 the letters \code{and}. A fifth supplies negative integers to an
-interface requiring nonnegative inputs. The kernel checks refutations of all five
-bindings. They remain open as implementation tests.
+interface requiring nonnegative inputs. The kernel refutes these
+five bindings. The implementation tests remain open.
 
 \paragraph{When is more unfolding worth its cost?}
 We raise the bound from 64 to 2,048 on all twelve unfolding stops.
@@ -76,18 +60,19 @@ In a separate run we multiply each exhausted
 arm's elapsed time by 32 and require the estimate to fit the
 original 30-second budget. Every other arm must have passed.
 This selects exactly the six successes, bringing the number of
-fully decided tasks to 132. The sum of elapsed job
+fully decided tasks to 133. The sum of elapsed job
 times falls from 523 to 54 seconds on this workload.
 Table~\ref{tab:results} uses only the initial run.
 
-\paragraph{Which obligations change?}
-We match queries by input, arm and VC index, requiring identical
-goals, roots, dependencies, layout, bindings and queries.
-All 455 open queries in Adaptive stay open in Full. Of the 91
-additional open queries, 84 lack a prior counterpart and seven
-had proofs. Six of the seven time out. A serial repeat recovers
-all six and the lost verdict. The gains come from instantiating
-calls or reaching new proof goals.
+\paragraph{Do symbolic elements require enumeration?}
+We isolate index specialization on the thirteen previously open
+batches containing an eligible root. We replay each batch twice in
+each configuration, in opposite orders with cold dependency caches.
+Both runs prove the same 30 of 58 VCs with specialization, and
+neither proves any without it. The gains cover three variants of a
+sorting client in each of two collections. The 28 VCs for a sliding
+window remain open. The entire batch exceeds twenty seconds in
+both configurations. Mean total time falls from 174 to 103 seconds.
 
 \paragraph{How much work does projecting declarations save?}
 Five projectable goal files in Shared exceed 4 MiB. They contain
@@ -102,11 +87,17 @@ versions. All 917,465 retained references agree on their binding sites
 and notation resolution. The same check succeeds on 580,378 references
 in the 46 modules supplying proofs through projection in Scalar.
 
-\paragraph{End-to-end cost}
-Adaptive uses 7,044 CPU seconds and Full uses 7,502, including
-children and open inputs. Wall time rises from 2,279 to 2,378 seconds.
-A single modular execution that previously timed out now emits 887
-VCs. Six binary tests give 64 distinct paths with the same return
-assertion. Each path requires its own justification. The proof stage
-for this input alone takes 1,011 elapsed seconds, overlapping other
-jobs. We use controlled replays to measure the cost of reuse.
+\paragraph{What if only a zero test is determined?}
+Six modular checks on two tasks use 23 such observations. We replay
+each native invocation twice per setting in opposite orders, varying
+only the zero tests. Mean total time falls from 48.66 to 3.25 seconds,
+including timeouts.
+For five, six and nine calls in a loop the control emits 441 VCs,
+887 VCs and no complete result within 30 seconds. Answering the tests
+gives 47, 54 and 71 VCs. Each has one return path. On the six-call
+input the proof stage takes 24 seconds, down from 1,011 in an
+earlier run that justified all 64 paths. The second task already has
+one path on one input. Here the observation costs one extra VC.
+All 23 obligations receive kernel proofs.
+Across all inputs wall time falls from 2,378 to 1,964 seconds and
+CPU time including child processes from 7,502 to 6,259 seconds.

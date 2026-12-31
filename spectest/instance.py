@@ -909,9 +909,9 @@ def check_observation(verdict, output, generated):
                     or records[i]["status"] != "UNKNOWN"
                     or not records[i].get("proof_roots")
                     or not isinstance(projection.get("term"), str)
-                    or not re.fullmatch(r"(?:[BZP]:[a-zA-Z_]\w*\([0-9,\[\]-]{1,4096}\)|R:[a-zA-Z_]\w*\([0-9,\[\]-]*\?[0-9,\[\]-]*\))", projection["term"])):
+                    or not re.fullmatch(r"(?:[BZP]:[a-zA-Z_]\w*\([0-9,\[\]-]{1,4096}\)|[RN]:[a-zA-Z_]\w*\([0-9,\[\]-]*\?[0-9,\[\]-]*\))", projection["term"])):
                 raise JobError("unbound result projection")
-            if projection["term"].startswith("P:") and projection.get("value") not in ("0", "1"):
+            if projection["term"].startswith(("P:", "N:")) and projection.get("value") not in ("0", "1"):
                 raise JobError("invalid proposition answer")
             integer(projection.get("value"))
             pending.append(i)

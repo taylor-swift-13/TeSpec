@@ -148,7 +148,7 @@ def summarize(calls, rows):
     return counts
 
 
-def joint_blockers(calls, rows, callbacks):
+def joint_blockers(calls, rows, callbacks, *, ledger=None):
     """Count each open C input once, even if it stops twice or has many VCs.
 
     The union across the inputs to a task describes everything *currently*
@@ -201,9 +201,26 @@ def joint_blockers(calls, rows, callbacks):
     for key, kinds in proof_kinds.items():
         if tasks[key[:2]] == {"residual_vc_requires_proof"}:
             task_kinds.setdefault(key[:2], set()).update(kinds)
+    reasons = {}
+    if ledger is not None:
+        # A costly timeout can account for many VCs but just one input.
+        # An arm with another unresolved obligation needs both interventions.
+        per_input = {k: Counter() for k in proof_counts}
+        for (*point, arm, _), vc in ledger.items():
+            key = tuple(point)
+            if key in per_input:
+                check(calls[key]["after_" + arm] == "UNKNOWN", (key, arm))
+                per_input[key][vc["reason"]] += 1
+        for key, counts in per_input.items():
+            check(sum(counts.values()) == proof_counts[key], (key, "proof census"))
+        reasons = {
+            "inputs_by_reasons": partition(per_input.values()),
+            "vcs_by_reason": sum(per_input.values(), Counter()),
+        }
     return {
         "open_arms": Counter(open_arms.values()),
         "proof_only": {
+            **reasons,
             "inputs_by_vc_kinds": partition(proof_kinds.values()),
             "tasks_by_vc_kinds": partition(task_kinds.values()),
             "inputs_with_one_vc": sum(n == 1 for n in proof_counts.values()),

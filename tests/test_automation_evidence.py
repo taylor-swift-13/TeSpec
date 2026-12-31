@@ -102,6 +102,19 @@ class AutomationEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(proof["inputs_with_one_vc"], 1)
         self.assertEqual(proof["vcs_on_fully_mapped_inputs"], 11)
+        ledger = {
+            ("s", r["task"], r["input"], r["arm"], i): {
+                "reason": "timeout" if r["arm"] == "modular" else "batch_open_root"
+            }
+            for r in rows
+            for i in range(sum(r["queries"].values()))
+        }
+        totals = joint_blockers(cases, rows, [], ledger=ledger)["proof_only"]
+        self.assertEqual(totals["inputs_by_reasons"], {"timeout": 1, "batch_open_root + timeout": 1})
+        self.assertEqual(totals["vcs_by_reason"], {"timeout": 9, "batch_open_root": 2})
+        ledger.popitem()
+        with self.assertRaises(ValueError):
+            joint_blockers(cases, rows, [], ledger=ledger)
 
     def test_count_blockers_once_per_input_and_across_all_examples(self):
         call = {

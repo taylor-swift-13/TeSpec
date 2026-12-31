@@ -67,11 +67,16 @@ def _project(body):
 
 def projections(bodies):
     """Emit a proof once per common guard and retain all candidate uses."""
-    if len(bodies) < 2:
-        return "", {}
     index = defaultdict(list)
+    direct = {}
     for name, body in bodies.items():
         if len(body) > 131072:
+            continue
+        # An observation recorded at the call itself has no path premises.
+        # Prove it on the original root, even if no path repeats it.
+        if re.search(r"TT\s*&&\s*emp\s*\|--\s*“\s*(?:~|forall\b)", body):
+            direct[name] = "timeout 3 prove_result_test"
+        if len(bodies) < 2:
             continue
         try:
             for key, prefix, changes, args in _project(body):
@@ -104,9 +109,9 @@ def projections(bodies):
             if op is not None or name not in prefixes:
                 prefixes[name] = prefix
             calls[name].append(f"{changes}exact ({symbol} {args})")
-    if not definitions:
+    if not definitions and not direct:
         return "", {}
-    return _PROOFS + "".join(definitions), {
+    return _PROOFS + "".join(definitions), direct | {
         name: prefixes[name] + "first [" + " | ".join(options) + "]"
         for name, options in calls.items()
     }
@@ -183,4 +188,18 @@ with guard_cover H Q lo hi :=
     | |- True => exact I
     | |- ~_ => let K:=fresh in intro K; guard_reject K
     end].
+
+Ltac prove_result_test :=
+  try left;
+  let m := fresh in let cells := fresh in intros m cells;
+  lazymatch goal with
+  | |- naive_C_Rules.coq_prop ?P m => change P; clear cells m
+  end;
+  lazymatch goal with
+  | |- ~_ => let H := fresh in intro H; guard_reject H
+  | |- forall z : Z, _ -> z = 0 =>
+    let z := fresh in let H := fresh in let E := fresh in
+    intros z H; destruct (Z.eq_dec z 0) as [E|E];
+    [exact E | exfalso; guard_reject H]
+  end.
 """

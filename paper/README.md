@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/witnesses.md) · [comparison with Fulminate](../docs/witnesses.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/branches.md) · [comparison with Fulminate](../docs/branches.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -16,7 +16,7 @@ for branch projection and `python3 paper/scripts/audit-observations.py --series 
 for shared proof modules. Run `python3 paper/scripts/audit-observations.py --series streams`
 for scalar proposals. Use `python3 paper/scripts/audit-observations.py --series observers`
 for Adaptive and its guard interventions. Run
-`python3 paper/scripts/audit-observations.py --series witnesses` for Full. It checks the
+`python3 paper/scripts/audit-observations.py --series branches` for Full. It checks the
 driver captures, VC transitions, entry and call receipts, negative binding replays,
 retry selection and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
 to compare the manuscript's two main tables against all six configurations. `--pdf-only` typesets the manuscript.
@@ -37,6 +37,8 @@ to compare the manuscript's two main tables against all six configurations. `--p
 | Changing the family of precondition matches | [MatchFamilies.v](theory/MatchFamilies.v), `path_transfer`, `strategy_transfer` and `same_paths_different_strategies` |
 | Adaptive updates under alternating call and witness choices | [AdaptiveCalls.v](theory/AdaptiveCalls.v), `observation_test_exact`, `rules_exact` and `adaptive_preservation` |
 | One test for upward-closed clients of a state relation | [ExactImages.v](theory/ExactImages.v), `image_least`, `exact_post`, `identity_observes`, `exact_continuation` and `exact_return` |
+| Fixing a zero test while retaining every allowed value and heap | [BranchProjection.v](theory/BranchProjection.v), `NullObservation.guard_exact`, `continuation_exact`, `proposal_exact` and `undecided_exact` |
+| Quantification over arbitrary payloads at a known length | [GuardReflection.v](theory/GuardReflection.v), `spine_exact`, `grid_exact`, `finite_view_sound` and `finite_view_complete` |
 | Nested guard coverage and branch selection at permitted returns | [GuardReflection.v](theory/GuardReflection.v), `coverage_iff_uniform`, `negative_witnesses`, `uniform_branch` and `permitted_returns_exact` |
 | Preservation and minimality for ordered, transparent declarations | [DependencySlice.v](theory/DependencySlice.v), `project_preserves`, `project_admissible`, `project_minimal` and `replay_roots` |
 | Substitution and branch exclusion for proofs and reachability | [DependencySlice.v](theory/DependencySlice.v), `all_observers`, `some_observers`, `witness_local` and `projected_calls` |
@@ -56,14 +58,14 @@ postcondition. The identity continuation realizes the least such relation.
 `exact_return` applies this rule to one fixed return and exit predicate.
 The relation can be empty, so safety alone gives no termination guarantee.
 
-Full has [one row per C entry](evidence/witnesses-c-main.csv), including four
-[callback drivers](evidence/witnesses-callbacks.json). The [fixed comparison](evidence/witnesses.json)
-retains numeric captures for those four inputs. The [binding receipts](evidence/witnesses-bindings.json)
+Full has [one row per C entry](evidence/branches-c-main.csv), including four
+[callback drivers](evidence/branches-callbacks.json). The [fixed comparison](evidence/branches.json)
+retains numeric captures for those four inputs. The [binding receipts](evidence/branches-bindings.json)
 associate inferred higher-order values with checked entry scripts. They identify the
-original proof roots for proposed arguments at a call. [Negative replays](evidence/witnesses-rejections.json)
-test an inferred binding on a failed entry. [Uniform](evidence/witnesses-depth.json)
-and [scheduled](evidence/witnesses-scheduled.json) retries preserve both first-run verdicts.
-See the [experimental protocol](../docs/witnesses.md) and [remaining obligations](evidence/witnesses-automation.json).
+original proof roots for proposed arguments at a call. [Negative replays](evidence/branches-rejections.json)
+test an inferred binding on a failed entry. [Uniform](evidence/branches-depth.json)
+and [scheduled](evidence/branches-scheduled.json) retries preserve both first-run verdicts.
+See the [experimental protocol](../docs/branches.md) and [remaining obligations](evidence/branches-automation.json).
 
 Adaptive uses the [same set of drivers](evidence/observers-c-main.csv).
 [Primary results](evidence/observers.json), [open obligations](evidence/observers-automation.json),
@@ -90,6 +92,13 @@ The [eleven-call comparison](evidence/streams-sample.json) fixes the workload an
 reports the observed difference in proof attempts. See also the
 [parser replay](evidence/streams-definitions.json), [loop-bound retry](evidence/streams-depth.json)
 and [remaining obligations](evidence/streams-automation.json).
+
+The [zero-test control](evidence/branches-zero.json) holds the post-entry
+native invocation fixed while withholding the test answers. The
+[finite-index control](evidence/branches-finite.json) instead holds the
+earlier original VCs fixed and toggles one proof procedure. These measure
+different stages. The [preceding run](../docs/witnesses.md) remains the
+baseline for both coverage and cost.
 
 ### Previous controls
 

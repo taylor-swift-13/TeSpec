@@ -47,6 +47,10 @@ def render(data: Path, series="streams") -> bytes:
         check(first.keys() == repeat.keys(), "repeat inputs")
     callbacks = _additional(data, f"{series}-callbacks.json")
     depth = _additional(data, f"{series}-depth.json")
+    schedule = None
+    if series == "branches":
+        schedule = _additional(data, f"{series}-scheduled.json")
+        check(schedule.keys() <= depth.keys(), "unplanned retry")
     check(
         callbacks.keys() == {k for k, r in first.items() if r["entry"] == "callback"},
         "callback mains",
@@ -58,7 +62,8 @@ def render(data: Path, series="streams") -> bytes:
     )
 
     buf = io.StringIO()
-    writer = csv.DictWriter(buf, FIELDS, lineterminator="\n")
+    fields = FIELDS if schedule is None else (*FIELDS, "scheduled_limit", "paired_after_schedule")
+    writer = csv.DictWriter(buf, fields, lineterminator="\n")
     writer.writeheader()
     for key in sorted(first):
         r = first[key]
@@ -94,6 +99,13 @@ def render(data: Path, series="streams") -> bytes:
             row.update(
                 depth_loop_limit=retry["trial_limit"], depth_paired=retry["paired"]
             )
+        if schedule is not None:
+            row["paired_after_schedule"] = row["paired"]
+            if key in schedule:
+                trial = schedule[key]
+                check(all(trial[f] == row[f] for f in HASHES)
+                      and trial["trial_limit"] == row["depth_loop_limit"], key)
+                row.update(scheduled_limit=trial["trial_limit"], paired_after_schedule=trial["paired"])
         writer.writerow(row)
     return buf.getvalue().encode("utf-8")
 
@@ -101,7 +113,7 @@ def render(data: Path, series="streams") -> bytes:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
-    parser.add_argument("--series", choices=("streams", "observers", "witnesses"), default="streams")
+    parser.add_argument("--series", choices=("streams", "observers", "witnesses", "branches"), default="streams")
     args = parser.parse_args()
     path = args.data / EVIDENCE / f"{args.series}-c-main.csv"
     path.write_bytes(render(args.data, args.series))

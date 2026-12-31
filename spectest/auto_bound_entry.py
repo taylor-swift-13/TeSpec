@@ -532,6 +532,7 @@ def bound_post_program(
     guided=False, raw=b"", batch_seconds=None, entry=None,
 ):
     """Recover witnesses from the original VC or propose terms from concrete cells."""
+    from .auto_finite_views import finite_views, try_finite
     from .auto_post_views import size_checks, witness_tactic
     from .auto_root_witnesses import propose_bodies, root_bodies
 
@@ -562,6 +563,8 @@ Ltac bound_post :=
     # The left-hand heap of a local entailment is also a source of
     # witnesses. Its own cells may differ from both ends of the trace.
     bodies = root_bodies(raw, roots) if b"EX " in raw or guided else {}
+    finite_tactics, finite = finite_views(raw, roots, bodies)
+    tactics += finite_tactics
     local = {
         root for root, body in bodies.items()
         if "EX " in body and "|->" in body and "|--" in body
@@ -644,6 +647,8 @@ Ltac entry_resource ::=
             # Reserve a share for compilation and the assumptions audit.
             share = max(1, batch_seconds // (len(roots) + 1))
             search = f"timeout {share} ({search})"
+        if root in finite:
+            search = try_finite(search)
         if root in cuts:
             search = f"first [solve [{cuts[root]}] | {search}]"
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")

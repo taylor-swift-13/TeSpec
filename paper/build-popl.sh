@@ -16,7 +16,7 @@ if [[ "${1:-}" != "--pdf-only" ]]; then
         coqchk -silent "${modules[@]}"
         {
             echo "Require Import ${modules[*]}."
-            echo "Import Checks TraceChecks GuardChecks LocalInversion Replay."
+            echo "Import Checks TraceChecks GuardChecks LocalInversion Replay NullObservation."
             for module in "${modules[@]}"; do
                 awk '$1 ~ /^(Lemma|Theorem|Corollary|Example)$/ {print "Print Assumptions " $2 "."}' "$module.v"
             done
