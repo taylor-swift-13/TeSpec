@@ -433,6 +433,8 @@ def check_original_decision(
             check_return=is_return,
             raw=raw,
             guided=guided,
+            entry=case.get("entry_match"),
+            batch_seconds=round(deadline - time.monotonic()) if batch else None,
         )
     else:
         program = _proof_program(

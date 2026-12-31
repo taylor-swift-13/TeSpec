@@ -1654,7 +1654,7 @@ def _wait4_darwin(process, timeout):
 
 
 def _run_measured(
-    command: list[str], *, cwd: Path, timeout: float, metrics_path: Path
+    command: list[str], *, cwd: Path, timeout: float, metrics_path: Path, query_fd=None
 ) -> tuple[subprocess.CompletedProcess[str], int | None, float | None]:
     """Measure executor and children with GNU time (RSS is max, not tree sum)."""
 
@@ -1665,8 +1665,11 @@ def _run_measured(
         if time_binary
         else command
     )
+    if query_fd is not None:
+        measured_command = [*measured_command, "--effect-query-fd", str(query_fd)]
     process = subprocess.Popen(
         measured_command,
+        pass_fds=() if query_fd is None else (query_fd,),
         cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -2213,6 +2216,11 @@ def _supports_result_projections(binary: Path, binary_sha256: str) -> bool:
 
 
 @lru_cache(maxsize=8)
+def _supports_effect_queries(binary: Path, binary_sha256: str) -> bool:
+    return os.name == "posix" and b"--effect-query-fd" in binary.read_bytes()
+
+
+@lru_cache(maxsize=8)
 def _runtime_source_digest(root: Path) -> str:
     """Pin the source runtime at the start of this controller process."""
     digest = hashlib.sha256()
@@ -2424,6 +2432,8 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 info["plan"] = memory.receipt()
             if case.memory is not None:
                 info["fixed"] = True
+                if job.get("qcp", {}).get("memory_scope") == "caller":
+                    info["memory_scope"] = "caller"
             case_result.update(
                 arguments=case.arguments,
                 bindings=case.values,
@@ -2480,12 +2490,16 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             values = {}
             attempts = []
             base_command = command
+            queries = None
             duration = 0.0
             if (replay_vc and config.call_vc
                     and _supports_result_projections(config.binary, provenance["binary_sha256"])):
                 from .effect_words import scalar_proposals
 
                 try:
+                    if _supports_effect_queries(config.binary, provenance["binary_sha256"]):
+                        from .effect_queries import prepare
+                        queries = prepare(replay_vc, signature_source, function, signatures)
                     proposals = scalar_proposals(
                         replay_vc, signature_source, function, signatures, case,
                         entry_memory, min(deadline, run_started + 4.0),
@@ -2504,14 +2518,25 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                         "manifest": replay_vc["manifest"], "proposals": proposals,
                         "duration_seconds": round(time.monotonic() - run_started, 6),
                     }
+
+            def run(command, **options):
+                return _run_measured(
+                    command, cwd=config.binary.parent.parent,
+                    timeout=max(0, deadline - time.monotonic()),
+                    metrics_path=case_dir / ".qcp-rss-kb", **options,
+                )
+
             while True:
                 attempt_started = time.monotonic()
-                completed, rss, cpu = _run_measured(
-                    command,
-                    cwd=config.binary.parent.parent,
-                    timeout=max(0, deadline - time.monotonic()),
-                    metrics_path=case_dir / ".qcp-rss-kb",
-                )
+                if queries is None:
+                    completed, rss, cpu = run(command)
+                else:
+                    from .effect_queries import channel
+
+                    with channel(queries) as fd:
+                        completed, rss, cpu = run(command, query_fd=fd)
+                    if queries.answers:
+                        case_result["predicate_queries"] = queries.answers
                 duration += time.monotonic() - attempt_started
                 stdout_path.write_text(completed.stdout, encoding="utf-8")
                 stderr_path.write_text(completed.stderr, encoding="utf-8")

@@ -139,6 +139,8 @@ Auto 默认采用 `qcp.execution = "both"`。已有完整初始堆时同时启�
 
 `entry_match.status` 为 `MATCHED` 时，`attempts` 记录入口检查用的原始 VC 清单、源码摘要、目标布局大小前提、检查脚本和已审计的依赖。用 `--binds` 加上 `resolved_binds` 指向的文件可以重放选中的绑定。原生报告路径保存在 `native_report`。即使入口匹配，外部函数只留下符号结果、展开超限或出口义务尚未解决时，结论仍可为 `UNKNOWN`。
 
+在同一次双路检查中，如果入口 VC、布局、证明脚本、依赖和编译环境全部一致，另一路可以复用已成功编译的入口证明。`attempts[].proof.compiler.paired_entry` 给出 `owner`、`shared` 和 `request_sha256`。接收方有自己的时限和假设检查。编译失败、超时及执行结论均不共享。若 `Require` 已经证明，后续执行超时由 `execution_timeout_after_entry_proof` 标记，勿将它归为初态绑定失败。
+
 当原始入口无法完成执行时，`physical_replay` 可提供独立的诊断轨迹。该入口把 Require 替换为选中的具体单元。若高阶逻辑变量无法绑定，使用占位的 `Ensure emp` 并记录 `NOT_CHECKED`。必要时仅对诊断副本移除函数体内的证明注释，标为 `body_annotations: OMITTED`。即使保留并提交了原 Ensure，原 Require 仍为 `NOT_ESTABLISHED`，回放不参与整例判定。
 
 ## QCP 基准的谓词预检
@@ -374,6 +376,10 @@ constructor 的多态实参；`type_args` 用于明确记录/校验输入意图�
 例如，从 `Require emp` 进入后执行 `return *p;` 可以得到 `CRASH`。调用 `free(p)` 时，若其合同要求拥有 `p` 对应的单元，而当前路径可确认缺少该资源，则报 `CRASH / missing_call_permission`。这里的权限由当前测试规约和执行策略确定，即使这个地址在宿主机器上可读，也不足以满足该规约的访问要求。
 
 统计整次测试时读取 `results[].status`。另一个字段 `test_result` 记录原始证明义务的三值合取。权限错误中止执行、且此前没有 VC 被反证时，它是 `UNKNOWN`。若已有 VC 被反证，它是 `FAIL`。两种情况下，已确认权限违规的整次执行都报 `CRASH`。
+
+使用外部调用提案时，原生输出中的 `spec_test.test_result` 和 `phases` 只描述当前候选下的 VC。举例来说，错误的长度提案可能使客户端的返回 VC 成为 `INVALID`。在其前提尚未证明时，原生的 `overall` 仍是 `UNKNOWN`，TeSpec 也不会把它计为规约失败。`instance.result_projections` 将每次使用的提案连到独立的 `guard_vc`。检查 `instance.pending_effect_vcs` 可以定位仍需证明的前提。中断时可能尚未生成根，缺少该列表不能证明执行成功。
+
+modular 对调用结果做条件推理。一个自相矛盾的后件可以让后续蕴含式平凡成立。仅有 modular 的 `PASS` 不能证明存在合法返回。双路检查还要求 inline 在同一个入口得到有依据的返回值和终态。
 
 已知输出目录的重试会先撤下旧 `report.json`，不删除原证明产物。程序、job 和外置规约的
 哈希来自实际读取的字节；发布报告前复核这些输入及执行器二进制，执行中发生变更或

@@ -16,6 +16,7 @@ from .auto_definitions import require
 from .core import JobError, _coq_required_modules, _sha256, _write_resolved_binds
 from .itp_schedule import admitted_instance
 from .layout import IDENTIFIER, generate_layout_source, target_layout_digest
+from .paired_entry import admission
 from .resource_slots import slot_tactics
 
 _STORES = {
@@ -528,7 +529,7 @@ def _matcher(values=(), *, witnesses=()):
 
 def bound_post_program(
     roots, final, bindings, sizes, *, imported="", returned=None, check_return=True,
-    guided=False, raw=b"",
+    guided=False, raw=b"", batch_seconds=None, entry=None,
 ):
     """Recover witnesses from the original VC or propose terms from concrete cells."""
     from .auto_post_views import size_checks, witness_tactic
@@ -574,6 +575,10 @@ Ltac bound_post :=
         if guided:
             tactics += _ENTRY_RESOURCE
         tactics += exit_tactics(_store_symbols())
+        if guided and check_return and entry:
+            from .auto_exit_rows import proposals
+
+            tactics += proposals(entry, bindings)
         tactics += r"""
 (* Collapse only slices with proved full extent before checking whether
    permutation and order determine a symbolic output. *)
@@ -597,6 +602,13 @@ Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked
 
         definitions, cuts = projections(bodies)
         tactics += definitions
+    folds = set()
+    if local and not guided:
+        from .auto_spatial_search import SPATIAL_SEARCH, can_bind_fold
+
+        folds = {root for root in local if can_bind_fold(bodies[root])}
+        if folds:
+            tactics += SPATIAL_SEARCH
     proof = proof_search(
         structural=True, imported=imported, observed=check_return, symbolic=True, guided=guided
     )
@@ -624,6 +636,14 @@ Ltac entry_resource ::=
                 attempt = (f"{arm}let m := fresh in let mem := fresh in "
                            f"intros m mem; {select}first [{steps}]")
                 search = f"first [solve [timeout 4 ({attempt})] | {search}]"
+        if root in folds:
+            search = f"first [solve [timeout 2 (unshelve local_entailment)] | {search}]"
+        if folds and root in local and batch_seconds is not None and len(local) > 1:
+            # Budget the other local searches too. A costly miss can erase
+            # its siblings' proofs even when it has no fold of its own.
+            # Reserve a share for compilation and the assumptions audit.
+            share = max(1, batch_seconds // (len(roots) + 1))
+            search = f"timeout {share} ({search})"
         if root in cuts:
             search = f"first [solve [{cuts[root]}] | {search}]"
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
@@ -843,6 +863,7 @@ def _eligible(case):
     )
 
 
+@admission()
 def _check(case, memory, deadline, *, bound_witnesses=()):
     layout = case["target_layout"]
     sizes = _layout_sizes(layout)
@@ -982,17 +1003,43 @@ def _admit(original, pending, timeout_ms):
                 attempt["reason"] = "native_exact_bound_heap"
                 return {**case, "entry_match": {"status": "MATCHED", "attempts": attempts}}
             require(_eligible(case), "not_an_unresolved_entry")
-            attempt.update(_check(case, memory, deadline))
+            owned = None
+            try:
+                attempt.update(_check(case, memory, deadline))
+            except subprocess.CalledProcessError as error:
+                # A failed match may reflect caller storage outside Require.
+                # The footprint is a proposal. Prove the very same root on
+                # that subheap before exposing any cells to the execution.
+                search = case.get("memory_search", {})
+                if (search.get("memory_scope") != "caller"
+                        or b"TESPEC_OPEN_GUARD" in (error.stdout or b"").splitlines()
+                        or (owned := memory.projected_footprint()) is None):
+                    raise
+                require(
+                    search.get("plan") == memory.receipt()
+                    and memory.from_binding(memory.bits, candidate[0].memory).snapshot()
+                    == memory.snapshot(),
+                    "changed_caller_memory",
+                )
+                record_inconclusive(attempt.setdefault("full_heap", {}), error)
+                attempt.update(_check(case, owned, deadline))
             # The first established Require commits the input. Never select
             # candidates according to the return value or the postcondition.
             result = execute(
                 candidate[0], folder / "bound", candidate=candidate,
-                replay_layout=case["target_layout"], replay_vc=case["vc"],
+                replay_layout=case["target_layout"], replay_vc=case["vc"], replay_owned=owned,
             )
             attempt["execution_source"] = result.get("generated_source")
             if result.get("error"):
                 attempt["execution_error"] = result["error"]
-            _validate_run(case, result, memory)
+            _validate_run(case, result, owned or memory, check_imports=owned is not None)
+            if owned is not None:
+                frame = memory.check_frame(result["instance"])
+                require(
+                    result["memory_search"].get("caller_frame") == frame,
+                    "changed_caller_frame",
+                )
+                attempt.update(owned_cells=owned.snapshot(), caller_frame=frame)
             attempt["reason"] = "exact_bound_heap"
             result["entry_match"] = {"status": "MATCHED", "attempts": attempts}
             return result
@@ -1044,7 +1091,14 @@ def _admit(original, pending, timeout_ms):
                 "phases": {**original["phases"], "precondition": "UNSAT"},
                 "preconditions": [{**entry, "status": "UNSAT", "proof": "auto-decide"}],
             }
-    return {**original, "entry_match": {"status": "UNKNOWN", "attempts": attempts}}
+    result = {**original, "entry_match": {"status": "UNKNOWN", "attempts": attempts}}
+    if attempts and attempts[-1].get("proof", {}).get("certificate") == "KERNEL_CHECKED":
+        # Require was proved for the proposed heap. Until the executor reads
+        # that heap back we must not count an admission or a concrete test.
+        reason = attempts[-1]["reason"]
+        result["reason"] = ("execution_timeout_after_entry_proof"
+                            if reason == "qcp_timeout" else "unconfirmed_entry_replay")
+    return result
 
 
 def admit_entries(native, pending, timeout_ms, output):

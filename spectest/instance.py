@@ -180,29 +180,36 @@ def _constant_function(ty, env):
     return {"type": ty, "rocq": f"({term})"}
 
 
-def _function_candidates(unresolved, context):
-    """Read only exported sort signatures. No theorem or equation is assumed."""
-    from .auto_definitions import ID
-    from .contract_inductive import Environment
+def _libraries(context):
+    """Resolve declarations in the same context as the observed call."""
     from .core import _source_coq_imports, qcp_annotations
-    from .heap_encoding import Unsupported
     from .predicate_imports import _export_index, _normalized_commands, _provider
 
     signatures, path, config = context
     modules = _source_coq_imports(
         "\n".join(c[0] for c in qcp_annotations(signatures, include_line=True))
     )
+    for module in modules:
+        if module.startswith("Coq."):
+            continue
+        provider = _provider(module, path, config)
+        if not provider or not provider[1]:
+            raise JobError("unresolved logical import " + module)
+        raw = provider[1].read_bytes()
+        exports, _ = _export_index(raw)
+        yield exports, _normalized_commands(raw)
+
+
+def _function_candidates(unresolved, context):
+    """Read only exported sort signatures. No theorem or equation is assumed."""
+    from .auto_definitions import ID
+    from .contract_inductive import Environment
+    from .heap_encoding import Unsupported
+
     env = Environment()
     try:
-        for module in modules:
-            if module.startswith("Coq."):
-                continue
-            provider = _provider(module, path, config)
-            if not provider or not provider[1]:
-                return {}
-            raw = provider[1].read_bytes()
-            exports, _ = _export_index(raw)
-            for cmd in _normalized_commands(raw):
+        for exports, commands in _libraries(context):
+            for cmd in commands:
                 head = re.match(rf"(?:Definition|Inductive) ({ID})\s*(?::\s*(?:Set|Type)\s*)?:=", cmd)
                 if head and head[1] in exports:
                     env.declare(cmd, ())
@@ -418,7 +425,7 @@ def propose(
     # A struct parameter is transported by the address of its private copy.
     # Use the captured fields in pure arithmetic, before choosing With values.
     memory = None
-    fields, aliases = {}, {}
+    fields, aliases, relations = {}, {}, []
     if case.memory is not None:
         from .concrete_memory import Memory
         from .record_values import projections
@@ -486,6 +493,12 @@ def propose(
                 return combine(*[hints(p, conjunct and op == "&&") for p in parts])
         try:
             node = ast.parse(" ".join(expr.split()), mode="eval").body
+            if (
+                memory is not None and logic_context is not None and conjunct
+                and isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and not node.keywords and all(isinstance(x, ast.Name) for x in node.args)
+            ):
+                relations.append((node.func.id, tuple(x.id for x in node.args)))
             if (
                 isinstance(node, ast.Compare)
                 and len(node.ops) == 1
@@ -647,6 +660,7 @@ def propose(
     # Other logical inputs may depend on a projected cell, length or element.
     # Re-solve the pure hints with these observations pinned. They remain
     # proposals until QCP accepts the original Require on the very same heap.
+    suggested = {}
     if memory is not None and set(generated) - heap.bindings.keys():
         facts = []
         for name, observed in heap.bindings.items():
@@ -665,6 +679,25 @@ def propose(
             if opt.check() != z3.sat:
                 raise NoInstance("could not reconcile Require with the observed heap")
             model = opt.model()
+        # Join small per-relation tables on shared scalars, subject to the
+        # same arithmetic and observations. No product of candidate tuples.
+        missing = (set(generated) & names.keys()) - heap.bindings.keys()
+        if missing and relations:
+            from .entry_witness import tables
+
+            observed = heap.bindings | {
+                k: v for k, v in explicit.items() if k not in generated
+            }
+            choices = []
+            for rows in tables(_libraries(logic_context), relations, observed, missing, MAX_LIST):
+                choices.append(z3.Or([
+                    z3.And([names[k] == v for k, v in row.items()]) for row in rows
+                ]))
+            if any(not z3.is_true(model.eval(c)) for c in choices):
+                opt.add(*choices)
+                if opt.check() == z3.sat:
+                    refined = opt.model()
+                    suggested = {k: refined.eval(names[k]).as_long() for k in missing}
     if trace is not None:
         trace["memory"] = heap
     bindings = {}
@@ -682,6 +715,10 @@ def propose(
             if not partial or trace is None:
                 raise
             trace.setdefault("unresolved", []).append(k)
+    if suggested:
+        if trace is not None:
+            trace["fallback"] = bindings
+        bindings = bindings | suggested
     return replace(case, arguments=args, values=bindings, spec=spec.name), generated
 
 
@@ -854,8 +891,10 @@ def check_observation(verdict, output, generated):
                     or records[i]["status"] != "UNKNOWN"
                     or not records[i].get("proof_roots")
                     or not isinstance(projection.get("term"), str)
-                    or not re.fullmatch(r"[BZ]:[a-zA-Z_]\w*\([0-9,\[\]-]{1,4096}\)", projection["term"])):
+                    or not re.fullmatch(r"(?:[BZP]:[a-zA-Z_]\w*\([0-9,\[\]-]{1,4096}\)|R:[a-zA-Z_]\w*\([0-9,\[\]-]*\?[0-9,\[\]-]*\))", projection["term"])):
                 raise JobError("unbound result projection")
+            if projection["term"].startswith("P:") and projection.get("value") not in ("0", "1"):
+                raise JobError("invalid proposition answer")
             integer(projection.get("value"))
             pending.append(i)
             used.add(i)

@@ -150,6 +150,8 @@ class Memory:
             self.put(address, ctype, default)
         elif address not in self.cells or self.cells[address][0] != ctype:
             raise Unrepresentable("missing or mistyped input cell")
+        else:
+            self.blocks.setdefault(address, address)
         return self.cells[address][1]
 
     def put(self, address, ctype, value):
@@ -350,6 +352,19 @@ class Memory:
             return None
         # from_binding already checked alignment, ranges and byte disjointness.
         return [cell for cell in self.snapshot() if cell["address"] not in owned]
+
+    def projected_footprint(self):
+        """Suggest one subheap covering every projected slot and binding read."""
+        if not self.fixed or self.lvalues or self.skipped or self.unbound:
+            return None
+        addresses = set(self.blocks).union(*self.sources.values())
+        if not addresses or not addresses < self.cells.keys():
+            return None
+        projected = self.from_binding(
+            self.bits, [c for c in self.snapshot() if c["address"] in addresses]
+        )
+        projected.local_witnesses = self.local_witnesses
+        return projected
 
     def check_frame(self, instance):
         """Keep the caller's storage out of the VCs. Check the split at both ends."""

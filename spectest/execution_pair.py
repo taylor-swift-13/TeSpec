@@ -18,6 +18,7 @@ from .concrete_memory import Memory
 from .errors import JobError
 from .itp_schedule import guarded_return_index
 from .main_export import export_driver
+from .paired_entry import Admissions
 from .routes import read, run_residual_itp, write
 from .verdict import CASE_STATUSES
 
@@ -178,6 +179,8 @@ def _check_pair(job, binds, work, smt_ms, rocq_ms):
     layout = prepare_job_layout(common, work)
     prepared = read(layout["job"]) if "job" in layout else job
 
+    admissions = Admissions()
+
     def check(strategy, rows):
         folder = work / strategy
         folder.mkdir()
@@ -190,7 +193,8 @@ def _check_pair(job, binds, work, smt_ms, rocq_ms):
             invariant_vc=True,
         )
         write(branch, dict(prepared, qcp=policy, binds=rows, output_dir=str(folder)))
-        return run_auto_job(branch, folder, smt_ms, rocq_ms, paired_layout=layout)
+        with admissions.arm(strategy):
+            return run_auto_job(branch, folder, smt_ms, rocq_ms, paired_layout=layout)
 
     # With a fixed heap both VCGs can start immediately. For partial requests
     # capture one entry in inline, even when checking its postcondition fails.

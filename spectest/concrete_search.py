@@ -321,8 +321,14 @@ def search(
                 info["plan"] = mem.receipt()
                 if alternatives is not None:
                     start, end = core._require_span(spec.body)
+                    base = bound
+                    if "fallback" in trace:
+                        base = replace(bound, values=trace["fallback"])
+                        alternatives.append((base, generated, mem))
                     alternatives.extend(
-                        _fixed_alternatives(bound, generated, mem, spec.body[start:end])
+                        other
+                        for other in _fixed_alternatives(base, generated, mem, spec.body[start:end])
+                        if other[0] != bound
                     )
                 return bound, generated, mem
             key = json.dumps(

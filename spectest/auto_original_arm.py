@@ -10,7 +10,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import coq_objects
+from . import coq_objects, paired_entry
 from .auto_definitions import (
     ID,
     PRELUDE,
@@ -481,6 +481,7 @@ def _compile_original(
         # Only the two synthetic declaration probes have no goal, proof,
         # receipt or caller-visible output. Original VCs always run coqc.
         program = raw + suffix.encode()
+        references = None
         if namespace_probe and reuse:
             require(
                 receipt is None and compiler_evidence is None and not support
@@ -513,15 +514,45 @@ def _compile_original(
                 }
                 if projection:
                     compiler_evidence["declarations"]["projection"] = projection.evidence()
+        elif (reuse and compiler_evidence is not None and dependency_output is None
+              and (branch := paired_entry.current())):
+            from .auto_decide import _verified_assumptions
+            from .layout import target_layout_digest
+
+            group, arm = branch
+            # Both stages have checked the immutable manifest and prepared
+            # their own objects. Pin the goal/suffix boundary as well as the
+            # assembled bytes: only source references count for name lookup.
+            key = (
+                closure, source_name, target_layout_digest(manifest["target_layout"]),
+                len(raw), hashlib.sha256(program).digest(),
+                tuple(sorted((name, hashlib.sha256(data).digest()) for name, data in support.items())),
+                tuple(sorted((path, digest(wd / path)) for path in paths)),
+            )
+
+            def compile_entry():
+                output = compile_source(source_name, program)
+                refs = (wd / source_name).with_suffix(".glob").read_text()
+                _verified_assumptions(output.decode(), 1)
+                audit_build()
+                return output, refs
+
+            (log, references), owner = group.prove(arm, key, deadline, compile_entry)
+            compiler_evidence["paired_entry"] = {
+                "owner": owner, "shared": owner != arm,
+                "request_sha256": hashlib.sha256(repr(key).encode()).hexdigest(),
+            }
         else:
             log = compile_source(source_name, program)
         if strict and compiler_evidence is not None and support and goal_module is None:
             # Inspect references inside the original VC only. A proof tactic
             # using another module cannot resolve a name in the declaration.
+            if references is None:
+                references = (wd / source_name).with_suffix(".glob").read_text()
             refs = {}
             for pos, module, name in re.findall(
                 r"(?m)^R(\d+):\d+ (\S+) <> (\S+) (?:def|prf|ind|constr)$",
-                (wd / source_name).with_suffix(".glob").read_text(),
+                references,
             ):
                 if int(pos) < len(raw) and module in trusted_modules:
                     refs.setdefault(name, set()).add(module)

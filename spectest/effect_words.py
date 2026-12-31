@@ -14,35 +14,100 @@ from .heap_encoding import Unsupported
 from .qcp_import import call
 
 
-def _scalar_terms(source, function, signatures, case, memory):
-    """Seed closed calls only at observed values, never guess an interval.
+def _loop_values(code, arguments):
+    """Seed small counted ranges. Actual call operands select hints."""
+    def endpoint(name):
+        return int(name) if re.fullmatch(r"-?\d{1,20}", name) else arguments.get(name)
+
+    for match in re.finditer(
+        r"\bfor\s*\(\s*(?:int\s+)?(\w+)\s*=\s*(-?\d+|\w+)\s*;\s*"
+        r"\1\s*(<=|<|>=|>)\s*(-?\d+|\w+)\s*;\s*"
+        r"(?:(\+\+|--)\s*\1|\1\s*(\+\+|--))\s*\)", code
+    ):
+        start, stop = endpoint(match[2]), endpoint(match[4])
+        step = 1 if (match[5] or match[6]) == "++" else -1
+        if (type(start) is type(stop) is int and (match[3][0] == "<") == (step > 0)
+                and 0 <= step * (stop - start) < 128):
+            yield from range(start, stop + (step if "=" in match[3] else 0), step)
+
+
+def _render(value):
+    if value is None:
+        return "?"
+    return str(value) if type(value) is int else "[" + ",".join(map(str, value)) + "]"
+
+
+def _graph_terms(vc, posts, signatures, operands):
+    """Propose values of functional relations, preserving every other guard."""
+    from itertools import islice, product
+
+    from .auto_definitions import split_operator, unparen
+    from .contract_folds import _header, _split
+    from .effect_queries import definitions
+
+    declarations = None
+    for op, domain in signatures.producers.get("Prop", ()):
+        if (not 2 <= len(domain) <= 8 or not set(domain) <= operands.keys()
+                or not re.fullmatch(r"[A-Za-z_]\w{0,127}", op)):
+            continue
+        for m in re.finditer(rf"\b{op}\s*\(([\w,\s]+)\)", posts):
+            args = [x.strip() for x in m[1].split(",")]
+            if args.count("__return") != 1 or len(args) != len(domain):
+                continue
+            pos = args.index("__return")
+            if domain[pos] != "Z":
+                continue
+            if declarations is None:
+                declarations = definitions(vc)
+            try:
+                names, body = _header(op, declarations.get(op, ""))
+            except Unsupported:
+                continue
+            if len(names) != len(domain) or len(set(names)) != len(names):
+                continue
+            for atom in _split(body, " /\\ "):
+                sides = split_operator(unparen(atom), " = ")
+                if not sides or names[pos] not in sides:
+                    continue
+                rhs = unparen(sides[1 - sides.index(names[pos])])
+                # Emit only an operator applied to closed observations.
+                app = re.fullmatch(r"([A-Za-z_]\w*(?:\.\w+)*)\s+([\w ]+)", rhs)
+                if not app or not set(app[2].split()) <= set(names) - {names[pos]}:
+                    continue
+                domains = [([None] if i == pos else operands[t]) for i, t in enumerate(domain)]
+                for row in islice(product(*domains), 128):
+                    key = f"R:{op}(" + ",".join(map(_render, row)) + ")"
+                    values = dict(zip(names, row, strict=True))
+                    yield key, "(" + app[1] + " " + " ".join(
+                        literal(values[k]) for k in app[2].split()
+                    ) + ")"
+
+
+def _scalar_terms(source, function, signatures, case, memory, *, vc=None):
+    """Seed closed calls at observed values and small counted loop domains.
 
     A source match requests computation. Only the executor can recognize an
     actual equality in the instantiated postcondition of a particular branch.
     """
-    from .core import _consume_balanced, _function_definitions, _function_specs
+    from .effect_queries import callees
 
     unary = {name: (kind, domain[0]) for kind in ("Z", "bool")
              for name, domain in signatures.producers.get(kind, ())
              if domain in (("Z",), ("list Z",)) and re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]{0,127}", name)}
-    if not unary:
+    if not unary and not (vc and signatures.producers.get("Prop")):
         return {}
-    definition = next(_function_definitions(source, function), None)
-    if definition is None:
+    code, posts = callees(source, function)
+    if not posts:
         return {}
-    code, _ = _consume_balanced(definition.string, definition.start("body"), "{", "}")
-    names = dict.fromkeys(re.findall(r"\b([a-zA-Z_]\w*)\s*\(", code))
     cells = memory.cells if memory else {}
     observed = [v for v in case.arguments.values() if type(v) is int and v not in cells]
     observed.extend(v for ty, v in cells.values() if "*" not in ty and type(v) is int)
+    observed.extend(_loop_values(code, case.arguments))
     words = [tuple(v) for v in case.values.values()
              if isinstance(v, list) and len(v) <= 128 and all(type(x) is int for x in v)]
     operands = {"Z": dict.fromkeys(observed), "list Z": dict.fromkeys(words)}
-    terms = {}
-    size = 0
-    for name in names:
-        for spec in _function_specs(source, name):
-            post = spec.body.partition("Ensure")[2]
+    def candidates():
+        for post in posts:
             for match in re.finditer(
                 r"\b(?:__return|true|false|\d+)\s*[=!]=\s*(\w+)\s*\(\s*\w+\s*\)"
                 r"|\b(\w+)\s*\(\s*\w+\s*\)\s*[=!]=\s*(?:__return|true|false|\d+)\b", post
@@ -52,20 +117,26 @@ def _scalar_terms(source, function, signatures, case, memory):
                     continue
                 kind, domain = unary[op]
                 for value in operands[domain]:
-                    arg = str(value) if domain == "Z" else "[" + ",".join(map(str, value)) + "]"
-                    key = f"{'B' if kind == 'bool' else 'Z'}:{op}({arg})"
-                    if key in terms or len(key) > 4095:
-                        continue
-                    size += len(key) + 24
-                    if len(terms) >= 128 or size > 32768:
-                        return terms
+                    key = f"{'B' if kind == 'bool' else 'Z'}:{op}({_render(value)})"
                     expression = f"({op} {literal(value)})"
-                    terms[key] = f"(if {expression} then 1 else 0)" if kind == "bool" else expression
+                    yield key, f"(if {expression} then 1 else 0)" if kind == "bool" else expression
+        if vc:
+            yield from _graph_terms(vc, "\n".join(posts), signatures, operands)
+
+    terms = {}
+    size = 0
+    for key, term in candidates():
+        if key in terms or len(key) > 4095:
+            continue
+        size += len(key) + 24
+        if len(terms) >= 128 or size > 32768:
+            break
+        terms[key] = term
     return terms
 
 
 def scalar_proposals(vc, source, function, signatures, case, memory, deadline):
-    terms = _scalar_terms(source, function, signatures, case, memory)
+    terms = _scalar_terms(source, function, signatures, case, memory, vc=vc)
     if not terms or not vc.get("files", {}).get("goal") or time.monotonic() >= deadline:
         return {}
     raw = frozen_bytes(vc["files"]["goal"], vc["immutable_sha256"]["goal"])

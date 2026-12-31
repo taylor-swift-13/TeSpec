@@ -98,11 +98,15 @@ class ProjectionIntegration(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def execute(self, name, post, caller, expected, *, inline=False, shadow=False):
-        (self.root / "Closed.v").write_text("""From Coq Require Import ZArith List.
+        (self.root / "Closed.v").write_text(r"""From Coq Require Import ZArith List.
 Local Open Scope Z_scope.
 Definition eligible (x : Z) : Prop := 0 <= x.
 Definition shape (x : Z) : Z := x + 3.
 Definition bit (x : Z) : bool := Z.leb x 10.
+Definition band (x : Z) : Prop := x < 10.
+Definition outside (x : Z) : Prop := ~ band x.
+Definition graph (r x : Z) : Prop := x > 0 /\ shape x = r.
+Definition loose (r x : Z) : Prop := r = x \/ r = shape x.
 """)
         override = ""
         if shadow:
@@ -112,7 +116,8 @@ Definition shape (x : Z) : Z := x - 3.
 """)
             override = "/*@ Import Coq Require Import Over */"
         (self.root / "sample.c").write_text(f"""#include "verification_stdlib.h"
-/*@ Extern Coq (shape: Z -> Z) (bit: Z -> bool) (true: bool) (false: bool) (eligible: Z -> Prop) */
+/*@ Extern Coq (shape: Z -> Z) (bit: Z -> bool) (true: bool) (false: bool) (eligible: Z -> Prop)
+    (band outside: Z -> Prop) (graph loose: Z -> Z -> Prop) */
 /*@ Import Coq Require Import Closed */
 {override}
 int evaluate(int y)
@@ -185,6 +190,41 @@ int target(int x)
                 bad = self.execute(f"bad{expected}", post, caller, expected)
                 self.assertEqual(bad["status"], "UNKNOWN", bad["reason"])
                 self.assertEqual(bad["test_result"], "UNKNOWN")
+                self.assertTrue(bad["instance"]["pending_effect_vcs"])
+
+    def test_a_wrong_truth_hint_cannot_determine_a_verdict(self):
+        post = "((__return == 7 && band(y)) || (__return == 8 && outside(y)))"
+        caller = "return evaluate(x);"
+        good = self.execute("yes", post, caller, 7)
+        self.assertEqual(good["status"], "PASS")
+        [used] = good["instance"]["result_projections"]
+        self.assertEqual(used["term"], "P:outside(9)")
+        guard = good["vc_results"][used["guard_vc"]]
+        self.assertIn("!(outside(9))", guard["goal"])
+        self.assertEqual(guard["auto_decision"]["certificate"], "KERNEL_CHECKED")
+        with patch("spectest.effect_queries.GroundQueries.evaluate",
+                   side_effect=lambda k: k == "P:outside(9)"):
+            for expected in (7, 8):
+                bad = self.execute(f"wrong{expected}", post, caller, expected)
+                self.assertEqual(bad["status"], "UNKNOWN", bad["reason"])
+                self.assertTrue(bad["instance"]["pending_effect_vcs"])
+
+    def test_relational_result_requires_membership_and_uniqueness(self):
+        post = "graph(__return, y)"
+        caller = "return evaluate(x);"
+        good = self.execute("function", post, caller, 12)
+        self.assertEqual(good["status"], "PASS", good["reason"])
+        [used] = good["instance"]["result_projections"]
+        self.assertEqual(used["term"], "R:graph(?,9)")
+        guard = good["vc_results"][used["guard_vc"]]
+        self.assertEqual(guard["auto_decision"]["certificate"], "KERNEL_CHECKED")
+        # 11 is outside the first graph. 12 belongs to the second, but
+        # cannot be used to replace every result.
+        for name, value in [("graph", 11), ("loose", 12)]:
+            with patch("spectest.effect_words.scalar_proposals",
+                       return_value={f"R:{name}(?,9)": str(value)}):
+                bad = self.execute(name, name + "(__return, y)", caller, value)
+                self.assertEqual(bad["status"], "UNKNOWN", bad["reason"])
                 self.assertTrue(bad["instance"]["pending_effect_vcs"])
 
     def test_other_legitimate_outputs_are_not_pruned(self):

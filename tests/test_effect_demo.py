@@ -90,3 +90,47 @@ class EffectDemoTests(unittest.TestCase):
             self.assertTrue(row["instance"]["complete"])
             self.assertEqual(row["instance"]["return_value"], 3)
             self.assertEqual(row["status"], "FAIL")
+
+    def test_later_observation_uses_the_proved_result_of_the_earlier_call(self):
+        folder = DEMO.parent / "adaptive-calls"
+        program = folder / "client.c"
+        includes = ["QCP_examples/QCP_demos_human"]
+        for driver, n, bit, impossible in (
+            ("main.c", 3, 0, "reached"),
+            ("above.c", 9, 1, "below"),
+        ):
+            with self.subTest(n=n), tempfile.TemporaryDirectory() as tmp:
+                entry = capture(program, "client", folder / driver, include_dirs=includes)
+                self.assertEqual(entry["args"], {"n": n})
+                job = {
+                    "source": str(program),
+                    "function": "client",
+                    "qcp": {
+                        "execution": "both",
+                        "memory_scope": "caller",
+                        "include_dirs": includes,
+                        "binary": os.environ.get(
+                            "TESPEC_TEST_EXECUTOR", str(core.bundled_qcp_binary())
+                        ),
+                    },
+                    "binds": [entry],
+                }
+                path = Path(tmp) / "job.json"
+                path.write_text(json.dumps(job))
+                result = run_job(path, path.parent / "result")
+                [row] = result["results"]
+                self.assertEqual(row["status"], "PASS", row["reason"])
+                self.assertTrue(row["same_entry"] and row["instance"]["complete"])
+                self.assertEqual(row["instance"]["return_value"], bit)
+                [write] = row["instance"]["external_calls"]
+                self.assertEqual((write["consumed"], write["returned"]), (1, 1))
+                modular = Path(result["branches"]["modular"]["report"])
+                [arm] = json.loads(modular.read_text())["results"]
+                projections = arm["instance"]["result_projections"]
+                self.assertEqual(
+                    {r["term"]: r["value"] for r in projections},
+                    {f"R:shift_result({n},?)": str(n + 3), f"P:{impossible}({n + 3})": "0"},
+                )
+                for projection in projections:
+                    guard = arm["vc_results"][projection["guard_vc"]]
+                    self.assertEqual(guard["auto_decision"]["certificate"], "KERNEL_CHECKED")

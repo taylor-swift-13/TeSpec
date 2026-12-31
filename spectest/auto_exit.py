@@ -8,6 +8,7 @@ original right assertion. Only the audited proof of that entailment counts.
 
 from string import Template
 
+from .auto_cell_permutation import CELL_PERMUTATION
 from .qcp_import import ARRAYS
 
 SUPPORT = "Require Import GroundIntervals GroundRelations OutputWitnesses.\n"
@@ -15,7 +16,7 @@ SUPPORT = "Require Import GroundIntervals GroundRelations OutputWitnesses.\n"
 
 def exit_tactics(stores):
     """Instantiate the same array laws for every scalar memory sort in QCP."""
-    return _EXIT.substitute(
+    return CELL_PERMUTATION + _EXIT.substitute(
         stores=stores,
         segments=" ".join(f"{a}.undef_seg" for a in ARRAYS),
         arrays="\n".join(
@@ -53,12 +54,19 @@ Ltac exit_list heap array base lo xs :=
 $arrays
     end in
   let finish values :=
-    lazymatch xs with
-    | @app _ ?payload ?tail =>
+    let prefix payload tail :=
       is_evar payload; is_ground tail;
-      let prefix := eval vm_compute in
+      let part := eval vm_compute in
         (List.firstn (List.length values - List.length tail)%nat values) in
-      unify payload prefix
+      unify payload part in
+    lazymatch xs with
+    | @app _ ?payload ?tail => prefix payload tail
+    (* A transparent encoder may hide a fixed suffix. Its empty image
+       proposes a width only. Check the image at the inferred prefix. *)
+    | ?encode ?payload =>
+      first [is_evar payload; let t := type of encode in unify t (list Z -> list Z);
+             prefix payload (encode (@nil Z)); unify xs values
+            | has_evar xs; unify xs values]
     (* Unification can bind several scalars in a constructor pattern. *)
     | _ => has_evar xs; unify xs values
     end in
@@ -152,6 +160,15 @@ Ltac exit_binding :=
        let t := type of value in constr_eq t Z;
        match heap with context [cell addr ?v] => unify value v end
     | context [@eq _ ?u ?v] => exit_equation u v
+    (* A size field may have been substituted by a length before an
+       existential slice is read. Break the cycle using that field's value.
+       The original size equation and slice equation are both checked. *)
+    | context [sublist ?lo (Zlength ?xs) ?payload = ?xs] =>
+       is_evar xs;
+       match rhs with
+       | context [?n = Zlength xs] => is_ground n; unify xs (sublist lo n payload)
+       | context [Zlength xs = ?n] => is_ground n; unify xs (sublist lo n payload)
+       end
     | context [Zlength ?rows = Zlength ?ptrs] =>
        is_evar rows; let rowtype := type of rows in constr_eq rowtype (list (list Z));
        let ptype := type of ptrs in constr_eq ptype (list Z);
@@ -187,7 +204,7 @@ Proof.
   - apply derivable1_sepcon_mono; [apply derivable1_sepcon_comm | reflexivity].
   - apply tespec_l; exact H.
 Qed.
-Ltac exit_descending :=
+Ltac exit_rotate_cells :=
   repeat lazymatch goal with |- (_ ** _) ** _ |-- _ => apply tespec_l end;
   eapply derivable1_trans; [apply derivable1_sepcon_comm | ];
   (* A descending prefix can precede an intact ascending frame. Stop
@@ -202,6 +219,11 @@ Ltac exit_descending :=
              let y := head rhs in tryif constr_eq x y then fail else apply exit_rotate
           end);
           apply tespec_suffix; consume_cells].
+
+(* The stream checker handles a single monotone run without constructing
+   a route. Mixed runs may require a permutation across multiple regions. *)
+Ltac exit_descending :=
+  first [solve [exit_permute] | exit_rotate_cells].
 
 (* First expose the index arithmetic. The next reduction uses the
    simplified indices to unfold ranges while preserving symbolic bases. *)
@@ -218,7 +240,10 @@ Ltac exit_match :=
         | solve [apply tespec_suffix; consume_cells]].
 Ltac exit_cells :=
   exit_reduce; exit_reduce; try rewrite !Z.add_0_r;
-  first [solve [exit_match]
+  first [solve [progress cbv beta iota zeta delta [$segments];
+                exit_reduce; exit_reduce; try rewrite !Z.add_0_r;
+                exit_permute]
+        | solve [exit_match]
         | progress cbv beta iota zeta delta [$segments];
           exit_reduce; exit_reduce; try rewrite !Z.add_0_r;
           solve [exit_match]
@@ -278,7 +303,19 @@ Proof. rewrite check_nat_exact; intros H i x hi; exact (H i hi x). Qed.
    existential binders by other facts. Use unification only to propose
    fields. Verify all conjuncts under the same assignment. *)
 Ltac exit_fields finish :=
+  (* Once a choice fixes an equality, discard incompatible indices before
+     opening independent later products. Acceptance still checks every leaf. *)
+  let rec consistent p :=
+    lazymatch p with
+    | ?u /\ ?v => consistent u; consistent v
+    | ?u = ?v => first [has_evar u | has_evar v | unify u v]
+    | _ => idtac
+    end in
   let rec fill :=
+    let between i lo hi :=
+      is_evar i; is_ground lo; is_ground hi; small_width lo hi;
+      try_numbers lo hi ltac:(fun j =>
+        unify i j; lazymatch goal with |- ?p => consistent p end; fill) in
     lazymatch goal with
     | |- ?body =>
       tryif has_evar body then
@@ -290,6 +327,9 @@ Ltac exit_fields finish :=
            is_evar i; is_ground n;
            let k := eval vm_compute in (Z.of_nat n) in small_width 0 k;
            try_numbers 0 (k - 1) ltac:(fun j => unify i (Z.to_nat j); fill)
+        | context [(?lo < ?i < ?hi)%Z] => between i (lo + 1) (hi - 1)
+        | context [(?lo <= ?i < ?hi)%Z] => between i lo (hi - 1)
+        | context [(?lo <= ?i <= ?hi)%Z] => between i lo hi
         | context [?x /\ ?y] =>
            let expose t := has_evar t; let q := eval hnf in t in
              progress change t with q; fill in
@@ -400,6 +440,14 @@ Ltac exit_cover :=
   repeat match goal with
     | H : _ /\ _ |- _ => destruct H
     | H : exists _, _ |- _ => destruct H
+    | H : ?P |- _ =>
+        lazymatch P with context [x] =>
+          let q := eval hnf in P in
+          lazymatch q with
+          | _ /\ _ => change q in H; destruct H
+          | exists _, _ => change q in H; destruct H
+          end
+        end
     end;
   (* Evaluate the upper guard at zero to propose the offset in an affine
      expression. Even for a non-affine guard, the original inequalities
@@ -414,6 +462,10 @@ Ltac exit_cover :=
   match goal with
   | L : ?lo <= x, U : x < ?hi |- _ =>
      is_ground lo; is_ground hi; small_width lo hi; split; [exact L | exact U]
+  | L : ?lo <= x, M : x < ?y, U : ?y < ?hi |- _ =>
+     small_width lo hi; refine (conj (_ : lo <= x) (_ : x < hi)); lia
+  | L : ?lo <= ?y, M : ?y < x, U : x < ?hi |- _ =>
+     small_width lo hi; refine (conj (_ : lo <= x) (_ : x < hi)); lia
   | L : ?lo <= x, U : ?lhs < ?hi |- _ => cover lo lhs hi
   | L : ?lo <= x, U : ?lhs <= ?hi |- _ => cover lo lhs (hi+1)
   end.
@@ -430,12 +482,14 @@ Ltac exit_decide_bounded :=
     | lazymatch goal with |- {?P}+{~?P} =>
         let q := eval hnf in P in progress change ({q}+{~q}); exit_decide_bounded
       end].
-Ltac exit_reflect_bounded :=
+Ltac exit_reflect_formula :=
   lazymatch goal with |- ?P =>
-    lazymatch P with context [@ex Z _] => idtac end;
     let d := constr:(ltac:(exit_decide_bounded) : {P}+{~P}) in
     apply (exit_sound_answer P d); vm_compute; reflexivity
   end.
+
+Ltac exit_reflect_bounded :=
+  lazymatch goal with |- context [@ex Z _] => exit_reflect_formula end.
 
 (* Expensive search remains restricted to closed, residual propositions.
    Descend into dependent intervals only after proving the outer cover. *)
@@ -516,16 +570,95 @@ Ltac exit_closed :=
     | |- ~ _ => deny_observation
     | _ => progress hnf; exit_closed
     end].
+(* Reorder a triangular quantifier domain so that each inner guard has
+   known endpoints. The empty triangle also satisfies the equivalence. *)
+Lemma exit_triangle lo hi (P : Z -> Z -> Prop) :
+  (forall j, lo <= j < hi -> forall i, lo <= i < j -> P i j) ->
+  forall i j, lo <= i < j -> j < hi -> P i j.
+Proof. intros H i j B U; apply H; lia. Qed.
+
+(* Prove a lower bound by covering exactly the shorter constructor
+   spines. Each exposed successor decreases the remaining demand by one.
+   A zero rank must contradict the guards for every payload. *)
+Ltac exit_short_conflict :=
+  repeat match goal with
+  | H : ?p |- _ =>
+    let q := eval hnf in p in
+    lazymatch q with
+    | _ /\ _ => change q in H; destruct H
+    | _ = _ => progress change q in H
+    end
+  end;
+  let rec consume :=
+    first [solve [discriminate]
+          | match goal with
+            | H : ?b = ?v |- _ =>
+              let q := eval hnf in b in
+              lazymatch q with
+              | if ?d then _ else ?denied =>
+                let ty := type of d in
+                lazymatch ty with {_ = _}+{_} =>
+                  let E := fresh in assert (E : denied <> v) by discriminate;
+                  change (q = v) in H; destruct d;
+                  [clear E; subst; consume | exact (E H)]
+                end
+              end
+            | H : _ = _ |- _ => injection H; clear H; intros; subst; consume
+            end] in consume.
+
+Ltac exit_rank_cover T :=
+  lazymatch goal with
+  | |- (O <= _)%nat => apply Nat.le_0_l
+  | |- (S ?k <= ?n)%nat =>
+    let step _ :=
+      lazymatch goal with |- (_ <= ?m)%nat =>
+        let view := eval hnf in m in
+        lazymatch view with
+        | O => exfalso; exit_short_conflict
+        | S ?tail => change (S k <= S tail)%nat; apply le_n_S; exit_rank_cover T
+        end
+      end in
+    first [step true |
+      match goal with
+      | x : T |- _ =>
+        let view := eval hnf in n in
+        lazymatch view with context [x] => destruct x; step false end
+      end]
+  end.
+
+Ltac exit_lower_bound :=
+  lazymatch goal with
+  | |- forall x : ?T, _ -> _ =>
+    let x := fresh in let H := fresh in intros x H;
+    lazymatch goal with
+    | |- (_ <= Zlength ?xs)%Z => rewrite (Zlength_correct xs)
+    | _ => idtac
+    end;
+    lazymatch goal with
+    | |- (?lo <= Z.of_nat ?m)%Z =>
+      small_width 0 lo;
+      let n := eval vm_compute in (Z.to_nat lo) in
+      change (Z.of_nat n <= Z.of_nat m); apply Nat2Z.inj_le
+    | |- (?lo <= ?m)%nat =>
+      small_width 0 (Z.of_nat lo);
+      let n := eval vm_compute in lo in change (n <= m)%nat
+    end;
+    exit_rank_cover T
+  end.
+
 Ltac exit_finite fuel :=
   lazymatch fuel with
   | S ?k =>
     first [ground_leaf | solve [exit_reflect_bounded] | solve [intros; apply Zlength_nonneg]
+      | solve [exit_lower_bound]
       | lazymatch goal with
         | |- forall i : nat, (0 < i < ?n)%nat -> @?P i =>
           let limit := eval vm_compute in n in
           let ok := eval vm_compute in (Nat.leb limit 128) in constr_eq ok true;
           refine (exit_bounded_guard limit P _); cbn [check_nat]; repeat split; vm_compute; intuition lia
         | |- _ \/ _ => first [solve [left; exit_finite k] | right; exit_finite k]
+        | |- forall i j : Z, ?lo <= i < j -> j < ?hi -> @?P i j =>
+          small_width lo hi; apply (exit_triangle lo hi P); exit_finite k
         | |- forall i : Z, ?lo < i < ?hi -> _ =>
           small_width (lo+1) hi; refine (proj1 (strict_points lo hi _) _);
           expose_points (lo+1) hi; first [solve [vm_compute; exit_yes] | exit_finite k]
@@ -579,13 +712,13 @@ Ltac exit_clash p :=
 Ltac exit_narrow target term guards fuel finish :=
   lazymatch fuel with S ?k =>
   let t := eval hnf in term in
-  first [is_evar t; unify t target; finish
+  first [is_evar t; unify t target; tryif exit_clash guards then fail else finish
         | lazymatch t with
           | ?x :: ?xs => lazymatch target with
             | ?y :: ?ys =>
               unify x y; tryif exit_clash guards then fail else
               exit_narrow ys xs guards k finish end
-          | nil => unify t target; finish
+          | nil => unify t target; tryif exit_clash guards then fail else finish
           | _ =>
             let rec blocked u :=
               tryif is_evar u then
@@ -609,19 +742,33 @@ Ltac exit_sequence :=
   let finish dummy :=
     (* A non-injective operator can leave an ignored suffix. Empty is
        just a proposal, checked with all equalities and guards. *)
-    repeat match goal with
-    | |- context [@eq _ ?l ?r] => exit_equation l r
-    | |- context [?f ?x] =>
-      is_evar x; let t := type of x in lazymatch t with list ?A => unify x (@nil A) end
-    end;
+    (* Traverse only the still-open frontier. Scanning every application of
+       every closed input at each candidate is quadratic in the input size. *)
+    let rec close t :=
+      tryif has_evar t then
+        first [is_evar t; let ty := type of t in
+                 lazymatch ty with list ?A => unify t (@nil A) end
+              | lazymatch t with
+                | @eq _ ?l ?r => first [exit_equation l r | close l; close r]
+                | ?f ?x => close f; close x
+                end]
+      else idtac in
+    match goal with |- ?p => close p end;
     match goal with |- ?p => is_ground p end;
     repeat lazymatch goal with |- _ /\ _ => split end;
     first [reflexivity | solve [vm_compute; repeat constructor; try discriminate]] in
   hnf; lazymatch goal with
   | |- exists _ : list _, _ => eexists; exit_sequence
   | |- _ \/ _ => first [solve [left; exit_sequence] | right; exit_sequence]
-  | |- _ /\ _ =>
-    first [match goal with |- ?guards =>
+  | |- ?pre /\ _ =>
+    (* Solve an explicit decomposition before inverting an observation of
+       its result. Non-injective observations may admit arbitrarily many
+       invisible pieces. The same existential is shared by both proofs. *)
+    let shape := eval hnf in pre in
+    lazymatch shape with
+    | exists _ : list _, _ => split; exit_sequence
+    | _ \/ (exists _ : list _, _) => split; exit_sequence
+    | _ => first [match goal with |- ?guards =>
            match guards with
            | context [@eq (list ?A) ?s ?t] =>
              let orient x y := is_ground x; has_evar y;
@@ -630,20 +777,23 @@ Ltac exit_sequence :=
              first [orient s t | orient t s]
            end end
           | split; exit_sequence]
+    end
   | _ => reflexivity
   end.
 
 (* For a guarded natural, the general arithmetic search can enumerate the
    same range repeatedly. Try it briefly before using the explicit cover.
    Retain the original unrestricted tactic if the cover cannot be used. *)
+Ltac exit_proposal P := fail.
 Ltac exit_fact P :=
-  first [is_ground P; solve [exit_quantified]
+  first [is_ground P; solve [exit_proposal P]
+        | is_ground P; solve [exit_quantified]
         | is_ground P;
          let q := eval hnf in P in
          lazymatch q with
          | forall ys, Coq.Sorting.Permutation.Permutation _ _ -> _ => change q; exit_closed
-         | exists _ : list _, _ => solve [timeout 1 (unshelve exit_sequence)]
-         | exists i : Z, _ => change q; exit_closed
+         | exists _ : list _, _ => solve [timeout 3 (unshelve exit_sequence)]
+         | exists i : Z, _ => change q; first [exit_closed | exit_fields ltac:(first [solve [exit_closed] | exit_relation])]
          | (exists i : Z, _) \/ _ =>
             change q; first [solve [exit_closed] | solve [left; exit_finite 48%nat]]
          | context [forall i, List.In i _ <-> _] => change q; solve [exit_finite 48%nat]
@@ -754,6 +904,21 @@ Ltac exit_check m h :=
       end
   end.
 
+(* Use the existing sorted-permutation uniqueness theorem also for a
+   symbolic projection. Generalization keeps its defining equation until
+   the order proof is complete. It gives no information about the frame. *)
+Ltac exit_order_views :=
+  let canonical xs :=
+    exit_local xs; tryif is_var xs then fail else idtac;
+    lazymatch goal with |- context [xs] => idtac end;
+    let v := fresh "view" in let E := fresh in
+    remember xs as v eqn:E in *; revert E;
+    progress normalize_order; intro E in
+  repeat match goal with
+  | H : Coq.Sorting.Permutation.Permutation ?xs ?ys |- _ =>
+    first [canonical xs | canonical ys]
+  end.
+
 Ltac exit_ranges :=
   lazymatch goal with |- ?heap |-- ?rhs =>
     tryif has_evar rhs then
@@ -767,6 +932,7 @@ Ltac exit_ranges :=
          end
       end
     else
+      exit_order_views;
       let m := fresh in let h := fresh in intros m h; exit_check m h
   end.
 
@@ -784,6 +950,25 @@ Ltac exit_subst :=
     exit_constant n; exit_local xs; rewrite E in *
   | E : ?n = Zlength ?xs |- context [Zlength ?xs] =>
     exit_constant n; exit_local xs; rewrite <- E in *
+  end.
+
+(* A call contract may hide a defining list equation in a conjunction.
+   Project just that equation, including reducible identities such as an
+   empty prefix, and substitute only a variable determined by its RHS. *)
+Ltac exit_definitions :=
+  let rec project t :=
+    let p := type of t in let q := eval hnf in p in
+    lazymatch q with
+    | _ /\ _ => first [project (proj1 t) | project (proj2 t)]
+    | @eq (list _) ?a ?b =>
+      let assign x y :=
+        let xs := eval hnf in x in is_var xs;
+        let E := fresh in assert (E : xs = y) by (first [exact t | symmetry; exact t]);
+        progress subst xs in
+      first [assign a b | assign b a]
+    end in
+  repeat match goal with xs : list _, H : ?p |- _ =>
+    lazymatch p with context [xs] => project H end
   end.
 
 (* A write changes a value but preserves the array List.length. Derive the
@@ -808,10 +993,60 @@ $written
   end.
 
 
+(* A disjunctive call contract can have a symbolic result. Refute every
+   alternative independently. A bounded existential is impossible if a
+   necessary conjunct fails everywhere, even when later conjuncts mention
+   unconstrained outputs. A universal needs one checked counterexample. *)
+Ltac exit_refute H :=
+  let p := type of H in let q := eval hnf in p in
+  lazymatch q with
+  | _ \/ _ => destruct H as [H|H]; exit_refute H
+  | _ /\ _ =>
+    let K := fresh in destruct H as [H K]; first [exit_refute H | exit_refute K]
+  | exists i : Z, ?lo <= i < ?hi /\ @?P i /\ _ =>
+    let k := fresh in let B := fresh in let V := fresh in
+    destruct H as [k [B [V H]]];
+    first [exit_refute H |
+      let E := fresh in
+      assert (E : forall i : Z, lo <= i < hi -> ~ P i) by (clear; exit_closed);
+      exact (E k B V)]
+  | forall i : Z, ?lo <= i < ?hi -> _ =>
+    small_width lo hi;
+    try_numbers lo (hi-1) ltac:(fun k =>
+      let bad := fresh in
+      assert (bad : lo <= k < hi) by exit_closed;
+      let F := fresh in pose proof (H k bad) as F; exit_refute F)
+  | _ = _ => first [discriminate H | contradiction]
+  | _ -> False => apply H; reflexivity
+  | False => exact H
+  end.
+
+(* Decide the polarity of a closed bounded guard before looking at its
+   heap. The same constructive decision procedure handles either sign. *)
+Ltac exit_bounded_conflict H q :=
+  let finite p :=
+    lazymatch p with context [forall i : Z, _ <= i < _ -> _] =>
+      exit_constant p
+    end in
+  lazymatch q with
+  | ?r -> False =>
+    let w := eval hnf in r in finite w;
+    exfalso; apply H; change w; clear; exit_reflect_formula
+  | _ =>
+    finite q; exfalso; refine ((_ : ~q) H); clear; exit_reflect_formula
+  end.
+
 (* Calls can leave guards for several return choices. Check a closed
    guard for contradiction before reading its heap. Never use agreement
    with the current trace to discard an alternative path. *)
 Ltac exit_impossible :=
+  first [match goal with H : ?P |- _ =>
+           let q := eval hnf in P in
+           lazymatch q with
+           | _ \/ _ => lazymatch q with context [@ex Z _] => exfalso; exit_refute H end
+           | _ => exit_bounded_conflict H q
+           end
+         end |
   match goal with
   | H : ?P |- _ =>
     let t := type of P in constr_eq t Prop;
@@ -838,7 +1073,7 @@ Ltac exit_impossible :=
     | @ex Z _ -> False => exit_constant P; exfalso; apply H; clear; hnf; exit_reflect_bounded
     | False => exfalso; exact H
     end
-  end.
+  end].
 Ltac guided_return :=
   lazymatch goal with
   | |- _ \/ _ => first [solve [right; guided_return] | left; guided_return]
@@ -848,7 +1083,7 @@ Ltac guided_return :=
             |assert (H : src |-- a) by guided_return; intros m h; left; exact (H m h)]
   | |- naive_C_Rules.derivable1 _ _ =>
       normalize_context; exit_subst;
-      try solve [timeout 1 exit_impossible]; try exit_overwrite;
+      try solve [timeout 1 exit_impossible]; exit_definitions; try exit_overwrite;
       try exit_restrict; exit_project;
       (* Unrestricted application converts a pure existential into a heap
          witness and separates it from the guard that determines its range. *)

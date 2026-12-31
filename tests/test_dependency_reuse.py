@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-from spectest import coq_objects
+from spectest import coq_objects, paired_entry
 
 
 @unittest.skipUnless(importlib.util.find_spec("z3"), "optional Auto backend")
@@ -140,6 +140,65 @@ class CheckedBuildTests(unittest.TestCase):
         for _ in range(2):
             self.assertEqual(run(probe=False), "ok")
         self.assertEqual(calls.count("Query.v"), 6)
+
+    def test_only_a_common_admission_can_have_one_compiler_invocation(self):
+        from spectest import auto_decide
+
+        manifest, calls = self.fake_compiler()
+        manifest["target_layout"] = {"bits": 32}
+        pair = paired_entry.Admissions()
+        stack = patch.object(auto_decide, "_verified_assumptions", return_value=[])
+        audit = stack.start()
+        self.addCleanup(stack.stop)
+
+        def run(arm, raw=b"Statement.", proof="Proof.", owner=pair):
+            evidence = {}
+            with owner.arm(arm):
+                self.assertIsNone(paired_entry.current())
+                with paired_entry.admission():
+                    self.arm._compile_original(
+                        manifest, None, raw, proof, self.deadline,
+                        compiler_evidence=evidence,
+                    )
+                self.assertIsNone(paired_entry.current())
+            return evidence["paired_entry"]
+
+        a, b = run("modular"), run("inline")
+        self.assertEqual(calls, ["Query.v"])
+        self.assertEqual(b, dict(a, shared=True))
+        self.assertEqual(b["owner"], "modular")
+        self.assertFalse(run("modular")["shared"])
+        self.assertFalse(run("inline", proof="Other heap.")["shared"])
+        self.assertFalse(run("inline", raw=b"Other root.")["shared"])
+        self.assertFalse(run("inline", b"Statement.P", "roof.")["shared"])
+        self.assertFalse(run("inline", owner=paired_entry.Admissions())["shared"])
+        with patch.dict(os.environ, {"TESPEC_TEST_CHANGED": "1"}):
+            self.assertFalse(run("inline")["shared"])
+        manifest["target_layout"]["bits"] = 64
+        self.assertFalse(run("inline")["shared"])
+        self.assertEqual(audit.call_count, len(calls))
+
+    def test_pair_recovers_after_failed_audit_and_preserves_deadlines(self):
+        pair = paired_entry.Admissions()
+        key = object()
+        entered = Event()
+        release = Event()
+
+        def fails():
+            entered.set()
+            release.wait(4)
+            raise ValueError("unsupported assumption")
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(pair.prove, "inline", key, self.deadline, fails)
+            self.assertTrue(entered.wait(2))
+            with self.assertRaisesRegex(self.arm.Unsupported, "original_proof_timeout"):
+                pair.prove("modular", key, time.monotonic() + 0.05, lambda: b"early")
+            second = pool.submit(pair.prove, "modular", key, self.deadline, lambda: b"new")
+            release.set()
+            with self.assertRaisesRegex(ValueError, "unsupported assumption"):
+                first.result()
+            self.assertEqual(second.result(), (b"new", "modular"))
 
     def test_shared_proof_cannot_import_the_staged_goal_context(self):
         imports = {"ProofTool.v": b"R0:1 LocalHelper <> <> lib\n"}
