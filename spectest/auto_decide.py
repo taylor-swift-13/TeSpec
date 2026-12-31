@@ -488,17 +488,30 @@ def check_original_decision(
     request = None
     if program_builder is None and not batch and module is None:
         request = paired_entry.Original(tuple(roots), tuple(sorted(sizes.items())))
-    log = _compile_original(
-        manifest,
-        case.get("auto_guard_recheck"),
-        raw,
-        program,
-        deadline,
-        compiler_evidence=compiler,
-        goal_module=module,
-        budget=budget,
-        request=request,
-    )
+    try:
+        log = _compile_original(
+            manifest,
+            case.get("auto_guard_recheck"),
+            raw,
+            program,
+            deadline,
+            compiler_evidence=compiler,
+            goal_module=module,
+            budget=budget,
+            request=request,
+        )
+    except subprocess.CalledProcessError as error:
+        if program_builder is not None or entry_decision or sizes:
+            raise
+        from .auto_abstract_context import retry
+
+        trial = retry(case, raw, roots, error, batch=batch)
+        if trial is None:
+            raise
+        prefix, program, context = trial
+        compiler = {"abstract_context": context}
+        log = _compile_original(manifest, None, prefix, program, deadline,
+                                compiler_evidence=compiler)
     assumptions = _verified_assumptions(log, len(roots), sizes=sizes)
     evidence = {
         "certificate": "KERNEL_CHECKED",
@@ -681,6 +694,8 @@ def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
                     )
                 else:
                     notes[i]["reason"] = "batch_open_root"
+                    if context := proof.get("compiler", {}).get("abstract_context"):
+                        notes[i]["abstract_context"] = context
         except (OSError, ValueError, TypeError, KeyError, RecursionError,
                 Unsupported, JobError, subprocess.SubprocessError) as exc:
             for i in group:

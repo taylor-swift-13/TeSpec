@@ -66,6 +66,19 @@ Definition forced := forall (ys zs : list Z),
    3 = Zlength zs -> sublist 0 3 zs = ys ->
    Permutation (3 :: 1 :: 3 :: nil) ys -> ordered ys ->
    emp |-- “ zs = (1 :: 3 :: 3 :: nil)%list ” && emp.
+
+Fixpoint descend (steps : nat) : list Z :=
+  match steps with
+  | O => nil
+  | S k => Z.of_nat k :: descend k
+  end.
+Definition generated (xs : list Z) :=
+  exists k : nat, descend k = xs /\ (k < 8)%nat.
+Definition reordered (ys : list Z) :=
+  exists xs, generated xs /\ Permutation ys xs /\ Sorted Z.le ys.
+Definition image_return := forall (ys : list Z),
+  Permutation (2 :: 0 :: 1 :: nil) ys -> Sorted Z.le ys ->
+  TT && emp |-- “ reordered ys ” && emp.
 """
 
 _CHECKS = r"""Goal choices (-3).
@@ -76,6 +89,15 @@ Goal (exists i j : Z, 0 <= i < 4 /\ j = 17) <-> false = true.
 Proof. Fail solve [exit_reflect_bounded]. Abort.
 Goal choices (-3) <-> false = true.
 Proof. unfold choices. Fail solve [exit_reflect_bounded]. Abort.
+Goal exists p : nat * nat,
+  (exists n : nat, p = (n,S n) /\ (0 < n)%nat) /\ snd p = 5%nat.
+Proof. solve [exit_generated]. Qed.
+(* The first index satisfying the guard produces the wrong value.
+   Another index produces that value but violates the guard. *)
+Goal exists xs, generated xs /\ xs = descend 8%nat.
+Proof. Fail solve [exit_generated]. Abort.
+Goal TT && emp |-- “ reordered (1 :: 0 :: nil) ” && emp.
+Proof. Fail solve [guided_return]. Abort.
 Definition chunks (v : Z) :=
   exists xs : list (list Z),
     List.Forall (fun ys => ys <> nil /\ List.Forall (fun x : Z => x <> 0) ys) xs /\
@@ -123,6 +145,30 @@ Proof. Fail solve [checked_stream]. Abort.
 Goal 4 # Int |-> 1 |-- “ 1 = 2 ” && 4 # Int |-> 1.
 Proof. Fail solve [checked_stream]. Abort.
 """
+
+
+def _block_checks():
+    # Nonzero start and a different stride than a 32-bit word. The source
+    # contains no explicit sequence or equality giving away the witness.
+    cells = [f"({128 + i} # Char |-> {i})" for i in range(71, 4, -1)]
+
+    def trial(block, *, end=72, first=5, valid=False):
+        tactic = "solve" if valid else "Fail solve"
+        return f"""Goal {" ** ".join(block)} |-- EX xs : list Z,
+          “ Znth 0 xs 0 = {first} ” && CharArray.seg 128 5 {end} xs.
+        Proof.
+          apply naive_C_Rules.exp_exp_right; eexists.
+          {tactic} [exit_read_block; exit_ranges].
+        {"Qed." if valid else "Abort."}
+        """
+
+    return "".join((
+        trial(cells, valid=True),
+        trial(cells, first=6),
+        trial(cells, end=73),
+        trial([cells[1], *cells[1:]]),
+        trial([cells[0].replace("Char", "Int"), *cells[1:]]),
+    ))
 
 
 class ExitTests(unittest.TestCase):
@@ -178,10 +224,11 @@ class ExitTests(unittest.TestCase):
             "nat_bound",
             "candidate",
             "forced",
+            "image_return",
         ]
         program = bound_post_program(roots, [], {}, {}, guided=True)
         # Exercise the cover proof directly, including failed coverage.
-        program = program.replace("Lemma checked_0 :", _CHECKS + "Lemma checked_0 :")
+        program = program.replace("Lemma checked_0 :", _CHECKS + _block_checks() + "Lemma checked_0 :")
         manifest = {
             "files": {"goal": "ExitTest.v"},
             "coq_dependencies": [],

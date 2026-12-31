@@ -2,51 +2,48 @@
 \caption{FormalEval calls with both specifications. Decided counts
 contract successes and failures. Build includes instrumentation,
 compilation and linking failures. Stop denotes a signal or abnormal exit.
-Open counts unresolved proofs or executions in QCP.}
+R counts inputs excluded by the precondition. Open counts unresolved proofs or executions in QCP.}
 \label{tab:shared}
 \centering\small
-\begin{tabular}{@{}llrrrrr@{}}
+\begin{tabular}{@{}llrrrrrr@{}}
 \toprule
-Inputs & Configuration & Decided & Build & Stop & Open & Total \\
+Inputs & Configuration & Decided & Build & Stop & R & Open & Total \\
 \midrule
-Paired & Fulminate & 80 & 187 & 6 & --- & 273 \\
- & Fulminate, supplementary & 150 & 106 & 17 & --- & 273 \\
- & \sys{}, Base & 100 & --- & --- & 173 & 273 \\
- & \sys{}, Replay & 213 & --- & --- & 60 & 273 \\
- & \sys{}, Shared & 243 & --- & --- & 30 & 273 \\
- & \sys{}, Scalar & 249 & --- & --- & 24 & 273 \\
- & \sys{}, Adaptive & 257 & --- & --- & 16 & 273 \\
- & \sys{}, Full & 262 & --- & --- & 11 & 273 \\
+Paired & Fulminate & 80 & 187 & 6 & --- & --- & 273 \\
+ & Fulminate, supplementary & 150 & 106 & 17 & --- & --- & 273 \\
+ & \sys{}, Base & 100 & --- & --- & 0 & 173 & 273 \\
+ & \sys{}, Replay & 213 & --- & --- & 0 & 60 & 273 \\
+ & \sys{}, Shared & 243 & --- & --- & 0 & 30 & 273 \\
+ & \sys{}, Scalar & 249 & --- & --- & 0 & 24 & 273 \\
+ & \sys{}, Adaptive & 257 & --- & --- & 0 & 16 & 273 \\
+ & \sys{}, Full & 263 & --- & --- & 5 & 5 & 273 \\
 \midrule
-Matching C & Fulminate & 47 & 160 & 2 & --- & 209 \\
- & Fulminate, supplementary & 111 & 88 & 10 & --- & 209 \\
- & \sys{}, Base & 59 & --- & --- & 150 & 209 \\
- & \sys{}, Replay & 159 & --- & --- & 50 & 209 \\
- & \sys{}, Shared & 187 & --- & --- & 22 & 209 \\
- & \sys{}, Scalar & 189 & --- & --- & 20 & 209 \\
- & \sys{}, Adaptive & 195 & --- & --- & 14 & 209 \\
- & \sys{}, Full & 200 & --- & --- & 9 & 209 \\
+Matching C & Fulminate & 47 & 160 & 2 & --- & --- & 209 \\
+ & Fulminate, supplementary & 111 & 88 & 10 & --- & --- & 209 \\
+ & \sys{}, Base & 59 & --- & --- & 0 & 150 & 209 \\
+ & \sys{}, Replay & 159 & --- & --- & 0 & 50 & 209 \\
+ & \sys{}, Shared & 187 & --- & --- & 0 & 22 & 209 \\
+ & \sys{}, Scalar & 189 & --- & --- & 0 & 20 & 209 \\
+ & \sys{}, Adaptive & 195 & --- & --- & 0 & 14 & 209 \\
+ & \sys{}, Full & 201 & --- & --- & 4 & 4 & 209 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On matching code \sys{} decides 200 of 209 calls
-(Table~\ref{tab:shared}) and agrees on 46 of Fulminate's 47
-decisions. The last requires 1,101 iterations. Deepening gives
-agreement on all 47 and 201 decisions overall. At the initial
-bound, 25 of our 154 additional verdicts concern three missing
-allocation helpers across eleven tasks. The rest stop before
-linking or terminate abnormally in Fulminate. Of 82 supplementary
-link failures, 81 name a function on the QCP path. Both arms pass
-on 78, including all sixteen missing a sorting routine.
+On matching C, \sys{} decides 201 of 209 calls
+(Table~\ref{tab:shared}) and agrees on 46 of Fulminate's 47 verdicts.
+The last takes 1,101 iterations. Deepening gives agreement on all 47
+and 202 verdicts overall. Of the 155 additional initial verdicts,
+25 involve three missing allocation helpers across eleven tasks.
+All 82 supplementary link failures name functions on the QCP path.
+Both arms pass on 79, including all seventeen missing a sorting routine.
 
-On 49 matching launches, native instrumentation and subsequent
-stages take 28.5 seconds including 16.4 for execution. The corresponding
-20 jobs in \sys{} take 246.5 seconds for both checks including proofs.
+On 49 matching launches, Fulminate takes 28.5 seconds including
+16.4 for execution. The corresponding 20 jobs take 204 seconds
+in \sys{} including both checks and proofs.
 
-The supplementary configuration and \sys{} agree on 106 of 110
-common verdicts on matching code. The four disagreements and
-three with different bodies report leaks in CN. Generated checks
-register a loop-local address but omit its removal. Adding the
-scope-exit action makes all seven pass. Contradictory postconditions
-still fail. The table retains the original measurements.
+Supplementary Fulminate and \sys{} agree on 106 of 110 common
+verdicts on matching code. The four disagreements and three on
+different bodies report leaks in CN. Generated checks register a
+loop-local address but omit its removal. Restoring this action makes
+all seven pass. Contradictory postconditions still fail.

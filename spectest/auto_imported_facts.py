@@ -62,6 +62,29 @@ Ltac rewrite_lengths :=
     is_var xs; is_ground ys; progress rewrite H; clear H
  end.
 INDUCTION_RULES
+(* QCP can leave a purely logical branch after cancelling the heap.
+   A relation near the end often binds a witness used by earlier bounds.
+   Check both conjuncts with the same metavariables and keep the emp proof. *)
+Ltac check_pure_tail m h :=
+  lazymatch goal with
+  | |- naive_C_Rules.andp _ _ m =>
+    split; [idtac | check_pure_tail m h]; check_pure_tail m h
+  | |- naive_C_Rules.coq_prop ?P m =>
+    change P;
+    first [eassumption | reflexivity | solve [rewrite Zlength_replace_Znth; lia]
+          | solve [imported_step] | progress (repeat fixed_integer); imported_step]
+  | |- emp m => exact (proj2 h)
+  end.
+Ltac pure_tail :=
+  try lazymatch goal with |- _ \/ _ => right end;
+  intros;
+  lazymatch goal with
+  | |- TT && emp |-- _ =>
+    repeat lazymatch goal with
+    | |- _ |-- @naive_C_Rules.exp _ _ => apply naive_C_Rules.exp_exp_right; eexists
+    end;
+    let m := fresh in let h := fresh in intros m h; check_pure_tail m h
+  end.
 Ltac finish_leaf :=
  first [
         solve [repeat split; repeat rewrite tespec_empty_interval by lia;
@@ -199,5 +222,6 @@ def imported_tactics(manifest, raw, vc):
         rules += _CONSTRUCTORS
         search += "solve [timeout 1 constructor_image] | "
     return rules + fold + (
-        f"Ltac expand_target := first [{search}solve [timeout 2 induction_step] | expand_simple].\n"
+        "Ltac expand_target := first [solve [timeout 1 (unshelve pure_tail)] | "
+        f"{search}solve [timeout 2 induction_step] | expand_simple].\n"
     )

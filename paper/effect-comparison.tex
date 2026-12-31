@@ -22,11 +22,9 @@ successes and seven failures.
 \input{effect-cross-table}
 
 \paragraph{What do successful launches check?}
-Of 1,561 calls from 45 groups of verification examples, 1,505
-satisfy our pairing criteria. Native CN reaches execution on 372.
-Full reports 263 successes, 86 failures and 23 safety diagnostics
-on these. Six failures are modular refutations where the path
-check cannot name a returned local address.
+Of 1,561 calls in 45 groups, 1,505 meet our pairing criteria.
+Native CN runs on 372. On these Full reports 263 successes,
+86 failures and 23 safety diagnostics.
 
 Among 282 launches with matching C, both tools give a contract
 verdict on 259. They agree on 256. The three disagreements concern
@@ -47,21 +45,15 @@ one null dereference. Clang's static analyzer identifies an
 uninitialized read in one driver used three times. The remaining
 sixteen use valid addresses without the corresponding permissions.
 
-On 1,033 matching-code pairs Full reports 614 successes,
-390 failures and all 29 diagnostics. Eight refutations use only
-the modular check. On six calls the driver retains two cells
-outside the client's footprint. The fixed-frame rule recovers
-exactly the six or eight owned cells. Of 44 groups with eligible
-pairs, 37 receive a contract verdict on every input.
+On 1,033 matching-code pairs we see 614 successes, 390 failures
+and all 29 diagnostics. Of 44 groups with eligible pairs, 37
+receive a verdict on every input.
 
 \paragraph{What does a proposition-valued contract buy?}
-The sequence client needs ownership of a sorted permutation.
-On all three inputs native CN generates C that fails to compile.
-Repairing it exposes a missing reordering operation at link time.
-QCP uses the mathematical relation on all three. A character-search
-client only needs to know whether the result is null. Its contract
-preserves the string and permits any representable nonzero pointer
-on a hit. Full tries null and pointers into the footprint, checking
-the chosen disjunct and membership condition. Both arms pass on
-all four inputs. With the library available, the supplementary
-Fulminate configuration also checks all four.
+A client needs a sorted permutation. Native CN generates C that
+fails to compile. Repair exposes a missing operation at link time.
+QCP checks the relation on all three inputs. A search client needs
+only a null test. The contract preserves a string and allows any
+representable nonzero pointer on a hit. Trying null and pointers
+into the footprint suffices. Both arms pass on all four calls.
+With the library, supplementary Fulminate checks all four.

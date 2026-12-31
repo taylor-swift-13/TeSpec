@@ -13,6 +13,32 @@ from tools.benchmark import projection_controls as study
 
 
 class ProjectionControlTests(unittest.TestCase):
+    def test_archived_refutations_require_the_original_generator_and_prelude(self):
+        archive = study.read(study.ROOT / "paper/evidence/observers-projections.json")
+        generator = archive["script_sha256"]
+        for kind in ("P", "R"):
+            row, target = study.select(archive["inputs"], kind)
+            control = archive["controls"][kind]
+            study.verify_added_control(row, target, control, script_sha256=generator)
+            with self.assertRaisesRegex(ValueError, "unbound guard"):
+                study.verify_added_control(row, target, control)
+            with (
+                patch.object(study, "_TACTICS", study._TACTICS + "\n"),
+                self.assertRaisesRegex(ValueError, "archived refutation prelude"),
+            ):
+                study.verify_added_control(
+                    row, target, control, script_sha256=generator
+                )
+            changed = deepcopy(control)
+            proof = changed["refutation"]
+            proof["proof_sha256"] = sha256(
+                study.refutation_program(proof["roots"]).encode()
+            ).hexdigest()
+            with self.assertRaisesRegex(ValueError, "unbound guard"):
+                study.verify_added_control(
+                    row, target, changed, script_sha256=generator
+                )
+
     def predicate_row(self):
         answers = {"P:a(2)": False, "P:b(2)": True, "P:c(3)": True, "P:d(2)": None}
         _, fields = study.proposal_channels({"predicate_queries": answers})

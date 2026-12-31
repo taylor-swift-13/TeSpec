@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/sharing.md) · [comparison with Fulminate](../docs/sharing.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/joint.md) · [comparison with Fulminate](../docs/joint.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -18,13 +18,17 @@ for scalar proposals. Use `python3 paper/scripts/audit-observations.py --series 
 for Adaptive and its guard interventions. Run
 `python3 paper/scripts/audit-observations.py --series branches` for zero tests and index specialization. Use
 `python3 paper/scripts/audit-observations.py --series closure` for proof scheduling
-and `python3 paper/scripts/audit-observations.py --series sharing` for Full. It checks the
+and `python3 paper/scripts/audit-observations.py --series sharing` for the previous release.
+Use `python3 paper/scripts/audit-observations.py --series joint` for Full. It checks the
 driver captures, VC transitions, entry and call receipts, negative binding replays,
 retry selection and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
 to compare the manuscript's two main tables against all six configurations. `--pdf-only` typesets the manuscript.
 
 | Claim | Rocq sources and results |
 |---|---|
+| Reading shared cells at equal length or up to a delimiter | [ObservedWords.v](theory/ObservedWords.v), `common_readback`, `same_count_readback` and `delimited_readback` |
+| From legal subheaps to input exclusion and exact recovery | [EntryObservations.v](theory/EntryObservations.v), `spatial_readback`, `exclude_all`, `fixed_word_exact` and `terminated_word_exact` |
+| Indeterminacy under two permitted interpretations | [EntryObservations.v](theory/EntryObservations.v), `opposing_interpretations` |
 | Exact matching for a given ground witness | [CallEffects.v](theory/CallEffects.v), `probe_sound`, `probe_complete` and `fixed_frame` |
 | Instantiation under quantifiers and separation | `instantiate_exact`, `residual_exact` and `instantiate_reuse` |
 | Typed substitution through frames, disjoint scalars and binder shadowing | [ObservationFrames.v](theory/ObservationFrames.v), `observed_entailment_exact`, `observed_scalar_exact` and `observed_unprojected_frame` |
@@ -63,20 +67,24 @@ postcondition. The identity continuation realizes the least such relation.
 `exact_return` applies this rule to one fixed return and exit predicate.
 The relation can be empty, so safety alone gives no termination guarantee.
 
-Full has [one row per C entry](evidence/sharing-c-main.csv), including four
-[callback drivers](evidence/sharing-callbacks.json). The [fixed comparison](evidence/sharing.json)
-retains numeric captures for those four inputs. The [binding receipts](evidence/sharing-bindings.json)
+Full has [one row per C entry](evidence/joint-c-main.csv), including four
+[callback drivers](evidence/joint-callbacks.json). The [fixed comparison](evidence/joint.json)
+retains numeric captures for those four inputs. The [binding receipts](evidence/joint-bindings.json)
 associate inferred higher-order values with checked entry scripts. They identify the
-original proof roots for proposed arguments at a call. [Negative replays](evidence/sharing-rejections.json)
-test an inferred binding on a failed entry. [Uniform](evidence/sharing-depth.json)
-and [scheduled](evidence/sharing-scheduled.json) retries preserve both first-run verdicts.
-See the [experimental protocol](../docs/sharing.md) and [remaining obligations](evidence/sharing-automation.json).
+original proof roots for proposed arguments at a call. [Negative replays](evidence/joint-rejections.json)
+separate a refuted substitution from a proof excluding all compatible
+bindings. The [model controls](evidence/joint-extern-sensitivity.json)
+test the remaining goals under opposite interpretations of missing functions. [Uniform](evidence/joint-depth.json)
+and [scheduled](evidence/joint-scheduled.json) retries preserve both first-run verdicts.
+See the [experimental protocol](../docs/joint.md) and [remaining obligations](evidence/joint-automation.json).
 
-[Compilation receipts](evidence/sharing-requests.json) match proof and quotation
-requests to their original owners. The [counterbalanced experiment](evidence/sharing-cost.json)
-varies only sharing after entry. The [CLI replay](evidence/sharing-cli.json)
+[Compilation receipts](evidence/joint-requests.json) match proof and quotation
+requests to their original owners. The [permission experiment](evidence/sharing-permission-cost.json)
+compares native replay at the same binding and verifies that its goal file,
+return value and final heap are unchanged. The [counterbalanced experiment](evidence/joint-cost.json)
+varies only sharing after entry. The [CLI replay](evidence/joint-cli.json)
 recaptures each previously limited C call through the public command and
-checks the entire pair at the selected bound. The [proof replay](evidence/sharing-replay.json)
+checks the entire pair at the selected bound. The previous [proof replay](evidence/sharing-replay.json)
 compiles previous scripts for reopened targets in the new contexts. It checks
 root order and layout assumptions and has no effect on the Auto decisions.
 

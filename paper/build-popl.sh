@@ -4,7 +4,7 @@ cd -- "$(dirname -- "$0")"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 if [[ "${1:-}" != "--pdf-only" ]]; then
-    modules=(CallEffects ResourceCuts ObservationFrames ObservationBasis MatchFamilies GuardedChoices ObservedCells ResourceDomain RecordReadback
+    modules=(CallEffects ResourceCuts ObservationFrames ObservationBasis MatchFamilies GuardedChoices ObservedCells ObservedWords EntryObservations ResourceDomain RecordReadback
              LocalWitnesses FootprintReplay BranchProjection GroundIntervals GuardReflection DependencySlice AdaptiveCalls
              ExactImages)
     for module in "${modules[@]}"; do

@@ -1,8 +1,9 @@
-"""A failed admission can refute at most the checked substitution."""
+"""An input exclusion needs more evidence than a failed substitution."""
 
 import json
 import tempfile
 import unittest
+from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
@@ -77,6 +78,50 @@ class GroundRejectionTests(unittest.TestCase):
         self.assertEqual(row["decision"], "BINDING_UNSAT")
         self.assertEqual(self.case["status"], "UNKNOWN")
         self.assertNotIn(str(self.base), json.dumps(row))
+
+    def test_input_exclusion_replays_captured_values_and_both_proofs(self):
+        capture = {"memory": [{"address": 128, "type": "int", "value": -3}]}
+        memory = audit.Memory.from_binding(32, capture["memory"])
+        native = dict(
+            self.case,
+            target_layout={"architecture_bits": 32},
+            generated_inputs=["y"],
+            memory_search={"fixed": True, "plan": memory.receipt()},
+            preconditions=[{"goal": "pre", "status": "UNKNOWN", "proof": "manual"}],
+        )
+        self.proof["compiler"]["qcp_prelude_object_sha256"] = "e" * 64
+        self.proof.update(
+            reason="no_compatible_word",
+            observation={"array": "IntArray", "base": 128, "count": 1},
+        )
+        pair = []
+        for arm in audit.ARMS:
+            folder = self.base / arm
+            (folder / "native").mkdir(parents=True)
+            (folder / "native/report.json").write_text(
+                json.dumps({"results": [native]})
+            )
+            proof = deepcopy(self.proof)
+            proof["compiler"]["paired_entry"] = {
+                "owner": "inline",
+                "shared": arm != "inline",
+                "request_sha256": "d" * 64,
+            }
+            matching = dict(self.case["entry_match"], status="REJECTED", proof=proof)
+            pair.append((dict(native, status="INVALID", entry_match=matching), folder))
+        with patch.object(audit, "refute_input", return_value=self.proof) as replay:
+            result = audit.domain_refutation(pair, capture, 500)
+            self.assertEqual(result["decision"], "INPUT_UNSAT")
+            self.assertEqual(replay.call_count, 1)
+            altered = deepcopy(capture)
+            altered["memory"][0]["value"] = 3
+            with self.assertRaises(ValueError):
+                audit.domain_refutation(pair, altered, 500)
+            with self.assertRaises(ValueError):
+                audit.domain_refutation(pair[:1], capture, 500)
+            pair[1][0]["entry_match"]["proof"]["observation"]["count"] += 1
+            with self.assertRaises(ValueError):
+                audit.domain_refutation(pair, capture, 500)
 
     def test_inconclusive_attempts_are_never_refutations(self):
         def missing(*args, diagnostics, **kwargs):

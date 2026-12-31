@@ -348,18 +348,12 @@ difference between an uninitialized object and an object containing
 zero. A driver that requires an unavailable function pointer target
 cannot be recovered from its recorded numeric address alone.
 
-The C type and layout determine the view of each requested cell. A
-match may recover a logical scalar, a sequence over a finite interval,
-or a further address to dereference. A second occurrence of a recovered
-variable imposes an equality. We collect observations before attempting
-to solve the remaining scalar equations so that changing the order
-of spatial conjuncts need not change the recovered length. Arithmetic
-solvers may suggest assignments. A proposed valuation still has to
-satisfy the original $\req$ on the selected cells. If this takes a
-proof, we check the entry goal, run the specialized entry, and compare
-the resulting arguments, bindings, layout and imported definitions.
-This prevents a proof of one interpretation of a name from admitting
-execution under another.
+Each typed cell can supply a scalar, a sequence element or a further
+address. Repeated occurrences impose equalities. We collect the cells
+before solving scalar constraints so that a length can occur after its
+uses. We check the original $\req$ on the selected cells. When admission
+requires a proof, we rerun the specialized entry and compare arguments,
+bindings, layout and imported definitions.
 
 For an inductive entry relation over pairs, the prover can grow a
 finite cover from uncovered constructor conclusions. It adds only
@@ -367,27 +361,40 @@ ground pairs and stops after twelve. A separate induction proves
 closure under every constructor and the prover checks the required
 property on each member. Finding no new pair alone proves nothing.
 
-The same capture can suggest several valuations. Two pointers can
-delimit a closed or a half-open segment. A function-valued parameter
-may be absent from C memory altogether. If its result type has a
-single nullary constructor, the constant function returning that
-constructor is a candidate. We retain the first valuation for which
-the entry check succeeds, even if the client then fails. An unsuccessful
-search for a valuation leaves the entry open. Refuting a guessed
-valuation would say nothing about the others.
+Two pointers may delimit a closed or a half-open segment. A function
+may have no representation in memory. For a result type with one
+nullary constructor we try the corresponding constant function.
+We keep the first match that passes the entry check, even if the
+client later fails.
 
-An entry heap must be a typed subheap of the capture. The complement
-stays with the driver. For instance, a match of a single element of
-an array may use that element's initialized value, but cannot read
-its neighbor by referring to the driver's copy. We verify disjointness
-when recombining the final heap. Fresh allocation in the presence of a
-hidden driver frame also requires disjointness \emph{during} the
-execution. Our current check conservatively declines that combination.
-Even a correct final split could mask a temporary collision followed
-by deallocation.
+The selected subheap supplies the client's permissions. The driver
+retains the complement. A test of one element of an array cannot
+borrow its neighbor from the driver. We check disjointness on return
+and decline fresh allocation with a hidden driver frame. A final
+split alone could miss a temporary collision followed by deallocation.
 
 \paragraph{When no binding can work}
-An abstract resource can promise more storage than any entry can
+Refuting one inferred valuation leaves the others open. To exclude
+the input, we drop every inferred equality while retaining the C
+arguments and the pure constraints. For a typed array with start
+$p$ and word $x$, a capture of $y$ at $p$ forces $x_i=y_i$ on their
+common indices. Each lookup reads the same slot in one legal heap.
+An inconsistent relaxation therefore excludes every entry match.
+
+\begin{proposition}[Recovering a word]
+For a single array at a fixed address this relaxation is exact if
+the pure constraints fix its length to $|y|$, or require a word
+$u\cdot[d]$ with $d\notin u$ and $y$ contains $d$.
+\end{proposition}
+\begin{proof}
+Equal lengths give equality pointwise. Otherwise the first occurrence
+of $d$ in $y$ must be at $|u|$. An earlier occurrence puts $d$ in
+$u$, a later one contradicts the final slot. In either case the
+required subheap is a prefix of the capture. The suffix stays with
+the driver.
+\end{proof}
+
+An abstract resource can also promise more storage than any entry can
 supply. Let $R(M)$ describe the resource after borrowing the keys
 in $M$. Suppose that, for every key $k\in D\setminus M$,
 $R(M)\vdash P(k)*R(k::M)$. This rule alone constrains the
@@ -777,6 +784,14 @@ The proof must establish the original entailment, including any
 equalities omitted during extraction. Search exhaustion leaves the
 goal open.
 
+\paragraph{Missing interpretations}
+A signature alone can suffice. For each missing first-order mathematical
+symbol we bind a variable of its declared type around the original
+goals and discharge the variable by universal introduction. Conversely,
+if two interpretations make the same VC true and false, no Boolean verdict
+based on the signature can be sound for both. We seek certificates of
+both polarities using constant functions.
+
 \paragraph{Composing spatial rules}
 An imported entailment $L\vdash\exists x.\,R(x)$ can change the
 view of a subheap. To prove $S\vdash T$, split $S$ into $L*F$
@@ -910,8 +925,9 @@ guard evaluation and conditional traces. Lifting a path to a source
 declaration requires inclusion of realized outcomes in its relation.
 Lifting a universal guarantee also requires coverage. The dependency
 theorem assumes correct read sets. We rely on the driver for
-captured values and on QCP for C semantics, layout, predicate
-resolution and VC generation. Only goals submitted to the Rocq
+captured values, on the translation of array views to typed spans
+and on QCP for C semantics, layout, predicate resolution and VC
+generation. Only goals submitted to the Rocq
 kernel carry individual proof certificates.
 
 \section{Evaluation}
@@ -940,7 +956,9 @@ Scalar proposes checked scalar values and projects dependencies
 onto proof roots. Adaptive adds branch exclusions, graph queries,
 nested matching and shared entry proofs. Full adds least images,
 inductive entry proofs, witnesses from typed subregions, relational
-zero tests, spatial composition and shared compilations.
+zero tests, spatial composition, shared compilations and entry
+exclusion. The last reports an invalid test input separately from
+a client failure.
 
 After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval
@@ -972,12 +990,11 @@ can still be open. We measure Auto before interactive fallback.
 \input{effect-related}
 
 \section{Conclusion}
-A path test needs a witness for each call. A modular guarantee
-depends on which other outcomes a continuation can distinguish.
-An exact heap observation forces coverage of all reachable heaps,
-while a branch may need only one bit. Separating the observation
-from its justification lets the client run before we discharge
-the conditions that make its path reachable.
+One witness per call can justify a path. A modular guarantee
+also depends on the other outcomes a continuation can distinguish.
+A heap assertion can force full coverage, while a branch may need
+only one bit. Computing that bit first lets a test run the client
+and then check reachability against the original obligations.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{effect-related}

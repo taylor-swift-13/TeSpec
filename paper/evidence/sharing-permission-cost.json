@@ -1,0 +1,133 @@
+{
+  "schema": "tespec-sharing-permission-cost/v1",
+  "panel": "paper/evidence/sharing-c-main.csv",
+  "panel_sha256": "fcafdcbb00501067daccab3bbcaa947313c0bc092fa31fcc8f949e24b4eb09be",
+  "panel_inputs": 765,
+  "selection": "execution_timeout_after_entry_proof",
+  "native_scope": "bound invocation only, fresh directories, serial ABBA",
+  "builds": {
+    "old": {
+      "binary_sha256": "d974f6bbf0756f69ff1f5b5242f36707ad2a4c9f0fa67076f7b68833365c8ce6",
+      "sac_revision": "d3cc591b72a270cb9a1580a2fdc4d21a9e391f45",
+      "smt_revision": "2cb25d2e32f48a069cac28c4b1942fc8c756ab65",
+      "build_type": "Release"
+    },
+    "new": {
+      "binary_sha256": "69ebf19a64b07a0000fa42ddd7930a9dbce22c8571d7fa06e7dd9804da8d0c3e",
+      "sac_revision": "336b0a6441a9b3d8a85a18c75c78f00b8f7e3c7f",
+      "smt_revision": "2cb25d2e32f48a069cac28c4b1942fc8c756ab65",
+      "build_type": "Release"
+    }
+  },
+  "cases": [
+    {
+      "task": "fe/p123_get_odd_collatz",
+      "input": "L18",
+      "arm": "inline",
+      "original_budget_seconds": 30.0,
+      "argv_template": [
+        "symexec",
+        "--arch=32",
+        "--input-file=input.c",
+        "--full-auto",
+        "--Json-output",
+        "--emit-residual-vc",
+        "--no-strategy-gen",
+        "--gen-and-backup",
+        "--coq-output-dir",
+        "vc",
+        "--no-logic-path",
+        "--disable-solver-info",
+        "--no-exec-info",
+        "--function",
+        "p123_get_odd_collatz",
+        "--concrete-bindings",
+        "--execution-strategy",
+        "inline",
+        "--call-vc",
+        "--invariant-vc",
+        "--spec",
+        "__tespec_bound",
+        "-I<include-0>",
+        "-I<include-1>",
+        "-I<include-2>",
+        "-I<include-3>",
+        "--loop-unroll-limit",
+        "64",
+        "--call-depth-limit",
+        "64",
+        "--concrete-instance"
+      ],
+      "source_sha256": "85ccd9fa535aa18bdd42cef5c27a53976707d797fb6b69b1e095bb9d2881d8a7",
+      "main_sha256": "ef1a0db01e39c7cd0b6bf851df67b434d76d6a7565a45155690da1a1ef18c1fa",
+      "entry_sha256": "914884b34c7ba9d45ab0d21d41be012b59df18851e6dc6d0ccb87dbf0845ed30",
+      "included_source_sha256": "f75c1dc0fcf51b8017210537c9fa8b392f9418c22d0c44beb18781e867f9909c",
+      "runtime_source_sha256": "7ae56a9803a61a3674a5c160759598e4737ba58338897befaaedf868b756c6f2",
+      "entry_goal_sha256": "0ed31c41dd0beeb07ea6e3146e258c76b0872a5e39a6bb69ce598d652737ab32",
+      "bound_source_sha256": "756ba5a7b2f8e7b00893e4654545fa569fce5b134ae624541326e32cd53a1f99",
+      "trials": [
+        {
+          "version": "old",
+          "budget_seconds": 30.0,
+          "status": "TIMEOUT",
+          "wall_seconds": 30.006994,
+          "cpu_seconds": 29.745203
+        },
+        {
+          "version": "new",
+          "budget_seconds": 30.0,
+          "status": "COMPLETED",
+          "wall_seconds": 6.595532,
+          "cpu_seconds": 6.558876,
+          "goal_sha256": "a2c3c6e6978f3310c93a00aa4e4b4cca2ee6c2fd76c9ab6dfa5e52baa30407b9",
+          "spec_test_sha256": "6fae4e0effb91814c8f422942bf4bb5b82b72389ee96c526bd0c7dde6d2f53ca",
+          "instance_sha256": "97172408d8131993460c9e6feff9e6b245d75f50f3ac00a13fc84ee4895ffba5",
+          "native_overall": "UNKNOWN",
+          "return_value": "268435456",
+          "final_cells": 1026,
+          "vc_count": 26
+        },
+        {
+          "version": "new",
+          "budget_seconds": 30.0,
+          "status": "COMPLETED",
+          "wall_seconds": 6.755031,
+          "cpu_seconds": 6.691316,
+          "goal_sha256": "a2c3c6e6978f3310c93a00aa4e4b4cca2ee6c2fd76c9ab6dfa5e52baa30407b9",
+          "spec_test_sha256": "6fae4e0effb91814c8f422942bf4bb5b82b72389ee96c526bd0c7dde6d2f53ca",
+          "instance_sha256": "97172408d8131993460c9e6feff9e6b245d75f50f3ac00a13fc84ee4895ffba5",
+          "native_overall": "UNKNOWN",
+          "return_value": "268435456",
+          "final_cells": 1026,
+          "vc_count": 26
+        },
+        {
+          "version": "old",
+          "budget_seconds": 30.0,
+          "status": "TIMEOUT",
+          "wall_seconds": 30.007008,
+          "cpu_seconds": 29.785981
+        }
+      ],
+      "diagnostic": {
+        "version": "old",
+        "budget_seconds": 120.0,
+        "status": "COMPLETED",
+        "wall_seconds": 46.958634,
+        "cpu_seconds": 46.680467,
+        "goal_sha256": "a2c3c6e6978f3310c93a00aa4e4b4cca2ee6c2fd76c9ab6dfa5e52baa30407b9",
+        "spec_test_sha256": "6fae4e0effb91814c8f422942bf4bb5b82b72389ee96c526bd0c7dde6d2f53ca",
+        "instance_sha256": "97172408d8131993460c9e6feff9e6b245d75f50f3ac00a13fc84ee4895ffba5",
+        "native_overall": "UNKNOWN",
+        "return_value": "268435456",
+        "final_cells": 1026,
+        "vc_count": 26
+      },
+      "all_completions_match_diagnostic": {
+        "goal_sha256": true,
+        "spec_test_sha256": true,
+        "instance_sha256": true
+      }
+    }
+  ]
+}

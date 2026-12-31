@@ -325,6 +325,9 @@ def summarize(inputs, receipts):
             "unexpected identifier",
         )
         a, b = row["inline"], row["modular"]
+        if a == b == "INVALID":
+            check(row["paired"] == "INVALID", "paired input exclusion")
+            continue
         check(
             {a, b} <= {"PASS", "FAIL", "UNKNOWN"}
             and row["paired"]
@@ -345,6 +348,7 @@ def summarize(inputs, receipts):
         hashes(r["request"], r["compiler"], r["log"], r["evidence"])
         check(
             (r["task"], r["id"]) in points
+            and points[r["task"], r["id"]]["paired"] != "INVALID"
             and r["arm"] in ARMS
             and r["owner"] in ARMS
             and r["shared"] is (r["owner"] != r["arm"])

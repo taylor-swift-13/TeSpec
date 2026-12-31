@@ -577,7 +577,9 @@ Ltac bound_post :=
         tactics += _RESOURCES.replace("STORES", _store_symbols())
         if guided:
             tactics += _ENTRY_RESOURCE
-        tactics += exit_tactics(_store_symbols())
+        # A block of more than 64 cells contains at least 64 joins.
+        # Avoid elaborating the induction proof for every short query.
+        tactics += exit_tactics(_store_symbols(), large_block=not raw or raw.count(b"**") >= 64)
         if guided and check_return and entry:
             from .auto_exit_rows import proposals
 
@@ -1131,25 +1133,37 @@ def _admit(original, pending, timeout_ms):
                 or "several files in path" in attempt.get("compiler_message", "")
             ):
                 break
-    # A missing heap witness does not refute Require. For a fully fixed
-    # input, only a proof of the negated original entry can reject it.
+    # A missing witness does not refute Require. When logical slots were
+    # inferred, also refute the weaker query without their equalities.
     remaining = int((deadline - time.monotonic()) * 1000)
+    generated = original.get("generated_inputs")
     if (
         remaining > 0
-        and original.get("generated_inputs") == []
+        and (generated == [] or (
+            generated and original.get("memory_search", {}).get("fixed") is True
+            and attempts and all(a.get("reason") == "compiler_rejected" for a in attempts)
+        ))
         and not original.get("entry_scope")
         and not any("proof" in attempt for attempt in attempts)
     ):
-        from .auto_entry_decide import decide_entry
-
         entry, = original["preconditions"]
         target = "proof_of_" + entry["goal"]
-        decision = decide_entry(
-            original,
-            {target},
-            remaining,
-            refute_ground=bool(original.get("memory_search", {}).get("fixed")),
-        )
+        if generated:
+            from .auto_entry_domain import refute_input
+
+            try:
+                decision = refute_input(original, initial[2], deadline)
+            except (JobError, OSError, ValueError, TypeError, KeyError,
+                    RecursionError, subprocess.SubprocessError) as error:
+                record_inconclusive(attempts[0].setdefault("domain", {}), error)
+                decision = None
+        else:
+            from .auto_entry_decide import decide_entry
+
+            decision = decide_entry(
+                original, {target}, remaining,
+                refute_ground=bool(original.get("memory_search", {}).get("fixed")),
+            )
         if (decision and decision.get("status") == "UNSAT"
                 and decision.get("certificate") == "KERNEL_CHECKED"
                 and decision.get("targets") == [target]):
@@ -1157,7 +1171,8 @@ def _admit(original, pending, timeout_ms):
                 **original,
                 "entry_match": {"status": "REJECTED", "proof": decision, "attempts": attempts},
                 "status": "INVALID", "overall": "INVALID",
-                "reason": "bindings_violate_require", "test_result": None,
+                "reason": "input_violates_require" if generated else "bindings_violate_require",
+                "test_result": None,
                 "precondition_result": "UNSAT",
                 "phases": {**original["phases"], "precondition": "UNSAT"},
                 "preconditions": [{**entry, "status": "UNSAT", "proof": "auto-decide"}],

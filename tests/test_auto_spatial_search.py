@@ -27,6 +27,12 @@ Fixpoint blocks (p : Z) (xs : list Z) : Assertion :=
   | x :: rest => “ p <> 0 ” && (EX q : Z,
       (p + 4) # Int |-> x ** p # Ptr |-> q ** blocks q rest)
   end.
+Fixpoint guarded (ban p : Z) (xs : list Z) : Assertion :=
+  match xs with
+  | nil => “ p = 0 ” && emp
+  | x :: rest => EX q : Z, “ q <> ban ” &&
+      (p # Ptr |-> q ** (p + 4) # Int |-> x ** guarded ban q rest)
+  end.
 """
 
 _GOAL = """((84 # Int |-> 3 ** 64 # Ptr |-> 80 ** 68 # Int |-> 2 ** 80 # Ptr |-> 0)
@@ -41,6 +47,9 @@ _CASES = {
     "leftover": _GOAL.replace("84 #", "100 # Int |-> 5 ** 84 #"),
     "duplicate": _GOAL.replace("(blocks 64", "(84 # Int |-> 3 ** blocks 64"),
     "unbound": "forall k : Z, " + _GOAL.replace("v = 3", "k = 3"),
+    "delayed_guard": _GOAL.replace("blocks 64", "guarded 96 64"),
+    "outer_guard_fails": _GOAL.replace("blocks 64", "guarded 80 64"),
+    "inner_guard_fails": _GOAL.replace("blocks 64", "guarded 0 64"),
     "last_checked": "False \\/ " + _GOAL,
 }
 _SOURCE = (_HEADER + "".join(f"Definition {k} := {v}.\n" for k, v in _CASES.items())).encode()
@@ -64,7 +73,7 @@ class SpatialSearchTests(unittest.TestCase):
         )
 
     def test_fair_share_keeps_the_root_and_its_fallback(self):
-        program = self.program(24)
+        program = self.program(3 * (len(_CASES) + 1))
         for i, root in enumerate(_CASES):
             self.assertIn(f"Definition checked_{i} :=", program)
             self.assertIn(f"unfold {root}; timeout 3 (", program)
@@ -108,4 +117,6 @@ class SpatialSearchTests(unittest.TestCase):
             manifest, None, _SOURCE, self.program(8), time.monotonic() + 40
         )
         _verified_assumptions(log, len(_CASES))
-        self.assertEqual(_batch_roots(log, list(_CASES)), ["checked_fold", "last_checked"])
+        self.assertEqual(
+            _batch_roots(log, list(_CASES)), ["checked_fold", "delayed_guard", "last_checked"]
+        )

@@ -14,10 +14,13 @@ from .qcp_import import ARRAYS
 SUPPORT = "Require Import GroundIntervals GroundRelations OutputWitnesses.\n"
 
 
-def exit_tactics(stores):
+def exit_tactics(stores, *, large_block=True):
     """Instantiate the same array laws for every scalar memory sort in QCP."""
+    views = " ".join(f"{a}.full {a}.seg" for a in ARRAYS)
     return CELL_PERMUTATION + _EXIT.substitute(
+        block=_BLOCK.substitute(views=views) if large_block else "Ltac exit_read_block := fail.",
         stores=stores,
+        views=views,
         segments=" ".join(f"{a}.undef_seg" for a in ARRAYS),
         arrays="\n".join(
             f"      | {name}.{kind} =>\n"
@@ -45,6 +48,63 @@ def exit_tactics(stores):
             for a in ARRAYS
         ),
     )
+
+
+_BLOCK = Template(r"""
+(* A descending stream of stores folds into a segment without searching
+   the heap again at every index. Conversion of the left assertion checks
+   every address and store, including the stride of the original type. *)
+Fixpoint exit_block (put : Z -> Z -> Assertion) (lo : Z) (xs : list Z) :=
+  match xs with
+  | nil => emp
+  | v :: nil => put lo v
+  | v :: more => exit_block put (lo+1) more ** put lo v
+  end.
+Lemma exit_block_valid store base hi xs : forall lo, lo + Zlength xs = hi ->
+  exit_block (store base) lo xs |-- naive_C_Rules.store_array_rec store base lo hi xs.
+Proof.
+  induction xs as [|v ys IH]; intros lo H.
+  - cbn [exit_block naive_C_Rules.store_array_rec]. intros m h.
+    cbv beta iota zeta delta [naive_C_Rules.andp naive_C_Rules.coq_prop].
+    rewrite Zlength_nil in H. repeat first [assumption | reflexivity | split | lia].
+  - rewrite Zlength_cons in H. specialize (IH (lo+1) ltac:(lia)).
+    cbn [exit_block naive_C_Rules.store_array_rec].
+    destruct ys; eapply derivable1_trans;
+      [apply derivable1_sepcon_emp_r | apply prepend_cell; exact IH
+      |apply derivable1_sepcon_comm | apply prepend_cell; exact IH].
+Qed.
+
+(* Use this path beyond the ordinary short list proposals. Only the
+   original store_array_rec can certify the binding and consume the heap. *)
+Ltac exit_read_block :=
+  lazymatch goal with
+  | |- ?src |-- ?rhs =>
+    lazymatch src with (_ ** _) ** _ => idtac end;
+    let rec tail t :=
+      lazymatch t with
+      | naive_C_Rules.andp _ ?rest => tail rest
+      | _ => constr:(t)
+      end in
+    let dst := tail rhs in
+    lazymatch dst with _ ?content => is_evar content end;
+    let array := eval cbv beta delta [$views naive_C_Rules.store_array] in dst in
+    lazymatch array with
+    | @naive_C_Rules.store_array_rec _ ?s ?base ?lo ?hi ?xs =>
+      is_evar xs; is_ground base; is_ground lo; is_ground hi;
+      let wide := eval vm_compute in (Z.ltb 64 (hi-lo)) in constr_eq wide true;
+      let rec read t :=
+        lazymatch t with
+        | ?rest ** (?cell _ ?v) =>
+          let more := read rest in uconstr:(@cons Z v more)
+        | ?cell _ ?v => uconstr:(@cons Z v (@nil Z))
+        end in
+      let spine := read src in let values := constr:(spine : list Z) in
+      unify xs values;
+      let H := fresh in assert (H : src |-- dst) by
+        (refine (exit_block_valid s base hi values lo _); vm_compute; reflexivity)
+    end
+  end.
+""")
 
 
 _EXIT = Template(r"""
@@ -781,6 +841,35 @@ Ltac exit_sequence :=
   | _ => reflexivity
   end.
 
+(* A transparent relation can describe its witness as the output of an
+   indexed computation. Enumerate the natural index, never the output
+   type. Backtrack over the guard and all uses of the same result. The
+   bound limits proposals only, so exhaustion proves neither polarity. *)
+Ltac exit_generated :=
+  hnf; lazymatch goal with
+  | |- @ex ?A _ =>
+    let x := open_constr:(_ : A) in exists x;
+    lazymatch goal with |- ?image /\ _ =>
+      let q := eval hnf in image in
+      lazymatch q with
+      | exists _ : nat, _ = _ /\ _ =>
+        let assign a b :=
+          is_evar a; constr_eq a x; is_ground b;
+          let value := eval vm_compute in b in unify a value in
+        let rec attempt n steps :=
+          first [solve [split;
+            [exists n;
+             lazymatch goal with
+             | |- ?a = ?b /\ _ =>
+               first [assign a b | assign b a]; split; [reflexivity | exit_relation]
+             end
+            | exit_relation]]
+            | lazymatch steps with S ?k => attempt (S n) k end] in
+        attempt O 32%nat
+      end
+    end
+  end.
+
 (* For a guarded natural, the general arithmetic search can enumerate the
    same range repeatedly. Try it briefly before using the explicit cover.
    Retain the original unrestricted tactic if the cover cannot be used. *)
@@ -788,6 +877,7 @@ Ltac exit_proposal P := fail.
 Ltac exit_fact P :=
   first [is_ground P; solve [exit_proposal P]
         | is_ground P; solve [exit_quantified]
+        | is_ground P; solve [timeout 1 exit_generated]
         | is_ground P;
          let q := eval hnf in P in
          lazymatch q with
@@ -889,6 +979,8 @@ Ltac exit_project :=
     rewrite Q; clear Q
   end.
 
+$block
+
 (* Keep all witnesses fixed across every conjunct on the same heap. *)
 Ltac exit_check m h :=
   lazymatch goal with
@@ -900,7 +992,11 @@ Ltac exit_check m h :=
   | |- ?q m =>
       let H := fresh in let T := type of h in
       lazymatch T with ?p m =>
-        assert (H : p |-- q) by (clear; exit_cells); exact (H m h)
+        first [match goal with K : p |-- q |- _ => exact (K m h) end
+              | lazymatch p with
+               | naive_C_Rules.andp _ q => exact (proj2 h)
+               end
+              | assert (H : p |-- q) by (clear; exit_cells); exact (H m h)]
       end
   end.
 
@@ -1090,7 +1186,11 @@ Ltac guided_return :=
       repeat lazymatch goal with
       | |- _ |-- @naive_C_Rules.exp _ _ => apply naive_C_Rules.exp_exp_right; eexists
       end;
-      repeat exit_binding; exit_ranges
+      first [solve [exit_read_block;
+                    repeat lazymatch goal with
+                    | |- _ |-- ?rhs => has_evar rhs; exit_binding
+                    end; exit_ranges]
+            | repeat exit_binding; exit_ranges]
   | |- forall _, _ => intros; guided_return
   end.
 """)

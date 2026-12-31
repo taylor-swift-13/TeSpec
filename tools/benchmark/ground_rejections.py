@@ -1,12 +1,14 @@
 """Refute fixed Require instances on the FormalEval C drivers that failed admission.
 
 This separate replay attempts the negative arm of the original entry decision
-once per shared VC. It never changes a verdict or quantifies over other bindings.
+once per shared VC. A reported input exclusion also needs a successful replay
+of the quantified negative claim over every compatible binding.
 """
 
 import argparse
 import json
 import sys
+import time
 from collections import Counter
 from functools import cache
 from hashlib import sha256
@@ -15,6 +17,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from spectest.auto_entry_decide import decide_entry
+from spectest.auto_entry_domain import refute_input
+from spectest.concrete_memory import Memory
 from tools.benchmark.effect_study import check, digest, read, sha, unique
 from tools.benchmark.paired_admissions import ARMS, audit_job, inventory
 
@@ -27,8 +31,11 @@ def instance(case, directory, function, capture):
     vc = case["vc"]
     root = pre["goal"]
     check(
-        case["status"] == match["status"] == pre["status"] == "UNKNOWN"
-        and case["reason"] == "concrete_entry_unavailable"
+        (case["status"], match["status"], pre["status"], case["reason"])
+        in {
+            ("UNKNOWN", "UNKNOWN", "UNKNOWN", "concrete_entry_unavailable"),
+            ("INVALID", "REJECTED", "UNSAT", "input_violates_require"),
+        }
         and attempt["candidate"] == 0
         and attempt["reason"] in {"compiler_rejected", "timeout"}
         and case["arguments"] == capture["args"],
@@ -99,6 +106,102 @@ def refute(case, key, timeout_ms):
     }
 
 
+def domain_refutation(pair, capture, timeout_ms):
+    """Independently rebuild a generalized exclusion at the captured entry."""
+    check(len(pair) == len(ARMS), "missing refutation arm")
+    keys = []
+    fresh = None
+    for case, directory in pair:
+        proof = case["entry_match"]["proof"]
+        native = unique(
+            read(directory / "native/report.json")["results"], lambda r: r["id"]
+        )[case["id"]]
+        check(
+            all(
+                native[f] == case[f]
+                for f in (
+                    "arguments",
+                    "bindings",
+                    "type_bindings",
+                    "generated_inputs",
+                    "memory_search",
+                    "spec",
+                    "vc",
+                    "target_layout",
+                    "generated_source_sha256",
+                )
+            ),
+            "different native entry",
+        )
+        check(
+            native["preconditions"]
+            == [
+                {
+                    "goal": case["preconditions"][0]["goal"],
+                    "status": "UNKNOWN",
+                    "proof": "manual",
+                }
+            ],
+            "not an open precondition",
+        )
+        memory = Memory.from_binding(
+            case["target_layout"]["architecture_bits"], capture["memory"]
+        )
+        check(
+            memory.snapshot() == case["memory_search"]["plan"]["cells"],
+            "changed C snapshot",
+        )
+        if fresh is None:
+            fresh = refute_input(native, memory, time.monotonic() + timeout_ms / 1000)
+            check(
+                fresh
+                and fresh["certificate"] == "KERNEL_CHECKED"
+                and fresh["status"] == fresh["entry_decision"] == "UNSAT",
+                "domain exclusion did not replay",
+            )
+        check(
+            proof["manifest_sha256"] == sha(Path(case["vc"]["manifest"]))
+            and all(
+                proof[k] == fresh[k]
+                for k in (
+                    "certificate",
+                    "goal_sha256",
+                    "proof_roots",
+                    "proof_program",
+                    "proof_program_sha256",
+                    "targets",
+                    "observation",
+                    "status",
+                    "assumptions",
+                    "reason",
+                    "entry_decision",
+                )
+            )
+            and all(
+                proof["compiler"][k] == fresh["compiler"][k]
+                for k in ("proof_dependencies", "sha256", "qcp_prelude_object_sha256")
+            ),
+            "changed input refutation",
+        )
+        keys.append(proof["compiler"]["paired_entry"])
+    check(
+        len({r["request_sha256"] for r in keys}) == 1
+        and len({r["owner"] for r in keys}) == 1
+        and keys[0]["owner"] in ARMS
+        and all(r["shared"] is (r["owner"] != arm) for r, arm in zip(keys, ARMS)),
+        "inconsistent refutation sharing",
+    )
+    return {
+        "decision": "INPUT_UNSAT",
+        "observation": fresh["observation"],
+        "certificate": fresh["certificate"],
+        "proof_program_sha256": fresh["proof_program_sha256"],
+        "assumptions": fresh["assumptions"],
+        "compiler_sha256": fresh["compiler"]["sha256"],
+        "support_sha256": digest(fresh["compiler"]["proof_dependencies"]),
+    }
+
+
 def audit(folder, timeout_ms):
     folder = folder.resolve()
     run = read(folder / "run.json")
@@ -124,14 +227,27 @@ def audit(folder, timeout_ms):
         cases = [unique(read(p)["results"], lambda r: r["id"]) for p in arms]
         for name, point in names.items():
             pair = [c[name] for c in cases]
-            if not any(c["reason"] == "concrete_entry_unavailable" for c in pair):
+            if not any(
+                c["reason"] in {"concrete_entry_unavailable", "input_violates_require"}
+                for c in pair
+            ):
                 continue
             capture = read(directory / "inputs" / name / "entry.json")
             left, right = [
                 instance(c, path.parent, report["function"], capture)
                 for c, path in zip(pair, arms)
             ]
-            check(left == right, "different failed Require instances")
+            check(
+                left == right and pair[0]["status"] == pair[1]["status"],
+                "different failed Require instances",
+            )
+            decision = (
+                domain_refutation(
+                    [(c, p.parent) for c, p in zip(pair, arms)], capture, timeout_ms
+                )
+                if pair[0]["status"] == "INVALID"
+                else refute(pair[0], left, timeout_ms)
+            )
             rows.append(
                 {
                     "task": task.split("/")[1],
@@ -143,12 +259,17 @@ def audit(folder, timeout_ms):
                         for arm, c in zip(ARMS, pair)
                     },
                     **left,
-                    **refute(pair[0], left, timeout_ms),
+                    **decision,
                 }
             )
+    observed = any(row["decision"] == "INPUT_UNSAT" for row in rows)
     return {
-        "schema": "tespec-ground-rejections/v1",
-        "scope": "FormalEval failed admissions, inferred binding only",
+        "schema": "tespec-ground-rejections/v2"
+        if observed
+        else "tespec-ground-rejections/v1",
+        "scope": "FormalEval failed admissions and observed input exclusions"
+        if observed
+        else "FormalEval failed admissions, inferred binding only",
         "binary_sha256": run["binary_sha256"],
         "drivers": sum(map(len, expected.values())),
         "timeout_ms": timeout_ms,

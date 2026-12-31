@@ -43,6 +43,10 @@ Proof. intros. reflexivity. Qed.
 Lemma splice : forall p q, bundle p ** bundle q |-- bundle (both p q).
 Proof. intros. reflexivity. Qed.
 Global Opaque bundle.
+Definition mark (v i : Z) := v = i.
+Lemma advance : forall v i, mark v i -> mark (v + 1) (i + 1).
+Proof. unfold mark. intros. lia. Qed.
+Global Opaque mark.
 """
 ).encode()
 _SOURCE = (
@@ -61,6 +65,14 @@ Definition denied :=
 Definition dropped :=
   (8 # Int |-> 1) ** (12 # Ptr |-> 24) ** (16 # Ptr |-> 4) ** bundle carried
   |-- packet 16 (both (8 # Int |-> 1) (12 # Ptr |-> 24)).
+Definition projected := False \\/ (forall v i, mark v i -> 0 <= i ->
+  TT && emp |-- EX k : Z, “ 0 <= k ” && “ mark v k ” && “ mark (v + 1) (i + 1) ” && emp).
+Definition inconsistent := forall v i, mark v i ->
+  TT && emp |-- EX k : Z, “ k <> i ” && “ mark v k ” && emp.
+Definition missing := forall v i, mark v i ->
+  TT && emp |-- “ mark v i ” && (8 # Int |-> 1).
+Definition retained := forall v i, mark v i ->
+  (8 # Int |-> 1) |-- “ mark v i ” && emp.
 """
 ).encode()
 
@@ -105,10 +117,12 @@ class ImportedSpatialRules(unittest.TestCase):
                 "runtime_dependencies": [],
                 "qcip_root": str(bundled_qcip_root()),
             }
-            roots = ["revealed", "stale", "folded", "denied", "dropped"]
+            spatial = ["revealed", "stale", "folded", "denied", "dropped"]
+            pure = ["projected", "inconsistent", "missing", "retained"]
+            roots = spatial + pure
             hints = {
                 "path": "tag(x,y) bundle(p) store(x,y,Int)",
-                "goal": "EX y tag(x,y) packet(a,p)",
+                "goal": "EX y tag(x,y) packet(a,p) mark(v,i)",
             }
             imported = imported_tactics(manifest, _SOURCE, hints)
             self.assertIn("resource_open Views.reveal", imported)
@@ -120,10 +134,10 @@ class ImportedSpatialRules(unittest.TestCase):
                     manifest, _SOURCE, {"path": "absent(x)", "goal": "EX y tag(x,y)"}
                 ),
             )
-            lemmas = [
-                f"Lemma checked_{i} : {root}.\nProof. unfold {root}. imported_resource. Qed.\n"
-                for i, root in enumerate(roots)
-            ]
+            lemmas = []
+            for i, root in enumerate(roots):
+                check = "imported_resource" if root in spatial else "unshelve pure_tail"
+                lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {check}. Qed.\n")
             program = _audited_program(_TACTICS + imported, lemmas, len(roots))
             log = _compile_original(
                 manifest,
@@ -132,5 +146,5 @@ class ImportedSpatialRules(unittest.TestCase):
                 _batch_program(program, roots),
                 time.monotonic() + 30,
             )
-            self.assertEqual(_batch_roots(log, roots), ["revealed", "folded"])
+            self.assertEqual(_batch_roots(log, roots), ["revealed", "folded", "projected"])
             _verified_assumptions(log, len(roots))

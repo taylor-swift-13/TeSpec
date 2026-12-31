@@ -38,6 +38,15 @@ class PublicEvidence(unittest.TestCase):
         }
         self.copy = dict(self.owner, arm="modular", shared=True, index=2)
 
+    def test_input_exclusion_requires_both_arms(self):
+        bad = dict(self.point, inline="INVALID", modular="INVALID", paired="INVALID")
+        self.assertEqual(study.summarize([bad], [])["inputs"], 1)
+        for field in ("inline", "modular", "paired"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                study.summarize([{**bad, field: "UNKNOWN"}], [])
+        with self.assertRaises(ValueError):
+            study.summarize([bad], [self.owner])
+
     def test_each_arm_has_its_own_diagnostic(self):
         q = dict(
             self.owner,

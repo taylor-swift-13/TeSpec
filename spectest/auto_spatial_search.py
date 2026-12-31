@@ -70,7 +70,9 @@ Ltac local_spatial :=
   | |- (_ ** _) ** _ |-- _ => simple apply tespec_l; local_spatial
   | |- _ |-- (_ ** _) ** _ => simple apply tespec_r; local_spatial
   | |- _ |-- (naive_C_Rules.andp (naive_C_Rules.coq_prop _) _) ** _ =>
-    simple apply tespec_require; [local_fact | local_spatial]
+    (* A guard can mention a fresh witness whose value is stored in the
+       remaining heap. Keep its proof pending until those cells match. *)
+    simple apply tespec_require; [idtac | local_spatial]; local_fact
   | |- _ |-- (@naive_C_Rules.exp _ _) ** _ =>
     simple eapply tespec_exists; cbv beta; local_spatial
   | |- _ |-- emp ** _ => simple apply tespec_guard; [reflexivity | local_spatial]

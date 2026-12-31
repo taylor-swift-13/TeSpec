@@ -14,7 +14,7 @@ CONFIGS = {
     "Shared": "modules",
     "Scalar": "streams",
     "Adaptive": "observers",
-    "Full": "sharing",
+    "Full": "joint",
 }
 DECISIONS = {"PASS", "FAIL"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
@@ -36,12 +36,18 @@ def results(root, series):
             counts = {mode: Counter(row[mode] for row in group)
                       for mode in ("inline", "modular", "paired")}
             counts["complete"] = sum(int(row["complete"]) for row in group)
-        line = [counts["complete"]]
+            for row in group:
+                statuses = {row[k] for k in ("inline", "modular", "paired")}
+                if "INVALID" in statuses and statuses != {"INVALID"}:
+                    raise ValueError(("one-sided rejection", row["task"], row["input"]))
+        invalid = counts["paired"].get("INVALID", 0)
+        line = [counts["complete"], invalid]
         for mode in ("inline", "modular", "paired"):
             bucket = Counter(counts[mode])
             values = [bucket[key] for key in ("PASS", "FAIL", "UNKNOWN")]
             absent = int(not panel and mode == "modular" and section == "qcp")
-            if sum(values) + absent != evidence[section]["inputs"] or bucket["NOT_RUN"] != absent:
+            if (sum(values) + absent + invalid != evidence[section]["inputs"]
+                    or bucket["NOT_RUN"] != absent or bucket["INVALID"] != invalid):
                 raise ValueError((series, section, mode, bucket))
             line.extend(values)
         yield line
@@ -60,7 +66,7 @@ def native(root, column):
         if counts.keys() - DECISIONS - BUILD - STOP:
             raise ValueError((column, counts))
         yield [sum(counts[k] for k in group) for group in (DECISIONS, BUILD, STOP)] + [
-            "---", len(cohort)
+            "---", "---", len(cohort)
         ]
 
 
@@ -68,9 +74,9 @@ def compare(root, series):
     column = "control_paired" if series == "effects" else "latest_paired"
     for cohort in cohorts(root, series):
         counts = Counter(r[column] for r in cohort)
-        if counts.keys() - DECISIONS - {"UNKNOWN"}:
+        if counts.keys() - DECISIONS - {"UNKNOWN", "INVALID"}:
             raise ValueError((series, counts))
-        yield [counts["PASS"] + counts["FAIL"], "---", "---", counts["UNKNOWN"], len(cohort)]
+        yield [counts["PASS"] + counts["FAIL"], "---", "---", counts["INVALID"], counts["UNKNOWN"], len(cohort)]
 
 
 def render(table, rows, current):

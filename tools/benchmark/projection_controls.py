@@ -473,7 +473,29 @@ def perturb(row, guard):
         yield
 
 
-def refutation_program(roots):
+_FIXED_INDEX_SCRIPT = "e8b5d65b3992a16e60a1f1d1b08d87f679aba7b7979b0767da5847f4f2bbf329"
+
+
+def _refutation_tactics(script_sha256):
+    """Recover the fixed-index prelude only for its archived generator."""
+    if script_sha256 != _FIXED_INDEX_SCRIPT:
+        return _TACTICS
+    # The archive predates the extraction of split_index_upto. Rebuild the
+    # exact bytes of the frozen prelude before checking the whole program.
+    tactics = (
+        _TACTICS.replace("Ltac split_index_upto top :=", "Ltac split_index :=")
+        .replace("let cover := cases x top in", "let cover := cases x 7%nat in")
+        .replace("Ltac split_index := split_index_upto 7%nat.\n", "")
+    )
+    check(
+        sha256(tactics.encode()).hexdigest()
+        == "e7ec547a91cfe9df85f6af2d37ed8aeb943ede54db5aaaa7133a31036959dcc2",
+        "changed archived refutation prelude",
+    )
+    return tactics
+
+
+def refutation_program(roots, *, script_sha256=None):
     """Negate the actual guarded entailments, without decoding proposal text."""
     lemmas = [
         rf"""
@@ -493,7 +515,7 @@ Qed.
 """
         for i, r in enumerate(roots)
     ]
-    return _audited_program(_TACTICS, lemmas, len(roots))
+    return _audited_program(_refutation_tactics(script_sha256), lemmas, len(roots))
 
 
 def refute_guards(work, case, used):
@@ -532,7 +554,7 @@ def refute_guards(work, case, used):
     }
 
 
-def verify_added_control(row, target, control):
+def verify_added_control(row, target, control, *, script_sha256=None):
     """Recheck the portable P/R selection, mutation and negative proof links."""
     term = target["term"]
     mutant = control["mutant"]
@@ -618,7 +640,9 @@ def verify_added_control(row, target, control):
         and len(set(roots)) == len(roots)
         and proof["goal_sha256"] == mutant["goal_sha256"] != row["goal_sha256"]
         and proof["proof_sha256"]
-        == sha256(refutation_program(roots).encode()).hexdigest()
+        == sha256(
+            refutation_program(roots, script_sha256=script_sha256).encode()
+        ).hexdigest()
         and proof["assumptions"] == []
         and all(len(proof[k + "_sha256"]) == 64 for k in ("compiler", "receipt")),
         "unbound guard refutation",

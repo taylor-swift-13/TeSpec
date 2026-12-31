@@ -181,7 +181,10 @@ def _ground_support(suffix):
     count = max((i for i, mod in enumerate(_GROUND_MODULES, 1) if mod in imports), default=0)
     directory = Path(__file__).resolve().parents[1] / "runtime" / "tespec"
     support = {}
-    for name in _GROUND_MODULES[:count]:
+    requested = _GROUND_MODULES[:count]
+    if "ObservedWords" in imports:
+        requested += ("ObservedWords",)
+    for name in requested:
         data = (directory / f"{name}.v").read_bytes()
         _fixed_load_paths(data.decode())
         support[name] = data

@@ -90,6 +90,11 @@ def replay(previous, current, ledger):
         raw = path.read_bytes()
         check(sha256(raw).hexdigest() == plan["goal"], "changed source")
         module = goal_module.eligible(raw, path.stem, roots) if path.stem + "." in script else None
+        if context := proof.get("compiler", {}).get("abstract_context"):
+            from spectest.auto_abstract_context import prepare
+
+            raw, derived = prepare(case, raw, roots)
+            check(derived == context and module is None, "changed abstract context")
         start = monotonic()
         log = _compile_original(
             manifest, case.get("auto_guard_recheck"), raw, script, start + 60,

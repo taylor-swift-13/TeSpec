@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import re
 import sys
 from collections import Counter
 from hashlib import sha256
@@ -494,7 +495,7 @@ def verify_guards(evidence, calls, binary, series="streams"):
         check(control["term"] == g["term"] and control["original"] == g["value"]
               and control["replacement"] != g["value"], "mutation")
         if kind in ("P", "R"):
-            guards.verify_added_control(r, g, control)
+            guards.verify_added_control(r, g, control, script_sha256=data["script_sha256"])
         changed = {x["guard_vc"] for x in control["mutant"]["guards"]
                    if x["term"] == g["term"] and x["value"] == control["replacement"]}
         check(changed and changed == set(control["mutated_guard_vcs"])
@@ -564,6 +565,10 @@ def verify_c_drivers(evidence, folder, calls, binary, depth, series="streams"):
         open_tasks = {key[1] for key, row in panel.items()
                       if key[0] == "fe" and row["paired"] not in ("PASS", "FAIL")}
         stats["fe_tasks"] = {"all_decided": len(tasks - open_tasks), "total": len(tasks)}
+        if series == "joint":
+            unclassified = {k[1] for k, row in panel.items()
+                            if k[0] == "fe" and row["paired"] not in ("PASS", "FAIL", "INVALID")}
+            stats["fe_tasks"]["all_classified"] = len(tasks - unclassified)
         for match in (True, False):
             subset = [(r, panel["fe", task, uid]["paired"]) for (task, uid), r in fe.items()
                       if (r["same_code"] == "True" if match else r["cn"] != "no_cn")]
@@ -935,20 +940,15 @@ def verify_branches(data, folder, calls, totals):
     return {"finite": finite["summary"], "zero": zero["summary"]}
 
 
-def verify_sharing(data, calls, binary):
-    from tools.benchmark import (
-        cli_depth,
-        literal_audit,
-        paired_requests,
-        receipt_replay,
-    )
+def verify_requests(data, calls, binary, series):
+    from tools.benchmark import paired_requests
 
     evidence = data / "paper/evidence"
-    ledger = read(evidence / "sharing-requests.json")
-    entries = read(evidence / "sharing-admissions.json")
+    ledger = read(evidence / f"{series}-requests.json")
+    entries = read(evidence / f"{series}-admissions.json")
     summary = paired_requests.audit(ledger)
     ordinary = {k for k, row in calls.items() if row["entry"] == "C"}
-    check(ledger["binary_sha256"] == binary
+    check(ledger["binary_sha256"] == entries["binary_sha256"] == binary
           and ledger["manifest_sha256"] == entries["manifest_sha256"]
           and ledger["excluded_callbacks"] == len(calls) - len(ordinary), "request origin")
     for item in ledger["inputs"]:
@@ -957,8 +957,22 @@ def verify_sharing(data, calls, binary):
               "shared request outcomes")
         ordinary.remove(key)
     check(not ordinary, "request panel")
+    return summary
 
-    experiment = read(evidence / "sharing-cost.json")
+
+def verify_cli(file, cohort, binary):
+    from tools.benchmark import cli_depth
+    cli = read(file)
+    check(cli["cohort_sha256"] == sha(cohort) and cli["binary_sha256"] == binary
+          and set(cli["job_seconds"]) == {r["task"] for r in cli["inputs"]}
+          and all(t > 0 for t in cli["job_seconds"].values()), "CLI replay provenance")
+    replay = cli_depth.audit(cli["inputs"], read(cohort))
+    check(cli["summary"] == replay, "CLI outcomes")
+    return replay
+
+
+def verify_request_cost(file, calls, binary):
+    experiment = read(file)
     check(experiment["schema"] == "tespec-paired-request-cost/v1"
           and experiment["workers"] == 1 and experiment["fresh_process_per_arm"]
           and experiment["without_hints"] and experiment["repeats"] == 2
@@ -986,24 +1000,54 @@ def verify_sharing(data, calls, binary):
         check(not todo, "omitted control input")
     cost = effect_reuse.request_cost(experiment["samples"])
     check(cost == experiment["summary"], "request cost accounting")
+    return cost["times"]
+
+
+def verify_sharing(data, calls, binary):
+    from tools.benchmark import literal_audit, receipt_replay
+
+    evidence = data / "paper/evidence"
+    summary = verify_requests(data, calls, binary, "sharing")
+    times = verify_request_cost(evidence / "sharing-cost.json", calls, binary)
     prior = ROOT / "paper/evidence"
-    cli = read(evidence / "sharing-cli.json")
-    cohort = prior / "closure-depth.json"
-    check(cli["cohort_sha256"] == sha(cohort) and cli["binary_sha256"] == binary
-          and set(cli["job_seconds"]) == {r["task"] for r in cli["inputs"]}
-          and all(t > 0 for t in cli["job_seconds"].values()), "CLI replay provenance")
-    replay = cli_depth.audit(cli["inputs"], read(cohort))
-    check(cli["summary"] == replay, "CLI outcomes")
+    replay = verify_cli(evidence / "sharing-cli.json", prior / "closure-depth.json", binary)
     literals = literal_audit.verify(
         read(prior / "literal-audit.json"), read(evidence / "sharing-rejections.json"),
         read(prior / "closure.json")["binary_sha256"][0],
     )
     return {
-        "requests": summary, "request_cost": cost["times"], "cli": replay,
+        "requests": summary, "request_cost": times, "cli": replay,
         "archived_proofs_rechecked": receipt_replay.audit(
             read(evidence / "sharing-replay.json"), evidence / "sharing-reverse.csv"
         ),
         "conditional_entry_refutations": literals,
+    }
+
+
+def verify_joint(data, calls, binary):
+    """Compare full concrete observations, independently of the VC verdicts."""
+    exits = Counter()
+    for key, row in calls.items():
+        for side in ("before", "after"):
+            completed = row[side + "_complete"]
+            outcome = row[side + "_outcome_sha256"]
+            check((completed == 0 and not outcome)
+                  or (completed == 1 and re.fullmatch(r"[a-f0-9]{64}", outcome)),
+                  (key, side, "return and final heap"))
+        if row["before_complete"] and row["after_complete"]:
+            check(row["before_outcome_sha256"] == row["after_outcome_sha256"]
+                  and row["same_outcome"] == "True", (key, "changed observation"))
+            exits["unchanged"] += 1
+        elif row["after_complete"]:
+            exits["new"] += 1
+        elif row["before_complete"]:
+            exits["lost"] += 1
+    evidence = data / "paper/evidence"
+    return {
+        "requests": verify_requests(data, calls, binary, "joint"),
+        "exits": exits,
+        "request_cost": verify_request_cost(evidence / "joint-cost.json", calls, binary),
+        "cli": verify_cli(evidence / "joint-cli.json", evidence / "joint-depth.json", binary),
     }
 
 
@@ -1101,6 +1145,73 @@ def verify_schedule(evidence, binary, calls, depth, series):
     }
 
 
+def verify_input_exclusion(case, row, old, bind):
+    """Rebuild the observed-word proof request from the public example.
+
+    The previous receipt rejects one instantiation. The new proof must
+    additionally reject the weaker entry with the binding equalities removed.
+    A repeat of the original script cannot justify excluding the whole input.
+    """
+    from spectest.auto_entry_domain import _ARRAY, build_input_program
+    from spectest.auto_original_arm import _ground_support
+    from spectest.certificates import ASSUMPTION_IDENTITIES
+    from spectest.concrete_memory import _WIDTH
+
+    key = row["task"], row["input"]
+    check(case["entry"] == "C" and case["before_paired"] == "UNKNOWN"
+          and not case["before_complete"] and case["after_paired"] == "INVALID"
+          and case["after_reason"] == "inline_input_violates_require"
+          and not any(case["after_" + f] for f in (
+              "complete", "same_entry", "effects", "pending", "candidate_return",
+              "guarded_return_conflicts", "frame", "validation", "outcome_sha256"))
+          and set(row["admission_reasons"]) == set(study.MODES[:2])
+          and all(case["before_" + m] == "UNKNOWN"
+                  and case[f"before_{m}_reason"] == "concrete_entry_unavailable"
+                  and case["after_" + m] == "INVALID"
+                  and case[f"after_{m}_reason"] == "input_violates_require"
+                  and not case[f"after_{m}_detail"]
+                  and not case[f"after_{m}_kernel_vcs"]
+                  and row["admission_reasons"][m] in {"compiler_rejected", "timeout"}
+                  for m in study.MODES[:2]), (key, "input exclusion verdict"))
+    check(old["decision"] == "BINDING_UNSAT" and old["root"] == row["root"]
+          and re.fullmatch(r"[A-Za-z_]\w*", row["root"])
+          and old["certificate"] == row["certificate"] == "KERNEL_CHECKED"
+          and all(row[k + "_sha256"] == old[k + "_sha256"] for k in (
+              "main", "entry", "goal", "generated_source", "binding", "context", "compiler"))
+          and row["assumptions"] == sorted(set(row["assumptions"]))
+          and set(row["assumptions"]) <= set(old["assumptions"])
+          <= set(ASSUMPTION_IDENTITIES.values()), (key, "different entry or assumptions"))
+    capture = {k: bind[k] for k in ("args", "memory")}
+    encoded = json.dumps(capture, indent=2, ensure_ascii=False) + "\n"
+    args, slots = bind["args"], bind["values"]
+    check(bind["id"] == row["input"] and slots and not bind.get("types")
+          and not args.keys() & slots.keys()
+          and sha256(encoded.encode()).hexdigest() == row["entry_sha256"]
+          and study.digest({k: v for k, v in bind.items() if k not in ("values", "types")})
+          == case["bind_sha256"]
+          and study.digest([args, slots, {}, bind.get("spec")]) == row["binding_sha256"],
+          (key, "published entry and inferred binding"))
+
+    cells = sorted(bind["memory"], key=lambda c: c["address"])
+    check(1 <= len(cells) <= 128, (key, "observation length"))
+    base, tag = cells[0]["address"], cells[0]["type"]
+    typ = tag.removeprefix("unsigned ")
+    width = _WIDTH[typ]
+    array = ("U" if tag != typ else "") + _ARRAY[typ] + "Array"
+    observation = {"array": array, "base": base, "count": len(cells)}
+    check(study.digest(observation) == study.digest(row["observation"])
+          and base in args.values()
+          and all(c["type"] == tag and type(c["address"]) is type(c["value"]) is int
+                  and c["address"] == base + i * width for i, c in enumerate(cells)),
+          (key, "typed observation"))
+    program = build_input_program(array, base, [c["value"] for c in cells], width,
+                                  len(args), len(slots), [row["root"]])
+    support = {name: sha256(code).hexdigest() for name, code in _ground_support(program).items()}
+    check("ObservedWords" in support and study.digest(support) == row["support_sha256"]
+          and old["proof_program_sha256"] != row["proof_program_sha256"]
+          == sha256(program.encode()).hexdigest(), (key, "quantified input proof"))
+
+
 def verify_rejections(evidence, binary, calls, series):
     data = read(evidence / f"{series}-rejections.json")
     population = {k: row for k, row in calls.items() if k[0] == "fe"}
@@ -1109,15 +1220,46 @@ def verify_rejections(evidence, binary, calls, series):
     stops = {k for k, row in population.items() if any(
         row[f"after_{arm}_reason"] == "concrete_entry_unavailable" for arm in study.MODES[:2]
     )}
+    exclusions = set()
+    if series == "joint":
+        exclusions = {k for k, row in calls.items() if (
+            any(row["after_" + m] == "INVALID" for m in study.MODES)
+            or row["after_reason"].endswith("input_violates_require")
+            or any(row[f"after_{m}_reason"] == "input_violates_require" for m in study.MODES[:2])
+        )}
+        if exclusions:
+            check(data["schema"] == "tespec-ground-rejections/v2"
+                  and data["scope"] == "FormalEval failed admissions and observed input exclusions"
+                  and exclusions <= population.keys(), "input exclusion coverage")
+            base = ROOT / "paper/evidence"
+            baseline = PREVIOUS[series]
+            previous = read(base / f"{baseline}-rejections.json")
+            prior = unique(previous["inputs"], lambda r: ("fe", r["task"], r["input"]))
+            check(previous["schema"] == "tespec-ground-rejections/v1"
+                  and previous["binary_sha256"] == read(base / f"{baseline}.json")["binary_sha256"][1]
+                  and previous["drivers"] == data["drivers"]
+                  and previous["counts"] == Counter(r["decision"] for r in prior.values())
+                  and prior.keys() == {k for k, row in population.items() if any(
+                      row[f"before_{m}_reason"] == "concrete_entry_unavailable"
+                      for m in study.MODES[:2]
+                  )}, "prior binding refutations")
+            with (ROOT / study.SUITES["fe"] / "results.jsonl").open() as source:
+                points = unique(map(json.loads, source), lambda r: ("fe", r["task"], r["point"]["id"]))
+            stops.update(exclusions)
     for r in data["inputs"]:
         k = "fe", r["task"], r["input"]
         check(k in stops, k)
         stops.remove(k)
         case = calls[k]
-        check(case["after_paired"] == "UNKNOWN" and not case["after_complete"]
+        check(not case["after_complete"]
               and all(r[field] == case[field] for field in ("main_sha256", "entry_sha256")), k)
         check(r["root"] and all(len(r[p + "_sha256"]) == 64
               for p in ("binding", "context", "generated_source", "goal")), k)
+        if k in exclusions:
+            check(r["decision"] == "INPUT_UNSAT" and k in prior and k in points, k)
+            verify_input_exclusion(case, r, prior[k], points[k]["point"]["bind"])
+            continue
+        check(case["after_paired"] == "UNKNOWN" and "observation" not in r, k)
         if r["decision"] == "BINDING_UNSAT":
             check(r["certificate"] == "KERNEL_CHECKED"
                   and all(len(r[p + "_sha256"]) == 64
@@ -1178,6 +1320,8 @@ def main():
         results.update(verify_closure(data, totals))
     if series == "sharing":
         results.update(verify_sharing(data, calls, binary))
+    if series == "joint":
+        results.update(verify_joint(data, calls, binary))
     if series in series_from("branches"):
         results["original_safety"] = verify_safety(folder)
     if series in REVERSE_SERIES:
