@@ -1,56 +1,56 @@
 \subsection{Cost of logical dependencies}
 
-We measure dependency sharing with the proof workload fixed.
-The first workload contains five calls to the sequence client and
-a greatest-common-divisor computation. To sample a second workload,
-we take jobs with a kernel decision in a pilot run before Cells.
-There are 98 eligible jobs in Examples and 119 in Tasks. We sort job
-identifiers by their SHA-256 digests, take the first three from
-each corpus, and use all eleven calls from those jobs.
+We measure the cost of compiling dependencies separately on two
+workloads. The first contains five calls to a sequence client and
+a greatest-common-divisor computation. For the second, we sample
+jobs with a kernel decision in an earlier run. There are 98 such
+jobs in Examples and 119 in Tasks. We order identifiers by their
+SHA-256 digests and take the first three from each corpus, giving
+eleven calls.
 
-For each workload we run twice with sharing disabled and twice with
-it enabled, reversing the order in the second repetition. Each run
-uses a fresh process with one worker. A pilot with a 20-second
-proof limit lost an entry when sharing was disabled. To keep the
-workloads comparable we give both settings 60 seconds per proof
-group in this experiment. We check equality of driver
-inputs, observed exits, decisions on individual VCs and the multiset
-of compiled original goals including proof scripts and compiler
-outcomes. For staged headers we reconstruct the files from the
-original sources and verify their bytes before factoring out the
-temporary directory. In an initial series on the sample, three
-compiler calls in one run
-ended without an exit code where the other runs rejected the same
-proofs. The final verdicts agreed. We repeated the full series at
-the same limits. All four repeated runs matched.
+For each workload we run twice with sharing disabled and twice
+with it enabled, reversing the order in the second repetition.
+Each run uses one worker in a fresh process. We allow 60 seconds
+per proof group in both settings. At 20 seconds a pilot lost an
+entry when sharing was disabled. We check the driver inputs,
+observed exits and the verdict on every VC. We also compare the
+multisets of compiled goals, including the proof scripts and
+compiler outcomes. Before removing temporary paths from a
+staged header we reconstruct its bytes from the original files.
 
 \begin{table}[t]
-\caption{Dependency reuse with identical proof attempts. The first
-four counts are compiler invocations for definitions, proof
-libraries, namespace queries and original goals per run. Times
-are medians. CPU time includes child processes.}
+\caption{Compiler invocations for definitions, proof libraries,
+namespace queries and original goals per run. Times are medians.
+CPU time includes child processes.}
 \label{tab:reuse}
 \centering\small
 \begin{tabular}{@{}llrrrrrr@{}}
 \toprule
 Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
 \midrule
-5 & Off & 35 & 59 & 2 & 33 & 73.34 & 84.73 \\
- & On  &  2 &  3 & 1 & 33 & 36.73 & 41.19 \\
+5 & Off & 35 & 59 & 2 & 33 & 90.68 & 103.55 \\
+ & On  &  2 &  3 & 1 & 33 & 49.88 & 53.28 \\
 \midrule
-11 & Off & 306 & 106 & 6 & 58 & 243.52 & 410.93 \\
- & On  &  24 &   3 & 4 & 58 &  82.89 & 110.94 \\
+11 & Off & 306 & 106 & 6 & 54 & 333.85 & 553.53 \\
+ & On  &  24 &   3 & 4 & 58 & 118.75 & 149.62 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-In the second workload, auxiliary compilations fall from 418 to 31
-and elapsed time falls by 66.0\% (Table~\ref{tab:reuse}). CPU time falls
-by 73.0\%. Each original goal still goes through the checker.
+For five calls the compiler processes the same 33 proof attempts
+with identical outcomes in every run. Compiling the dependencies
+takes 96 invocations without sharing and six with it. Median
+elapsed time falls by 45.0\% (Table~\ref{tab:reuse}).
+For eleven calls the verdicts on each VC still agree. Sharing
+reduces the number of auxiliary compilations from 418 to 31 and
+elapsed time by 64.4\%. The checker attempts four more goal
+compilations with sharing enabled. This second comparison measures
+the cost of checking the same inputs under a deadline with that
+change in search included.
 
-We also replay the definition loader on 1,440 original goal
-contexts. With a 32-entry syntax cache, parsing calls fall from
-1,330 to 171. The returned environments and refusals match on all
-requests. Median time over two runs changes from 1.52 to 1.25 seconds,
-including the checks on source bytes. Most of the measured savings
-come from sharing compiled dependencies.
+Finally we replay 1,440 definition requests with and without a
+32-entry parse cache. The resulting environments and refusals agree
+on every request. Parser calls fall from 1,330 to 171. Median
+elapsed time across two runs, including source checks, falls from
+1.48 to 1.06 seconds. Compiling dependencies accounts for much
+larger costs than parsing definitions.

@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/modules.md) · [comparison with Fulminate](../docs/modules.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/streams.md) · [comparison with Fulminate](../docs/streams.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -13,6 +13,7 @@ the previous measurements. Run `python3 paper/scripts/audit-observations.py --se
 for the preceding version and `python3 paper/scripts/audit-observations.py --series footprints`
 for fixed-frame replay. Run `python3 paper/scripts/audit-observations.py --series relations`
 for branch projection and `python3 paper/scripts/audit-observations.py --series modules`
+for shared proof modules. Run `python3 paper/scripts/audit-observations.py --series streams`
 for the current endpoint. This also checks the driver captures, transitions on
 unchanged VC inputs, definition and proof reuse experiments and CN joins. `--pdf-only` typesets the manuscript.
 
@@ -30,10 +31,31 @@ unchanged VC inputs, definition and proof reuse experiments and CN joins. `--pdf
 | Fixed-frame matching, entry replay and checked computations | [FootprintReplay.v](theory/FootprintReplay.v), `shared_complement`, `borrow_exact`, `replay_exact`, `checked_context` and `arrangements_exact` |
 | Substituting a projected observation in every continuation | [BranchProjection.v](theory/BranchProjection.v), `substitution_exact`, `exact_cover_decision` and `guarded_projection` |
 | Nested guard coverage and branch selection at permitted returns | [GuardReflection.v](theory/GuardReflection.v), `coverage_iff_uniform`, `negative_witnesses`, `uniform_branch` and `permitted_returns_exact` |
+| Preservation and minimality for ordered, transparent declarations | [DependencySlice.v](theory/DependencySlice.v), `project_preserves`, `project_admissible`, `project_minimal` and `replay_roots` |
+| Substitution and branch exclusion for proofs and reachability | [DependencySlice.v](theory/DependencySlice.v), `all_observers`, `some_observers`, `witness_local` and `projected_calls` |
 | Repeated exclusions and residual proof obligations | `shared_contradictions`, `coverage_exact`, `minimum_schedule` and `projected_trace` |
 
 The theories formalize resolved observations with a fixed layout and logical
 interpretation. The experiment uses QCP to generate the original goals.
+The [C-only table](evidence/streams-c-main.csv) includes the [recovered callback
+drivers](evidence/streams-callbacks.json). The [fixed comparison](evidence/streams.json)
+and [replication](evidence/streams-repeat.json) keep the same input policy across
+versions. The [forward](evidence/streams-vcs.csv) and [reverse](evidence/streams-reverse.csv)
+ledgers distinguish changes in goals from changes in decisions.
+
+The [scalar ablation](evidence/streams-scalars.json) toggles one proposal mechanism.
+[Integer and Boolean](evidence/streams-projections.json) and [sequence](evidence/streams-words.json)
+controls change individual proposals. The [projection study](evidence/streams-slicing.json)
+compares two compilation plans. The [independent check](evidence/streams-origins.json)
+rebuilds the original declarations and checks all retained reference positions.
+The [five-call comparison](evidence/streams-reuse.json) fixes the proof attempts.
+The [eleven-call comparison](evidence/streams-sample.json) fixes the workload and
+reports the observed difference in proof attempts. See also the
+[parser replay](evidence/streams-definitions.json), [loop-bound retry](evidence/streams-depth.json)
+and [remaining obligations](evidence/streams-automation.json).
+
+### Previous controls
+
 The [proof sample](evidence/modules-sample.json) checks the same goal and proof
 digests under both dependency settings. The [paired measurements](evidence/modules.json)
 are computed from the two sets of C driver runs.

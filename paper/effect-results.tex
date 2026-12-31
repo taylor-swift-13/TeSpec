@@ -2,123 +2,118 @@
 \input{effect-counts}
 
 \paragraph{Does a declaration still stop the test?}
-Full obtains a return and a final heap on all 169 previously
-blocked inputs (Table~\ref{tab:results}). Of the 435 external steps,
-322 close locally, 43 borrow an unchanged resource, three require a separate
-entry proof, 45 have a pure postcondition guard and 22 require
-guards for both the input resource and the chosen result.
+On the fixed set of 169 inputs, Base stops at the first unresolved
+external call. Replay and Shared obtain a return and final heap on
+every input. Of the 435 external steps in Shared, 322 close locally,
+43 borrow an unchanged resource, three need a separate entry proof,
+45 need a postcondition guard and 22 need guards for both the input
+resource and the result. Replay proves both checks on 135 inputs
+and Shared on 148 (Table~\ref{tab:results}). Full preserves all 169
+exits and proves both checks on 156 inputs. Of the other thirteen,
+eight have only proof obligations left, four time out in the modular
+execution, and one has both a timeout and an open path proof.
 
-Replay obtains all 169 exits. Project and Full raise joint successes
-from 135 to 146 and 148 on this fixed set. In Full, eleven inputs
-pass only the path check, one passes only the modular check and nine
-pass neither. On 16 of the 20 open modular tests, execution times out
-after a successful entry proof. The other four generate 347 open
-queries. Two tests account for 338 of them.
+\paragraph{What changes when we evaluate a return before branching?}
+We take the sixteen external inputs for which Shared proved the
+entry and then timed out in the modular check. On each input we run
+Full with and without scalar proposals. We keep both the time limit
+and the proof search fixed, start a fresh process for each test and
+alternate the order of the two configurations across inputs.
 
-\paragraph{Can an incorrect proposal authorize a result?}
-Six tests use 19 list proposals over 11 rounds. All 34 postcondition
-guards along these paths have proofs, including guards unrelated to
-the lists. For each test we perturb one integer in the last round
-containing a nonempty list. Each replay tries the changed value,
-leaves a guard open and withholds the client verdict.
+Without proposals all sixteen time out again. With proposals eleven
+finish symbolic execution. They generate 1,301 VCs, of which 136
+require further proof. The kernel checks 131 of these, including
+all 59 integer and 52 Boolean guards justifying the projections.
+Seven inputs pass. The five remaining VCs concern return values on
+four inputs. In each case the prover stops at an opaque definition.
+The sum of the sixteen check times falls from 567 to 431 seconds.
+
+\paragraph{Can a bad proposal authorize a verdict?}
+Six tests use 19 sequence proposals over 11 rounds. All 34
+postcondition guards along those paths have proofs. On each input
+we change one integer in the last round containing a nonempty
+sequence. All six replays use the changed value and leave a guard
+open. For scalar results, 27 modular tests use 209 projections.
+The kernel checks 204 guards. One guard remains open, and one
+interrupted execution records four proposals without generating
+their proof roots. Both tests remain open. We select a passing
+test for each scalar type, minimizing the number of guards and then
+the number of VCs. We flip a Boolean proposal and change an integer
+proposal by one. Each replay uses the new value, leaves a guard
+open and withholds the verdict.
 
 \paragraph{Where do the additional verdicts come from?}
-Full gives 608 joint verdicts on 765 inputs. Base gives 417.
-All seven failures persist. The number of tasks decided on every
-example rises from 46 in Base to 86 in Cells, 97 in Bind and
-Replay, 109 in Project and 111 in Full.
+Base gives 417 joint verdicts on 765 inputs. Replay gives 559,
+Shared 608 and Full 622. Full preserves all 608 verdicts of Shared,
+including seven failures. The fourteen gains all have recorded
+returns in Shared. Five lack only a path proof, seven lack only
+a modular proof and two lack both. The four configurations decide
+every example on 46, 97, 111 and 113 of the 147 tasks respectively.
 
-All 653 executions in Replay have identical returns and final heaps
-in Project. Project adds 25 executions, 17 through name resolution
-and eight through new witnesses. Of these 25, 24 pass both checks.
-Project resolves 20 more tests with an existing execution and
-loses one to a proof timeout.
-
-Full preserves the 678 executions of Project and adds five without
-changing their entry goals or proofs. Four previously stopped at
-a binding inside a call. All four pass both checks. The fifth
-reaches a return after a previous timeout, exposing 57 open
-queries. Two more tests pass on existing paths. Full retains
-every joint verdict of Project.
-
-Of 157 open inputs, 75 have a complete inline execution.
-On 56 inputs one arm already passes. The other arm reports
-open VCs on 34, times out after establishing the entry on twelve
-and stops at a binding, permission or result type on ten.
-Of the 34 with open VCs, 24 have at most eight open queries
-and seven have just one.
+Of the 143 open inputs in Full, 61 have a concrete exit.
+On 44 inputs one arm has already passed. A residual proof is the
+only recorded obstacle on 29 of these. Across the entire corpus, 43
+inputs have only residual proofs left. Another 19 inputs, spanning
+nine tasks, fail at the proof of the proposed entry. Rejecting
+one valuation does not refute the precondition for every valuation.
 
 \paragraph{Would more unfolding suffice?}
-We rerun the twelve inputs that exhaust the unfolding bound
-in Bind. Raising it from 64 to 2,048 gives four joint successes.
-On the other eight, both arms exceed the 30-second limit after
-the entry proof. The six jobs take 306 seconds in sequence,
-separate from Table~\ref{tab:results}.
+We repeat all twelve tests that exhausted the loop bound, raising
+it from 64 to 2,048 in both arms. Shared and Full select the same
+twelve inputs. Four pass in Shared and six in Full. One of the
+two gains needs 1,101 iterations. Both arms discharge 3,308 safety
+obligations and prove the return VC. The path returns 2. Four tests
+time out after entry. In two others the path checker fails to release
+a local array and the modular proof remains open. The six jobs
+take 306 seconds in Shared and 553 in Full, including 364 seconds
+for the last two tests in Full. We report this cost separately.
 
 \paragraph{Do the same proof obligations become easier?}
 We pair queries by input, arm and VC index and require identical
 goal files, roots, dependencies, layout, bindings and queries.
-Of 1,154 open queries in Replay, 1,137 have counterparts in Project.
-Of these, 195 receive kernel proofs. Two earlier proofs time out.
+Shared leaves 917 queries open. Full generates no corresponding
+query at the same position for 522 and changes the context or goal
+for 210. All 185 exact matches remain open. In the reverse direction
+Full has 573 open queries, including six with proofs in Shared.
+All six time out in Full. Four recover in a serial rerun.
+The decrease from 917 to 573 thus reflects a change in the proof
+problems generated. It gives no evidence of faster search on
+identical goals.
 
-All 964 open queries of Project have identical counterparts in Full.
-The kernel checks 104 new proofs across eight inputs, covering
-67 return obligations, 32 partial entailments and five entailments.
-Of the 104, 94 previously timed out. The 860 surviving queries and
-57 newly exposed ones give 917 open queries in Full.
+\paragraph{How much work does projecting declarations save?}
+Five goal files in Shared exceed 4 MiB and admit projection.
+They contain 471 VCs with 483 roots. We replay the same scripts
+twice with and twice without projection, in opposite orders.
+Each run uses one worker, an empty cache, shared declarations
+and 20 seconds per proof group.
 
-\paragraph{Can one exclusion discharge several paths?}
-We replay all open batches of return or partial entailment queries
-from Replay for which Project proposes a shared exclusion. Six
-batches from four inputs qualify. We start each run with an empty
-dependency cache and repeat in reverse order. Without exclusions,
-all six batches time out. With exclusions, two batches of sixteen
-roots each succeed twice. The other 192 roots remain open.
-Mean total time falls from 120.2 to 108.2 seconds.
+Projection reduces the combined source from 59.95 to 6.17 MB.
+With the full modules every unit times out. With projection
+the kernel checks 363 roots covering the same 351 VCs in both
+runs. Two timed-out units account for the remaining 56 and 64
+VCs. Including timeouts, mean total time falls from 180.3 to 119.4
+seconds. Several of the 351 VCs can belong to one open
+input, and some already had proofs in Shared.
 
-Giving every eight consecutive queries a fresh 20 seconds raises
-the total allowance from 120 to 560 seconds. In 528.5 seconds the
-checker proves 48 of 224 roots, completing the same two batches.
-Each group compiles the entire goal file. To measure this cost,
-we compile each file three times without a proof script, starting
-with empty caches. For the two unresolved inputs the files contain
-536 and 1,078 VCs and take 12.7 and 23.6 seconds at the median.
-The other two take 5.7 and 6.5 seconds.
-
-\paragraph{What if the groups share the declarations?}
-We replay the open queries of Project on every arm with at least
-two groups and enough repeated source to trigger shared compilation.
-Seven arms qualify, with 504 open queries. We keep the proof
-generator fixed, start each arm with an empty dependency cache
-and compare separate compilation with shared compilation and cost
-allocation. We repeat the comparison in reverse order.
-
-On the 3.29 MB input, separate compilation proves zero and 32 of
-the 64 queries in the two runs. Sharing proves all 64 both times,
-in 35.4 and 35.1 seconds out of a total allowance of 40 seconds.
-Full also decides the input in the main experiment. On the other
-six arms neither setting closes a query. Mean total time across
-the seven arms changes little, from 265.2 to 264.3 seconds.
-Two modules, with 6.96 and 21.14 MB of declarations, account
-for 385 of the remaining 440 queries. Reuse helps only
-after the first compilation succeeds.
-
-\paragraph{How much work does the branch checker avoid?}
-We compare the last native report on each arm, excluding only the
-branch counters, and the digest of the original goal file when present.
-Project and Full agree on both on 1,489 of 1,522 arms from C drivers.
-Five reports differ and 28 arms lack a report in both runs. On the
-matching arms, the number of pure branch queries falls from 83,116
-to 70,306. The entire reduction comes from calls to the SMT fallback,
-which fall from 26,012 to 13,202. Full issues fewer queries on 328
-arms and the same number on the other 1,161.
+To check that the retained terms have the same interpretation, we
+compile the full and projected declarations separately with a
+larger budget. All five full modules elaborate. All 917,465 retained
+reference records match, including local binding sites and notation
+resolution. We repeat this check on every module that supplied a
+proof through projection in the main run. All 46 full modules
+elaborate and all 580,378 retained reference records match.
 
 \paragraph{End-to-end cost}
-Wall times across both corpora, including capture, are 2,033, 2,139,
-2,066, 2,054, 2,212 and 2,093 seconds for Base through Full. The
-runs share a host with other experiments. From Project to Full,
-summed checking time across jobs falls from 2,530 to 2,427 seconds
-on Examples and from 3,994 to 3,753 seconds on Tasks. Dividing the
-cost on Tasks by joint verdicts, charging open inputs to the same
-budget, gives 24.4, 16.0, 14.2, 14.1, 13.7 and 12.6 seconds
-respectively.
+In a second run of Full we remove competing experiments and keep
+all budgets fixed. All 622 decisions and all 683 completed executions
+recur, with identical returns and final heaps. Three more inputs
+pass, one with a newly completed execution. The second run decides
+every example on 115 tasks and both checks on 157 of the 169
+external inputs. We retain the first run in all tables.
+
+The host suspended during both runs. We compare CPU time summed
+over workers and their children. Shared uses 7,452 CPU seconds.
+Full uses 9,609 in the first run and 7,754 in the second. Charging
+open inputs to the same budget gives 12.3, 15.4 and 12.4 CPU seconds
+per decision, respectively. The extra coverage costs more even
+though some proof workloads get cheaper.

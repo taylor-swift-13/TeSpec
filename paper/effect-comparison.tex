@@ -66,41 +66,14 @@ contract verdict, the two systems agree in every case. On the
 failures. Counting the diagnostics as either class of contract
 verdict would therefore introduce disagreements.
 
-\begin{table}[t]
-\caption{Reviewed CN--QCP pairs. The argument and memory captures
-are identical across QCP configurations. Faults are safety diagnostics.}
-\label{tab:all-pairs}
-\centering\small
-\begin{tabular}{@{}llrrrrr@{}}
-\toprule
-Inputs & QCP configuration & Pass & Fail & Fault & Error & Open \\
-\midrule
-All 1,505 & Cells & 1,052 & 390 & 29 & 0 & 34 \\
- & Bind & 1,076 & 390 & 29 & 0 & 10 \\
- & Replay through Full & 1,086 & 390 & 29 & 0 & 0 \\
-Matching C, 1,033 & Cells & 607 & 390 & 29 & 0 & 7 \\
- & Bind & 614 & 390 & 29 & 0 & 0 \\
- & Replay through Full & 614 & 390 & 29 & 0 & 0 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Replay resolves the ten open tests of Bind
-(Table~\ref{tab:all-pairs}). Three require two predicate views of
-the same borrowed region and one needs integer bounds inside a
-sequence witness. In the remaining six, the driver retains two
-cells. We check the entry in Rocq and replay on the six or eight
-cells owned by the client. All ten changes occur outside the
-matching-code stratum.
-
-Eight path tests still stop at a symbolic result. The modular check
-refutes the contract on all eight. This accounts for the difference
-between an open path and an open joint test. Of the 44 groups with
-eligible pairs, the number with a contract verdict on every input
-rises from 33 in Cells to 35 in Bind and 37 in Replay. Both Project
-and Full retain every decision of Replay in both arms.
-With two workers, the five configurations from Cells to Full take
-1,192, 1,266, 1,217, 1,346 and 1,323 seconds respectively.
+On the 1,033 matching-code pairs Full reports 614 successes, 390
+failures and 29 safety diagnostics. Eight path tests stop at a
+symbolic result. The modular check refutes the contract on all eight.
+For six other invocations, the driver retains two cells outside the
+client's footprint. The fixed-frame rule lets us prove the entry
+and replay on the six or eight cells owned by the client.
+Of the 44 groups with eligible pairs, 37 receive a contract verdict
+on every input.
 
 \paragraph{What changes with a proposition-valued contract?}
 The sequence client needs ownership of an array containing a

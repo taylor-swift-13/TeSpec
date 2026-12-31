@@ -26,10 +26,10 @@ must realize. A test of one path needs a legal outcome at each call.
 A client proof needs coverage of the outcomes allowed by the contract.
 For a fixed precondition match, we characterize exactly when a finite
 set of outcomes suffices for every continuation in a separation logic.
-We give an algorithm that constructs a candidate execution and submits
-its outstanding conditions to the program verifier as separate proof
-obligations. A candidate can guide both construction and refutation.
-Neither conclusion is released until the call conditions hold.
+A branch often observes just one component of an outcome. We show
+when fixing that component preserves both universal checks and
+counterexample reachability. Our algorithm can continue on a proposed
+value while the verifier checks a separate obligation for its use.
 We mechanize the characterization and the justification of conditional
 executions in Rocq. We implement the method over QCP and evaluate it
 on 398 contracts and 147 programming problems.
@@ -621,6 +621,32 @@ permutations allowed by an additional constraint $R$. We implement
 the rule for closed guards up to length five. It costs at most 120 leaves and
 does not require an equality decision on the elements.
 
+\paragraph{Computing an observation before opening the next call}
+Consider a postcondition containing $r=f(a)$, where $r$ is the
+return variable. Even when $a$ is ground, passing this term to
+the caller can double the number of states at every test of $r$.
+We gather closed applications from observed scalars and sequences
+and evaluate them together in the imported mathematical context.
+The search handles unary operations on integers or integer sequences
+returning an integer or a Boolean. It tries at most 128 applications
+in a batch, with at most 128 elements per sequence.
+A successful evaluation suggests $b$. We retain the postcondition,
+the frame and the range condition on the C result. Before using $b$
+in place of $r$, we issue a fresh obligation $f(a)=b$ with no caller
+hypotheses. If an alternative requires $f(a)=c$, we can instead
+issue $f(a)\ne c$ to eliminate that alternative. The proof refers to
+the original application, including the argument expressions. Two
+calls that suggest the same value still have separate obligations.
+
+In a loop, even a single successor can accumulate a long term for
+the value of an accumulator. After generating the safety obligation
+for an integer operation, we evaluate it if its operands are literals
+or have literal equalities in the current state. We omit a new
+comparison from a successor only for an integer order test that
+follows from the preceding premises. We keep equality and pointer
+tests explicit. A spatial rule can select a clause by matching the
+non-null test before the arithmetic solver sees the entailment.
+
 \paragraph{Using a symbolic result}
 A permutation constraint in a hypothesis requires a different
 construction. We keep one fresh variable $b$ across every leaf
@@ -667,12 +693,18 @@ equalities towards a known value, enumerate up to 32 assignments
 and try up to eight, ranking agreement with visible cells first.
 The proof must establish the original entailment, including any
 equalities omitted during extraction. Search exhaustion leaves the
-goal open. A universal variable stays in scope. In particular, the inference from $p\points4$ to the
-assertion $\forall x,y.\, x+y=4\Rightarrow Q(x,y)$ cannot fix
-$x=y=2$. A procedure that evaluates the assertion at that pair
-loses the decompositions $(0,4)$ and $(4,0)$. Arithmetic search
-can still use either pair to suggest a counterexample, provided
-the parent goal, its scope, and the path conditions are checked.
+goal open.
+
+For a sequence equation $f(y)=v$ with $v$ closed and $y$
+existential, reducing $f$ can stop at a pattern match on $y$.
+We try one constructor at a time at the blocking argument.
+A nonempty output must agree with the next element of $v$.
+For example, a concatenation with result $[2,3]$ can stop at an
+empty prefix, or emit $2$ and continue with $[3]$. A side condition
+requiring two nonempty parts rules out the former. We check the
+side conditions as they become ground and accept a witness only
+through a proof of the whole formula. This search uses at most
+64 recursive steps per path and one second per attempt.
 
 The dependency between guards and the final check affects both proof
 and refutation. Suppose QCP has already refuted the original return
@@ -710,16 +742,45 @@ within one test. A single execution can generate thousands of
 definitions. Its return and entailment proofs use different tactics
 but refer to constants in the same module.
 
-For $g$ proof groups and a source of $s$ bytes, we compile the
-declarations separately when $(g-1)s$ reaches 256 KiB. We admit a
-header of imports and local scopes, transparent definitions and
-the generated interface. The compiler sees the entire original file.
-Each proof imports this module and names its targets by qualified
-path. We check the compiler's binding of each such reference at its
-source location and audit the assumptions of each proof. A field of
-the interface may not shadow a target. Other source forms retain
-single-file checking. Reusing a declaration supplies the type of a
-proof obligation. It supplies no inhabitant of that type.
+\paragraph{Which declarations must the proof read?}
+Consider a well-formed sequence of transparent definitions with
+resolved names. Each definition $d$ writes a slot $x$ and reads a set
+$D_d$. Agreement on $D_d$ must suffice to give the same value to
+the body of $d$. Start with the union $L$ of the proof roots of
+all groups. Scan the definitions backwards. If $x\notin L$, omit
+$d$. Otherwise keep $d$ and replace $L$ by
+$(L\setminus\{x\})\cup D_d$. A definition can read the previous
+value of its own slot.
+
+\begin{proposition}[Proof dependencies]
+If two initial environments agree on the final set of required
+inputs, the full and retained sequences give identical denotations
+to the ordered list of roots. Among passes that can omit a definition
+only when its destination is unused by the retained suffix and
+the requested outputs, the scan retains the fewest definitions.
+\end{proposition}
+\begin{proof}
+Induct from the end of the sequence. A retained assignment gives
+equal values by agreement on its reads. Every other required slot
+is unchanged. An omitted assignment leaves all required slots
+unchanged. For minimality, the set required by our scan is contained
+in that of any competing pass after each suffix. When the scan
+retains a definition, the competitor must also retain it and the
+update is monotone. If only the competitor retains it, removing its
+destination cannot remove any slot required by the scan.
+\end{proof}
+
+We use a separate module when $(g-1)s$ reaches 256 KiB for $g$
+proof groups and $s$ bytes of source, or when one group has at least
+1 MiB of source. We retain imports and scopes, and admit projection
+only for a restricted grammar of generated facts and backward links.
+We copy the declarations and interface fields in source order.
+We check the compiler's resolution of local references and qualified
+proof targets at their source locations and audit the assumptions of
+each proof. If we cannot determine the dependencies, we keep the
+entire module. The kernel checks each proof against its selected root.
+We check the well-formedness of the omitted declarations
+separately in the evaluation.
 
 \paragraph{Scope of the mechanization}
 The Rocq development starts with resolved slots, interpretations of
@@ -737,7 +798,10 @@ in the source relation. Moving a universal result to that declaration
 also requires coverage. The development makes both premises explicit.
 Our implementation relies on QCP for C semantics, layout, VC
 generation and the identification of spatial predicates, and on the
-driver instrumentation for the captured values. The dedicated Rocq
+driver instrumentation for the captured values. The dependency
+theorem assumes that name resolution supplies the declared read
+sets. The implementation extracts them from the generated syntax.
+The dedicated Rocq
 proofs check the individual goals submitted to the kernel. Native
 decisions and solver results retain their own evidence labels.
 
@@ -760,30 +824,28 @@ examples. The examples determine inputs. The expected answers play
 no role in proving the postconditions. Both corpora include complete
 C functions whose callees may have only declarations.
 
-We pair six configurations by C driver, program and contract.
-None receives archived assignments to logical values or types.
-We retain six supplied external bodies among the drivers of the first
-corpus. Four further bindings lack callback symbols. Their archived
-pointer values do not identify a callable symbol from which to
-reconstruct a C driver. We retain the numeric C arguments for these calls. They
-contribute to the 398-contract total and remain open.
+We compare four configurations on the same programs, contracts
+and inputs. We withhold archived logical values and types and retain
+six supplied external bodies. Of the 765 inputs, 761 have a C driver
+in the fixed comparison. The other four supply only numeric callback
+arguments. We count them as open and also repeat them with the
+original drivers recovered from an earlier distribution. All four
+reach the target call. Three need a predicate specifying the callback's
+behavior and one needs a mathematical function interpreting its
+result. A function pointer identifies the code but supplies neither proof.
 
-Base has both checking policies and an evaluator for simple
-declarations. Cells adds resource matching, guarded outcomes,
-typed projections, staged binding recovery and dependency sharing.
-Bind adds local witness recovery, follows typed pointers through
-the observed cells, and checks constructor side conditions and
-freshness across recursive activations. It extends proof search for
-relations and resolves imported definitions. Replay adds the fixed-frame
-rule, entry replay, computed array contents and finite coverage of
-permutations in guards. Project adds projection across paths, alternative
-valuations of a fixed entry, recovery of hidden heap witnesses, and
-sharing of branch and proof queries. Full resolves logical arguments
-in the active call frame, checks nested finite guards and shares
-declarations across proof groups. We compare these configurations
-end to end and isolate individual sources of savings separately.
-For two by-value arguments, all versions after Base record the private
-parameter copy. Every other capture agrees across all configurations.
+Base supports both checks and simple declarations.
+Replay adds resource matching, hidden witnesses, checked external
+outcomes and fixed-frame replay. Shared also projects branch
+observations, recovers bindings in the current call frame and shares
+declarations across groups of proofs. Full adds checked scalar
+proposals at the call site, reduction under local equalities, search
+for relational witnesses and projection of declarations onto proof
+roots. These cumulative comparisons measure end-to-end coverage.
+We isolate the cost of projecting declarations and reusing logical
+dependencies in separate experiments. For two by-value arguments,
+every configuration after Base records the private parameter copy.
+All other captures agree.
 
 We fix a subset of 169 FormalEval calls whose earlier inline run
 stopped at a symbolic external result. Membership is defined before
@@ -832,11 +894,8 @@ guard checks the whole conjunction, including multiplicity of elements
 and the order imposed by the supplied comparison direction.
 The inline client returns 2. The modular check also establishes the
 contract. With $x=[1,1]$ the same mechanism discharges the helper's
-guard and the client returns $-1$. Cells left the return VC open in both arms.
-Full proves both return obligations in Rocq. In each arm the
-original goal file, dependencies, layout and logical input agree
-between the two runs. The improvement here comes after the choice
-of the helper's result.
+guard and the client returns $-1$. The path proof uses that concrete result. The modular
+proof reasons about the permitted sequences.
 
 A second client uses a more demanding definition of sortedness.
 It keeps the integers with only odd digits and calls a reordering
@@ -871,8 +930,7 @@ a negative result one start must work at every position.
 The outer cover is $[0,n-m+1)$ and the inner cover is $[0,m)$.
 The same decision procedure therefore handles both polarities,
 even when the specification refers to the formula through a
-negated definition. Full passes all four tests of this client
-that Project left open.
+negated definition. Both checks pass on all four inputs to this client.
 
 \input{dependency-cost}
 

@@ -12,11 +12,11 @@
 [![Automation](https://img.shields.io/badge/Automation-QCP%20%2B%20SMT-0E7490)](#结果解释)
 [![Core](https://img.shields.io/badge/Core-model--free-334155)](#结果解释)
 
-[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/modules.md) · [`测试一道新题`](#测试一道新题) ·
+[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/streams.md) · [`测试一道新题`](#测试一道新题) ·
 [`命令行接口`](#命令行接口) ·
 [`Binds`](#binds-输入) ·
 [`完整参考`](docs/usage-reference.md) ·
-[`与 Fulminate 对照`](docs/modules.md#与-fulminate-对照)
+[`与 Fulminate 对照`](docs/streams.md#与-fulminate-对照)
 
 </div>
 
@@ -60,7 +60,7 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 | inline | 展开函数体，核对调用前后条件 | 忽略 | 在实际访问点检查，包括被调函数内部 |
 | modular | 检查调用前提，按规约允许的结果继续推演 | 检查 | 检查初始化、保持和出口 |
 
-`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/modules.md)。
+`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/streams.md)。
 
 外部函数只有声明时，可直接从规约尝试构造调用结果。这个[例子](examples/call-effects/client.c)中，`main` 传入数组中间的单元，外部函数只要求写权限。Auto 核验全称后置条件，恢复返回值 0 和终态 `[7, 0, 5]`。两边的单元仍归调用者。详见[外部调用的证据](docs/auto.md#只有声明的外部调用)。
 
@@ -419,9 +419,11 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 ## 基准与回归
 
+[765 个具体 C 入口](paper/evidence/streams-c-main.csv)覆盖 398 条 QCP 规约和 FormalEval 的 147 道题。Auto 首轮联合判定 622 个，含 7 个失败。原先被外部声明阻断的 169 个输入都达到具体退出，其中 156 个通过双路检查。见[两轮结果、耗时及 Fulminate 对照](docs/streams.md)。
+
 [固定答案的唯一性检查](benchmark/formaleval/uniqueness/README.md)无需实现即可检查同一输入是否有别的合法返回值。FormalEval 的 171 个答案中，160 个确定唯一的 C 整数，另 11 个允许同一布尔值的多种整数编码。
 
-[执行引导的规约实例化](docs/auto.md#从一次执行恢复逻辑绑定)支持[复查完整转移](examples/contracts/execution.json)。[FormalEval 最新对照](benchmark/formaleval/composition/README.md)和[398 条固定输入复跑](regression/qcp-398/composition/README.md)分别列出入口、执行、原始规约与反例检查的结果。可按[跨调用资源组合](docs/auto.md#跨调用资源组合)核对每次调用的可行分支与剩余义务。
+[执行引导的规约实例化](docs/auto.md#从一次执行恢复逻辑绑定)支持[复查完整转移](examples/contracts/execution.json)。[此前的 FormalEval 对照](benchmark/formaleval/composition/README.md)和[398 条固定输入复跑](regression/qcp-398/composition/README.md)分别列出入口、执行、原始规约与反例检查的结果。可按[跨调用资源组合](docs/auto.md#跨调用资源组合)核对每次调用的可行分支与剩余义务。
 
 [与 Fulminate 的配对实验](benchmark/comparison/README.md)涵盖原有 45 组和新增的 [147 题 FormalEval](benchmark/formaleval/README.md)。[192 组索引](benchmark/comparison/tasks.csv)按组列出结果，分开统计 203 个可配对的函数目标和各自输入。新增任务还提供[仅使用声明的入口与答案检查和 modular 重跑](benchmark/formaleval/finite/README.md)。[结构化值与递归关系复查](benchmark/formaleval/structured/README.md)在固定输入上判定 348 个入口，另有 16 个未决。分别运行 `python3 -I -S tools/benchmark/comparison.py` 和 `python3 -I -S tools/benchmark/finite_study.py` 可离线核对原实验与扩展实验。
 

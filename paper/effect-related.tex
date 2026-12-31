@@ -48,12 +48,9 @@ ordinary execution with execution through a specification.
 The consume and produce operations formalized for Gillian give
 separate conditions for path coverage and path reachability in
 compositional symbolic execution~\cite{gillian}.
-For a fixed concrete call we can state exactly where the two
-requirements diverge. Matching the precondition determines a frame
-before the callee chooses an outcome. One checked outcome lets a
-test continue under that model. A modular proof must cover all
-permitted outcomes with that same frame. This distinction persists
-even when the test fixes every C input.
+For a concrete call we fix the frame at the precondition match.
+One permitted outcome suffices for a path. Our coverage theorem
+characterizes which further outcomes a modular proof needs.
 
 \paragraph{Instantiating and reusing proof obligations}
 \citet{dynamicinst} use terms from symbolic runs to instantiate
@@ -64,9 +61,6 @@ by QCP's symbolic execution of annotated C~\cite{qcp}. The execution
 supplies values for free variables, leaving bound variables in scope
 and spatial hypotheses available to the prover.
 \citet{vccache} reuse verification results across program edits by
-tracking dependencies down to individual checks. For repeated tests
-of a fixed VC, the varying dependencies include the valuation and
-the heap. With the logical interpretation fixed, agreement on the
-free variables gives the same residual formula. If the two heaps
-also agree up to cell order, a proof of that formula transfers
-between the two tests.
+tracking dependencies down to individual checks. For a fixed VC and interpretation,
+our reuse criterion requires agreement on the free variables and
+equality of the two heaps up to permutation.
