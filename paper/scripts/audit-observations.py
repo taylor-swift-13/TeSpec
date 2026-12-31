@@ -567,11 +567,9 @@ def verify_c_drivers(evidence, folder, calls, binary, depth, series="streams"):
     return result
 
 
-def verify_admissions(evidence, calls, binary):
-    data = read(evidence / "observers-admissions.json")
-    guards = read(evidence / "observers-projections.json")
-    check(data["complete"] and data["binary_sha256"] == binary
-          and data["manifest_sha256"] == guards["manifest_sha256"], "entry proof cohort")
+def verify_admissions(evidence, calls, binary, series="observers"):
+    data = read(evidence / f"{series}-admissions.json")
+    check(data["complete"] and data["binary_sha256"] == binary, "entry proof cohort")
     check(data["excluded_callbacks"] == sum(c["entry"] == "callback" for c in calls.values()),
           "callback count")
     counts = Counter()
@@ -585,6 +583,12 @@ def verify_admissions(evidence, calls, binary):
               and n["both_admitted"] <= n["same_input_reuses"], suite)
         counts.update(n)
     check(counts == data["total"] and set(data["suites"]) == set(study.SUITES), "entry totals")
+    if series == "witnesses":
+        ledger = read(evidence / "witnesses-bindings.json")
+        check(data["manifest_sha256"] == ledger["manifest_sha256"], "witness cohort")
+        return {"receipts": counts}
+    guards = read(evidence / "observers-projections.json")
+    check(data["manifest_sha256"] == guards["manifest_sha256"], "guard cohort")
     trial = read(evidence / "observers-entry-cost.json")
     previous = read(ROOT / "paper/evidence/streams-reuse.json")
     check(trial["tasks"] == previous["tasks"] and trial["without_hints"]
@@ -684,6 +688,8 @@ def verify_replays(data, base, folder, calls, binary, series):
 
         check(audit_entry_repeats(diagnostics["arms"], calls, repeats["inputs"])
               == repeats["targets"], "entry repeat cohort")
+    if series == "witnesses" and timeout_targets(rev):
+        check("repeated" in diagnostics, "missing replays of previously proved timeouts")
     if "repeated" in diagnostics:
         targets = timeout_targets(rev)
         for item in repeated:
@@ -694,7 +700,7 @@ def verify_replays(data, base, folder, calls, binary, series):
             if item["result"] == "VALID":
                 check(len(item["proof_sha256"]) == 64, key)
         check(not targets, "all reopened timeouts")
-    if series == "observers":
+    if series in ("observers", "witnesses"):
         from tools.benchmark.depth_study import limited
 
         selected = {(f"{suite}/{task}", uid): row for (suite, task, uid), row in calls.items()
@@ -715,7 +721,7 @@ def verify_replays(data, base, folder, calls, binary, series):
         check("/".join(map(str, limits)) == old["limits"] == current["limits"], task)
         check(row["trial_limit"] == row["original_limit"] * depth["factor"], task)
         check(row["entry_errors"].keys() <= set(study.MODES[:2]), task)
-        if series in ("streams", "observers"):
+        if series in ("streams", "observers", "witnesses"):
             check(set(row["checks"]) == set(study.MODES[:2]), task)
             for audit in row["checks"].values():
                 check(len(audit["report_sha256"]) == 64 and all(
@@ -731,6 +737,29 @@ def verify_replays(data, base, folder, calls, binary, series):
         if row["paired"] == "PASS":
             check(row["complete"] and row["inline"] == row["modular"] == "PASS", task)
     check(not selected and timed == {r["task"] for r in depth["inputs"]}, "depth inputs")
+    if series == "witnesses":
+        from tools.benchmark import binding_evidence
+        from tools.benchmark.automation import joint_blockers
+
+        ledger = read(evidence / "witnesses-bindings.json")
+        check(ledger["binary_sha256"] == binary, "binding executor")
+        checked = binding_evidence.summarize(ledger["inputs"], calls)
+        check(checked == ledger["summary"], "binding summary")
+        return {
+            "bindings": checked,
+            "budget": verify_schedule(evidence, binary, calls, depth),
+            "binding_refutations": verify_rejections(evidence, binary, calls),
+            "reopened_repeat": Counter(item["result"] for item in repeated),
+            "admissions": verify_admissions(evidence, calls, binary, series),
+            "drivers": verify_c_drivers(evidence, folder, calls, binary, depth, series),
+            "joint_blockers": joint_blockers(
+                calls, diagnostics["arms"], read(evidence / f"{series}-callbacks.json")["inputs"]
+            ),
+            "currently_open_vcs": counts,
+            "open_driver_arms": len(diagnostics["arms"]),
+            "depth_trial": depth["paired"],
+            **verify_entry_queries(evidence, series, calls, meta),
+        }
     words = read(evidence / f"{series}-words.json")
     check(summary(words["inputs"]) == words["summary"], "proposal counts")
     checked = set()
@@ -842,23 +871,7 @@ def verify_replays(data, base, folder, calls, binary, series):
             stats = module_study.summarize(shared["arms"], forward)
             check(stats == shared["summary"], "declaration reuse")
             projection["declarations"] = stats
-        from tools.benchmark import branch_queries, entry_recovery
-
-        new = read(evidence / f"{series}-entries.json")
-        check(new["summary"] == entry_recovery.summarize(calls, new["inputs"]), "new entries")
-        projection["new_entries"] = new["summary"]
-
-        path = evidence / f"{series}-queries.csv"
-        report = read(path.with_suffix(".json"))
-        with path.open() as f:
-            summary_counts = branch_queries.summarize(csv.DictReader(f), calls)
-        check(
-            report["binary_sha256"] == meta["binary_sha256"]
-            and report["csv_sha256"] == sha(path)
-            and report["summary"] == summary_counts,
-            "native branch counts",
-        )
-        projection["branch_queries"] = summary_counts["all"]
+        projection.update(verify_entry_queries(evidence, series, calls, meta))
     return {
         **projection,
         "recovered_from_prior_repeat": recovered,
@@ -869,6 +882,103 @@ def verify_replays(data, base, folder, calls, binary, series):
         "proposal_controls": words["summary"],
         "entry_replays": len(ids),
     }
+
+
+def verify_schedule(evidence, binary, calls, depth):
+    from tools.benchmark.depth_study import fits
+
+    run = read(evidence / "witnesses-scheduled.json")
+    check(run["binary_sha256"] == binary and run["factor"] == depth["factor"],
+          "different retry configuration")
+
+    def keyed(rows):
+        return unique(rows, lambda r: (*r["task"].split("/"), r["input"]))
+
+    uniform, plan, subset = (keyed(rows) for rows in (depth["inputs"], run["plan"], run["inputs"]))
+    check(uniform.keys() == plan.keys(), "missing retry estimates")
+    for key, estimate in plan.items():
+        case, original = calls[key], uniform[key]
+        check(estimate["entry_sha256"] == case["entry_sha256"]
+              and estimate["timeout_seconds"] == original["timeout_seconds"], key)
+        for mode, arm in estimate["arms"].items():
+            check(arm["status"] == case["after_" + mode]
+                  and arm["reason"] == case["after_" + mode + "_reason"], key)
+        check(fits(estimate["arms"], run["factor"], estimate["timeout_seconds"])
+              == estimate["selected"] == (key in subset), key)
+    check(subset.keys() <= plan.keys(), "unplanned retry")
+    jobs = set()
+    for key, run_row in subset.items():
+        for k in ("main_sha256", "source_sha256", "entry_sha256", "original_limit",
+                  "trial_limit", "call_depth_limit", "timeout_seconds"):
+            check(run_row[k] == uniform[key][k], (key, k))
+        check(set(run_row["checks"]) == set(study.MODES[:2]), key)
+        if run_row["paired"] == "PASS":
+            check(run_row["complete"] and run_row["inline"] == run_row["modular"] == "PASS", key)
+            for item in run_row["checks"].values():
+                check(len(item["report_sha256"]) == 64 and item["vcs"]
+                      and all(k.endswith("/VALID") and n > 0 for k, n in item["vcs"].items()), key)
+        if run_row["job_seconds"] is not None:
+            check(key[:2] not in jobs and run_row["job_seconds"] > 0, key)
+            jobs.add(key[:2])
+    check(jobs == {k[:2] for k in subset}
+          and run["paired"] == Counter(r["paired"] for r in subset.values()), "scheduled retry totals")
+    return {
+        "attempted": len(subset), "paired": run["paired"],
+        "scheduled_seconds": sum(r["job_seconds"] or 0 for r in subset.values()),
+        "uniform_seconds": sum(r["job_seconds"] or 0 for r in uniform.values()),
+        "same_decisions": all(r["paired"] == subset.get(k, {}).get("paired", "UNKNOWN")
+                              for k, r in uniform.items()),
+    }
+
+
+def verify_rejections(evidence, binary, calls):
+    data = read(evidence / "witnesses-rejections.json")
+    population = {k: row for k, row in calls.items() if k[0] == "fe"}
+    check(data["drivers"] == len(population) and data["binary_sha256"] == binary,
+          "rejection cohort")
+    stops = {k for k, row in population.items() if any(
+        row[f"after_{arm}_reason"] == "concrete_entry_unavailable" for arm in study.MODES[:2]
+    )}
+    for r in data["inputs"]:
+        k = "fe", r["task"], r["input"]
+        check(k in stops, k)
+        stops.remove(k)
+        case = calls[k]
+        check(case["after_paired"] == "UNKNOWN" and not case["after_complete"]
+              and all(r[field] == case[field] for field in ("main_sha256", "entry_sha256")), k)
+        check(r["root"] and all(len(r[p + "_sha256"]) == 64
+              for p in ("binding", "context", "generated_source", "goal")), k)
+        if r["decision"] == "BINDING_UNSAT":
+            check(r["certificate"] == "KERNEL_CHECKED"
+                  and all(len(r[p + "_sha256"]) == 64
+                          for p in ("proof_program", "compiler", "support")), k)
+        else:
+            check(r["decision"] == "UNKNOWN" and "certificate" not in r, k)
+    check(not stops and data["counts"] == Counter(r["decision"] for r in data["inputs"]),
+          "missing failed entries")
+    return data["counts"]
+
+
+def verify_entry_queries(evidence, series, calls, meta):
+    projection = {}
+    from tools.benchmark import branch_queries, entry_recovery
+
+    new = read(evidence / f"{series}-entries.json")
+    check(new["summary"] == entry_recovery.summarize(calls, new["inputs"]), "new entries")
+    projection["new_entries"] = new["summary"]
+
+    path = evidence / f"{series}-queries.csv"
+    report = read(path.with_suffix(".json"))
+    with path.open() as f:
+        summary_counts = branch_queries.summarize(csv.DictReader(f), calls)
+    check(
+        report["binary_sha256"] == meta["binary_sha256"]
+        and report["csv_sha256"] == sha(path)
+        and report["summary"] == summary_counts,
+        "native branch counts",
+    )
+    projection["branch_queries"] = summary_counts["all"]
+    return projection
 
 
 def main():
@@ -884,12 +994,12 @@ def main():
     base = ROOT / "benchmark/comparison" / PREVIOUS[series]
     folder = data / "benchmark/comparison" / series
     binary = totals["binary_sha256"][1]
-    ablations = {} if series == "observers" else verify_reuse(data, calls, binary, series)
-    links = verify_fe(base, folder, calls, totals["binary_sha256"], launches=series in ("relations", "modules", "streams", "observers"))
+    ablations = {} if series in ("observers", "witnesses") else verify_reuse(data, calls, binary, series)
+    links = verify_fe(base, folder, calls, totals["binary_sha256"], launches=series in ("relations", "modules", "streams", "observers", "witnesses"))
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
     if series in REVERSE_SERIES:
         results.update(verify_replays(data, base, folder, calls, binary, series))
-    if series in ("streams", "observers"):
+    if series in ("streams", "observers", "witnesses"):
         from tools.benchmark import driver_panel
 
         if series == "streams":

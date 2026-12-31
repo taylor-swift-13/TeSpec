@@ -34,14 +34,11 @@ produces 143 checked successes and seven check failures.
 \input{effect-cross-table}
 
 \paragraph{What do successful launches check?}
-A second study starts with 45 groups of C examples carrying paired
-CN and QCP specifications. Across 1,561 invocations, 1,505 satisfy
-the pairing criteria. Of these, the original CN instrumentation reaches execution
-on 372 calls. On those same calls Full reports 263 successes, 86
-failures and 23 safety diagnostics. Six calls illustrate how
-a modular refutation can survive an inconclusive path test. The
-path check cannot name a returned local address. The modular VC
-already refutes the postcondition.
+Of 1,561 calls from 45 groups of verification examples, 1,505
+satisfy our pairing criteria. Original CN instrumentation reaches
+execution on 372. Full reports 263 successes, 86 failures and 23
+safety diagnostics on these calls. Six failures come from modular
+refutations where the path check cannot name a returned local address.
 
 Of the 372 calls, 282 have matching C code. Among the 259 for which
 both tools report contract success or failure, 256 agree. In the
@@ -56,25 +53,19 @@ signed overflow. Clang's static analyzer reports an uninitialized
 read in the fourth, which occurs three times in the comparison.
 
 \paragraph{Removing the selection on execution}
-The full comparison covers all 1,505 reviewed pairs. These use
-1,493 distinct QCP invocations. The original CN configuration stops
-at instrumentation on 1,126 pairs and at linking on seven. A port
-of the annotations to the installed CN checker gives 1,093 successes
-and 412 failures. On the 1,476 pairs for which \sys{} returns a
-contract verdict, the two systems agree in every case. On the
-29 safety diagnostics the port reports seven successes and 22
-failures. Counting the diagnostics as either class of contract
-verdict would therefore introduce disagreements.
+The 1,505 pairs use 1,493 distinct QCP invocations. Original CN
+instrumentation stops on 1,126 pairs and linking on seven more.
+Porting the annotations to the installed CN checker yields 1,093
+successes and 412 failures. All 1,476 contract verdicts from \sys{}
+agree with the port. The 29 safety diagnostics span seven CN
+successes and 22 CN failures.
 
-On the 1,033 matching-code pairs Full reports 614 successes, 390
-failures and 29 safety diagnostics. Six path tests cannot resolve
-a return and two cannot establish a binding. The modular check
-refutes the contract on all eight inputs.
-For six other invocations, the driver retains two cells outside the
-client's footprint. The fixed-frame rule lets us prove the entry
-and replay on the six or eight cells owned by the client.
-Of the 44 groups with eligible pairs, 37 receive a contract verdict
-on every input.
+On 1,033 matching-code pairs Full reports 614 successes,
+390 failures and all 29 diagnostics. Eight refutations use only
+the modular check. On six other calls the driver retains two
+cells outside the client's footprint. The fixed-frame rule
+recovers exactly the six or eight owned cells. Of the 44 groups
+with eligible pairs, 37 receive a contract verdict on every input.
 
 \paragraph{What changes with a proposition-valued contract?}
 The sequence client needs ownership of an array containing a

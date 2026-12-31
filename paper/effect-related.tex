@@ -15,14 +15,10 @@ recoloring objects~\cite{slick}. Proof search at run time also has
 a precedent. \citet{heapshape} interpret the cells of the current
 heap as linear hypotheses in a proof of a shape assertion.
 
-Our starting point is a call in a concrete C test. The call fixes
-the arguments and the caller's memory. A QCP assertion at that point
-may still quantify over values that the memory does not determine.
-For example, observing $n=4$ in a cell specializes
-$\forall x,y.\,x+y=n\Rightarrow Q(x,y)$ to a claim about
-\emph{every} decomposition of $4$. We keep both binders in the
-verification condition (VC). Checking $Q(2,2)$ alone would answer
-a different question.
+Fixing the entire C heap can leave logical quantifiers intact.
+Reading $n=4$ in $\forall x,y.\,x+y=n\Rightarrow Q(x,y)$
+still requires checking every decomposition of $4$.
+The specialized VC retains both binders.
 
 \paragraph{Generating inputs and modeling callees}
 Bennet synthesizes randomized generators from CN preconditions,

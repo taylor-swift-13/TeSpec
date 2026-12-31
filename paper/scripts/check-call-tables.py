@@ -13,7 +13,8 @@ CONFIGS = {
     "Replay": "footprints",
     "Shared": "modules",
     "Scalar": "streams",
-    "Full": "observers",
+    "Adaptive": "observers",
+    "Full": "witnesses",
 }
 DECISIONS = {"PASS", "FAIL"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}

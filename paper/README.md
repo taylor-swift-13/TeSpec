@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/observers.md) · [comparison with Fulminate](../docs/observers.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/witnesses.md) · [comparison with Fulminate](../docs/witnesses.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -15,9 +15,11 @@ for fixed-frame replay. Run `python3 paper/scripts/audit-observations.py --serie
 for branch projection and `python3 paper/scripts/audit-observations.py --series modules`
 for shared proof modules. Run `python3 paper/scripts/audit-observations.py --series streams`
 for scalar proposals. Use `python3 paper/scripts/audit-observations.py --series observers`
-for the final study. It checks driver captures, VC transitions, the on/off experiments,
-guard interventions and CN joins. Run `python3 paper/scripts/check-call-tables.py`
-to compare the manuscript's two main tables against all five configurations. `--pdf-only` typesets the manuscript.
+for Adaptive and its guard interventions. Run
+`python3 paper/scripts/audit-observations.py --series witnesses` for Full. It checks the
+driver captures, VC transitions, entry and call receipts, negative binding replays,
+retry selection and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
+to compare the manuscript's two main tables against all six configurations. `--pdf-only` typesets the manuscript.
 
 | Claim | Rocq sources and results |
 |---|---|
@@ -34,6 +36,7 @@ to compare the manuscript's two main tables against all five configurations. `--
 | Substituting a projected observation in every continuation | [BranchProjection.v](theory/BranchProjection.v), `substitution_exact`, `exact_cover_decision` and `guarded_projection` |
 | Changing the family of precondition matches | [MatchFamilies.v](theory/MatchFamilies.v), `path_transfer`, `strategy_transfer` and `same_paths_different_strategies` |
 | Adaptive updates under alternating call and witness choices | [AdaptiveCalls.v](theory/AdaptiveCalls.v), `observation_test_exact`, `rules_exact` and `adaptive_preservation` |
+| One test for upward-closed clients of a state relation | [ExactImages.v](theory/ExactImages.v), `image_least`, `exact_post`, `identity_observes`, `exact_continuation` and `exact_return` |
 | Nested guard coverage and branch selection at permitted returns | [GuardReflection.v](theory/GuardReflection.v), `coverage_iff_uniform`, `negative_witnesses`, `uniform_branch` and `permitted_returns_exact` |
 | Preservation and minimality for ordered, transparent declarations | [DependencySlice.v](theory/DependencySlice.v), `project_preserves`, `project_admissible`, `project_minimal` and `replay_roots` |
 | Substitution and branch exclusion for proofs and reachability | [DependencySlice.v](theory/DependencySlice.v), `all_observers`, `some_observers`, `witness_local` and `projected_calls` |
@@ -41,7 +44,28 @@ to compare the manuscript's two main tables against all five configurations. `--
 
 The theories formalize resolved observations with a fixed layout and logical
 interpretation. The experiment uses QCP to generate the original goals.
-The final configuration uses [all 765 C entries](evidence/observers-c-main.csv).
+
+`ExactImages.v` spells out the state-relation semantics of `safeExec P m X`.
+Some state satisfying `P` must admit only transitions in `X`. If that state
+is uniquely determined as `s₀`, the least admissible postcondition is
+`m s₀`. A client preserved by enlarging the postcondition can therefore
+test this one image. For a bound computation the client must see the
+continuation and its postcondition only through the relation of intermediate
+results and states from which every continuation transition satisfies the
+postcondition. The identity continuation realizes the least such relation.
+`exact_return` applies this rule to one fixed return and exit predicate.
+The relation can be empty, so safety alone gives no termination guarantee.
+
+Full has [one row per C entry](evidence/witnesses-c-main.csv), including four
+[callback drivers](evidence/witnesses-callbacks.json). The [fixed comparison](evidence/witnesses.json)
+retains numeric captures for those four inputs. The [binding receipts](evidence/witnesses-bindings.json)
+associate inferred higher-order values with checked entry scripts. They identify the
+original proof roots for proposed arguments at a call. [Negative replays](evidence/witnesses-rejections.json)
+test an inferred binding on a failed entry. [Uniform](evidence/witnesses-depth.json)
+and [scheduled](evidence/witnesses-scheduled.json) retries preserve both first-run verdicts.
+See the [experimental protocol](../docs/witnesses.md) and [remaining obligations](evidence/witnesses-automation.json).
+
+Adaptive uses the [same set of drivers](evidence/observers-c-main.csv).
 [Primary results](evidence/observers.json), [open obligations](evidence/observers-automation.json),
 [projections](evidence/observers-projections.json) and the [controlled replay](evidence/observers-ablation.json)
 separate completion of the C path from proof of its obligations. The
@@ -50,7 +74,7 @@ and reuse. The [five-call experiment](evidence/observers-entry-cost.json) indepe
 measures compiler invocations with and without entry sharing. The [depth experiment](evidence/observers-depth.json)
 does not replace primary results.
 
-For the preceding configuration, the [C-only table](evidence/streams-c-main.csv) includes the [recovered callback
+For Scalar, the [C-only table](evidence/streams-c-main.csv) includes the [recovered callback
 drivers](evidence/streams-callbacks.json). The [fixed comparison](evidence/streams.json)
 and [replication](evidence/streams-repeat.json) keep the same input policy across
 versions. The [forward](evidence/streams-vcs.csv) and [reverse](evidence/streams-reverse.csv)

@@ -21,6 +21,23 @@ from tools.benchmark.effect_study import (
 from tools.benchmark.vc_transitions import cases
 
 
+def image_terms(case):
+    """Identify the fully applied binary lambdas emitted by image synthesis."""
+    terms = {
+        k: v
+        for k, v in case.get("bindings", {}).items()
+        if isinstance(v, dict) and "rocq" in v and k in case["generated_inputs"]
+    }
+    # Keep the generated lambda, including the full term and its type.
+    # A successfully checked application need not have a nonempty image.
+    if not any(
+        v["rocq"].startswith("(fun r s => ") and v["type"].endswith(" -> Prop")
+        for v in terms.values()
+    ):
+        return {}
+    return terms
+
+
 def classify(before, after, proof, attempt):
     """Classify only changes to inferred names on an exact fixed capture."""
     mem = after["memory_search"]
@@ -39,6 +56,11 @@ def classify(before, after, proof, attempt):
         return "same_goal_scope"
     if not diff or not diff.keys() <= inferred:
         return "other"
+    if proof and (images := image_terms(after)) and images.keys() <= diff.keys():
+        check(all(any(t["rocq"] in s and "is_ground t" in s
+                      for s in proof["proof_program"].splitlines()) for t in images.values()),
+              "unverified relation image")
+        return "relation_image"
     reads = mem.get("observed_read_addresses", {})
     cells = {c["address"]: c for c in mem["plan"]["cells"]}
     if proof and all(

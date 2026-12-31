@@ -101,7 +101,7 @@ def render(data: Path, series="streams") -> bytes:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
-    parser.add_argument("--series", choices=("streams", "observers"), default="streams")
+    parser.add_argument("--series", choices=("streams", "observers", "witnesses"), default="streams")
     args = parser.parse_args()
     path = args.data / EVIDENCE / f"{args.series}-c-main.csv"
     path.write_bytes(render(args.data, args.series))

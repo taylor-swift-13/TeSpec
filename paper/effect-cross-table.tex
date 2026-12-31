@@ -15,7 +15,8 @@ Paired & Fulminate & 80 & 187 & 6 & --- & 273 \\
  & \sys{}, Replay & 213 & --- & --- & 60 & 273 \\
  & \sys{}, Shared & 243 & --- & --- & 30 & 273 \\
  & \sys{}, Scalar & 249 & --- & --- & 24 & 273 \\
- & \sys{}, Full & 257 & --- & --- & 16 & 273 \\
+ & \sys{}, Adaptive & 257 & --- & --- & 16 & 273 \\
+ & \sys{}, Full & 262 & --- & --- & 11 & 273 \\
 \midrule
 Matching C & Fulminate & 47 & 160 & 2 & --- & 209 \\
  & Fulminate, supplementary & 111 & 88 & 10 & --- & 209 \\
@@ -23,48 +24,40 @@ Matching C & Fulminate & 47 & 160 & 2 & --- & 209 \\
  & \sys{}, Replay & 159 & --- & --- & 50 & 209 \\
  & \sys{}, Shared & 187 & --- & --- & 22 & 209 \\
  & \sys{}, Scalar & 189 & --- & --- & 20 & 209 \\
- & \sys{}, Full & 195 & --- & --- & 14 & 209 \\
+ & \sys{}, Adaptive & 195 & --- & --- & 14 & 209 \\
+ & \sys{}, Full & 200 & --- & --- & 9 & 209 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On matching code, \sys{} decides 195 of 209 calls
+On matching code, \sys{} decides 200 of 209 calls
 (Table~\ref{tab:shared}). Of the 47 that Fulminate decides, the
 tools agree on 46. On the remaining input the client takes 1,101
 iterations. Both QCP checks reach the unfolding limit.
 The uniform retry at 2,048 iterations gives agreement on all 47
-inputs and 196 decisions in total. Of the 149 additional verdicts
-at the original bound, 124 stop before linking or terminate abnormally
+inputs and 201 decisions in total. Of the 154 additional verdicts
+at the original bound, 129 stop before linking or terminate abnormally
 in Fulminate. The other 25 calls across eleven tasks fail to link.
 The linker reports three distinct allocation helpers. The path
 test constructs their effects from declarations. All 25 pass both checks.
-In the supplementary configuration, 81 of 82 link failures with
-matching code have such an intersection. Of those 81, 75 reach a
-complete execution and 74 pass both checks. In thirteen of the 81,
-the linker reports a missing sorting routine on the QCP path.
-Twelve of these pass both checks. A shared symbol
-identifies the missing operation. It does not establish that the
-two declarations specify the same relation.
+In the supplementary configuration, 81 of 82 link failures on
+matching code name a function on the QCP path. Of those, 78 pass
+both checks.
+These include all sixteen calls for which the linker reports
+a missing sorting routine on the QCP path. The declarations can still differ in meaning.
 
 For the 49 matching calls that reach execution in Fulminate, the
 original instrumentation and all subsequent stages take 28.5 seconds
 in total, including 16.4 seconds of execution. The corresponding
-20 jobs in \sys{} take 352.3 seconds in total, including both
+20 jobs in \sys{} take 254.2 seconds in total, including both
 symbolic continuations and the cost of proving logical conditions.
 
-The supplementary configuration also exposes a disagreement.
-On matching code the two tools give 110 common verdicts and agree
-on 106. In the other four tests, the repaired CN checks report a
-resource leak at exit and \sys{} passes. Both sets of specifications
-require the input arrays back with unchanged contents. Three
-further leak diagnostics arise on different C bodies. The original
-instrumented code fails to compile on all seven tests.
-
-In all seven, generated loop initializers register the address
-of a local variable in the ownership map. The generated code
-omits the corresponding removal at scope exit. In a separate
-experiment we attached a scope-exit action to each such declaration
-to remove exactly that variable. All seven then pass, and all
-seven contradictory postconditions still fail at the added assertion.
-This isolates a lifetime issue in the instrumented programs. We
-retain the original measurements in Table~\ref{tab:shared}.
+On matching code the supplementary configuration and \sys{}
+agree on 106 of 110 common verdicts. The four disagreements and
+three further tests with different C bodies report a leak in CN.
+The specifications require unchanged arrays at exit.
+In all seven, generated code registers a loop-local address in
+the ownership map but omits the removal at scope exit. Adding a
+scope-exit action for that variable makes all seven pass. All
+seven contradictory postconditions still fail. The table uses the
+original measurements.

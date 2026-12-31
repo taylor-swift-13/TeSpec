@@ -361,6 +361,12 @@ the resulting arguments, bindings, layout and imported definitions.
 This prevents a proof of one interpretation of a name from admitting
 execution under another.
 
+For an inductive entry relation over pairs, the prover can grow a
+finite cover from uncovered constructor conclusions. It adds only
+ground pairs and stops after twelve. A separate induction proves
+closure under every constructor and the prover checks the required
+property on each member. Finding no new pair alone proves nothing.
+
 The same capture can suggest several valuations. Two pointers can
 delimit a closed or a half-open segment. A function-valued parameter
 may be absent from C memory altogether. If its result type has a
@@ -487,6 +493,15 @@ pure constraints and the predicate interpretation. Local existential
 witnesses remain scoped to that entailment.
 
 \paragraph{Propose}
+A pure demand can relate a hidden value $y$ to one recovered by
+reads. If substituting a unique value $x$ of the same type for
+the last unknown makes one atom repeat another, we try $y=x$.
+For instance, $f(y)=n$ and $f(x)=n$ suggest this choice even when
+$f$ is many-to-one. We retain the entire substituted demand as a
+call VC, so a second atom distinguishing $x$ and $y$ can reject
+the proposal. We also try prefixes of nested values for calls that
+read only part of a region.
+
 We propagate equalities, read values from typed intervals, and use
 the resulting concrete extents to construct finite witnesses. A
 closed equation may determine a scalar return. A pointer result can
@@ -841,7 +856,7 @@ examples. The examples determine inputs. The expected answers play
 no role in proving the postconditions. Both corpora include complete
 C functions whose callees may have only declarations.
 
-All five configurations withhold archived logical values and types
+All six configurations withhold archived logical values and types
 and retain six supplied external bodies. The fixed comparison uses
 761 C drivers and four numeric callbacks. Repeating the latter with
 their original C drivers reaches all four calls but leaves each open.
@@ -854,8 +869,10 @@ observations, recovers bindings in the current call frame and shares
 declarations across groups of proofs. Scalar adds checked scalar
 proposals at the call site, reduction under local equalities, search
 for relational witnesses and projection of declarations onto proof
-roots. Full adds adaptive exclusions and graph queries, matching
-nested resources, and sharing the entry proof across arms.
+roots. Adaptive adds branch exclusions, graph queries, nested
+resource matching and shared entry proofs. Full adds least images,
+inductive entry proofs and call witnesses from typed subregions
+and repeated observations.
 Two by-value arguments acquire a private parameter copy after
 Base. All other captures agree. We fix the external subset before
 comparison by taking the 169 FormalEval inputs whose earlier
@@ -879,28 +896,14 @@ can still be open. We measure Auto before interactive fallback.
 
 \input{effect-results}
 
-\subsection{What the proof sees}
+\paragraph{What the proof sees}
+A membership helper permits any nonzero return on success.
+Its client keeps the first occurrence of each number. On the
+ninth call \sys{} recovers the initialized prefix from the symbolic
+state and proves $123\notin[5,3,2,9,0]$. On hits, ruling out zero
+suffices. No particular nonzero value would cover all outcomes.
 
-In one FormalEval test a client keeps the first occurrence of
-each number. The helper checks membership in a growing array. Its
-contract permits any nonzero return on success. A client calls it
-nine times, last with 123 and $[5,3,2,9,0]$. The tool obtains
-this prefix from the symbolic state, rules out membership, and
-emits the proposition $123\notin[5,3,2,9,0]$. On a hit it rules
-out nonmembership and leaves the nonzero result unconstrained.
-All nine exclusions have proofs. The contract of a second helper
-requires both a permutation and a sorted result. Checking just
-the output order would also accept a sorted array of zeros.
-
-Another client sorts integers by a score. Its helper relates $x$
-and $r$ by machine range constraints and $r=f(x)$, where $f$ counts
-the sign on the leading digit only. For $x=-12$ the proposal is 1.
-The modular check proves that the relation holds at 1 and that
-every related integer is 1. The resulting equality can determine
-which array element supplies the next score. All five applications
-receive separate proofs.
-
-A third client looks for a rotation of $b$ in $a$. At shift $s$
+A second client looks for a rotation of $b$ in $a$. At shift $s$
 the postcondition tests
 \[
    \exists i.\ 0\le i\land i+m\le n\land

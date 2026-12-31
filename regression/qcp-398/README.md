@@ -1,6 +1,6 @@
 # 398 条 QCP 规约的固定输入回归
 
-[398 条固定输入对照](observers.csv) · [含回调的 C 驱动实测](../../paper/evidence/observers-c-main.csv) · [实验分析](../../docs/observers.md) · [上一轮](streams.csv) · [上一轮独立复跑](streams-repeat.csv)
+[398 条固定输入对照](witnesses.csv) · [含回调的 C 驱动实测](../../paper/evidence/witnesses-c-main.csv) · [实验分析](../../docs/witnesses.md) · [上一轮](observers.csv) · [Scalar 独立复跑](streams-repeat.csv)
 
 [从 C main 启动双路检查](../../docs/main-study.md) · [398 条规约逐项对照](main-study.csv) · [此前的跨调用资源组合实验](composition/README.md)
 

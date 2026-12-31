@@ -70,3 +70,40 @@ reads and impose different conditions on a value recovered later.
 A fixed search order can run out of choices before selecting the
 right one. The theorem identifies when a witness is recoverable by
 reads, independently of how a search ranks those choices.
+
+\paragraph{A witness that no cell stores}
+Suppose a contract binds a relation $X$ on results and states.
+Its entry condition $\mathsf{safe}(P,m,X)$ asks for a state $s$
+satisfying $P$ such that every transition $m(s,a,t)$ satisfies
+$X(a,t)$. Taking $X$ to be true would admit the entry but could
+make the exit test vacuous. A fixed input can give a much stronger test.
+
+\begin{theorem}[Least observation at a fixed start]
+Suppose $P$ holds exactly at $s_0$. Put $I(a,t)=m(s_0,a,t)$.
+For any property $Q$ upward closed under inclusion of relations,
+\[
+ Q(I) \quad\Longleftrightarrow\quad
+ \forall X.\ \mathsf{safe}(P,m,X)\Rightarrow Q(X).
+\]
+For a continuation $k$, let $D_{k,X}(a,t)$ mean that every
+transition of $k$ from $(a,t)$ satisfies $X$. Then
+\[
+ Q(I) \quad\Longleftrightarrow\quad
+ \forall k,X.\ \mathsf{safe}(P,\mathsf{bind}(m,k),X)
+ \Rightarrow Q(D_{k,X}).
+\]
+\end{theorem}
+\begin{proof}
+Safety gives $I\subseteq X$ in the first case and
+$I\subseteq D_{k,X}$ in the second, by composing transitions.
+For the converses take $X=I$ and, in the second case, the
+continuation that returns its argument without changing the state.
+Both choices attain equality.
+\end{proof}
+
+For a fixed return $a$ and exit predicate $E$, take
+$Q(R)=\exists t.\ E(t)\land R(a,t)$. A single test then checks
+all admissible bindings of the continuation and postcondition
+for that observation. An empty image passes the entry yet fails
+this exit test. For other clients the image still supplies a
+candidate binding, with the usual pointwise guarantee.

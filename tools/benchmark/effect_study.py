@@ -31,8 +31,9 @@ PREVIOUS = {
     "modules": "relations",
     "streams": "modules",
     "observers": "streams",
+    "witnesses": "observers",
 }
-REVERSE_SERIES = ("footprints", "relations", "modules", "streams", "observers")
+REVERSE_SERIES = ("footprints", "relations", "modules", "streams", "observers", "witnesses")
 
 
 def digest(obj):

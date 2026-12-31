@@ -3,7 +3,9 @@
 Keep every driver arm, even if it did not run. Only compare work on arms
 whose entire native spec_test object (except its counters) and original
 goal digest agree. This measures the last executor invocation in the
-receipt, excluding candidate attempts, capture and downstream Auto work.
+receipt, excluding candidate attempts and capture. A separate census
+records downstream Auto time and return fan-out, including arms where
+the native outcomes changed. Equal conclusions do not imply equal VCs.
 """
 
 import argparse
@@ -44,8 +46,22 @@ def outcome(key, case):
     return dict(native=digest(native), goal=goal, **{k: str(stats[k]) for k in COUNTS})
 
 
+def fanout(case):
+    route = case.get("auto_route") or {}
+    elapsed = route.get("wall_seconds")
+    vcs = case.get("vc_results", [])
+    returns = [v for v in vcs if v["kind"] == "return"]
+    return {
+        "auto_ms": "" if elapsed is None else str(round(elapsed * 1000)),
+        "vcs": str(len(vcs)),
+        "returns": str(len(returns)),
+        "return_paths": str(len({digest(v.get("path")) for v in returns})),
+        "return_goals": str(len({digest(v.get("goal")) for v in returns})),
+    }
+
+
 def capture(folder):
-    return {key: outcome(key, case) for key, _, case in cases(folder)}
+    return {key: outcome(key, case) | fanout(case) for key, _, case in cases(folder)}
 
 
 def pairs(before, after):
@@ -63,13 +79,32 @@ def summarize(rows, calls):
         for arm in ("inline", "modular")
     }
     summary = {}
+    measured = None
     for row in rows:
         key = tuple(row[k] for k in ("suite", "task", "input", "arm"))
         check(key in expected, key)
         expected.remove(key)
+        if measured is None:
+            measured = "after_auto_ms" in row
         available = []
         for side in SIDES:
             prefix = side + "_"
+            check(measured == (prefix + "auto_ms" in row), key)
+            if measured:
+                totals = summary.setdefault("downstream", Counter())
+                n, r, paths, goals = (int(row[prefix + k]) for k in (
+                    "vcs", "returns", "return_paths", "return_goals"))
+                check(0 <= paths <= r <= n and 0 <= goals <= r
+                      and bool(paths) == bool(goals) == bool(r), key)
+                totals[prefix + "vcs"] += n
+                totals[prefix + "returns"] += r
+                totals[prefix + "return_goals"] += goals
+                if row[prefix + "auto_ms"] != "":
+                    elapsed = int(row[prefix + "auto_ms"])
+                    check(elapsed >= 0, key)
+                    totals[prefix + "timed_arms"] += 1
+                    totals[prefix + "auto_ms"] += elapsed
+                    totals[prefix + "max_ms"] = max(totals[prefix + "max_ms"], elapsed)
             status = row[prefix + "native"]
             if status:
                 available.append(side)

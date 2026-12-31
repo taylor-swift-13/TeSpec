@@ -42,3 +42,23 @@ class BranchQueriesTests(unittest.TestCase):
         for bad in (rows[1:], rows + rows, [dict(rows[0], after_smt_fallback=5), rows[1]]):
             with self.assertRaises(ValueError):
                 summarize(bad, self.calls)
+
+    def test_same_conclusion_on_distinct_paths_keeps_both_obligations(self):
+        from tools.benchmark.branch_queries import fanout
+
+        case = {
+            "vc_results": [{"kind": "return", "goal": "x", "path": p} for p in ("a", "b")],
+            "auto_route": {"wall_seconds": 0.75},
+        }
+        observed = fanout(case)
+        self.assertEqual(observed["return_paths"], "2")
+        self.assertEqual(observed["return_goals"], "1")
+        new = {self.a: _receipt(3) | observed, self.b: _receipt(7) | fanout({})}
+        rows = list(pairs(new, new))
+        timing = summarize(rows, self.calls)["downstream"]
+        self.assertEqual(timing["after_timed_arms"], 1)
+        self.assertEqual(timing["after_auto_ms"], 750)
+        self.assertEqual(timing["after_returns"], 2)
+        for field in ("after_return_goals", "after_return_paths"):
+            with self.assertRaises(ValueError):
+                summarize([dict(rows[0], **{field: "3"}), rows[1]], self.calls)

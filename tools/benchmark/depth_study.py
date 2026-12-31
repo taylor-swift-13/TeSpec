@@ -7,6 +7,7 @@ Run both arms again from each original C main, with all other limits fixed.
 import argparse
 import csv
 import json
+import math
 import sys
 import time
 from collections import Counter
@@ -45,6 +46,50 @@ def retry_cohort(folder, binary):
         for (suite, task, uid), (facts, values) in inputs.items()
         if facts["entry"] == "C" and limited(values)
     }
+
+
+def fits(arms, factor, timeout):
+    """Estimate the cost of a deeper path using only the first run.
+
+    Only an unfolding stop can motivate this retry. A timeout or proof
+    failure in the other arm needs a different intervention. This estimate
+    affects scheduling only. Every selected input gets a fresh paired run.
+    """
+    check(factor > 1 and timeout > 0 and set(arms) == set(MODES[:2]), "retry policy")
+    limited_arm = False
+    for arm in arms.values():
+        elapsed = arm["duration_seconds"]
+        check(type(elapsed) in (int, float) and math.isfinite(elapsed) and elapsed >= 0,
+              "invalid measured duration")
+        if arm["status"] == "PASS":
+            continue
+        if arm["status"] != "UNKNOWN" or arm["reason"] != "loop_unroll_limit":
+            return False
+        limited_arm = True
+        if elapsed * factor > timeout:
+            return False
+    return limited_arm
+
+
+def schedule(folder, selected, factor):
+    from tools.benchmark.vc_transitions import cases
+
+    samples = {}
+    for (suite, task, uid, arm), _, case in cases(folder):
+        key = suite + "/" + task, uid
+        if key in selected:
+            sample = samples.setdefault(key, {})
+            check(arm not in sample, (key, arm))
+            sample[arm] = {k: case[k] for k in ("status", "reason", "duration_seconds")}
+    plan = []
+    for key, point in sorted(selected.items()):
+        timeout = int(point["limits"].split("/")[-1])
+        plan.append({
+            "task": key[0], "input": key[1], "entry_sha256": point["entry_sha256"],
+            "timeout_seconds": timeout, "arms": samples[key],
+            "selected": fits(samples[key], factor, timeout),
+        })
+    return plan
 
 
 def describe(out, rows, factor, binary):
@@ -101,6 +146,13 @@ def describe(out, rows, factor, binary):
 def run(args):
     selected = retry_cohort(args.retry_from, args.binary) if args.retry_from else cohort()
     check(args.factor > 1, "retry factor must increase the bound")
+    if args.fit_timeout:
+        plan = schedule(args.retry_from, selected, args.factor)
+        # Freeze the decision before observing any result at greater depth.
+        (args.out / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+        for row in plan:
+            if not row["selected"]:
+                selected.pop((row["task"], row["input"]))
     groups = tasks(
         args.qcp,
         args.fe,
@@ -162,9 +214,15 @@ if __name__ == "__main__":
         parser.add_argument("--" + field, type=Path, required=True)
     parser.add_argument("--factor", type=int, default=32)
     parser.add_argument("--retry-from", type=Path, help="select all current unfolding failures from a main study")
+    parser.add_argument("--fit-timeout", action="store_true",
+                        help="retry if extrapolated arm times fit the original per-arm timeout")
     args = parser.parse_args()
+    if args.fit_timeout and not args.retry_from:
+        parser.error("--fit-timeout requires --retry-from")
     args.out = args.out.resolve()
     args.out.mkdir(parents=True)
     rows = run(args)
     data = describe(args.out, rows, args.factor, sha(args.binary))
+    if args.fit_timeout:
+        data["plan"] = read(args.out / "plan.json")
     (args.out / "depth.json").write_text(json.dumps(data, indent=2) + "\n")
