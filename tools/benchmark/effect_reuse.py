@@ -375,9 +375,15 @@ def main():
         help="Select jobs in SHA-256 order among those with prior kernel decisions",
     )
     parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument(
+        "--workload", action="store_true",
+        help="Record a counterbalanced sample, flagging any change of proof attempts",
+    )
     parser.add_argument("--proof-ms", type=int, default=DEFAULT_ROCQ_TIMEOUT_MS,
                         help="same Rocq budget in both dependency configurations")
     args = parser.parse_args()
+    if args.workload and (args.sample_per_suite is None or args.repeats != 2):
+        parser.error("--workload requires --sample-per-suite and two repetitions")
     if not 1 <= args.proof_ms <= 60000:
         parser.error("Rocq limit must be between 1 and 60000 milliseconds")
     populations = None
@@ -448,7 +454,10 @@ def main():
                 sample = pool.apply(arm, (enabled, groups, folder / str(len(samples)), args.proof_ms))
                 samples.append(sample)
                 print(sample[0], flush=True)
-    study.save(out, dict(metadata, **compare(samples)))
+    if args.workload:
+        study.save(out, workload_record([folder], args.sample_per_suite, args.proof_ms))
+    else:
+        study.save(out, dict(metadata, **compare(samples)))
 
 
 if __name__ == "__main__":
