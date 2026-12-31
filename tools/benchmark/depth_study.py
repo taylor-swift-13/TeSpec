@@ -64,11 +64,18 @@ def describe(out, rows, factor, binary):
                 check(provenance["binary_sha256"] == binary, path)
                 qcp = read(job)["qcp"]
                 cases = {c["id"]: c for c in result["results"]}
-                reports[task][mode] = qcp, cases
+                reports[task][mode] = qcp, cases, sha(path)
         row["entry_errors"] = {}
-        for mode, (qcp, cases) in reports[task].items():
+        row["checks"] = {}
+        for mode, (qcp, cases, report_sha) in reports[task].items():
             case = cases[uid]
             check(row[mode] == case["status"], (task, uid, mode))
+            vcs = case.get("vc_results", [])
+            row["checks"][mode] = {
+                "report_sha256": report_sha,
+                "vcs": Counter(v["kind"] + "/" + v["status"] for v in vcs),
+                "return_value": (case.get("instance") or {}).get("return_value"),
+            }
             check(row["trial_limit"] == qcp["loop_unroll_limit"], task)
             for key in ("call_depth_limit", "timeout_seconds"):
                 check(row.setdefault(key, qcp[key]) == qcp[key], task)
