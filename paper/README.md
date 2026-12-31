@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/footprints.md) · [comparison with Fulminate](../docs/footprints.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/relations.md) · [comparison with Fulminate](../docs/relations.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -11,6 +11,7 @@ each named lemma, theorem and example. Run `python3 paper/scripts/audit-effects.
 for the first comparison and `python3 paper/scripts/audit-observations.py` for
 the previous measurements. Run `python3 paper/scripts/audit-observations.py --series instantiation`
 for the preceding version and `python3 paper/scripts/audit-observations.py --series footprints`
+for fixed-frame replay. Run `python3 paper/scripts/audit-observations.py --series relations`
 for the current endpoint. This also checks the driver captures, transitions on
 unchanged VC inputs, definition and proof reuse experiments and CN joins. `--pdf-only` typesets the manuscript.
 
@@ -26,18 +27,28 @@ unchanged VC inputs, definition and proof reuse experiments and CN joins. `--pdf
 | Necessary and sufficient samples for continuation VCs | [ObservationBasis.v](theory/ObservationBasis.v), `indistinguishable`, `finite_basis`, `one_test` and `formula_basis` |
 | Coverage of existential assignments under residual guards | [LocalWitnesses.v](theory/LocalWitnesses.v), `pruned_sound`, `local_decision_exact`, `guard_basis_exact` and `projection_basis_exact` |
 | Fixed-frame matching, entry replay and checked computations | [FootprintReplay.v](theory/FootprintReplay.v), `shared_complement`, `borrow_exact`, `replay_exact`, `checked_context` and `arrangements_exact` |
+| Substituting a projected observation in every continuation | [BranchProjection.v](theory/BranchProjection.v), `substitution_exact`, `exact_cover_decision` and `guarded_projection` |
+| Repeated exclusions and residual proof obligations | `shared_contradictions`, `coverage_exact`, `minimum_schedule` and `projected_trace` |
 
 The theories formalize resolved observations with a fixed layout and logical
 interpretation. The experiment uses QCP to generate the original goals.
-The [proof sample](evidence/footprints-sample.json) checks the same goal and proof
-digests under both dependency settings. The [paired measurements](evidence/footprints.json)
+The [proof sample](evidence/relations-sample.json) checks the same goal and proof
+digests under both dependency settings. The [paired measurements](evidence/relations.json)
 are computed from the two sets of C driver runs.
-The [VC ledger](evidence/footprints-vcs.csv) distinguishes unchanged,
-changed and absent obligations. The [loader experiment](evidence/footprints-definitions.json)
-compares resolved definitions, visibility, layout and refusal reasons. The [open checks](evidence/footprints-automation.json)
+The [VC ledger](evidence/relations-vcs.csv) distinguishes unchanged,
+changed and absent obligations. The [loader experiment](evidence/relations-definitions.json)
+compares resolved definitions, visibility, layout and refusal reasons. The [open checks](evidence/relations-automation.json)
 distinguish entry refusals from timeouts after an entry proof.
-[Changed proposals](evidence/footprints-words.json), [entry replay](evidence/footprints-owned.json)
-and the [unfolding experiment](evidence/footprints-depth.json) have separate ledgers.
+[Changed proposals](evidence/relations-words.json), [entry replay](evidence/relations-owned.json)
+and the [unfolding experiment](evidence/relations-depth.json) have separate ledgers.
+The [projection ablation](evidence/relations-projection.json) pairs the same
+open goals with and without the shared exclusions. The [smaller batches](evidence/relations-split.json)
+retain their original order and raise the aggregate budget. The [load control](evidence/relations-load.json)
+compiles each original goal file without a proof suffix. The [entry changes](evidence/relations-entries.json)
+record the original proof digests and the checked outcomes of newly completed calls.
+The [branch counts](evidence/relations-queries.csv)
+pair the last native calls by their results and original goals. The
+[reverse VC ledger](evidence/relations-reverse.csv) accounts for newly open queries.
 
 ## TeSpec ICSE manuscript
 

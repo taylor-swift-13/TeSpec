@@ -77,15 +77,15 @@ Inputs & QCP configuration & Pass & Fail & Fault & Error & Open \\
 \midrule
 All 1,505 & Cells & 1,052 & 390 & 29 & 0 & 34 \\
  & Bind & 1,076 & 390 & 29 & 0 & 10 \\
- & Full & 1,086 & 390 & 29 & 0 & 0 \\
+ & Replay and Full & 1,086 & 390 & 29 & 0 & 0 \\
 Matching C, 1,033 & Cells & 607 & 390 & 29 & 0 & 7 \\
  & Bind & 614 & 390 & 29 & 0 & 0 \\
- & Full & 614 & 390 & 29 & 0 & 0 \\
+ & Replay and Full & 614 & 390 & 29 & 0 & 0 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The ten open tests in Bind all pass one arm. Full resolves the
+The ten open tests in Bind all pass one arm. Replay resolves the
 other arm on each input (Table~\ref{tab:all-pairs}). Three path
 tests require two predicate views of the same borrowed region.
 The call returns the same two, four or six cells under a different
@@ -103,8 +103,9 @@ Eight path tests still stop at a symbolic result. The modular check
 refutes the contract on all eight. This accounts for the difference
 between an open path and an open joint test. Of the 44 groups with
 eligible pairs, the number with a contract verdict on every input
-rises from 33 in Cells to 35 in Bind and 37 in Full. With two workers,
-the corresponding elapsed times are 1,192, 1,266 and 1,217 seconds.
+rises from 33 in Cells to 35 in Bind and 37 in Replay. Full retains
+every decision of Replay in both arms. With two workers the four runs
+take 1,192, 1,266, 1,217 and 1,346 seconds respectively.
 
 \paragraph{What changes with a proposition-valued contract?}
 An executable check can obtain a pointer or a permutation by running

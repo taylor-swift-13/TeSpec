@@ -14,19 +14,21 @@ Paired & Fulminate & 80 & 187 & 6 & --- & 273 \\
  & \sys{}, Base & 100 & --- & --- & 173 & 273 \\
  & \sys{}, Cells & 204 & --- & --- & 69 & 273 \\
  & \sys{}, Bind & 213 & --- & --- & 60 & 273 \\
- & \sys{}, Full & 213 & --- & --- & 60 & 273 \\
+ & \sys{}, Replay & 213 & --- & --- & 60 & 273 \\
+ & \sys{}, Full & 238 & --- & --- & 35 & 273 \\
 \midrule
 Matching C & Fulminate & 47 & 160 & 2 & --- & 209 \\
  & Fulminate, supplementary & 111 & 88 & 10 & --- & 209 \\
  & \sys{}, Base & 59 & --- & --- & 150 & 209 \\
  & \sys{}, Cells & 150 & --- & --- & 59 & 209 \\
  & \sys{}, Bind & 159 & --- & --- & 50 & 209 \\
- & \sys{}, Full & 159 & --- & --- & 50 & 209 \\
+ & \sys{}, Replay & 159 & --- & --- & 50 & 209 \\
+ & \sys{}, Full & 182 & --- & --- & 27 & 209 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On matching code, \sys{} decides 159 of 209 calls
+On matching code, \sys{} decides 182 of 209 calls
 (Table~\ref{tab:shared}). Of the 47 that Fulminate decides, the
 tools agree on 46 and \sys{} leaves one open. The checks differ
 most when the C program cannot link. We extracted the unresolved
@@ -34,20 +36,23 @@ symbols from each linker diagnostic and compared them with calls
 actually given a relational outcome on that input. All 25 original
 link failures with matching C name at least one such call.
 All 25 have complete inline executions and pass both checks.
-In the supplementary configuration, 73 of 82 link failures with
-matching code have such an intersection. Of those 73, 67 reach a
-complete execution and 50 pass both checks. A shared symbol
+In the supplementary configuration, 81 of 82 link failures with
+matching code have such an intersection. Of those 81, 75 reach a
+complete execution and 66 pass both checks. A shared symbol
 identifies the missing operation. It does not establish that the
 two declarations specify the same relation.
 
-On matching code, Fulminate takes 57 seconds across all stages,
-with 160 inputs contributing only build costs. The two QCP
-checks take 1,921 seconds summed across jobs, including symbolic
-continuations and proofs of logical conditions.
+For the 49 matching calls that reach execution in Fulminate, the
+original instrumentation and all subsequent stages take 28.5 seconds
+in total, including 16.4 seconds of execution. These calls comprise
+20 complete jobs in \sys{}. The two QCP checks take 287.1 seconds
+summed across those jobs. They include symbolic continuations and
+the cost of proving logical conditions. The coverage gain on this
+corpus comes at a substantial cost on the shared workload.
 
 The supplementary configuration also exposes a disagreement.
-On matching code the two tools give 98 common verdicts and agree
-on 94. In the other four tests, the repaired CN checks report a
+On matching code the two tools give 105 common verdicts and agree
+on 101. In the other four tests, the repaired CN checks report a
 resource leak at exit and \sys{} passes. Both sets of specifications
 require the input arrays back with unchanged contents. Three
 further leak diagnostics arise on different C bodies. The original

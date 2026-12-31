@@ -9,13 +9,12 @@ locally, 43 borrow an unchanged resource, three require a separate
 entry proof, 45 have a pure postcondition guard and 22 require
 guards for both the input resource and the chosen result.
 
-Bind had three missing results and four candidate executions with
-unproved call guards. Full resolves all seven. Each new execution
-passes the path test. None passes the modular check. Of the 34
-open tests in this subset, 16 pass only the path check, four pass
-only the modular check, and 14 pass neither. Of the 30 open
-modular tests, 16 time out after a successful entry proof.
-The other 14 generate 459 open queries, 402 on three inputs.
+Replay had already resolved the last seven missing or conditional
+exits in this subset. Full increases joint successes from 135 to
+146 at the same 169 exits. Thirteen inputs pass only the path check,
+one passes only the modular check and nine pass neither. Of the 22
+open modular tests, 16 time out after a successful entry proof.
+The other six generate 421 open queries, 402 on three inputs.
 
 \paragraph{Can an incorrect proposal authorize a result?}
 Six tests use 19 list proposals over 11 rounds. All 34 postcondition
@@ -24,51 +23,92 @@ the lists. For each test we perturb one integer in the last round
 containing a nonempty list. Each replay tries the changed value,
 leaves a guard open and withholds the client verdict.
 
-\paragraph{Which tests would benefit from a stronger proof procedure?}
-Across both corpora, Bind and Full give the same 559 joint
-verdicts and leave the same 206 tests open. The 643 exits common
-to the two configurations agree in their returned values and final
-memory. Full adds ten exits in Tasks, including the seven above.
-The number of tasks decided on every example rises from 46 in Base
-to 86 in Cells and 97 in both Bind and Full.
+\paragraph{Where do the additional verdicts come from?}
+Across both corpora Full gives 602 joint verdicts on 765 inputs,
+up from 559 in Replay. It preserves all seven failures, resolves
+44 previously open tests and loses one success to a proof timeout.
+The number of tasks decided on every example rises from 46 in Base to
+86 in Cells, 97 in Bind and Replay, and 109 in Full.
 
-Of the 206 open tests, 69 already pass one arm. On 50 of those,
-the other arm stops at residual proof obligations. Fifteen have
-a single open query. Eight more tests report a missing modular
-entry. In all eight we find a kernel proof of the entry followed by
-a timeout during execution on that entry. The other eleven involve
-binding, permissions, the caller's frame or the type of a result.
+The 653 executions common to Replay and Full agree on both the return
+and the final memory. Full adds 25 executions. In 17 the original
+entry goal and the inferred values stay the same. Checking which
+declaration the compiled goal refers to allows us to resolve a name
+in the presence of inferred logical values. Three further executions
+use a closed function as a witness. The remaining five use an
+alternative endpoint, a scalar from the capture, or a named global
+field. Of these 25 new executions, 24 pass both checks. The other
+20 new joint successes come from executions already available in Replay.
+
+Of 163 open tests, 58 pass one arm. On 35 of these, the other arm
+reports residual proof obligations. Twelve more time out after
+establishing the entry. The remaining eleven involve bindings,
+permissions, the caller's frame or the type of a result.
 
 \paragraph{Would more unfolding suffice?}
 We rerun the twelve inputs that exhaust the unfolding bound
 in Bind. Raising it from 64 to 2,048 gives four joint successes.
 On the other eight, both arms exceed the 30-second limit after
-the entry proof. The six jobs take 300 seconds in sequence,
+the entry proof. The six jobs take 313 seconds in sequence,
 separate from Table~\ref{tab:results}.
 
 \paragraph{Do the same proof obligations become easier?}
 A changed execution can eliminate an obligation without proving it.
-We track all 910 open Auto queries from Bind by input, arm and
-VC index. We require identity of the original goal file, named
-roots, dependencies, layout, binding and query. Of 893 identical
-queries, 19 now have kernel proofs across five inputs. Eleven
-justify calls and eight establish entailments. Sixteen of the
-19 had timed out in Bind. We give no credit for 17 changed queries.
+We track all 1,154 open Auto queries from Replay by input, arm
+and VC index. We require identity of the original goal file, named
+roots, dependencies, layout, binding and query. Of 1,137 identical
+queries, 195 now have kernel proofs across 35 inputs. These comprise
+157 entailments and 38 return obligations. Of the 195, 145 previously
+timed out. We give no credit for the 17 changed queries. In the
+reverse direction, two previously proved queries time out. One
+reopens the test. In a serial repeat at the same limits, the checker
+recovers that proof and both arms pass. The second query stays
+open and belongs to a test that already had other open obligations.
+Table~\ref{tab:results} retains the first run.
 
-In the reverse direction, six queries proved in Bind time out
-in Full. A serial repeat of the two affected examples recovers all
-six proofs, with both joint tests still open. A further 257 open
-queries in Full come from one modular execution that timed out
-in Bind. A separate run of Bind on this task produces all 257
-queries with identical contexts, also open. Counting individual
-open queries would penalize a checker for finishing this execution.
+\paragraph{Can one exclusion discharge several paths?}
+We take every open batch of return or partial entailment queries
+from Replay for which Full proposes a shared exclusion. We run the
+proof attempt once in each order with the same goals and a fresh
+dependency cache, changing only the generation of shared exclusions.
+Six batches from four inputs meet the criterion. The generator
+proposes 74 exclusions with potential uses in 220 of the 224 roots.
+Without sharing, all six batches time out. With sharing, two batches
+of sixteen roots each succeed in both repetitions. The remaining
+four, containing 32 or 64 roots each, still reach the 20-second
+deadline. Across the six batches the mean total elapsed time falls
+from 120.2 to 108.2 seconds. These times include the cutoffs.
+
+The 192 remaining roots come from two calls of one client. We
+repeat the experiment with sharing enabled, preserving the order
+of the 224 queries and giving each consecutive group of eight a
+fresh 20 seconds. The allowance thus grows from 120 to 560 seconds.
+In 528.5 seconds the checker discharges 48 roots. The 16 additional
+proofs belong to a batch that still has 16 open roots. Both schedules
+finish the same two original batches.
+Each group still pays the cost of compiling the entire goal file.
+We compile the four original files without a proof script three times
+each, starting with empty dependency caches. The files for the two
+unresolved inputs contain 536 and 1,078 VCs and take 12.7 and 23.6
+seconds at the median. The other two take 5.7 and 6.5 seconds.
+On the largest input the checker can exhaust the entire proof budget
+before it encounters a tactic.
+
+\paragraph{How much work does the branch checker avoid?}
+For each arm we compare the last native report, excluding only
+the branch counters, and the digest of the original goal file
+when present. Both agree on 1,437 of 1,522 runs from C drivers.
+On those arms the number of pure branch queries falls from
+113,021 to 78,855. Calls to the SMT fallback fall from 35,090
+to 22,922. The checker issues fewer queries on 965 arms and the
+same number on the other 472.
 
 \paragraph{End-to-end cost}
 Wall times across both corpora, including capture, are 2,033,
-2,139, 2,066 and 2,054 seconds for Base, Cells, Bind and Full.
-The runs share a host with other experiments. From Bind to Full,
-summed checking time across jobs falls from 2,366 to 2,361
-seconds on the verifier examples and from 3,710 to 3,684 seconds
-on FormalEval. Dividing FormalEval checking time by joint verdicts,
-charging open inputs to the same budget, gives 24.4, 16.0, 14.2
-and 14.1 seconds respectively.
+2,139, 2,066, 2,054 and 2,212 seconds for Base through Full.
+The runs share a host with other experiments. From Replay to Full,
+summed checking time across jobs rises from 2,361 to 2,530 seconds
+on Examples and from 3,684 to 3,994 seconds on Tasks. Dividing
+the cost on Tasks by joint verdicts, charging open inputs to the
+same budget, gives 24.4, 16.0, 14.2, 14.1 and 13.7 seconds
+respectively.

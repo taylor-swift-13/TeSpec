@@ -12,11 +12,11 @@
 [![Automation](https://img.shields.io/badge/Automation-QCP%20%2B%20SMT-0E7490)](#结果解释)
 [![Core](https://img.shields.io/badge/Core-model--free-334155)](#结果解释)
 
-[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/footprints.md) · [`测试一道新题`](#测试一道新题) ·
+[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/relations.md) · [`测试一道新题`](#测试一道新题) ·
 [`命令行接口`](#命令行接口) ·
 [`Binds`](#binds-输入) ·
 [`完整参考`](docs/usage-reference.md) ·
-[`与 Fulminate 对照`](docs/footprints.md#与-fulminate-对照)
+[`与 Fulminate 对照`](docs/relations.md#与-fulminate-对照)
 
 </div>
 
@@ -60,7 +60,7 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 | inline | 展开函数体，核对调用前后条件 | 忽略 | 在实际访问点检查，包括被调函数内部 |
 | modular | 检查调用前提，按规约允许的结果继续推演 | 检查 | 检查初始化、保持和出口 |
 
-`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/footprints.md)。
+`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/relations.md)。
 
 外部函数只有声明时，可直接从规约尝试构造调用结果。这个[例子](examples/call-effects/client.c)中，`main` 传入数组中间的单元，外部函数只要求写权限。Auto 核验全称后置条件，恢复返回值 0 和终态 `[7, 0, 5]`。两边的单元仍归调用者。详见[外部调用的证据](docs/auto.md#只有声明的外部调用)。
 
