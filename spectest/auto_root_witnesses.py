@@ -65,7 +65,7 @@ def _value(expr, env):
         return a + b
 
 
-def _solutions(equations, names, env, fuel):
+def _solutions(equations, names, env, fuel, observations):
     """Orient a grounded equality, then invert its constructor or enumerate its cuts."""
     fuel[0] -= 1
     if fuel[0] < 0:
@@ -82,25 +82,32 @@ def _solutions(equations, names, env, fuel):
         rest = equations[:i] + equations[i + 1 :]
         if isinstance(pattern, str):
             if isinstance(value, list) == (names[pattern] == "list Z"):
-                yield from _solutions(rest, names, {**env, pattern: value}, fuel)
+                yield from _solutions(rest, names, {**env, pattern: value}, fuel, observations)
             return
         op, *args = pattern
         if op in {"Zlength", "Znth"}:
             continue  # A projection alone cannot recover the full sequence.
         if op == "rev":
-            yield from _solutions([(args[0], value[::-1])] + rest, names, env, fuel)
+            yield from _solutions([(args[0], value[::-1])] + rest, names, env, fuel, observations)
         elif op == "cons":
             if value:
                 yield from _solutions(
-                    list(zip(args, (value[0], value[1:]))) + rest, names, env, fuel
+                    list(zip(args, (value[0], value[1:]))) + rest, names, env, fuel, observations
                 )
         else:
             for cut in range(len(value) + 1):
                 pieces = [(args[0], value[:cut]), (args[1], value[cut:])]
-                yield from _solutions(pieces + rest, names, env, fuel)
+                yield from _solutions(pieces + rest, names, env, fuel, observations)
         return
     if names.keys() <= env.keys():
         yield tuple(env[k] for k in names)
+    elif len(missing := names.keys() - env.keys()) == 1:
+        # A scalar may occur only under a logical predicate. Try observed
+        # payloads, keeping the same cut and rechecking any open equations.
+        name, = missing
+        if names[name] == "Z" and 0 < len(observations) <= 8:
+            for value in observations:
+                yield from _solutions(equations, names, {**env, name: value}, fuel, ())
 
 
 def _resources(text, aliases=None):
@@ -188,7 +195,9 @@ def _propose(lhs, rhs, aliases):
                     score += 1
         return -score
 
-    yield from sorted(islice(_solutions(equations, names, {}, [512]), 32), key=priority)
+    observations = tuple(dict.fromkeys(v for v in cells.values() if v is not None))
+    trials = _solutions(equations, names, {}, [512], observations)
+    yield from sorted(islice(trials, 32), key=priority)
 
 
 def root_bodies(raw, roots):

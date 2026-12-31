@@ -557,6 +557,82 @@ Ltac exit_quantified :=
   | _ => hnf
   end; exit_reflect_bounded.
 
+(* Invert a closed sequence equation through transparent definitions.
+   Narrow the first argument blocking reduction by one constructor, then
+   unify each emitted head with the actual observation. Reject incompatible
+   guard prefixes early. Neither pruning nor exhaustion proves anything. *)
+Ltac exit_clash p :=
+  let rec check r :=
+    let v := eval hnf in r in
+    lazymatch v with
+    | ?p /\ ?q => first [check p | check q]
+    | List.Forall ?f ?xs =>
+      let l := eval hnf in xs in
+      lazymatch l with
+      | ?x :: ?more => first [check (f x) | check (List.Forall f more)]
+      end
+    | ?x = ?y => first [is_ground x; is_ground y; tryif unify x y then fail else idtac
+                       | let a := eval hnf in x in let b := eval hnf in y in
+                         lazymatch constr:((a,b)) with (O,S _) => idtac | (S _,O) => idtac end]
+    | ?x = ?y -> False => is_ground x; is_ground y; unify x y
+    end in check p.
+Ltac exit_narrow target term guards fuel finish :=
+  lazymatch fuel with S ?k =>
+  let t := eval hnf in term in
+  first [is_evar t; unify t target; finish
+        | lazymatch t with
+          | ?x :: ?xs => lazymatch target with
+            | ?y :: ?ys =>
+              unify x y; tryif exit_clash guards then fail else
+              exit_narrow ys xs guards k finish end
+          | nil => unify t target; finish
+          | _ =>
+            let rec blocked u :=
+              tryif is_evar u then
+                let ty := type of u in lazymatch ty with
+                | list ?A =>
+                  let recurse _ :=
+                    tryif exit_clash guards then fail else exit_narrow target term guards k finish in
+                  first [unify u (@nil A); recurse true
+                        | let v := open_constr:(@cons A _ _) in unify u v; recurse true]
+                end
+              else lazymatch u with
+              | match ?x with _ => _ end => blocked x
+              | ?f ?arg =>
+                let v := eval hnf in arg in
+                tryif has_evar f then blocked f else blocked v
+              end in blocked t
+          end]
+  end.
+
+Ltac exit_sequence :=
+  let finish dummy :=
+    (* A non-injective operator can leave an ignored suffix. Empty is
+       just a proposal, checked with all equalities and guards. *)
+    repeat match goal with
+    | |- context [@eq _ ?l ?r] => exit_equation l r
+    | |- context [?f ?x] =>
+      is_evar x; let t := type of x in lazymatch t with list ?A => unify x (@nil A) end
+    end;
+    match goal with |- ?p => is_ground p end;
+    repeat lazymatch goal with |- _ /\ _ => split end;
+    first [reflexivity | solve [vm_compute; repeat constructor; try discriminate]] in
+  hnf; lazymatch goal with
+  | |- exists _ : list _, _ => eexists; exit_sequence
+  | |- _ \/ _ => first [solve [left; exit_sequence] | right; exit_sequence]
+  | |- _ /\ _ =>
+    first [match goal with |- ?guards =>
+           match guards with
+           | context [@eq (list ?A) ?s ?t] =>
+             let orient x y := is_ground x; has_evar y;
+               let src := eval vm_compute in x in
+               exit_narrow src y guards 64%nat ltac:(finish true) in
+             first [orient s t | orient t s]
+           end end
+          | split; exit_sequence]
+  | _ => reflexivity
+  end.
+
 (* For a guarded natural, the general arithmetic search can enumerate the
    same range repeatedly. Try it briefly before using the explicit cover.
    Retain the original unrestricted tactic if the cover cannot be used. *)
@@ -566,6 +642,7 @@ Ltac exit_fact P :=
          let q := eval hnf in P in
          lazymatch q with
          | forall ys, Coq.Sorting.Permutation.Permutation _ _ -> _ => change q; exit_closed
+         | exists _ : list _, _ => solve [timeout 1 (unshelve exit_sequence)]
          | exists i : Z, _ => change q; exit_closed
          | (exists i : Z, _) \/ _ =>
             change q; first [solve [exit_closed] | solve [left; exit_finite 48%nat]]

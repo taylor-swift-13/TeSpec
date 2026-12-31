@@ -831,6 +831,34 @@ def check_observation(verdict, output, generated):
             if c["result"] is not None:
                 scalar(c["result"])
         pending = _effect_guards(calls, native["vc_results"])
+    projected = "result_projections" in record
+    cutoff = projected and (
+        native.get("completed") is not True
+        or verdict["execution_completed"] is not True
+        or verdict["scope"] != "execution"
+        or not any(vc["kind"] == "return" for vc in verdict["vc_results"])
+    )
+    if projected and not cutoff:
+        # Proposals describe a single deterministic observation on each
+        # symbolic successor. They never count as concrete call models.
+        projections = record["result_projections"]
+        if not verdict.get("call_vc") or not isinstance(projections, list) or not projections:
+            raise JobError("invalid result projections")
+        records = native["vc_results"]
+        used = {c[k] for c in record.get("external_calls", [])
+                for k in ("guard_vc", "post_guard_vc") if k in c}
+        for projection in projections:
+            i = projection.get("guard_vc") if isinstance(projection, dict) else None
+            if (type(i) is not int or i in used or not 0 <= i < len(records)
+                    or records[i].get("kind") != "partial_solve"
+                    or records[i]["status"] != "UNKNOWN"
+                    or not records[i].get("proof_roots")
+                    or not isinstance(projection.get("term"), str)
+                    or not re.fullmatch(r"[BZ]:[a-zA-Z_]\w*\([0-9,\[\]-]{1,4096}\)", projection["term"])):
+                raise JobError("unbound result projection")
+            integer(projection.get("value"))
+            pending.append(i)
+            used.add(i)
     admitted = (
         verdict["precondition_result"] == "SAT"
         and record["entry_branch"] > 0
@@ -859,16 +887,24 @@ def check_observation(verdict, output, generated):
         "complete": complete and not pending,
         "return_value": value,
     }
+    if cutoff:
+        # Aborted paths may have provisional diagnostics without printer
+        # roots. They cannot be admitted for either proof or refutation.
+        verdict["instance"]["complete"] = False
+        verdict.update(status="UNKNOWN", overall="UNKNOWN", satisfied=None,
+                       test_result="UNKNOWN",
+                       reason=native.get("limit_reason") or "incomplete_symbolic_execution")
+        return
     if pending:
         # A provisional exit can guide proof search. A downstream failure
         # is not a counterexample until this execution is feasible.
-        if complete and all(
+        if (complete or modular) and all(
             verdict["vc_results"][i]["status"] == "UNKNOWN"
             and verdict["vc_results"][i].get("proof_roots")
             for i in pending
         ):
             verdict["instance"]["pending_effect_vcs"] = pending
-        if verdict["status"] in ("FAIL", "CRASH", "PASS"):
+        if verdict["status"] in ("FAIL", "CRASH", "PASS") or verdict.get("test_result") == "FAIL":
             verdict.update(status="UNKNOWN", overall="UNKNOWN", satisfied=None,
                            test_result="UNKNOWN", reason="unverified_external_call")
     if (

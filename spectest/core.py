@@ -2208,6 +2208,11 @@ def _supports_entry_cells(binary: Path, binary_sha256: str) -> bool:
 
 
 @lru_cache(maxsize=8)
+def _supports_result_projections(binary: Path, binary_sha256: str) -> bool:
+    return b"result_projections" in binary.read_bytes()
+
+
+@lru_cache(maxsize=8)
 def _runtime_source_digest(root: Path) -> str:
     """Pin the source runtime at the start of this controller process."""
     digest = hashlib.sha256()
@@ -2476,6 +2481,29 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             attempts = []
             base_command = command
             duration = 0.0
+            if (replay_vc and config.call_vc
+                    and _supports_result_projections(config.binary, provenance["binary_sha256"])):
+                from .effect_words import scalar_proposals
+
+                try:
+                    proposals = scalar_proposals(
+                        replay_vc, signature_source, function, signatures, case,
+                        entry_memory, min(deadline, run_started + 4.0),
+                    )
+                except (JobError, ValueError, OSError, subprocess.SubprocessError) as error:
+                    case_result["projection_query_error"] = str(error)
+                    proposals = {}
+                if proposals and time.monotonic() < deadline:
+                    check_inputs()
+                    if generated_source.read_bytes() != specialized.encode():
+                        raise JobError("changed source during call projection")
+                    values.update(proposals)
+                    encoded = ";".join(f"{term}={v}" for term, v in values.items())
+                    command = [*base_command, "--effect-values", encoded]
+                    case_result["projection_query"] = {
+                        "manifest": replay_vc["manifest"], "proposals": proposals,
+                        "duration_seconds": round(time.monotonic() - run_started, 6),
+                    }
             while True:
                 attempt_started = time.monotonic()
                 completed, rss, cpu = _run_measured(

@@ -37,6 +37,24 @@ Definition via_alias :=
 
 
 class RootWitnessTests(unittest.TestCase):
+    def test_missing_scalar_uses_only_observed_cells_and_keeps_known_cuts(self):
+        src = f"""Definition local :=
+  ((36) # Int |-> -7) |--
+  EX (k: Z) (xs: (@list Z)) (ys: (@list Z)),
+    “ ({_WORD} = ((@app Z) (xs) (ys))) ”
+    && “ (1 = ((@Zlength Z) (xs))) ”
+    && “ (rel k ys) ” && ((36) # Int |-> -7).
+"""
+        self.assertEqual(
+            proposals(src.encode(), ["local"])["local"][-1],
+            [(-7, [5], [-7, 11])],
+        )
+        for altered in (
+            src.replace("((36) # Int |-> -7)", "emp"),
+            src.replace("(k: Z)", "(k: Z) (other: Z)"),
+        ):
+            self.assertFalse(proposals(altered.encode(), ["local"]))
+
     def test_repeated_variables_and_unknown_projection(self):
         src = f"""Definition impossible :=
   emp |-- EX (a: (@list Z)), “ ({_WORD} = ((@app Z) (a) (a))) ” && emp.

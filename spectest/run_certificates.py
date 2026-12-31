@@ -531,7 +531,8 @@ def check_run_certificates(
                        and not any(owners.get(root) == i for root in selected) for i in guards):
                     raise JobError("certificate does not cover every external effect")
             instance.pop("pending_effect_vcs")
-            instance["complete"] = True
+            if not instance.get("entry_only"):
+                instance["complete"] = True
         previous_fail = case["status"] == "FAIL"
         case["automatic_status"] = case["status"]
         status = "FAIL" if proved_unsat or previous_fail or deferred is not None else "PASS"

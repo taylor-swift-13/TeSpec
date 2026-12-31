@@ -104,6 +104,35 @@ class ExecutionPairTests(unittest.TestCase):
                 self.assertEqual(report["summary"]["paired_outcomes"], {expected: 1})
                 self.assertEqual(report["results"][0]["instance"]["return_value"], 3)
 
+    def test_arithmetic_uses_path_equalities_and_current_lvalues(self):
+        for body, value, expected in (
+            ("int i=0; int s=0; while (i<x) { s=(s+3)%11; i++; } x--; return s+x;", 29, 38),
+            ("return (x/3)*5 + x%3;", -7, -11),
+        ):
+            for answer in (expected, expected + 1):
+                with self.subTest(body=body, answer=answer):
+                    report = self.run_program(
+                        "int caller(int x) /*@ Require emp Ensure __return == "
+                        + str(answer) + " && emp */ {" + body + "}",
+                        [{"args": {"x": value}, "memory": []}],
+                    )
+                    outcomes = "PASS/PASS" if answer == expected else "FAIL/FAIL"
+                    self.assertEqual(report["summary"]["paired_outcomes"], {outcomes: 1})
+                    self.assertEqual(report["results"][0]["instance"]["return_value"], expected)
+
+    def test_compact_arithmetic_keeps_the_operator_safety_check(self):
+        for expression, value in (("x+1", 2147483647), ("3/x", 0), ("3%x", 0)):
+            with self.subTest(expression=expression):
+                report = self.run_program(
+                    "int caller(int x) /*@ Require emp Ensure emp */ { return "
+                    + expression + "; }",
+                    [{"args": {"x": value}, "memory": []}],
+                )
+                self.assertEqual(report["summary"]["paired_outcomes"], {"CRASH/CRASH": 1})
+                for branch in report["branches"].values():
+                    case = read(branch["report"])["results"][0]
+                    self.assertEqual(case["phases"]["safety"], "FAIL")
+
     def test_inline_callee_checks_each_head_against_a_private_snapshot(self):
         source = """int count(int n)
         /*@ With k Require n == k && k == 2 && emp Ensure __return == k && emp */

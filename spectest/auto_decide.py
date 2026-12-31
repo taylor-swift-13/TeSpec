@@ -586,7 +586,10 @@ def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
             continue
         key = row.get("check_mode"), row["vc"].get("kind")
         groups.setdefault(key, []).append(i)
-    budget = goal_module.GroupBudget(len(groups))
+    requested = tuple(dict.fromkeys(
+        root for ids in groups.values() for i in ids for root in records[i]["vc"]["proof_roots"]
+    ))
+    budget = goal_module.GroupBudget(len(groups), roots=requested)
     for group, unit, deadline in _proof_units(records, groups.values(), timeout_ms, budget):
         deadline += budget.adjustment()
         try:

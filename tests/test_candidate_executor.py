@@ -1014,7 +1014,9 @@ end."""
                 self.assertEqual(len(returns), 1)
                 before, after = returns[0].split("|--")
                 self.assertIn("n == 0", before)
-                self.assertRegex(before, r"__return == n \+")
+                # The retained equality justifies folding the accumulator.
+                self.assertRegex(before, r"__return == 9\b")
+                self.assertRegex(before, r"\*p == 9\b")
                 self.assertNotIn("is_square", before)
                 self.assertIn("is_square(", after)
                 trace = execution["spec_test"]["instance_trace"]

@@ -76,6 +76,18 @@ Goal (exists i j : Z, 0 <= i < 4 /\ j = 17) <-> false = true.
 Proof. Fail solve [exit_reflect_bounded]. Abort.
 Goal choices (-3) <-> false = true.
 Proof. unfold choices. Fail solve [exit_reflect_bounded]. Abort.
+Definition chunks (v : Z) :=
+  exists xs : list (list Z),
+    List.Forall (fun ys => ys <> nil /\ List.Forall (fun x : Z => x <> 0) ys) xs /\
+    List.length xs = 2%nat /\ List.concat xs = (2 :: v :: nil)%list.
+Goal chunks 3.
+Proof. solve [exit_fact (chunks 3)]. Qed.
+Goal chunks 0.
+Proof. Fail solve [exit_sequence]. Abort.
+Goal exists xs : list nat,
+  List.app xs (3%nat :: nil) = (1%nat :: 2%nat :: 3%nat :: nil)%list /\
+  List.length xs = 2%nat.
+Proof. solve [exit_sequence]. Qed.
 Goal snapshot 7 9.
 Proof. unfold snapshot. Fail solve [guided_return]. Abort.
 Goal written 1.

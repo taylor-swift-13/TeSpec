@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -28,8 +29,91 @@ Axiom proof_of_second_goal : second_goal.
 End VC_Correct.
 """
 
+FLAT = b"""From SimpleC.Verification Require Import VCPrelude.
+Import naive_C_Rules.
+Local Open Scope sac.
+Local Open Scope Z_scope.
+
+(*----- Function call -----*)
+
+Definition call_wit_1 := 0 = 0.
+
+Definition call_wit_2 := 0 = 1.
+
+Definition call_wit_3 := call_wit_1 -> call_wit_2.
+
+Definition call_wit_4 := call_wit_3 -> call_wit_1.
+
+Definition call_wit_5 := 1 = 1.
+
+Module Type VC_Correct.
+
+Axiom proof_of_call_wit_1 : call_wit_1.
+Axiom proof_of_call_wit_2 : call_wit_2.
+Axiom proof_of_call_wit_3 : call_wit_3.
+Axiom proof_of_call_wit_4 : call_wit_4.
+Axiom proof_of_call_wit_5 : call_wit_5.
+
+End VC_Correct.
+"""
+
 
 class GoalModuleTests(unittest.TestCase):
+    def test_projection_preserves_definition_and_interface_bytes_in_order(self):
+        result = goal_module.project(FLAT, ["call_wit_4"], [])
+        self.assertEqual(result.names, {f"call_wit_{n}" for n in range(1, 5)})
+        self.assertNotIn(b"call_wit_5", result.data)
+        previous = 0
+        selected = b""
+        for lo, hi in result.evidence()["source_ranges"]:
+            self.assertGreaterEqual(lo, previous)
+            selected += FLAT[lo:hi]
+            previous = hi
+        self.assertEqual(result.data, selected)
+        self.assertEqual(result.evidence()["source_sha256"], sha256(selected).hexdigest())
+        self.assertIsNone(goal_module.project(FLAT, ["absent"], []))
+        self.assertIsNone(goal_module.project(FLAT, ["call_wit_4", "call_wit_5"], []))
+        lines = []
+        for m in re.finditer(rb"\bcall_wit_\d+", selected):
+            position = f"{m.start()}:{m.end()-1}"
+            if selected.endswith(b"Definition ", 0, m.start()):
+                lines.append(f"def {position} <> {m[0].decode()}")
+            else:
+                lines.append(f"R{position} Subject <> {m[0].decode()} def")
+        glob = "\n".join(lines)
+        result.audit("Subject", glob)
+        for changed in ("", glob.replace("Subject", "Imported", 1),
+                        glob.replace("call_wit_1 def", "call_wit_2 def", 1),
+                        glob.replace("call_wit_1", "call_wit_2", 1)):
+            with self.assertRaises(Unsupported):
+                result.audit("Subject", changed)
+
+    def test_projection_declines_ambiguous_or_effectful_declarations(self):
+        for prefix in (
+            b"call_wit_1 -> call_wit_2",  # self or forward dependency
+            b"forall (call_wit_2 : Z), call_wit_2 = 0",
+            b"Other.call_wit_2", b"ltac:(exact True)", b'"not. (* code *)"',
+            b"True (* embedded (* comment *) *)", b"True. Local Open Scope nat_scope",
+            b"True. Notation x := False", b'True where "x" := True',
+            b"unknown", b"0 = ltac:(exact 1)", b"0 = 1 (* hidden *)",
+        ):
+            self.assertIsNone(goal_module.project(
+                FLAT.replace(b"0 = 0", prefix), ["call_wit_5"], []
+            ), prefix)
+        for source in (
+            b'Notation "x" := 0.', b'Ltac x := idtac.', b'Definition call_wit_3 := True.',
+            b"Instance II : True := I.", b"Hint Resolve I.", b"(* unclosed", b"\xff",
+        ):
+            self.assertIsNone(goal_module.project(FLAT, ["call_wit_1"], [source]), source)
+        for source in (
+            FLAT.replace(b"call_wit_1.", b"call_wit_2."),
+            FLAT.replace(b"call_wit_5", b"call_wit_4"),
+            FLAT.replace(b"call_wit_5", b"proof_of_other_wit_5"),
+            FLAT.replace(b"Import naive_C_Rules.", b"Import Other."),
+            FLAT + b"Definition x := 0.",
+        ):
+            self.assertIsNone(goal_module.project(source, ["call_wit_1"], []), source)
+
     def test_only_generated_spines_are_eligible(self):
         def parse(data):
             return goal_module.eligible(data, "Example", ["first_goal"])
@@ -86,6 +170,13 @@ End VC_Correct.
             with self.assertRaises(Unsupported):
                 mod.audit(text, changed)
 
+    def test_single_group_can_slice_but_never_borrow_time(self):
+        self.assertTrue(goal_module.worth_sharing(1024**2, 1))
+        self.assertFalse(goal_module.worth_sharing(1024, 1))
+        budget = goal_module.GroupBudget(1)
+        self.assertEqual(budget.share(12), 0)
+        self.assertEqual(budget.adjustment(), 0)
+
     def test_shared_load_cannot_increase_total_budget(self):
         for n in (1, 2, 7):
             budget = goal_module.GroupBudget(n)
@@ -106,7 +197,12 @@ End VC_Correct.
               patch.object(goal_module, "worth_sharing", return_value=True)):
             source = Path(tmp, "Subject.v")
             meta = Path(tmp, "manifest.json")
-            for data, solved in ((SOURCE, (0, 2)), (SOURCE.replace(b":= 2.", b":= 7."), (1,))):
+            for data, solved in (
+                (SOURCE, (0, 2)), (SOURCE.replace(b":= 2.", b":= 7."), (1,)),
+                (FLAT, (0, 2)), (FLAT.replace(b"0 = 0", b"0 = 2"), ()),
+            ):
+                flat = data.startswith(b"From SimpleC.")
+                first, second = ("call_wit_1", "call_wit_2") if flat else ("first_goal", "second_goal")
                 source.write_bytes(data)
                 manifest = {
                     "manifest": str(meta), "target_layout": {},
@@ -118,8 +214,7 @@ End VC_Correct.
                 meta.write_text(json.dumps(manifest))
                 records = [
                     {"layout": {}, "check_mode": "exact", "vc": {"proof_roots": [root], "kind": k}}
-                    for k, root in (("safety", "first_goal"), ("safety", "second_goal"),
-                                    ("return", "first_goal"))
+                    for k, root in (("safety", first), ("safety", second), ("return", first))
                 ]
                 notes = [{}, {}, {}]
                 results = prove_original_batch({"vc": manifest}, records, 20000, diagnostics=notes)
@@ -130,3 +225,9 @@ End VC_Correct.
                     self.assertEqual(proof["assumptions"], [])
                     self.assertEqual(proof["compiler"]["declarations"]["reused"], i == 2)
                     self.assertIn("Subject.", proof["proof_program"])
+                    self.assertEqual(proof["goal_sha256"], sha256(data).hexdigest())
+                    projected = proof["compiler"]["declarations"].get("projection")
+                    if flat:
+                        self.assertEqual(projected, goal_module.project(data, [first, second], []).evidence())
+                    else:
+                        self.assertIsNone(projected)

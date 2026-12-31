@@ -1,8 +1,131 @@
-"""Bounded one-step reasoning over symbolic lists and heap predicates.
+"""Bounded reasoning over closed relations, symbolic lists and heap predicates.
 
 All suggestions use the original entailment and frozen, visible
 lemmas. No successful rewrite or witness proposal alone decides a VC.
 """
+
+from .auto_definitions import split_operator, unparen
+from .core import JobError
+from .heap_encoding import Unsupported
+from .rocq_predicates import _application_parts
+
+# Backward application does not invert equations hidden in relation indices,
+# e.g. a result R x (i+1) (f i v) with both outputs already concrete. Recover
+# the arguments of a forward rule from established premises before checking
+# the remaining guards. The continuation delays guards, never assumes them.
+_FORWARD = r"""
+(* is_ground rules out unresolved evars but allows local variables. *)
+Ltac closed_fact P :=
+ is_ground P;
+ tryif match goal with H : _ |- _ => lazymatch P with context [H] => idtac end end
+ then fail else idtac.
+Ltac checked_side :=
+ first [assumption | reflexivity |
+        solve [repeat split; first [reflected | vm_compute; easy | lia]] |
+        solve [intros; normalize_context; split_index;
+               first [reflexivity | vm_compute; easy | lia]]].
+Ltac extend_chain f :=
+ let rec step t check :=
+   lazymatch type of t with
+   | ?P -> ?Q =>
+      first [match goal with H : _ |- _ =>
+               let next := constr:(t H) in step next check end
+            | let w := open_constr:(_ : P) in
+              let next := constr:(t w) in
+              step next ltac:(fun k =>
+                 check k;
+                 let pr := constr:(ltac:(checked_side) : P) in unify w pr)]
+   | forall _, _ => let next := open_constr:(t _) in step next check
+   | _ =>
+     check true;
+     let T := type of t in closed_fact T;
+     tryif has_evar t then fail else
+     tryif match goal with H : _ |- _ => let U := type of H in unify T U end
+     then fail else pose proof t
+   end in step f ltac:(fun _ => idtac).
+Ltac initial_chain :=
+ first [solve [assumption | reflexivity | reflected | lia]
+       | solve [imported_step]
+       | hnf; lazymatch goal with
+         | |- _ /\ _ => split; initial_chain
+         | |- _ \/ _ => first [solve [left; initial_chain] | right; initial_chain]
+         end].
+"""
+
+
+def _rule_head(statement, names):
+    """Identify a repeated relation head and its unchanged input prefix."""
+    first = statement.strip().lstrip(":").strip()
+    if not first.startswith("forall ") or len(first) > 8192:
+        return None
+    try:
+        head = split_operator(first, ",")
+        if not head:
+            return None
+        _, clause = head
+        premises = []
+        while pair := split_operator(clause, "->"):
+            if len(premises) >= 16:
+                return None
+            premises.append(_application_parts(unparen(pair[0])))
+            clause = pair[1]
+        output = _application_parts(unparen(clause))
+    except (JobError, Unsupported):
+        return None
+    if not 2 <= len(output) <= 9 or output[0] not in names:
+        return None
+    for premise in premises:
+        if premise[:1] != output[:1] or len(premise) != len(output):
+            continue
+        for i, (a, b) in enumerate(zip(premise[1:], output[1:], strict=True)):
+            if a != b:
+                return output[0], len(output) - 1, i
+    return output[0], len(output) - 1, None
+
+
+def _forward_tactics(lemmas, names):
+    """Saturate a small set of closed observations with visible rules.
+
+    Only arities and qualified lemma names enter generated tactics. The
+    kernel checks the actual types, every premise and the final observation.
+    """
+    rules = [(name, head) for name, line in lemmas[:28] if (head := _rule_head(line, names))]
+    shapes = {(n, a): k for _, (n, a, k) in rules if k is not None}
+    if not shapes:
+        return ""
+    arms = []
+    for arity, fixed in sorted({(a, k) for (_, a), k in shapes.items()}):
+        params = " ".join(f"?input{i}" for i in range(fixed))
+        args = params.replace("?", "")
+        pattern = "_ " * (arity - fixed)
+        zeros = "0%Z " * (arity - fixed)
+        seeds, advances, matches = [], [], []
+        for name, (n, a, k) in rules:
+            if a != arity or shapes.get((n, a)) != fixed:
+                continue
+            action = f"try (let rule := constr:({name} {args}) in extend_chain rule)"
+            (seeds if k is None else advances).append(action)
+            if k is not None:
+                matches.append(f"lazymatch type of {name} with context [model] => idtac end")
+        initial = "; ".join(seeds) or f"try (let H := fresh in assert (H : model {args} {zeros}) by initial_chain)"
+        advance = "; ".join(advances)
+        applies = " | ".join(matches)
+        arms.append(f"""solve [lazymatch goal with
+         | |- ?model {params} {pattern} =>
+           first [{applies}];
+           {initial};
+           let rec grow fuel :=
+             first [assumption | lazymatch fuel with
+                  | S ?n => progress ({advance}); grow n
+                  end] in grow 8%nat
+         end]""")
+    return (
+        _FORWARD
+        + "Ltac forward_chain := match goal with |- ?P => closed_fact P; first ["
+        + " | ".join(arms)
+        + "] end."
+    )
+
 
 _SUM = r"""
 Lemma tespec_sum_repeat (x:Z) (n m:nat) :
@@ -78,6 +201,7 @@ Ltac step_premises :=
  try solve [eassumption]; try solve [apply Z.le_refl]; simple_step.
 Ltac imported_step :=
  first [simple_step | LEMMAS | fail].
+FORWARD_RULES
 Ltac import_bound :=
  match goal with
  | H : ?rel ?xs ?i ?v |- ?term <= _ =>
@@ -94,7 +218,7 @@ Ltac extremum :=
     change (Z.max a b <= hi); apply Z.max_lub; first [simple_step|import_bound]
  end].
 Ltac solve_fact :=
- first [imported_step | solve [extremum]
+ first [imported_step | FORWARD_STEP solve [extremum]
        | solve [match goal with H : Coq.Sorting.Permutation.Permutation ?a ?b |- _ =>
            rewrite H; imported_step end]
        | solve [hnf; repeat split; first [imported_step | solve [extremum]|left;split;reflexivity]]
@@ -166,9 +290,12 @@ def induction_tactics(lemmas, names):
     def choices(arms):
         return "first [" + " | ".join([*arms[:28], "fail"]) + "]"
 
+    forward = _forward_tactics(lemmas, names)
     return (
         _RULES.replace("SUM_RULES", _SUM if "sum" in names else "Ltac const_prefix := fail.")
         .replace("LEMMAS", choices(pure))
+        .replace("FORWARD_RULES", forward)
+        .replace("FORWARD_STEP ", "solve [forward_chain] | " if forward else "")
         .replace("NULL_RULES", choices(null))
         .replace("SPATIAL_RULES", choices(spatial))
     )

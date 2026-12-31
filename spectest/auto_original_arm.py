@@ -241,6 +241,13 @@ def _compile_original(
                 )
         pending[name] = data
 
+    projection = None
+    if goal_module is not None and budget is not None and not receipt:
+        from .goal_module import project
+
+        if set(goal_module.roots) <= set(budget.roots):
+            projection = project(raw, budget.roots, pending.values())
+
     def check_runtime():
         prelude = _check_runtime_prelude(qcip) if strict else None
         sources = {}
@@ -414,16 +421,19 @@ def _compile_original(
                     and goal_module.name == source_name[:-2]
                     and not {goal_module.name, WRAPPER} & trusted_modules,
                     "ambiguous_goal_module")
-            # Only the unchanged declarations, without proof tools or proof
-            # suffix, can enter this cache. The manifest and runtime audit
-            # above still run for every attempt, including hits.
+            # An ordered projection can only serve its own original file and
+            # selected closure. It contains no proofs or proof tools.
             obj = Path(source_name).with_suffix(".vo")
             key = None
+            declarations = projection.data if projection else raw
             if reuse:
-                key = ("declarations", closure, source_name, hashlib.sha256(raw).digest())
+                key = ("declarations", closure, source_name, hashlib.sha256(raw).digest(),
+                       hashlib.sha256(declarations).digest() if projection else None)
             with coq_objects.checked_build(key, wd, [obj], deadline) as reused:
                 if not reused:
-                    compile_source(source_name, raw)
+                    compile_source(source_name, declarations)
+                    if projection:
+                        projection.audit(goal_module.name, (wd / obj.with_suffix(".glob")).read_text())
                     audit_build()
             trusted_modules.add(goal_module.name)
             if reuse and budget is not None:
@@ -501,6 +511,8 @@ def _compile_original(
                     "wrapper_sha256": hashlib.sha256(wrapper).hexdigest(),
                     "reused": reused,
                 }
+                if projection:
+                    compiler_evidence["declarations"]["projection"] = projection.evidence()
         else:
             log = compile_source(source_name, program)
         if strict and compiler_evidence is not None and support and goal_module is None:

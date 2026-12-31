@@ -21,6 +21,7 @@ Definition choice (n r : Z) := exists i, 0 <= i < n /\
   (forall j, 0 <= j < i -> j < n) /\
   ((i = 0 /\ r = 0) \/ (i = 1 /\ r = 17)).
 Definition within (r : Z) := exists i, 3 <= i <= 5 /\ r = i.
+Definition positive (n : Z) := Z.ltb 0 n.
 Definition describe (x : Z) (xs : list Z) := xs = ((x + 1) :: nil)%list.
 Definition derived :=
   80 # Int |-> 10 |-- EX (xs : list Z), “ describe 10 xs ” &&
@@ -44,6 +45,12 @@ def _interval(name, k):
 """
 
 
+def _computed(name, answer):
+    return f"""Definition {name} :=
+  forall (H : ((positive (3)) = {answer})), emp |-- “ False ” && emp.
+"""
+
+
 _GOALS = (
     _case("excluded", 1, "<>")
     + _case("excluded_again", 1, "<>")
@@ -55,6 +62,10 @@ _GOALS = (
     + _interval("outside_again", 6)
     + _interval("endpoint", 5)
     + _interval("endpoint_again", 5)
+    + _computed("negative", "false")
+    + _computed("negative_again", "false")
+    + _computed("positive_case", "true")
+    + _computed("positive_again", "true")
 )
 _ROOTS = [line.split()[1] for line in _GOALS.splitlines() if line.startswith("Definition ")]
 
@@ -65,17 +76,21 @@ class GuardProjectionTests(unittest.TestCase):
         # The alias n = 1 is itself a guard when the other argument is fixed.
         # Both projections must be established under the same premises.
         program, uses = projections(bodies)
-        self.assertEqual(program.count("Definition projected_"), 6)
+        self.assertEqual(program.count("Definition projected_"), 8)
         self.assertEqual(uses["excluded"], uses["excluded_again"])
         self.assertNotEqual(uses["excluded"], uses["feasible"])
         self.assertNotEqual(uses["excluded"], uses["ambiguous"])
         self.assertNotEqual(uses["outside"], uses["endpoint"])
+        self.assertNotEqual(uses["negative"], uses["positive_case"])
 
     def test_open_terms_and_malformed_headers_propose_nothing(self):
         for replacement in ("n = x", "n = unresolved. Check True", "n = (fun t => t) 1"):
             text = _GOALS.replace("n = 1", replacement)
             self.assertEqual(projections(root_bodies(text.encode(), _ROOTS[:2])), ("", {}))
         self.assertEqual(projections({"a": "forall ((x: Z)", "b": "forall x, True"}), ("", {}))
+        for arg in ("(x)", "(0). Check True", '(0) "success"'):
+            body = f"forall (x : Z) (G : ((positive {arg}) = true)), False"
+            self.assertEqual(projections({"a": body, "b": body}), ("", {}))
 
     def test_kernel_rejects_a_reachable_branch_and_a_changed_cell(self):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
@@ -86,7 +101,7 @@ class GuardProjectionTests(unittest.TestCase):
         roots = [*_ROOTS, "derived", "bad_store"]
         raw = (_HEADER + _GOALS).encode()
         program = bound_post_program(roots, [], {}, {}, check_return=False, raw=raw)
-        self.assertEqual(program.count("Definition projected_"), 6)
+        self.assertEqual(program.count("Definition projected_"), 8)
         manifest = {
             "files": {"goal": "GuardProjection.v"},
             "coq_dependencies": [],
@@ -100,5 +115,6 @@ class GuardProjectionTests(unittest.TestCase):
         _verified_assumptions(log, len(roots))
         self.assertEqual(
             _batch_roots(log, roots),
-            ["excluded", "excluded_again", "outside", "outside_again", "derived"],
+            ["excluded", "excluded_again", "outside", "outside_again",
+             "negative", "negative_again", "derived"],
         )

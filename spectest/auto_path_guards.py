@@ -1,9 +1,8 @@
-"""Factor contradictory guard/relational postcondition pairs across paths.
+"""Factor contradictory observations across paths.
 
-The index only selects candidate implications. A path uses a projection
-only with proof terms for both the relation and the branch test, after
-rewriting by equalities from that path. All compilation is local to the
-same frozen QCP module.
+The index only selects candidate implications. Each use needs either
+the closed observation itself, or both the relation and the branch test
+after rewriting by local equalities. The kernel checks every application.
 """
 
 import re
@@ -36,12 +35,18 @@ def _project(body):
         alias = re.fullmatch(rf"({ID}) = ([\w @()]+)", clause, re.ASCII)
         if alias and alias[1] in names and not names.intersection(re.findall(ID, alias[2])):
             aliases[alias[1]] = (name, alias[2])
-    if not guards or len(env) > 256:
+    if len(env) > 256:
         return
     ids = {v: f"tespec_arg_{i}" for i, v in enumerate(env)}
-    prefix = ("left; " if arms else "") + "intros " + " ".join(ids.values()) + "; exfalso; "
+    arm_prefix = "left; " if arms else ""
+    prefix = arm_prefix + "intros " + " ".join(ids.values()) + "; exfalso; "
     for hyp, rel in env.items():
-        if not re.fullmatch(rf"{ID} [\w @()]+", rel, re.ASCII):
+        # The expression of a branch may already have a closed argument
+        # vector. In this case the local test is the entire premise.
+        if (re.fullmatch(rf"\({ID} [\w @()]+\) (?:=|<>) (?:{ID}|-?\d+)", rel, re.ASCII)
+                and not names.intersection(re.findall(ID, rel))):
+            yield (rel, None, None), arm_prefix + "intros; exfalso; ", "", "ltac:(assumption)"
+        if not guards or not re.fullmatch(rf"{ID} [\w @()]+", rel, re.ASCII):
             continue
         args = _application_parts(rel)
         free = names.intersection(re.findall(ID, rel))
@@ -82,14 +87,22 @@ def projections(bodies):
         if len(uses) < 2 or len(term) > 4096:
             continue
         symbol = f"projected_{len(definitions)}"
+        if op is None:
+            statement = f"({term}) -> False"
+            proof = "intros R; guard_reject R"
+        else:
+            statement = f"forall tespec_result : Z, ({term}) -> tespec_result {op} ({value}) -> False"
+            proof = "intros z R E; try subst z; guard_reject R"
         definitions.append(
             f"Definition {symbol} := ltac:(first [let t := constr:("
-            "ltac:(solve [timeout 3 (intros z R E; try subst z; guard_reject R)]) : "
-            f"forall tespec_result : Z, ({term}) -> tespec_result {op} ({value}) -> False) "
+            f"ltac:(solve [timeout 3 ({proof})]) : {statement}) "
             "in exact t | exact Coq.Init.Datatypes.tt]).\n"
         )
         for name, prefix, changes, args in uses:
-            prefixes[name] = prefix
+            # A closed use can find its premise by type. If another use needs
+            # named arguments it chooses the introduction sequence for both.
+            if op is not None or name not in prefixes:
+                prefixes[name] = prefix
             calls[name].append(f"{changes}exact ({symbol} {args})")
     if not definitions:
         return "", {}

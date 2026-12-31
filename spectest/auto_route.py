@@ -431,8 +431,16 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
 
     from .resource_relation import Residuals
     residuals = Residuals(case, rocq_timeout_ms)
+    projection_roots = {
+        root for p in (case.get("instance") or {}).get("result_projections", [])
+        for root in original[p["guard_vc"]]["proof_roots"]
+    }
 
     def solve(record, budget):
+        if projection_roots.intersection(record["vc"].get("proof_roots", [])):
+            # A name, the evaluator's output and an SMT interpretation of it
+            # cannot justify substitution. Check the original closed equality.
+            return residuals.defer(record, {"status": "UNKNOWN", "reason": "result_projection"})
         if import_error is None:
             try:
                 decision = _solve_auto_record(record, case, budget, compiled_names, ground_cache)
@@ -567,7 +575,8 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
             info["replayed_return_vc"] = deferred
         if deferred is None or replay:
             instance.pop("pending_effect_vcs")
-            instance["complete"] = True
+            if not instance.get("entry_only"):
+                instance["complete"] = True
     if instance.get("pending_effect_vcs"):
         status, reason = "UNKNOWN", "unverified_external_call"
         info["pending_effect_vcs"] = guards
