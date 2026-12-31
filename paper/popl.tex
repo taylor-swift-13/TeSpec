@@ -108,7 +108,9 @@ We derive two proof rules. Fixing the caller's frame lets us check
 independently that two predicates describe the same region. Projecting
 a relation onto the value a branch reads lets us exclude paths or
 replace a symbolic observation while keeping the other witnesses
-local. We prove these results in Rocq for resolved assertions and
+local. For guards with alternating quantifiers we identify the
+two coverage conditions that preserve the branch decision.
+We prove these results in Rocq for resolved assertions and
 finite call trees. Our implementation specializes QCP's separation-logic
 VCs~\cite{qcp}. We measure how often it reaches a check, how often it
 resolves the check, and what it can establish on the same C inputs
@@ -416,6 +418,17 @@ gives the construction for a single precondition match. An unresolved
 spatial condition can leave a useful symbolic state for the modular
 check even when there is no result for the concrete path.
 
+Logical arguments use the caller's current activation. Suppose a
+recursive call exchanges two arguments, with simultaneous assignment
+$(a,b)\gets(b,a)$. Starting from $(3,8)$, the call to a subtraction
+routine inside the recursive body must use $(8,3)$. Looking up the
+two names at the root would reverse the operands. We resolve each
+source occurrence using the current frame before installing the
+callee's bindings. The frame can lack a value if the call selects
+a different declaration. In that case the nested call retains a
+binding obligation, even when an ancestor has a value for the same
+source identifier.
+
 \begin{figure}[t]
 \small
 \begin{tabbing}
@@ -428,9 +441,11 @@ check even when there is no result for the concrete path.
    $\textsc{Propose}(w.\mathit{post},D,\beta,B)$ \textbf{do}\\
 \>\> require a typed $r$, compatible slots, and a legal split $K=P\uplus F$\\
 \>\> $G \gets$ the precondition obligations still open for this match\\
-\>\> $\Phi \gets I_{\beta,\theta,r}(\mathit{pure}(w.\mathit{post}))$\\
+\>\> $E \gets$ all replacements $e\mapsto y$ in the demand and the promise\\
+\>\> $\Phi \gets I_{\beta,\theta,r}(\mathit{pure}(w.\mathit{post})) \land
+         \bigwedge_{(e\mapsto y)\in E} (e=y)$\\
 \>\> \textbf{if} any conjunct reduces to false \textbf{then continue}\\
-\>\> \textbf{if} a conjunct remains unresolved \textbf{then}
+\>\> \textbf{if} $E\ne\varnothing$ or a conjunct remains unresolved \textbf{then}
    $G\gets G\cup\{\vdash\Phi\}$\\
 \>\> \textbf{if} every element of $G$ has an original VC identity
     \textbf{then return} $(r,K,G)$\\
@@ -518,9 +533,11 @@ a prefix would permit the call to discard ownership silently.
 \paragraph{Authorize}
 For effects checked entirely by reduction, the record identifies the
 realized slots and the result. When matching needs a logical fact, we
-retain the call-site proof of $\req$. When an instantiated
-postcondition remains open, we ask QCP to emit a fresh goal for
-\emph{all} its pure conjuncts in an empty context. Only the spatial
+retain the call-site proof of $\req$. For a deferred postcondition
+we ask QCP to emit a fresh goal for \emph{all} its pure conjuncts
+and replacement equalities in an empty context. The implementation
+allows deferral when the call returns a spatial resource or replaces
+the contents of a region that it consumes. Only the spatial
 observations and the proposed result reach the continuation. Each
 guard has a distinct index in the original obligation sequence.
 A successful answer for an unrelated VC, or for just one disjunct
@@ -578,7 +595,17 @@ ground expression, split a finite quantified interval, match typed
 stores, or produce a Rocq proof of an original goal. The interval
 procedure justifies both endpoints before inspecting the finitely
 many values in between. A bound depending on an outer binder is
-computed in the scope of that binder. For a recursive relation,
+computed in the scope of that binder. For a guard $l\leq i\land e(i)<u$ we propose $[l,u-e(0))$ and
+prove that the guard implies membership. For example,
+$i+3\leq 9$ gives the exclusive bound $7$. A proposed bound for
+$1-i\leq 9$ can omit arbitrarily large witnesses and fails this
+proof. Theorem~\ref{thm:alternating} explains why the inner
+search needs its own coverage check even if the outer interval is
+exact. For a fixed existential formula the outer interval need only
+contain its possible witnesses. We limit this search to 128 points
+per interval. The nested procedure requires the inner width check
+to reduce with the outer index still symbolic.
+For a recursive relation,
 constructor proofs reduce the obligation on the observed values.
 For example, a sortedness check on $a::b::t$ can expose the edge
 between $a$ and $b$ and a smaller obligation about $b::t$.
@@ -678,18 +705,29 @@ Concurrent workers in a process elect a single builder per closure.
 Other threads wait within their own deadlines. A failed compilation
 publishes no entry. Successful builds are held in a bounded
 process-local cache and restored into private proof directories.
-Each proof batch compiles the original goals afresh. Sharing
-a compiled library thus requires no equality test on the clients'
-heaps. Sharing a \emph{verdict} would require the additional
-conditions on observations and valuations developed in
-Section~\ref{sec:observation-basis}.
+The distinction between a declaration and a proof matters even
+within one test. A single execution can generate thousands of
+definitions. Its return and entailment proofs use different tactics
+but refer to constants in the same module.
+
+For $g$ proof groups and a source of $s$ bytes, we compile the
+declarations separately when $(g-1)s$ reaches 256 KiB. We admit a
+header of imports and local scopes, transparent definitions and
+the generated interface. The compiler sees the entire original file.
+Each proof imports this module and names its targets by qualified
+path. We check the compiler's binding of each such reference at its
+source location and audit the assumptions of each proof. A field of
+the interface may not shadow a target. Other source forms retain
+single-file checking. Reusing a declaration supplies the type of a
+proof obligation. It supplies no inhabitant of that type.
 
 \paragraph{Scope of the mechanization}
 The Rocq development starts with resolved slots, interpretations of
 logical operators, a call relation and a continuation. It proves
 the finite matcher correct in both directions, recovery for readable
 derivations, exact projection of aggregate values, preservation under
-instantiation, both coverage theorems, and soundness of guarded traces.
+instantiation, coverage of observations and quantified guards,
+and soundness of guarded traces.
 It also proves the fixed-frame rule, its application to entry replay,
 and the equality check on computed values. The proofs of projection
 and root coverage compose with the trace theorem through a ledger
@@ -722,12 +760,12 @@ examples. The examples determine inputs. The expected answers play
 no role in proving the postconditions. Both corpora include complete
 C functions whose callees may have only declarations.
 
-We pair five configurations by C driver, program and contract.
+We pair six configurations by C driver, program and contract.
 None receives archived assignments to logical values or types.
 We retain six supplied external bodies among the drivers of the first
 corpus. Four further bindings lack callback symbols. Their archived
 pointer values do not identify a callable symbol from which to
-reconstruct a C driver. We run those bindings separately. They
+reconstruct a C driver. We retain the numeric C arguments for these calls. They
 contribute to the 398-contract total and remain open.
 
 Base has both checking policies and an evaluator for simple
@@ -738,11 +776,12 @@ the observed cells, and checks constructor side conditions and
 freshness across recursive activations. It extends proof search for
 relations and resolves imported definitions. Replay adds the fixed-frame
 rule, entry replay, computed array contents and finite coverage of
-permutations in guards. Full adds projection across paths, alternative
+permutations in guards. Project adds projection across paths, alternative
 valuations of a fixed entry, recovery of hidden heap witnesses, and
-sharing of branch and proof queries.
-We compare all five configurations end to end and isolate branch
-projection and dependency sharing in separate experiments.
+sharing of branch and proof queries. Full resolves logical arguments
+in the active call frame, checks nested finite guards and shares
+declarations across proof groups. We compare these configurations
+end to end and isolate individual sources of savings separately.
 For two by-value arguments, all versions after Base record the private
 parameter copy. Every other capture agrees across all configurations.
 
@@ -754,6 +793,10 @@ a test, then evaluate the change on the complete corpora.
 We keep the limits fixed across versions for each input.
 Auto allows two seconds per SMT query and twenty seconds per
 group of original proof obligations in the main comparison.
+A shared preparation of cost $c$, including dependency checks
+and loading, must fit the first group's original deadline.
+We charge $c/g$ to each group, leaving the aggregate
+allowance at $20g$ seconds. Proof search time stays local to a group.
 For FormalEval the unfolding and call-depth bounds are 64, with
 30 seconds for native execution. The verifier examples use depth
 16 and an unfolding bound of 16, raised to 128 in four cases.
@@ -812,6 +855,24 @@ the source prefix $x$ and the call supplies a proof of
 $\mathit{Permutation}(x,y)$. Instantiating the hypothesis at
 $z=x$ determines $N(y)$ directly. Both path tests and both modular
 checks pass.
+
+A third client searches for any rotation of a word $b$ inside
+a word $a$. The helper takes a shift $s$. For lengths $0<m\le n$
+and $0\le s<m$, its result is one exactly when
+\[
+   \exists i.\ 0\le i\land i+m\le n\land
+   \forall j.\ 0\le j<m\Rightarrow a[i+j]=b[(s+j)\bmod m].
+\]
+In a path proof, each loop iteration supplies a concrete index.
+In a modular proof, each call supplies two implications, one for
+each permitted Boolean result. To exclude a positive result it
+suffices to find one mismatch for every possible start. To exclude
+a negative result one start must work at every position.
+The outer cover is $[0,n-m+1)$ and the inner cover is $[0,m)$.
+The same decision procedure therefore handles both polarities,
+even when the specification refers to the formula through a
+negated definition. Full passes all four tests of this client
+that Project left open.
 
 \input{dependency-cost}
 

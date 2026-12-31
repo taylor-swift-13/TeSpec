@@ -15,7 +15,8 @@ Paired & Fulminate & 80 & 187 & 6 & --- & 273 \\
  & \sys{}, Cells & 204 & --- & --- & 69 & 273 \\
  & \sys{}, Bind & 213 & --- & --- & 60 & 273 \\
  & \sys{}, Replay & 213 & --- & --- & 60 & 273 \\
- & \sys{}, Full & 238 & --- & --- & 35 & 273 \\
+ & \sys{}, Project & 238 & --- & --- & 35 & 273 \\
+ & \sys{}, Full & 243 & --- & --- & 30 & 273 \\
 \midrule
 Matching C & Fulminate & 47 & 160 & 2 & --- & 209 \\
  & Fulminate, supplementary & 111 & 88 & 10 & --- & 209 \\
@@ -23,14 +24,17 @@ Matching C & Fulminate & 47 & 160 & 2 & --- & 209 \\
  & \sys{}, Cells & 150 & --- & --- & 59 & 209 \\
  & \sys{}, Bind & 159 & --- & --- & 50 & 209 \\
  & \sys{}, Replay & 159 & --- & --- & 50 & 209 \\
- & \sys{}, Full & 182 & --- & --- & 27 & 209 \\
+ & \sys{}, Project & 182 & --- & --- & 27 & 209 \\
+ & \sys{}, Full & 187 & --- & --- & 22 & 209 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On matching code, \sys{} decides 182 of 209 calls
+On matching code, \sys{} decides 187 of 209 calls
 (Table~\ref{tab:shared}). Of the 47 that Fulminate decides, the
-tools agree on 46 and \sys{} leaves one open. The checks differ
+tools agree on 46. On the remaining input the client takes 1,101
+iterations. Both QCP checks reach the unfolding limit and time out
+when we raise the limit to 2,048. The checks differ
 most when the C program cannot link. We extracted the unresolved
 symbols from each linker diagnostic and compared them with calls
 actually given a relational outcome on that input. All 25 original
@@ -45,14 +49,14 @@ two declarations specify the same relation.
 For the 49 matching calls that reach execution in Fulminate, the
 original instrumentation and all subsequent stages take 28.5 seconds
 in total, including 16.4 seconds of execution. These calls comprise
-20 complete jobs in \sys{}. The two QCP checks take 287.1 seconds
+20 complete jobs in \sys{}. The two QCP checks take 268.6 seconds
 summed across those jobs. They include symbolic continuations and
 the cost of proving logical conditions. The coverage gain on this
 corpus comes at a substantial cost on the shared workload.
 
 The supplementary configuration also exposes a disagreement.
-On matching code the two tools give 105 common verdicts and agree
-on 101. In the other four tests, the repaired CN checks report a
+On matching code the two tools give 110 common verdicts and agree
+on 106. In the other four tests, the repaired CN checks report a
 resource leak at exit and \sys{} passes. Both sets of specifications
 require the input arrays back with unchanged contents. Three
 further leak diagnostics arise on different C bodies. The original

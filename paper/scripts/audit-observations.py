@@ -299,6 +299,19 @@ def verify_reuse(data, main, binary, series):
                 "auxiliary compiles",
             )
         check(len({x["coqc"]["goal"] for x in r["samples"]}) == 1, "goal count")
+        initial = data / "paper/evidence" / f"{series}-{label}-initial.json"
+        if initial.exists():
+            rejected = read(initial)
+            check(rejected["rocq_timeout_ms"] == r["rocq_timeout_ms"], "repeat budget")
+            attempts = rejected["samples"]
+            check(len({x["scripts_sha256"] for x in attempts}) == 1, "different scripts")
+            check(len({x["scripts_and_outcomes_sha256"] for x in attempts}) > 1,
+                  "missing discrepancy")
+            for first, repeated in zip(attempts, r["samples"], strict=True):
+                check(first["enabled"] == repeated["enabled"]
+                      and first["results_sha256"] == effect_reuse.digest(r["results"])
+                      and sum(first["outcomes"].values()) == repeated["coqc"]["goal"],
+                      "incomparable repeat")
     return counts
 
 

@@ -18,8 +18,11 @@ inputs, observed exits, decisions on individual VCs and the multiset
 of compiled original goals including proof scripts and compiler
 outcomes. For staged headers we reconstruct the files from the
 original sources and verify their bytes before factoring out the
-temporary directory. These checks hold across all four runs of each
-workload.
+temporary directory. In an initial series on the sample, three
+compiler calls in one run
+ended without an exit code where the other runs rejected the same
+proofs. The final verdicts agreed. We repeated the full series at
+the same limits. All four repeated runs matched.
 
 \begin{table}[t]
 \caption{Dependency reuse with identical proof attempts. The first
@@ -32,22 +35,22 @@ are medians. CPU time includes child processes.}
 \toprule
 Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
 \midrule
-5 & Off & 35 & 59 & 2 & 33 & 56.98 & 67.23 \\
- & On  &  2 &  3 & 1 & 33 & 28.41 & 32.32 \\
+5 & Off & 35 & 59 & 2 & 33 & 73.34 & 84.73 \\
+ & On  &  2 &  3 & 1 & 33 & 36.73 & 41.19 \\
 \midrule
-11 & Off & 306 & 106 & 6 & 58 & 241.20 & 408.54 \\
- & On  &  24 &   3 & 4 & 58 &  82.96 & 110.93 \\
+11 & Off & 306 & 106 & 6 & 58 & 243.52 & 410.93 \\
+ & On  &  24 &   3 & 4 & 58 &  82.89 & 110.94 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 In the second workload, auxiliary compilations fall from 418 to 31
-and elapsed time falls by 65.6\% (Table~\ref{tab:reuse}). CPU time falls
-by 72.8\%. Each original goal still goes through the checker.
+and elapsed time falls by 66.0\% (Table~\ref{tab:reuse}). CPU time falls
+by 73.0\%. Each original goal still goes through the checker.
 
 We also replay the definition loader on 1,440 original goal
 contexts. With a 32-entry syntax cache, parsing calls fall from
 1,330 to 171. The returned environments and refusals match on all
-requests. Median time over two runs changes from 3.65 to 3.35 seconds,
+requests. Median time over two runs changes from 1.52 to 1.25 seconds,
 including the checks on source bytes. Most of the measured savings
 come from sharing compiled dependencies.

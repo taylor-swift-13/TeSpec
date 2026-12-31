@@ -66,22 +66,42 @@ def classify(before, after, proof, attempt):
     return "other"
 
 
+def checked_entry(key, attempt):
+    proof = attempt.get("proof") or {}
+    if not proof:
+        return {}
+    original = Path(attempt["original_manifest"])
+    goal = Path(read(original)["files"]["goal"])
+    check(sha(original) == proof["manifest_sha256"] and sha(goal) == proof["goal_sha256"], key)
+    check(sha(Path(attempt["original_source"])) == attempt["original_source_sha256"], key)
+    check(sha256(proof["proof_program"].encode()).hexdigest() == proof["proof_program_sha256"], key)
+    check(proof["certificate"] == "KERNEL_CHECKED" and proof["proof_roots"], key)
+    return {
+        "original_goal": proof["goal_sha256"], "roots": proof["proof_roots"],
+        "proof": proof["proof_program_sha256"], "source": attempt["original_source_sha256"],
+    }
+
+
 def receipt(key, before, after, call):
     check(after["precondition_result"] == "SAT" and after["instance"]["complete"], key)
     check(observed(after) == call["after_outcome_sha256"], key)
     entry = after.get("entry_match", {})
     attempt = entry["attempts"][-1] if entry.get("status") == "MATCHED" else {}
-    proof = attempt.get("proof", {})
-    if proof:
-        original = Path(attempt["original_manifest"])
-        goal = Path(read(original)["files"]["goal"])
-        check(sha(original) == proof["manifest_sha256"] and sha(goal) == proof["goal_sha256"], key)
-        check(sha(Path(attempt["original_source"])) == attempt["original_source_sha256"], key)
-        check(sha256(proof["proof_program"].encode()).hexdigest() == proof["proof_program_sha256"], key)
-        check(proof["certificate"] == "KERNEL_CHECKED" and proof["proof_roots"], key)
+    proof = attempt.get("proof") or {}
+    identity = checked_entry(key, attempt)
+    prior = {}
+    if identity:
+        for old in before.get("entry_match", {}).get("attempts", []):
+            if (old.get("proof") or {}).get("certificate") != "KERNEL_CHECKED":
+                continue
+            candidate = checked_entry(key, old)
+            if candidate == identity:
+                prior = candidate
+                break
     return {
         "key": key, "entry_sha256": call["entry_sha256"], "outcome": observed(after),
-        "category": classify(before, after, proof, attempt),
+        "category": "same_entry_proof" if prior else classify(before, after, proof, attempt),
+        "prior": prior, "source": identity.get("source", ""),
         "roots": proof.get("proof_roots", []), "original_goal": proof.get("goal_sha256", ""),
         "proof": proof.get("proof_program_sha256", ""), "native": sha(Path(after["stdout"])),
     }
@@ -103,6 +123,11 @@ def summarize(calls, rows):
         check(bool(row["roots"]) == bool(row["proof"]) == bool(row["original_goal"]), k)
         if row["roots"]:
             check(len(row["original_goal"]) == len(row["proof"]) == 64, k)
+        if row["category"] == "same_entry_proof" or row.get("prior"):
+            check(row["category"] == "same_entry_proof" and row["roots"]
+                  and len(row["source"]) == 64
+                  and row["prior"] == {f: row[f] for f in ("source", "original_goal", "roots", "proof")},
+                  (k, "different entry evidence"))
     check(not expected, "missing new exits")
     return {
         "categories": Counter(r["category"] for r in rows),
@@ -131,7 +156,7 @@ def main():
     rows = [receipt(k, old[k], new[k], calls[k]) for k in sorted(needed)]
     doc = {"summary": summarize(calls, rows), "inputs": rows}
     print(doc["summary"])
-    path = args.data / "paper/evidence/relations-entries.json"
+    path = args.data / "paper/evidence" / f"{args.series}-entries.json"
     path.write_text(json.dumps(doc, indent=2) + "\n")
 
 

@@ -4,17 +4,16 @@
 \paragraph{Does a declaration still stop the test?}
 Full obtains a return and a final heap on all 169 previously
 blocked inputs (Table~\ref{tab:results}). Of the 435 external steps,
-322 close
-locally, 43 borrow an unchanged resource, three require a separate
+322 close locally, 43 borrow an unchanged resource, three require a separate
 entry proof, 45 have a pure postcondition guard and 22 require
 guards for both the input resource and the chosen result.
 
-Replay had already resolved the last seven missing or conditional
-exits in this subset. Full increases joint successes from 135 to
-146 at the same 169 exits. Thirteen inputs pass only the path check,
-one passes only the modular check and nine pass neither. Of the 22
-open modular tests, 16 time out after a successful entry proof.
-The other six generate 421 open queries, 402 on three inputs.
+Replay obtains all 169 exits. Project and Full raise joint successes
+from 135 to 146 and 148 on this fixed set. In Full, eleven inputs
+pass only the path check, one passes only the modular check and nine
+pass neither. On 16 of the 20 open modular tests, execution times out
+after a successful entry proof. The other four generate 347 open
+queries. Two tests account for 338 of them.
 
 \paragraph{Can an incorrect proposal authorize a result?}
 Six tests use 19 list proposals over 11 rounds. All 34 postcondition
@@ -24,91 +23,102 @@ containing a nonempty list. Each replay tries the changed value,
 leaves a guard open and withholds the client verdict.
 
 \paragraph{Where do the additional verdicts come from?}
-Across both corpora Full gives 602 joint verdicts on 765 inputs,
-up from 559 in Replay. It preserves all seven failures, resolves
-44 previously open tests and loses one success to a proof timeout.
-The number of tasks decided on every example rises from 46 in Base to
-86 in Cells, 97 in Bind and Replay, and 109 in Full.
+Full gives 608 joint verdicts on 765 inputs. Base gives 417.
+All seven failures persist. The number of tasks decided on every
+example rises from 46 in Base to 86 in Cells, 97 in Bind and
+Replay, 109 in Project and 111 in Full.
 
-The 653 executions common to Replay and Full agree on both the return
-and the final memory. Full adds 25 executions. In 17 the original
-entry goal and the inferred values stay the same. Checking which
-declaration the compiled goal refers to allows us to resolve a name
-in the presence of inferred logical values. Three further executions
-use a closed function as a witness. The remaining five use an
-alternative endpoint, a scalar from the capture, or a named global
-field. Of these 25 new executions, 24 pass both checks. The other
-20 new joint successes come from executions already available in Replay.
+All 653 executions in Replay have identical returns and final heaps
+in Project. Project adds 25 executions, 17 through name resolution
+and eight through new witnesses. Of these 25, 24 pass both checks.
+Project resolves 20 more tests with an existing execution and
+loses one to a proof timeout.
 
-Of 163 open tests, 58 pass one arm. On 35 of these, the other arm
-reports residual proof obligations. Twelve more time out after
-establishing the entry. The remaining eleven involve bindings,
-permissions, the caller's frame or the type of a result.
+Full preserves the 678 executions of Project and adds five without
+changing their entry goals or proofs. Four previously stopped at
+a binding inside a call. All four pass both checks. The fifth
+reaches a return after a previous timeout, exposing 57 open
+queries. Two more tests pass on existing paths. Full retains
+every joint verdict of Project.
+
+Of 157 open inputs, 75 have a complete inline execution.
+On 56 inputs one arm already passes. The other arm reports
+open VCs on 34, times out after establishing the entry on twelve
+and stops at a binding, permission or result type on ten.
+Of the 34 with open VCs, 24 have at most eight open queries
+and seven have just one.
 
 \paragraph{Would more unfolding suffice?}
 We rerun the twelve inputs that exhaust the unfolding bound
 in Bind. Raising it from 64 to 2,048 gives four joint successes.
 On the other eight, both arms exceed the 30-second limit after
-the entry proof. The six jobs take 313 seconds in sequence,
+the entry proof. The six jobs take 306 seconds in sequence,
 separate from Table~\ref{tab:results}.
 
 \paragraph{Do the same proof obligations become easier?}
-A changed execution can eliminate an obligation without proving it.
-We track all 1,154 open Auto queries from Replay by input, arm
-and VC index. We require identity of the original goal file, named
-roots, dependencies, layout, binding and query. Of 1,137 identical
-queries, 195 now have kernel proofs across 35 inputs. These comprise
-157 entailments and 38 return obligations. Of the 195, 145 previously
-timed out. We give no credit for the 17 changed queries. In the
-reverse direction, two previously proved queries time out. One
-reopens the test. In a serial repeat at the same limits, the checker
-recovers that proof and both arms pass. The second query stays
-open and belongs to a test that already had other open obligations.
-Table~\ref{tab:results} retains the first run.
+We pair queries by input, arm and VC index and require identical
+goal files, roots, dependencies, layout, bindings and queries.
+Of 1,154 open queries in Replay, 1,137 have counterparts in Project.
+Of these, 195 receive kernel proofs. Two earlier proofs time out.
+
+All 964 open queries of Project have identical counterparts in Full.
+The kernel checks 104 new proofs across eight inputs, covering
+67 return obligations, 32 partial entailments and five entailments.
+Of the 104, 94 previously timed out. The 860 surviving queries and
+57 newly exposed ones give 917 open queries in Full.
 
 \paragraph{Can one exclusion discharge several paths?}
-We take every open batch of return or partial entailment queries
-from Replay for which Full proposes a shared exclusion. We run the
-proof attempt once in each order with the same goals and a fresh
-dependency cache, changing only the generation of shared exclusions.
-Six batches from four inputs meet the criterion. The generator
-proposes 74 exclusions with potential uses in 220 of the 224 roots.
-Without sharing, all six batches time out. With sharing, two batches
-of sixteen roots each succeed in both repetitions. The remaining
-four, containing 32 or 64 roots each, still reach the 20-second
-deadline. Across the six batches the mean total elapsed time falls
-from 120.2 to 108.2 seconds. These times include the cutoffs.
+We replay all open batches of return or partial entailment queries
+from Replay for which Project proposes a shared exclusion. Six
+batches from four inputs qualify. We start each run with an empty
+dependency cache and repeat in reverse order. Without exclusions,
+all six batches time out. With exclusions, two batches of sixteen
+roots each succeed twice. The other 192 roots remain open.
+Mean total time falls from 120.2 to 108.2 seconds.
 
-The 192 remaining roots come from two calls of one client. We
-repeat the experiment with sharing enabled, preserving the order
-of the 224 queries and giving each consecutive group of eight a
-fresh 20 seconds. The allowance thus grows from 120 to 560 seconds.
-In 528.5 seconds the checker discharges 48 roots. The 16 additional
-proofs belong to a batch that still has 16 open roots. Both schedules
-finish the same two original batches.
-Each group still pays the cost of compiling the entire goal file.
-We compile the four original files without a proof script three times
-each, starting with empty dependency caches. The files for the two
-unresolved inputs contain 536 and 1,078 VCs and take 12.7 and 23.6
-seconds at the median. The other two take 5.7 and 6.5 seconds.
-On the largest input the checker can exhaust the entire proof budget
-before it encounters a tactic.
+Giving every eight consecutive queries a fresh 20 seconds raises
+the total allowance from 120 to 560 seconds. In 528.5 seconds the
+checker proves 48 of 224 roots, completing the same two batches.
+Each group compiles the entire goal file. To measure this cost,
+we compile each file three times without a proof script, starting
+with empty caches. For the two unresolved inputs the files contain
+536 and 1,078 VCs and take 12.7 and 23.6 seconds at the median.
+The other two take 5.7 and 6.5 seconds.
+
+\paragraph{What if the groups share the declarations?}
+We replay the open queries of Project on every arm with at least
+two groups and enough repeated source to trigger shared compilation.
+Seven arms qualify, with 504 open queries. We keep the proof
+generator fixed, start each arm with an empty dependency cache
+and compare separate compilation with shared compilation and cost
+allocation. We repeat the comparison in reverse order.
+
+On the 3.29 MB input, separate compilation proves zero and 32 of
+the 64 queries in the two runs. Sharing proves all 64 both times,
+in 35.4 and 35.1 seconds out of a total allowance of 40 seconds.
+Full also decides the input in the main experiment. On the other
+six arms neither setting closes a query. Mean total time across
+the seven arms changes little, from 265.2 to 264.3 seconds.
+Two modules, with 6.96 and 21.14 MB of declarations, account
+for 385 of the remaining 440 queries. Reuse helps only
+after the first compilation succeeds.
 
 \paragraph{How much work does the branch checker avoid?}
-For each arm we compare the last native report, excluding only
-the branch counters, and the digest of the original goal file
-when present. Both agree on 1,437 of 1,522 runs from C drivers.
-On those arms the number of pure branch queries falls from
-113,021 to 78,855. Calls to the SMT fallback fall from 35,090
-to 22,922. The checker issues fewer queries on 965 arms and the
-same number on the other 472.
+We compare the last native report on each arm, excluding only the
+branch counters, and the digest of the original goal file when present.
+Project and Full agree on both on 1,489 of 1,522 arms from C drivers.
+Five reports differ and 28 arms lack a report in both runs. On the
+matching arms, the number of pure branch queries falls from 83,116
+to 70,306. The entire reduction comes from calls to the SMT fallback,
+which fall from 26,012 to 13,202. Full issues fewer queries on 328
+arms and the same number on the other 1,161.
 
 \paragraph{End-to-end cost}
-Wall times across both corpora, including capture, are 2,033,
-2,139, 2,066, 2,054 and 2,212 seconds for Base through Full.
-The runs share a host with other experiments. From Replay to Full,
-summed checking time across jobs rises from 2,361 to 2,530 seconds
-on Examples and from 3,684 to 3,994 seconds on Tasks. Dividing
-the cost on Tasks by joint verdicts, charging open inputs to the
-same budget, gives 24.4, 16.0, 14.2, 14.1 and 13.7 seconds
+Wall times across both corpora, including capture, are 2,033, 2,139,
+2,066, 2,054, 2,212 and 2,093 seconds for Base through Full. The
+runs share a host with other experiments. From Project to Full,
+summed checking time across jobs falls from 2,530 to 2,427 seconds
+on Examples and from 3,994 to 3,753 seconds on Tasks. Dividing the
+cost on Tasks by joint verdicts, charging open inputs to the same
+budget, gives 24.4, 16.0, 14.2, 14.1, 13.7 and 12.6 seconds
 respectively.

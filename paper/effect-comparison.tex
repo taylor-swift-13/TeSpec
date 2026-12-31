@@ -4,7 +4,7 @@
 We use two comparisons to separate coverage of the input language
 from differences in the checks that run. Fulminate instruments C
 with runtime checks for CN specifications~\cite{fulminate,cnworkflow}.
-We run the instrumented code natively. In \sys{} the C initialization
+We pair each QCP configuration with the same native runs of the instrumented code. In \sys{} the C initialization
 runs on a 32-bit target and QCP checks the function. We use the same
 input values, object extents and pointer relationships. Our stricter
 stratum requires matching C tokens for the function signatures,
@@ -77,58 +77,44 @@ Inputs & QCP configuration & Pass & Fail & Fault & Error & Open \\
 \midrule
 All 1,505 & Cells & 1,052 & 390 & 29 & 0 & 34 \\
  & Bind & 1,076 & 390 & 29 & 0 & 10 \\
- & Replay and Full & 1,086 & 390 & 29 & 0 & 0 \\
+ & Replay through Full & 1,086 & 390 & 29 & 0 & 0 \\
 Matching C, 1,033 & Cells & 607 & 390 & 29 & 0 & 7 \\
  & Bind & 614 & 390 & 29 & 0 & 0 \\
- & Replay and Full & 614 & 390 & 29 & 0 & 0 \\
+ & Replay through Full & 614 & 390 & 29 & 0 & 0 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The ten open tests in Bind all pass one arm. Replay resolves the
-other arm on each input (Table~\ref{tab:all-pairs}). Three path
-tests require two predicate views of the same borrowed region.
-The call returns the same two, four or six cells under a different
-predicate. One further path test needs the values of integer bounds
-inside a sequence witness.
-
-The other six tests have open modular proofs. Each driver retains
-two cells. Replaying on the six or eight cells owned by the client
-keeps both cells outside the proof. We check the original entry in
-Rocq, preserve the resource transfers and generate two new VCs for
-each test. The twelve earlier abstract goals remain separate.
-All ten changes occur outside the matching-code stratum.
+Replay resolves the ten open tests of Bind
+(Table~\ref{tab:all-pairs}). Three require two predicate views of
+the same borrowed region and one needs integer bounds inside a
+sequence witness. In the remaining six, the driver retains two
+cells. We check the entry in Rocq and replay on the six or eight
+cells owned by the client. All ten changes occur outside the
+matching-code stratum.
 
 Eight path tests still stop at a symbolic result. The modular check
 refutes the contract on all eight. This accounts for the difference
 between an open path and an open joint test. Of the 44 groups with
 eligible pairs, the number with a contract verdict on every input
-rises from 33 in Cells to 35 in Bind and 37 in Replay. Full retains
-every decision of Replay in both arms. With two workers the four runs
-take 1,192, 1,266, 1,217 and 1,346 seconds respectively.
+rises from 33 in Cells to 35 in Bind and 37 in Replay. Both Project
+and Full retain every decision of Replay in both arms.
+With two workers, the five configurations from Cells to Full take
+1,192, 1,266, 1,217, 1,346 and 1,323 seconds respectively.
 
 \paragraph{What changes with a proposition-valued contract?}
-An executable check can obtain a pointer or a permutation by running
-a library. A relational declaration can describe its acceptable
-effects without specifying how to compute them. In the sequence
-example the client is testable with no implementation of the
-reordering operation. The relation and the proof of membership
-supply the missing step. In a different example a character search
-declaration gives only a nullness equivalence and preserves the
-string. For a character present in the string, every nonzero
-representable pointer satisfies the return condition. The client
-tests only for null. The modular VC can use the equivalence, while
-a concrete result requires a choice that the implementation leaves
-open.
+The sequence client needs ownership of an array containing a
+sorted permutation. A character-search client needs less. Its
+declaration preserves a string and specifies when the result is
+null. When the character occurs, any representable nonzero pointer
+meets the return condition. The client branches only on nullness.
 
 On the three tests of the sequence client,
 the original CN instrumentation produces C that fails to compile.
 With the generated C repaired, the linker reports the missing
-reordering operation. The QCP proofs on all three inputs use its mathematical specification. The character-search client
+reordering operation. The QCP proofs on all three inputs use its
+mathematical specification. The character-search client
 illustrates a different tradeoff. Fulminate's supplementary
 configuration checks all four inputs with the library available.
 Full tries null and pointers into the observed footprint, then checks the
-selected disjunct and its membership condition. All four inline
-tests pass. Three modular proofs close. The client only tests
-nullness, so a proof that the pointer denotes the first occurrence
-would establish a property the client never uses.
+selected disjunct and its membership condition. Both checks pass on all four inputs.

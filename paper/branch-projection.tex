@@ -39,8 +39,8 @@ gives a legal preimage, and conversely any legal state puts $b$
 in the image under substitution.
 \end{proof}
 
-We can obtain $V$ from a finite set of candidates by discarding
-only those whose guards we refute, then projecting the survivors.
+Given a finite cover of the possible states, we can discard
+candidates whose guards we refute, then project the survivors to obtain $V$.
 A singleton may still describe an inconsistent relation. A path test
 needs a legal call witness. For a branch exclusion, it suffices that
 $B$ fails on the cover. For example, all negative integers project
@@ -79,3 +79,43 @@ derivation of the VC from their conjunction. We require a nonempty
 list and account for every member before discharging the VC. Applying this rule at
 each pending call condition preserves the trace justification even
 when several conditions use the same proof.
+
+\paragraph{A guard with two quantifiers}
+A branch can depend on a mathematical search. For example, the
+result of a search can indicate whether some offset agrees with a
+pattern at every position. Fix a permitted return, heap and valuation
+of the other variables. Write the guard as
+\[
+ G(P,R) = \exists i\in A.\ P(i)\land
+                   \forall j\in B_i.\ R(i,j).
+\]
+Here $A$ and $B_i$ are decidable sets of integers. Let $I$ and
+$J_i$ be finite intervals. The search computes $G'$ by replacing
+$A$ with $A\cap I$ and $B_i$ with $B_i\cap J_i$. Taking
+intersections lets the intervals include points that fail a guard.
+
+\begin{theorem}[Coverage under alternating quantifiers]
+\label{thm:alternating}
+$G'$ agrees with $G$ for all decidable $P,R$ exactly when
+$A\subseteq I$ and $B_i\subseteq J_i$ for each $i\in A$.
+Under these inclusions a negative answer supplies, for each
+$i\in A$ satisfying $P$, a $j\in B_i\cap J_i$ refuting $R(i,j)$.
+\end{theorem}
+\begin{proof}
+The inclusions preserve both domains. A failed search at an
+eligible $i$ must have found a failed inner test, which gives $j$.
+For necessity take any $a\in A$. Set $P(i)$ to $i=a$ and $R$
+to true. Agreement forces $a\in I$. Keep $P$ and set $R(i,j)$ to
+$j\in J_i$. The restricted search succeeds at $a$. Agreement now
+forces every $j\in B_a$ to belong to $J_a$.
+\end{proof}
+
+Missing an outer point can hide a witness. Missing an inner point
+can hide a counterexample. At a fixed valuation a checked answer
+$b$ permits replacing
+$(G\Rightarrow Q(1))\land(\neg G\Rightarrow Q(0))$ by $Q(b)$.
+Conversely, equivalence for all $Q$ forces a correct answer by taking
+$Q(1)=G$ and $Q(0)=\neg G$. We apply the rule separately at every
+allowed successor. An unanswered guard retains both implications.
+The intervals can depend on the successor and the inner interval
+on the outer witness.
