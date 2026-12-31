@@ -11,7 +11,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from spectest import coq_objects, goal_module
-from spectest.auto_decide import prove_original_batch
+from spectest.auto_decide import _proof_units, prove_original_batch
+from spectest.certificates import goal_interface
 from spectest.core import _coq_dependency_code, bundled_qcip_root
 from spectest.errors import JobError
 from spectest.heap_encoding import Unsupported
@@ -42,6 +43,29 @@ class GoalModuleTests(unittest.TestCase):
         self.assertIsNone(parse(SOURCE.replace(b" : first_goal.", b" : second_goal.")))
         self.assertIsNone(parse(SOURCE + b"Check nat."))
         self.assertIsNone(parse(SOURCE.replace(b"Definition first_goal", b"Definition other")))
+
+    def test_interface_cannot_hide_a_definition_behind_an_assumption(self):
+        source = """Definition r := Prop.
+Definition proof_of_r := True.
+Module Type VC_Correct.
+Axiom proof_of_r : r.
+Axiom proof_of_proof_of_r : proof_of_r.
+End VC_Correct.
+"""
+        with self.assertRaisesRegex(JobError, "shadows"):
+            goal_interface(source)
+
+    def test_split_units_keep_the_group_deadline(self):
+        budget = goal_module.GroupBudget(2)
+        records = [{"vc": {"proof_roots": [f"root_{i}"]}} for i in range(258)]
+        with patch("spectest.auto_decide.time.monotonic", return_value=1):
+            units = _proof_units(records, [range(257), [257]], 20000, budget)
+            _, _, first = next(units)
+            self.assertEqual(first + budget.share(10), 26)
+            _, _, split = next(units)
+            self.assertEqual(split + budget.adjustment(), 26)
+            _, _, last = next(units)
+            self.assertEqual(last + budget.adjustment(), 16)
 
     def test_masking_does_not_confuse_strings_with_nested_comments(self):
         for text in ('"(*""*)"', '(* " (* *)\n . *)', '"é\n*)"', '(* x *)""(* y *)'):

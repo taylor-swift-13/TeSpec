@@ -26,7 +26,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from spectest import coq_objects
+from spectest import coq_objects, goal_module
 from spectest.auto_original_arm import _GROUND_MODULES, _decision_compiler
 from spectest.auto_route import DEFAULT_ROCQ_TIMEOUT_MS
 from tools.benchmark import main_study as study
@@ -63,7 +63,7 @@ def category(command):
     unit = Path(command[-1])
     if unit.suffix != ".v":
         return "compiler_query"
-    if unit.stem == "input_goal":
+    if unit.stem in ("input_goal", goal_module.WRAPPER):
         return "goal"
     if unit.stem in PROBES:
         return "namespace_probe"
@@ -86,7 +86,11 @@ class Meter:
         goal = None
         if kind == "goal":
             # Hash the exact compiler input, including the attempted proof.
-            goal = study.sha(Path(kwargs.get("cwd") or ".") / command[-1])
+            path = Path(kwargs.get("cwd") or ".") / command[-1]
+            if path.stem == "input_goal" and path.read_bytes().rstrip().endswith(b"End VC_Correct."):
+                kind = "declaration"
+            else:
+                goal = study.sha(path)
         outcome = "exception"
         try:
             result = self.run(command, *args, **kwargs)
@@ -172,6 +176,11 @@ def observations(trial, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS):
             result = arm["results"][i]
             if result["id"] != point["id"]:
                 raise ValueError("arm input order changed")
+            if vc := result.get("vc"):
+                frozen = vc["immutable_sha256"]["goal"]
+                if study.sha(Path(vc["files"]["goal"])) != frozen:
+                    raise ValueError("changed frozen VC declarations")
+                record[name]["goal_sha256"] = frozen
             route = result.get("auto_route", {})
             record[name]["vcs"] = [
                 [v.get(k) for k in ("vc_index", "status", "certificate")]
@@ -242,7 +251,7 @@ def compare(samples):
             "median_cpu_seconds": median(r["cpu_seconds"] for r in rows),
             "auxiliary_compiles": sum(
                 counts.get(k, 0)
-                for k in ("definition", "proof_library", "namespace_probe")
+                for k in ("definition", "proof_library", "namespace_probe", "declaration")
             ),
             "coqc": counts,
         }

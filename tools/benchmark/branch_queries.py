@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.benchmark.effect_study import (
+    REVERSE_SERIES,
     SUITES,
     check,
     digest,
@@ -107,17 +108,18 @@ def main():
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("data", type=Path)
+    parser.add_argument("--series", choices=REVERSE_SERIES, default="relations")
     args = parser.parse_args()
     evidence = args.data / "paper/evidence"
     binaries = [read(d / "run.json")["binary_sha256"] for d in (args.before, args.after)]
-    check(read(evidence / "relations.json")["binary_sha256"] == binaries, "executors")
+    check(read(evidence / f"{args.series}.json")["binary_sha256"] == binaries, "executors")
     calls = unique(
-        (row for d in SUITES.values() for row in rows_at(args.data / d / "relations.csv")),
+        (row for d in SUITES.values() for row in rows_at(args.data / d / f"{args.series}.csv")),
         lambda r: (r["suite"], r["task"], r["input"]),
     )
     rows = list(pairs(capture(args.before), capture(args.after)))
     result = summarize(rows, calls)
-    output = evidence / "relations-queries.csv"
+    output = evidence / f"{args.series}-queries.csv"
     with output.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()

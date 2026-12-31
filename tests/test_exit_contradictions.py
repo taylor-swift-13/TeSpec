@@ -27,6 +27,14 @@ Definition absent := List.In 4 (3 :: 3 :: 6 :: nil) -> emp |-- “ 1 = 0 ”.
 """
 
 _CHECKS = r"""
+Goal ~ possible 3 2 3.
+Proof. solve [exit_quantified]. Qed.
+Goal possible 3 2 4.
+Proof. solve [exit_quantified]. Qed.
+Goal ~ possible 3 2 4.
+Proof. Fail solve [exit_quantified]. Abort.
+Goal possible 3 2 3.
+Proof. Fail solve [exit_quantified]. Abort.
 Goal blocked.
 Proof. unfold blocked; intro; solve [exit_impossible]. Qed.
 Goal missed.

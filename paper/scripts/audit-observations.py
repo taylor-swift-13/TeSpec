@@ -255,7 +255,7 @@ def verify_reuse(data, main, binary, series):
     counts = {}
     for label in ("sample", "reuse"):
         r = read(data / "paper/evidence" / (series + "-" + label + ".json"))
-        if series == "relations":
+        if series in ("relations", "modules"):
             check(r["rocq_timeout_ms"] == 60000, "fixed budget for reuse measurements")
         if label == "sample":
             sample = r["sampling"]
@@ -514,17 +514,27 @@ def verify_replays(data, base, folder, calls, binary, series):
         )
     check(owned["verified"] == len(ids), "owned replay count")
     projection = {}
-    if series == "relations":
-        projection["projection"] = verify_projection(
-            evidence, forward, meta["binary_sha256"][0]
-        )
+    if series in ("relations", "modules"):
+        if series == "relations":
+            projection["projection"] = verify_projection(
+                evidence, forward, meta["binary_sha256"][0]
+            )
+        if series == "modules":
+            from tools.benchmark import module_study
+
+            shared = read(evidence / "modules-sharing.json")
+            check(shared["binary_sha256"] == meta["binary_sha256"][0]
+                  and shared["group_ms"] == 20000, "module study setup")
+            stats = module_study.summarize(shared["arms"], forward)
+            check(stats == shared["summary"], "declaration reuse")
+            projection["declarations"] = stats
         from tools.benchmark import branch_queries, entry_recovery
 
-        new = read(evidence / "relations-entries.json")
+        new = read(evidence / f"{series}-entries.json")
         check(new["summary"] == entry_recovery.summarize(calls, new["inputs"]), "new entries")
         projection["new_entries"] = new["summary"]
 
-        path = evidence / "relations-queries.csv"
+        path = evidence / f"{series}-queries.csv"
         report = read(path.with_suffix(".json"))
         with path.open() as f:
             summary_counts = branch_queries.summarize(csv.DictReader(f), calls)
@@ -561,7 +571,7 @@ def main():
     folder = data / "benchmark/comparison" / series
     binary = totals["binary_sha256"][1]
     ablations = verify_reuse(data, calls, binary, series)
-    links = verify_fe(base, folder, calls, totals["binary_sha256"], launches=series == "relations")
+    links = verify_fe(base, folder, calls, totals["binary_sha256"], launches=series in ("relations", "modules"))
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
     if series in REVERSE_SERIES:
         results.update(verify_replays(data, base, folder, calls, binary, series))

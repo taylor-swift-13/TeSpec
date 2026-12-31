@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.benchmark.effect_study import (
+    REVERSE_SERIES,
     SUITES,
     check,
     observed,
@@ -115,9 +116,10 @@ def main():
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("data", type=Path)
+    parser.add_argument("--series", choices=REVERSE_SERIES, default="relations")
     args = parser.parse_args()
     calls = unique(
-        (r for d in SUITES.values() for r in rows_at(args.data / d / "relations.csv")),
+        (r for d in SUITES.values() for r in rows_at(args.data / d / f"{args.series}.csv")),
         lambda r: (r["suite"], r["task"], r["input"]),
     )
     needed = gained(calls)

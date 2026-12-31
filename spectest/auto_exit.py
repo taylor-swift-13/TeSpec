@@ -549,11 +549,20 @@ Ltac exit_finite fuel :=
       | solve [constructor; exit_finite k]]
   end.
 
+(* A closed relation may expose the existential only after unfolding its
+   head. Do this under negation too, preserving the original polarity. *)
+Ltac exit_quantified :=
+  lazymatch goal with
+  | |- ~ ?A => let q := eval hnf in A in change (~q)
+  | _ => hnf
+  end; exit_reflect_bounded.
+
 (* For a guarded natural, the general arithmetic search can enumerate the
    same range repeatedly. Try it briefly before using the explicit cover.
    Retain the original unrestricted tactic if the cover cannot be used. *)
 Ltac exit_fact P :=
-  first [is_ground P;
+  first [is_ground P; solve [exit_quantified]
+        | is_ground P;
          let q := eval hnf in P in
          lazymatch q with
          | forall ys, Coq.Sorting.Permutation.Permutation _ _ -> _ => change q; exit_closed

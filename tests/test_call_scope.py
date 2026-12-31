@@ -33,6 +33,24 @@ int check(void)
   return swap(1, 2) /*@ where a = a, b = b */;
 }
 """
+ALIASED = """
+int consume(int x)
+/*@ With (a : Z) Require x == a && emp Ensure __return == a && emp */
+{
+  return x;
+}
+int check(int x)
+/*@ declared With (a : Z) Require x == a && emp Ensure __return == a && emp */;
+int check(int x)
+/*@ body With (a : Z) Require x == 1 && a == 1 && emp Ensure __return == a && emp */
+{
+  if (x == 1) {
+    int other = check(2) /*@ where (declared) a = 2 */;
+    return consume(x) /*@ where a = a */;
+  }
+  return consume(x) /*@ where a = a */;
+}
+"""
 MISSING = """
 int consume(int x)
 /*@ With (a : Z) Require x == a && emp Ensure __return == a && emp */
@@ -63,7 +81,7 @@ class CallScopeTests(unittest.TestCase):
                 EXECUTOR, f"--input-file={path}", "--function", "check",
                 "--concrete-bindings", "--execution-strategy", "inline", "--call-vc",
                 "--full-auto", "--Json-output", "--spec-test", "--no-coq-gen", "--no-exec-info",
-            ], cwd=directory, capture_output=True, timeout=15)
+            ], cwd=directory, capture_output=True, check=False, timeout=15)
             self.assertEqual(result.returncode, int(invalid_call), result.stderr)
             data = json.loads(result.stdout)["spec_test"]
             self.assertEqual(data["completed"], not invalid_call)
@@ -75,6 +93,9 @@ class CallScopeTests(unittest.TestCase):
         wrong = self.run_call(SWAP.replace("n = a + 0", "n = a + 1"), invalid_call=True)
         self.assertTrue(any(v["kind"] == "callee-require" and v["status"] == "INVALID"
                             for v in wrong["vc_results"]))
+
+    def test_each_named_template_uses_the_current_frame(self):
+        self.assertEqual(self.run_call(ALIASED)["overall"], "PASS")
 
     def test_absent_template_value_cannot_leak_from_root(self):
         data = self.run_call(MISSING)

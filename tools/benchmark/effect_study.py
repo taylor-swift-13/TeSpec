@@ -28,8 +28,9 @@ PREVIOUS = {
     "instantiation": "observations",
     "footprints": "instantiation",
     "relations": "footprints",
+    "modules": "relations",
 }
-REVERSE_SERIES = ("footprints", "relations")
+REVERSE_SERIES = ("footprints", "relations", "modules")
 
 
 def digest(obj):
