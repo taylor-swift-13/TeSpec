@@ -148,6 +148,50 @@ def summarize(calls, rows):
     return counts
 
 
+def joint_blockers(calls, rows, callbacks):
+    """Count each open C input once, even if it stops twice or has many VCs.
+
+    The union across the inputs to a task describes everything *currently*
+    blocking full coverage. Clearing one stop may still expose another.
+    """
+    checked = {(r["suite"], r["task"], r["input"], r["arm"])
+               for r in rows if r.get("timeout_after_proof")}
+    restored = unique(callbacks, lambda r: (*r["task"].split("/"), r["input"]))
+    inputs, tasks = {}, {}
+    for key, call in calls.items():
+        recovered = restored.pop(key) if call["entry"] == "callback" else None
+        if (recovered["paired"] if recovered else call["after_paired"]) != "UNKNOWN":
+            continue
+        causes = set()
+        for arm in ARMS:
+            if recovered:
+                status, why = (recovered[arm][f] for f in ("status", "reason"))
+            else:
+                status, why = call["after_" + arm], call["after_" + arm + "_reason"]
+            if status == "PASS":
+                continue
+            check(status == "UNKNOWN" and why, (key, arm, status, why))
+            if (*key, arm) in checked:
+                why = "timeout_after_proof"
+            elif why == "concrete_entry_unavailable" and not recovered:
+                why = call["after_" + arm + "_detail"] or why
+            causes.add(why.removeprefix(arm + "_"))
+        check(causes, ("unexplained joint result", key))
+        inputs[key] = causes
+        tasks.setdefault(key[:2], set()).update(causes)
+    check(not restored, "unused callback")
+
+    def partition(groups):
+        return Counter(" + ".join(sorted(xs)) for xs in groups)
+
+    return {
+        "inputs": partition(inputs.values()),
+        "external": partition(v for k, v in inputs.items() if calls[k]["external_cohort"]),
+        "tasks": {suite: partition(v for (s, _), v in tasks.items() if s == suite)
+                  for suite in sorted({k[0] for k in calls})},
+    }
+
+
 def repeated_proofs(directory, calls, binary, reverse):
     """Replay jobs where a previously proved query now times out."""
     from tools.benchmark.vc_transitions import inventory

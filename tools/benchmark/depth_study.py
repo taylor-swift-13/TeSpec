@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.benchmark.effect_study import MODES, SUITES, check, read, sha
+from tools.benchmark.effect_study import MODES, SUITES, check, collect, read, sha
 from tools.benchmark.main_study import tasks, trial
 
 
@@ -28,6 +28,23 @@ def cohort():
                 ):
                     selected[r["suite"] + "/" + r["task"], r["input"]] = r
     return selected
+
+
+def limited(values, prefix=""):
+    return values[prefix + "paired"] == "UNKNOWN" and any(
+        values[prefix + mode + "_reason"] == "loop_unroll_limit" for mode in MODES[:2]
+    )
+
+
+def retry_cohort(folder, binary):
+    """Retry only open C calls with a bound failure, keeping both arms together."""
+    run, inputs = collect(folder)
+    check(run["binary_sha256"] == sha(binary), "changed retry binary")
+    return {
+        (suite + "/" + task, uid): facts
+        for (suite, task, uid), (facts, values) in inputs.items()
+        if facts["entry"] == "C" and limited(values)
+    }
 
 
 def describe(out, rows, factor, binary):
@@ -59,6 +76,11 @@ def describe(out, rows, factor, binary):
             messages = [
                 a["execution_error"] for a in attempts if a.get("execution_error")
             ]
+            for attempt in attempts:
+                if attempt.get("reason") == "qcp_execution_error":
+                    executor = Path(attempt["execution_source"]).with_name("executor.json")
+                    error = read(executor).get("errormessage") if executor.is_file() else None
+                    messages.append((error or {}).get("Main Error Message", "qcp_execution_error"))
             if messages:
                 row["entry_errors"][mode] = messages
     return {
@@ -70,7 +92,8 @@ def describe(out, rows, factor, binary):
 
 
 def run(args):
-    selected = cohort()
+    selected = retry_cohort(args.retry_from, args.binary) if args.retry_from else cohort()
+    check(args.factor > 1, "retry factor must increase the bound")
     groups = tasks(
         args.qcp,
         args.fe,
@@ -84,6 +107,10 @@ def run(args):
         if not inputs:
             continue
         old = job["qcp"]["loop_unroll_limit"]
+        for uid in inputs:
+            settings = job["qcp"]
+            limits = (old, settings["call_depth_limit"], settings["timeout_seconds"])
+            check(selected[task, uid]["limits"] == "/".join(map(str, limits)), "changed retry limits")
         job["qcp"]["loop_unroll_limit"] = old * args.factor
         started = time.monotonic()
         result = trial((task, (job, inputs)), out=args.out)
@@ -127,6 +154,7 @@ if __name__ == "__main__":
     for field in ("qcp", "fe", "binary", "runtime"):
         parser.add_argument("--" + field, type=Path, required=True)
     parser.add_argument("--factor", type=int, default=32)
+    parser.add_argument("--retry-from", type=Path, help="select all current unfolding failures from a main study")
     args = parser.parse_args()
     args.out = args.out.resolve()
     args.out.mkdir(parents=True)

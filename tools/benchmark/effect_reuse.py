@@ -292,6 +292,74 @@ def proof_sample(k):
     return selected, populations
 
 
+
+def timed_series(measurements):
+    """Retain every observation, including divergent compilation traces.
+
+    Unlike compare(), this measures wall time per input workload. Claim
+    the stronger fixed-attempt control only when the multisets agree.
+    """
+    order = [False, True, True, False]
+    if not measurements or [m["enabled"] for m in measurements] != order * (len(measurements) // 4):
+        raise ValueError("expected complete counterbalanced repetitions")
+    scripts, outcomes, summary = set(), set(), {}
+    for m in measurements:
+        record = Counter()
+        for identity, count in m["goal_compile_multiset"].items():
+            key, status = identity.split("/")
+            if len(key) != 64 or count < 1 or not status:
+                raise ValueError("invalid compiler identity")
+            record[key] += count
+        if not record or sum(record.values()) != m["coqc"]["goal"]:
+            raise ValueError("missing individual compiler outcomes")
+        scripts.add(digest(record))
+        outcomes.add(digest(m["goal_compile_multiset"]))
+    for switch, mode in enumerate(("disabled", "enabled")):
+        trials = [m for m in measurements if m["enabled"] == bool(switch)]
+        auxiliary = [
+            sum(t["coqc"].get(k, 0) for k in ("definition", "proof_library", "namespace_probe", "declaration"))
+            for t in trials
+        ]
+        summary[mode] = {
+            "median_wall_seconds": median(t["wall_seconds"] for t in trials),
+            "median_cpu_seconds": median(t["cpu_seconds"] for t in trials),
+            "auxiliary_compiles": auxiliary,
+            "goal_compiles": [t["coqc"]["goal"] for t in trials],
+            "exceptions": sum(n for t in trials for k, n in t["goal_compile_multiset"].items()
+                              if k.endswith("/exception")),
+        }
+    return {
+        "identical_scripts": len(scripts) == 1,
+        "identical_compiler_outcomes": len(outcomes) == 1,
+        "times": summary,
+    }
+
+
+def workload_record(folders, sample_per_suite, proof_ms):
+    """Summarize raw metrics without silently dropping a timed-out series."""
+    tasks, populations = proof_sample(sample_per_suite)
+    runs = []
+    results = None
+    for folder in folders:
+        for i in range(4):
+            m = json.loads((folder / str(i) / "metrics.json").read_bytes())
+            current = m.pop("results")
+            for task in tasks:
+                trial = json.loads((folder / str(i) / task / "drivers.json").read_bytes())
+                if current[task] != observations(trial, proof_ms):
+                    raise ValueError("changed trial observations")
+            if results is None:
+                results = current
+            if current != results or set(current) != set(tasks):
+                raise ValueError("input, task, VC status or execution changed")
+            runs.append(m)
+    return {
+        "schema": "tespec-reuse-workload/v1", "rocq_timeout_ms": proof_ms,
+        "tasks": tasks, "sampling": {"jobs_per_suite": sample_per_suite, "populations": populations},
+        "results": results, "samples": runs, "summary": timed_series(runs),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)

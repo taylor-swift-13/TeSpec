@@ -97,6 +97,27 @@ class EffectReuseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 reuse.compare([(first, evidence), (second, evidence | change)])
 
+    def test_timing_does_not_mask_different_compiler_attempts(self):
+        compiled = "a" * 64
+        rows = [
+            {"enabled": active, "coqc": {"goal": 1},
+             "goal_compile_multiset": {compiled + "/0": 1},
+             "cpu_seconds": 2, "wall_seconds": 1}
+            for active in (False, True, True, False)
+        ]
+        rows[0]["goal_compile_multiset"] = {compiled + "/exception": 1}
+        series = reuse.timed_series(rows)
+        self.assertTrue(series["identical_scripts"])
+        self.assertFalse(series["identical_compiler_outcomes"])
+        self.assertEqual(series["times"]["disabled"]["exceptions"], 1)
+        rows[2]["goal_compile_multiset"] = {"b" * 64 + "/0": 1}
+        self.assertFalse(reuse.timed_series(rows)["identical_scripts"])
+        with self.assertRaises(ValueError):
+            reuse.timed_series(rows[:2])
+        rows[0]["coqc"]["goal"] += 1
+        with self.assertRaises(ValueError):
+            reuse.timed_series(rows)
+
     def test_failed_capture_cannot_vanish_from_results(self):
         with self.assertRaisesRegex(ValueError, "incomplete C main capture"):
             reuse.observations({"task": "example", "inputs": [{"capture": "error"}]})

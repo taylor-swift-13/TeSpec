@@ -255,7 +255,7 @@ def verify_reuse(data, main, binary, series):
     counts = {}
     for label in ("sample", "reuse"):
         r = read(data / "paper/evidence" / (series + "-" + label + ".json"))
-        if series in ("relations", "modules"):
+        if series in ("relations", "modules", "streams"):
             check(r["rocq_timeout_ms"] == 60000, "fixed budget for reuse measurements")
         if label == "sample":
             sample = r["sampling"]
@@ -274,6 +274,10 @@ def verify_reuse(data, main, binary, series):
                     check(entry[field] == point[field], (key, field))
                 cases += 1
         counts[label] = cases
+        if series == "streams" and label == "sample":
+            check(r["schema"] == "tespec-reuse-workload/v1", "time series")
+            check(r["summary"] == effect_reuse.timed_series(r["samples"]), "all reuse trials")
+            continue
         check(
             [x["enabled"] for x in r["samples"]] == [False, True, True, False],
             "reversed order",
@@ -366,6 +370,120 @@ def verify_projection(evidence, forward, baseline_binary):
         **data["summary"], "split": split["summary"],
         "load_medians": {k: median(x["seconds"]) for k, x in goals.items()},
     }
+
+
+
+def verify_guards(evidence, calls, binary):
+    """Check the joint ledger and reselect both mutation controls."""
+    from tools.benchmark import projection_controls as guards
+
+    data = read(evidence / "streams-projections.json")
+    check(data["binary_sha256"] == binary, "projection binary")
+    rows = data["inputs"]
+    keys = {(*key, arm) for key in calls for arm in guards.MODES}
+    for r in rows:
+        key = (*r["task"].split("/"), r["input"])
+        m = r["mode"]
+        keys.remove((*key, m))
+        case = calls[key]
+        check(r["entry"] == case["entry"] and r["bind_sha256"] == case["bind_sha256"], key)
+        check(r["status"] == case["after_" + m], key)
+        if "guards" not in r:
+            continue
+        for k in ("main_sha256", "entry_sha256"):
+            check(r[k] == case[k], (key, k))
+        vcs = unique(r["guards"], lambda g: g["guard_vc"])
+        checked = 0
+        for i, g in vcs.items():
+            check(0 <= i < r["original_vcs"] and g["roots"], (key, i))
+            if g.get("certificate") == "KERNEL_CHECKED":
+                for name in ("receipt", "proof", "compiler"):
+                    check(len(g[name + "_sha256"]) == 64, (key, name))
+                check(g["status"] == "VALID", (key, i))
+                checked += 1
+            else:
+                check(r["status"] == "UNKNOWN", (key, i))
+        check(checked <= case["after_" + m + "_kernel_vcs"], key)
+    check(not keys, "missing projection inputs")
+    for mode in guards.MODES:
+        subset = [r for r in rows if r["mode"] == mode]
+        check(data["summary"][mode] == guards.summary(subset), mode)
+        check(data["c_main"][mode] == guards.summary([r for r in subset if r["entry"] == "C"]), mode)
+    check(set(data["controls"]) == {"B", "Z"}, "scalar domains")
+    for kind, control in data["controls"].items():
+        r, g = guards.select(rows, kind)
+        for k in ("task", "input", "mode", "main_sha256", "entry_sha256", "bind_sha256"):
+            check(control[k] == r[k], (kind, k))
+        check(control["term"] == g["term"] and control["original"] == g["value"]
+              and control["replacement"] != g["value"], "mutation")
+        changed = {x["guard_vc"] for x in control["mutant"]["guards"]
+                   if x["term"] == g["term"] and x["value"] == control["replacement"]}
+        check(changed and changed == set(control["mutated_guard_vcs"])
+              and changed <= set(control["pending"]), "mutated guard")
+        check(control["test_result"] == control["status"] == "UNKNOWN"
+              and not control["complete"], "provisional verdict")
+    return data["summary"]
+
+
+def verify_c_drivers(evidence, folder, calls, binary, depth):
+    """Replace the numeric fallbacks only in the all-C panel."""
+    from hashlib import sha256
+
+    from tools.benchmark.callback_study import ARCHIVE, adapt
+    from tools.benchmark.depth_study import limited
+
+    recovered = read(evidence / "streams-callbacks.json")
+    check(recovered["binary_sha256"] == binary and recovered["without_hints"], "callback policy")
+    check(recovered["archive_sha256"] == sha(ARCHIVE), "callback provenance")
+    archive = read(ARCHIVE)
+    check(recovered["commit"] == archive["commit"], "archive revision")
+    old = unique(archive["inputs"], lambda r: r["id"])
+    statuses = Counter()
+    primary = {key: {m: row["after_" + m] for m in study.MODES}
+               for key, row in calls.items() if row["entry"] == "C"}
+    for r in recovered["inputs"]:
+        k = (*r["task"].split("/"), r["input"])
+        source = old.pop(r["id"])
+        check(k == ("qcp", str(r["id"]), r["input"]) and calls[k]["entry"] == "callback", k)
+        check(all(r[n] == v for n, v in source.items()), k)
+        check(r["source_sha256"] == calls[k]["source_sha256"], k)
+        code = adapt(ARCHIVE.parent, source)
+        check(sha256(code.encode()).hexdigest() == r["main_sha256"], "callback driver")
+        raw = json.dumps({f: r[f] for f in ("args", "memory")}, indent=2, ensure_ascii=False)
+        check(sha256((raw + "\n").encode()).hexdigest() == r["entry_sha256"], "callback capture")
+        check(r["args"][r["parameter"]] > 0, "code pointer")
+        statuses[r["paired"]] += 1
+        primary[k] = {"paired": r["paired"]}
+        for m in study.MODES[:2]:
+            check(r[m]["status"] in ("PASS", "FAIL", "UNKNOWN", "CRASH"), (k, m))
+            if r[m]["error"]:
+                check(r[m]["status"] == "UNKNOWN" and r[m]["reason"] == "no_concrete_candidate"
+                      and r[m]["error"].startswith("unresolved logical inputs:"), (k, m))
+            primary[k][m] = r[m]["status"]
+    check(not old and primary.keys() == calls.keys() and statuses == recovered["paired"], "all C drivers")
+    # Check that retrying all current depth failures selects exactly the
+    # preregistered inputs, independent of which ones improved.
+    bounded = {k for k, r in calls.items() if r["entry"] == "C" and limited(r, "after_")}
+    extra = primary.copy()
+    for r in depth["inputs"]:
+        k = (*r["task"].split("/"), r["input"])
+        bounded.remove(k)
+        extra[k] = {m: r[m] for m in study.MODES}
+    check(not bounded, "incomplete depth retry")
+    fe = table(folder / "formaleval.csv", "task", "id")
+    result = {}
+    for label, panel in (("C", primary), ("C_then_retry", extra)):
+        stats = {m: Counter(item[m] for item in panel.values()) for m in study.MODES}
+        for match in (True, False):
+            subset = [(r, panel["fe", task, uid]["paired"]) for (task, uid), r in fe.items()
+                      if (r["same_code"] == "True" if match else r["cn"] != "no_cn")]
+            stats["matching" if match else "paired_fe"] = {
+                "joint": Counter(x for _, x in subset),
+                "with_native_verdict": Counter(x for r, x in subset if r["cn"] in ("PASS", "FAIL")),
+                "with_diagnostic_verdict": Counter(x for r, x in subset if r["diagnostic"] in ("PASS", "FAIL")),
+            }
+        result[label] = stats
+    return result
 
 
 def verify_replays(data, base, folder, calls, binary, series):
@@ -527,10 +645,22 @@ def verify_replays(data, base, folder, calls, binary, series):
         )
     check(owned["verified"] == len(ids), "owned replay count")
     projection = {}
-    if series in ("relations", "modules"):
+    if series in ("relations", "modules", "streams"):
         if series == "relations":
             projection["projection"] = verify_projection(
                 evidence, forward, meta["binary_sha256"][0]
+            )
+        if series == "streams":
+            from tools.benchmark import projection_study
+            from tools.benchmark.automation import joint_blockers
+
+            sliced = read(evidence / "streams-slicing.json")
+            check(sliced["binary_sha256"] == meta["binary_sha256"][0], "slicing binary")
+            projection["slicing"] = projection_study.audit_compact(sliced)
+            projection["projected_calls"] = verify_guards(evidence, calls, binary)
+            projection["drivers"] = verify_c_drivers(evidence, folder, calls, binary, depth)
+            projection["joint_blockers"] = joint_blockers(
+                calls, diagnostics["arms"], read(evidence / "streams-callbacks.json")["inputs"]
             )
         if series == "modules":
             from tools.benchmark import module_study
@@ -584,7 +714,7 @@ def main():
     folder = data / "benchmark/comparison" / series
     binary = totals["binary_sha256"][1]
     ablations = verify_reuse(data, calls, binary, series)
-    links = verify_fe(base, folder, calls, totals["binary_sha256"], launches=series in ("relations", "modules"))
+    links = verify_fe(base, folder, calls, totals["binary_sha256"], launches=series in ("relations", "modules", "streams"))
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
     if series in REVERSE_SERIES:
         results.update(verify_replays(data, base, folder, calls, binary, series))

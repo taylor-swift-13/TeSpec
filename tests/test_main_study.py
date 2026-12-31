@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from tools.benchmark import depth_study
 from tools.benchmark import main_study as study
 
 
@@ -31,6 +32,22 @@ class MainStudyTests(unittest.TestCase):
         }
         self.index = self.root / "index.json"
         self.out = self.root / "results"
+
+    def test_retry_requires_an_open_depth_failure_on_the_same_executor(self):
+        hit = {"paired": "UNKNOWN", "inline_reason": "loop_unroll_limit", "modular_reason": "ok"}
+        points = {
+            ("fe", "task", "limited"): ({"entry": "C"}, hit),
+            ("fe", "task", "refuted"): ({"entry": "C"}, dict(hit, paired="FAIL")),
+            ("fe", "task", "proof"): ({"entry": "C"}, dict(hit, inline_reason="proof")),
+            ("qcp", "job", "missing"): ({"entry": "callback"}, hit),
+        }
+        run = {"binary_sha256": study.sha(self.source)}
+        with patch.object(depth_study, "collect", return_value=(run, points)):
+            actual = depth_study.retry_cohort(self.out, self.source)
+            self.assertEqual(actual, {("fe/task", "limited"): {"entry": "C"}})
+            self.source.write_text("changed")
+            with self.assertRaisesRegex(ValueError, "changed retry binary"):
+                depth_study.retry_cohort(self.out, self.source)
 
     def example(self, name, *, qcp=False, refusal=None):
         folder = self.root / name

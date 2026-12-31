@@ -4,11 +4,62 @@ import unittest
 from hashlib import sha256
 from pathlib import Path
 
-from tools.benchmark.automation import checked_timeout, summarize
+from tools.benchmark.automation import checked_timeout, joint_blockers, summarize
 from tools.benchmark.effect_study import sha
 
 
 class AutomationEvidenceTests(unittest.TestCase):
+    def test_count_blockers_once_per_input_and_across_all_examples(self):
+        call = {
+            "entry": "C",
+            "external_cohort": 1,
+            "after_paired": "UNKNOWN",
+            "after_inline": "UNKNOWN",
+            "after_inline_reason": "residual_vc_requires_proof",
+            "after_modular": "UNKNOWN",
+            "after_modular_reason": "residual_vc_requires_proof",
+        }
+        cases = {
+            ("a", "task", "x"): call,
+            ("a", "task", "y"): dict(
+                call,
+                after_inline="PASS",
+                after_modular_reason="concrete_entry_unavailable",
+            ),
+            ("a", "task", "z"): dict(call, after_paired="FAIL"),
+            ("b", "cb", "x"): dict(call, entry="callback", external_cohort=0),
+        }
+        rows = [
+            {
+                "suite": "a",
+                "task": "task",
+                "input": "y",
+                "arm": "modular",
+                "timeout_after_proof": {"proof_roots": ["r"]},
+            }
+        ]
+        cb = {
+            "task": "b/cb",
+            "input": "x",
+            "paired": "UNKNOWN",
+            "inline": {"status": "UNKNOWN", "reason": "inline_unbound_annotation"},
+            "modular": {"status": "UNKNOWN", "reason": "modular_unbound_annotation"},
+        }
+        counts = joint_blockers(cases, rows, [cb])
+        self.assertEqual(
+            counts["inputs"],
+            {
+                "residual_vc_requires_proof": 1,
+                "timeout_after_proof": 1,
+                "unbound_annotation": 1,
+            },
+        )
+        self.assertEqual(
+            counts["tasks"]["a"],
+            {"residual_vc_requires_proof + timeout_after_proof": 1},
+        )
+        self.assertEqual(sum(counts["external"].values()), 2)
+
     def test_timeout_needs_checked_entry_and_unchanged_proof(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
