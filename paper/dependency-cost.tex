@@ -1,22 +1,13 @@
 \subsection{Cost of logical dependencies}
 
-We measure the cost of compiling dependencies separately on two
-workloads. The first contains five calls to a sequence client and
-a greatest-common-divisor computation. For the second, we sample
-jobs with a kernel decision in an earlier run. There are 98 such
-jobs in Examples and 119 in Tasks. We order identifiers by their
-SHA-256 digests and take the first three from each corpus, giving
-eleven calls.
-
-For each workload we run twice with sharing disabled and twice
-with it enabled, reversing the order in the second repetition.
-Each run uses one worker in a fresh process. We allow 60 seconds
-per proof group in both settings. At 20 seconds a pilot lost an
-entry when sharing was disabled. We check the driver inputs,
-observed exits and the verdict on every VC. We also compare the
-multisets of compiled goals, including the proof scripts and
-compiler outcomes. Before removing temporary paths from a
-staged header we reconstruct its bytes from the original files.
+We isolate two forms of reuse. In Scalar we disable
+sharing the entry proof in both treatments. One workload contains
+five calls to two functions. We also sample three jobs per corpus
+in SHA-256 order from the 98 and 119 jobs with earlier kernel
+decisions, giving eleven calls. We run twice per treatment in
+opposite orders, with one worker in a fresh process and 60 seconds
+per proof group. We compare the captures, exits and VC verdicts,
+then the compiled goals, scripts and compiler outcomes.
 
 \begin{table}[t]
 \caption{Compiler invocations for definitions, proof libraries,
@@ -37,20 +28,21 @@ Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
 \end{tabular}
 \end{table}
 
-For five calls the compiler processes the same 33 proof attempts
-with identical outcomes in every run. Compiling the dependencies
-takes 96 invocations without sharing and six with it. Median
-elapsed time falls by 45.0\% (Table~\ref{tab:reuse}).
-For eleven calls the verdicts on each VC still agree. Sharing
-reduces the number of auxiliary compilations from 418 to 31 and
-elapsed time by 64.4\%. The checker attempts four more goal
-compilations with sharing enabled. This second comparison measures
-the cost of checking the same inputs under a deadline with that
-change in search included.
+For five calls all 33 proof attempts and outcomes agree.
+Auxiliary invocations fall from 96 to six. Median elapsed time
+falls by 45.0\% (Table~\ref{tab:reuse}). For eleven calls the
+verdicts agree. Auxiliary invocations fall from 418 to 31 and
+elapsed time by 64.4\%. Four additional goal compilations fit
+the deadline with sharing. Parsing costs less. On 1,440 requests
+from Full, a 32-entry cache cuts parser calls from 1,330 to 171,
+saving 0.37 seconds with identical environments and refusals.
 
-Finally we replay 1,440 definition requests with and without a
-32-entry parse cache. The resulting environments and refusals agree
-on every request. Parser calls fall from 1,330 to 171. Median
-elapsed time across two runs, including source checks, falls from
-1.48 to 1.06 seconds. Compiling dependencies accounts for much
-larger costs than parsing definitions.
+In Full we enable dependency sharing in both treatments.
+On the same five calls, sharing reduces entry compilations from
+ten to five. The other 23 goal compilations agree in script and
+outcome. Median CPU time falls from 64.5 to 57.1 seconds.
+The two arms run concurrently. Median elapsed time changes little,
+from 60.7 to 60.4 seconds.
+Across 761 ordinary drivers the two arms record 770 successful
+entry proof requests served by 385 compilations. On 383 of these
+pairs both arms confirm the entry by reading back the initial heap.

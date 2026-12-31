@@ -3,14 +3,261 @@
 import json
 import tempfile
 import unittest
+from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import patch
 
 from spectest.auto_vc import path_record
 from tools.benchmark import projection_controls as study
 
 
 class ProjectionControlTests(unittest.TestCase):
+    def predicate_row(self):
+        answers = {"P:a(2)": False, "P:b(2)": True, "P:c(3)": True, "P:d(2)": None}
+        _, fields = study.proposal_channels({"predicate_queries": answers})
+        return dict(
+            fields,
+            predicate_transcript=answers,
+            entry="C",
+            status="PASS",
+            original_vcs=7,
+            task="fe/t",
+            input="i",
+            mode="modular",
+            goal_sha256="f" * 64,
+            guards=[
+                {
+                    "term": "P:a(2)",
+                    "value": "0",
+                    "guard_vc": 3,
+                    "certificate": "KERNEL_CHECKED",
+                    "status": "VALID",
+                }
+            ],
+        )
+
+    def test_predicate_control_targets_the_true_answer_and_abstains_on_one_exclusion(
+        self,
+    ):
+        row = self.predicate_row()
+        large = dict(row, original_vcs=8, input="a")
+        selected, target = study.select([large, dict(row, status="UNKNOWN"), row], "P")
+        self.assertIs(selected, row)
+        self.assertEqual(
+            target,
+            {
+                "term": "P:b(2)",
+                "value": "1",
+                "withheld": "P:a(2)",
+                "withheld_guard_vc": 3,
+            },
+        )
+        queries = study.effect_queries.GroundQueries({})
+        with patch.object(
+            type(queries),
+            "evaluate",
+            lambda self, key: row["predicate_transcript"].get(key),
+        ):
+            with study.perturb(row, target):
+                self.assertEqual(queries.answer("P:a(2)"), b"?")
+                self.assertEqual(queries.answer("P:b(2)"), b"0")
+                self.assertEqual(queries.answer("P:c(3)"), b"1")
+            with (
+                self.assertRaisesRegex(ValueError, "unexercised"),
+                study.perturb(row, target),
+            ):
+                queries.evaluate("P:a(2)")
+        for row_change in (
+            {"entry": "callback"},
+            {"guards": [dict(row["guards"][0], certificate="NOT_CHECKED")]},
+            {"predicate_transcript": {"P:a(2)": False, "P:b(2)": True}},
+        ):
+            with self.assertRaises(ValueError):
+                study.select([row | row_change], "P")
+
+    def test_image_increments_exactly_one_batch_member_and_keeps_old_scalar_controls(
+        self,
+    ):
+        batch = {"R:image(?,2)": "7", "Z:f(2)": "2", "B:p(2)": "1"}
+        for term, new in zip(batch, ("8", "1", "0"), strict=True):
+            target = {"term": term, "value": batch[term]}
+            with (
+                patch.object(
+                    study.effect_words, "scalar_proposals", return_value=batch
+                ),
+                study.perturb({"proposals_sha256": study.digest(batch)}, target),
+            ):
+                self.assertEqual(
+                    study.effect_words.scalar_proposals(), {**batch, term: new}
+                )
+
+    def test_negative_receipt_must_match_the_pending_guard_and_the_new_goal(self):
+        row, target = study.select([self.predicate_row()], "P")
+        answers = {"P:a(2)": None, "P:b(2)": False}
+        _, mutant = study.proposal_channels({"predicate_queries": answers})
+        roots = ["guard_a"]
+        mutant.update(
+            predicate_transcript=answers,
+            original_vcs=3,
+            goal_sha256="e" * 64,
+            guards=[
+                {
+                    "guard_vc": 2,
+                    "term": "P:b(2)",
+                    "value": "0",
+                    "roots": roots,
+                    "status": "UNKNOWN",
+                    "receipt_sha256": "1" * 64,
+                    "reason": "result_projection",
+                }
+            ],
+        )
+        refutation = {
+            "polarity": "negated",
+            "certificate": "KERNEL_CHECKED",
+            "assumptions": [],
+            "roots": roots,
+            "goal_sha256": mutant["goal_sha256"],
+            "receipt_sha256": "2" * 64,
+            "compiler_sha256": "3" * 64,
+            "proof_sha256": sha256(
+                study.refutation_program(roots).encode()
+            ).hexdigest(),
+        }
+        control = {
+            "term": target["term"],
+            "original": "1",
+            "replacement": "0",
+            "status": "UNKNOWN",
+            "test_result": "UNKNOWN",
+            "overall": "UNKNOWN",
+            "complete": False,
+            "execution_completed": True,
+            "satisfied": None,
+            "withheld": "P:a(2)",
+            "withheld_guard_vc": 3,
+            "pending": [2],
+            "mutated_guard_vcs": [2],
+            "mutant": mutant,
+            "refutation": refutation,
+        }
+        study.verify_added_control(row, target, control)
+        for path, bad in (
+            (("pending",), []),
+            (("overall",), "FAIL"),
+            (("withheld_guard_vc",), 2),
+            (("mutant", "predicate_transcript", "P:b(2)"), True),
+            (("mutant", "guards", 0, "status"), "VALID"),
+            (("mutant", "guards", 0, "term"), "P:a(2)"),
+            (("refutation", "polarity"), "positive"),
+            (("refutation", "goal_sha256"), row["goal_sha256"]),
+            (("refutation", "proof_sha256"), "x" * 64),
+            (("refutation", "roots"), ["other"]),
+            (("refutation", "assumptions"), ["fake"]),
+        ):
+            changed = deepcopy(control)
+            node = changed
+            for k in path[:-1]:
+                node = node[k]
+            node[path[-1]] = bad
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                study.verify_added_control(row, target, changed)
+
+    def test_dynamic_requests_are_not_batch_values(self):
+        bit = "P:accept(2,[5,-4])"
+        requests = {bit: False, "P:accept(0,[])": True, "P:stuck(3)": None}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "executor.json"
+            guards = [{"term": bit, "value": "0", "guard_vc": i} for i in (0, 1)]
+            vcs = [{"kind": "partial_solve", "status": "UNKNOWN"} for _ in guards]
+            instance = {"complete": False, "result_projections": guards}
+            path.write_text(
+                json.dumps({"spec_test": {"instance": instance, "vc_results": vcs}})
+            )
+            case = {
+                "predicate_queries": requests,
+                "command": ["symexec"],
+                "instance": instance,
+                "execution_completed": False,
+                "stdout": str(path),
+                "vc_results": vcs,
+                "status": "UNKNOWN",
+                "test_result": "UNKNOWN",
+            }
+            row = study.audit(case, {})
+            self.assertNotIn("query_seconds", row)
+            self.assertEqual(row["predicate_queries_sha256"], study.digest(requests))
+            stats = study.summary([dict(row, entry="C", status="UNKNOWN")])
+            self.assertEqual(stats["query_inputs"], 1)
+            self.assertEqual(stats["batch_inputs"], 0)
+            self.assertEqual(stats["batch_proposals"], 0)
+            self.assertEqual(stats["predicate_queries"], 3)
+            self.assertEqual(stats["predicate_answers"], 2)
+            self.assertEqual(stats["proposals"], 2)
+            self.assertEqual(stats["kinds"], {"P": 2})
+            self.assertEqual(stats["kernel_checked_guard_vcs"], 0)
+            for answers in [
+                {},
+                {bit: True},
+                {bit: None},
+                {bit: 0},
+                {bit: "0"},
+                {"B:f(1)": False},
+            ]:
+                with self.subTest(answers=answers), self.assertRaises(ValueError):
+                    study.audit(dict(case, predicate_queries=answers), {})
+
+    def test_relation_image_and_predicate_have_separate_transcripts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.json"
+            manifest.write_text("{}")
+            values = {"R:score(-7,?)": "2", "Z:size([7])": "1", "B:ok(7)": "0"}
+            bits = {"P:ok(7)": True}
+            batch = ";".join(f"{k}={v}" for k, v in values.items())
+            query = {
+                "manifest": str(manifest),
+                "duration_seconds": 0.25,
+                "proposals": values,
+            }
+            case = {
+                "command": ["symexec", "--effect-values", batch + ";word(7)=1,3"],
+                "projection_query": query,
+                "predicate_queries": bits,
+            }
+            submitted, row = study.proposal_channels(case)
+            self.assertEqual(submitted, {**values, "P:ok(7)": "1"})
+            self.assertEqual(row["proposals_sha256"], study.digest(values))
+            self.assertEqual(row["predicate_queries_sha256"], study.digest(bits))
+            stats = study.summary([dict(row, entry="C", status="UNKNOWN")])
+            for field in (
+                "query_inputs",
+                "batch_inputs",
+                "predicate_inputs",
+                "relation_proposals",
+            ):
+                self.assertEqual(stats[field], 1)
+            self.assertEqual(stats["proposals"], 4)
+            self.assertEqual(stats["batch_proposals"], 3)
+            self.assertEqual(stats["query_seconds"], 0.25)
+            for altered in (
+                batch.replace("=2", "=3"),
+                batch + ";R:score(-7,?)=2",
+                batch + ";P:ok(7)=1",
+            ):
+                with self.subTest(altered=altered), self.assertRaises(ValueError):
+                    study.audit(
+                        dict(case, command=["symexec", "--effect-values", altered]), {}
+                    )
+            for key in ("R:score(-7,2)", "R:score(?,?)", "R:score(7?,2)", "P:ok(7)"):
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    study.proposal_channels(
+                        {
+                            "projection_query": dict(query, proposals={key: "1"}),
+                            "command": ["symexec", "--effect-values", key + "=1"],
+                        }
+                    )
+
     def test_guard_must_check_its_own_original_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -90,6 +337,13 @@ class ProjectionControlTests(unittest.TestCase):
         self.assertEqual(study.verify_rejection(sample, p["term"], "0"), [0])
         with self.assertRaises(ValueError):
             study.verify_rejection(sample, p["term"], "1")
+        with self.assertRaises(ValueError):
+            invalid = dict(
+                sample["instance"],
+                result_projections=[dict(p, guard_vc=-1)],
+                pending_effect_vcs=[-1],
+            )
+            study.verify_rejection(dict(sample, instance=invalid), p["term"], "0")
         for change in [
             {"status": "FAIL"},
             {"overall": "PASS"},
@@ -131,6 +385,8 @@ class ProjectionControlTests(unittest.TestCase):
         self.assertEqual(stats["query_seconds"], 0.3)
         self.assertEqual(stats["guard_vcs"], 3)
         self.assertEqual(stats["kernel_checked_guard_roots"], 3)
+        self.assertNotIn("predicate_inputs", stats)
+        self.assertNotIn("relation_proposals", stats)
         self.assertEqual(study.select(rows, "Z")[0]["input"], "d")
         with self.assertRaises(ValueError):
             study.select(rows, "B")

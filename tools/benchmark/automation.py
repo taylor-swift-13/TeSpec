@@ -154,15 +154,15 @@ def joint_blockers(calls, rows, callbacks):
     The union across the inputs to a task describes everything *currently*
     blocking full coverage. Clearing one stop may still expose another.
     """
-    checked = {(r["suite"], r["task"], r["input"], r["arm"])
-               for r in rows if r.get("timeout_after_proof")}
+    evidence = unique(rows, lambda r: (r["suite"], r["task"], r["input"], r["arm"]))
     restored = unique(callbacks, lambda r: (*r["task"].split("/"), r["input"]))
     inputs, tasks = {}, {}
+    proof_kinds, proof_counts, open_arms = {}, {}, {}
     for key, call in calls.items():
         recovered = restored.pop(key) if call["entry"] == "callback" else None
         if (recovered["paired"] if recovered else call["after_paired"]) != "UNKNOWN":
             continue
-        causes = set()
+        causes, kinds, arms = set(), Counter(), []
         for arm in ARMS:
             if recovered:
                 status, why = (recovered[arm][f] for f in ("status", "reason"))
@@ -171,12 +171,23 @@ def joint_blockers(calls, rows, callbacks):
             if status == "PASS":
                 continue
             check(status == "UNKNOWN" and why, (key, arm, status, why))
-            if (*key, arm) in checked:
+            arms.append(arm)
+            record = evidence.get((*key, arm), {}) if not recovered else {}
+            if record.get("timeout_after_proof"):
                 why = "timeout_after_proof"
             elif why == "concrete_entry_unavailable" and not recovered:
                 why = call["after_" + arm + "_detail"] or why
             causes.add(why.removeprefix(arm + "_"))
+            if why == "residual_vc_requires_proof":
+                # An arm without a recorded original VC cannot be credited
+                # to a mechanism identified in the other arm.
+                kinds.update(record.get("queries") or {"unmapped": 1})
         check(causes, ("unexplained joint result", key))
+        open_arms[key] = " + ".join(arms)
+        if causes == {"residual_vc_requires_proof"}:
+            proof_kinds[key] = set(kinds)
+            if "unmapped" not in kinds:
+                proof_counts[key] = sum(kinds.values())
         inputs[key] = causes
         tasks.setdefault(key[:2], set()).update(causes)
     check(not restored, "unused callback")
@@ -184,7 +195,23 @@ def joint_blockers(calls, rows, callbacks):
     def partition(groups):
         return Counter(" + ".join(sorted(xs)) for xs in groups)
 
+    # A task can have several examples. A return proof on one example
+    # cannot finish a task still blocked at entry on another example.
+    task_kinds = {}
+    for key, kinds in proof_kinds.items():
+        if tasks[key[:2]] == {"residual_vc_requires_proof"}:
+            task_kinds.setdefault(key[:2], set()).update(kinds)
     return {
+        "open_arms": Counter(open_arms.values()),
+        "proof_only": {
+            "inputs_by_vc_kinds": partition(proof_kinds.values()),
+            "tasks_by_vc_kinds": partition(task_kinds.values()),
+            "inputs_with_one_vc": sum(n == 1 for n in proof_counts.values()),
+            "vcs_on_fully_mapped_inputs": sum(proof_counts.values()),
+            "external_by_vc_kinds": partition(
+                v for k, v in proof_kinds.items() if calls[k]["external_cohort"]
+            ),
+        },
         "inputs": partition(inputs.values()),
         "external": partition(v for k, v in inputs.items() if calls[k]["external_cohort"]),
         "tasks": {suite: partition(v for (s, _), v in tasks.items() if s == suite)
@@ -242,6 +269,40 @@ def repeated_proofs(directory, calls, binary, reverse):
     return out
 
 
+def audit_entry_repeats(arms, calls, repeats):
+    """Replay whole jobs for executions that timed out after proving Require."""
+    targets = {(a["suite"], a["task"], a["input"]) for a in arms
+               if a.get("timeout_after_proof")}
+    jobs = {k[:2] for k in targets}
+    expected = {k for k in calls if k[:2] in jobs}
+    counts = Counter()
+    for item in repeats:
+        facts, result = item["capture"], item["repeat"]
+        key = tuple(facts[k] for k in ("suite", "task", "input"))
+        check(key in expected, key)
+        expected.remove(key)
+        original = calls[key]
+        for label in ("source_sha256", "main_sha256", "entry_sha256", "bind_sha256",
+                      "function", "spec", "limits", "runtime_sha256"):
+            # Unnamed specifications are None in jobs and empty fields in CSV.
+            check((facts[label] or "") == original[label], (key, label))
+        if original["after_complete"] and result["complete"]:
+            check(original["after_outcome_sha256"] == result["outcome_sha256"], key)
+        if key in targets:
+            counts[result["paired"]] += 1
+    check(not expected, "missing entry repeat")
+    return counts
+
+
+def entry_repeats(directory, arms, calls, binary):
+    from tools.benchmark.effect_study import collect
+
+    meta, rows = collect(directory)
+    check(meta["binary_sha256"] == binary, "changed repeat executor")
+    data = [{"capture": facts, "repeat": result} for facts, result in rows.values()]
+    return {"targets": audit_entry_repeats(arms, calls, data), "inputs": data}
+
+
 def timeout_targets(reverse):
     return {
         k: r
@@ -259,6 +320,9 @@ def main():
     parser.add_argument("--series", choices=tuple(PREVIOUS), default="footprints")
     parser.add_argument(
         "--repeat", type=Path, help="serial repeat of jobs with reopened proofs"
+    )
+    parser.add_argument(
+        "--entry-repeat", type=Path, help="repeat jobs with execution timeouts after entry proof"
     )
     args = parser.parse_args()
     calls = {
@@ -288,6 +352,8 @@ def main():
             result["binary_sha256"],
             reverse,
         )
+    if args.entry_repeat:
+        result["entry_repeats"] = entry_repeats(args.entry_repeat, rows, calls, binary)
     (evidence / (args.series + "-automation.json")).write_text(
         json.dumps(result, indent=2) + "\n"
     )

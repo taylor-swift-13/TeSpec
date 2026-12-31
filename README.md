@@ -12,11 +12,11 @@
 [![Automation](https://img.shields.io/badge/Automation-QCP%20%2B%20SMT-0E7490)](#结果解释)
 [![Core](https://img.shields.io/badge/Core-model--free-334155)](#结果解释)
 
-[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/streams.md) · [`测试一道新题`](#测试一道新题) ·
+[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/observers.md) · [`测试一道新题`](#测试一道新题) ·
 [`命令行接口`](#命令行接口) ·
 [`Binds`](#binds-输入) ·
 [`完整参考`](docs/usage-reference.md) ·
-[`与 Fulminate 对照`](docs/streams.md#与-fulminate-对照)
+[`与 Fulminate 对照`](docs/observers.md#与-fulminate-对照)
 
 </div>
 
@@ -60,7 +60,7 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 | inline | 展开函数体，核对调用前后条件 | 忽略 | 在实际访问点检查，包括被调函数内部 |
 | modular | 检查调用前提，按规约允许的结果继续推演 | 检查 | 检查初始化、保持和出口 |
 
-`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/streams.md)。
+`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/observers.md)。
 
 外部函数只有声明时，可直接从规约尝试构造调用结果。这个[例子](examples/call-effects/client.c)中，`main` 传入数组中间的单元，外部函数只要求写权限。Auto 核验全称后置条件，恢复返回值 0 和终态 `[7, 0, 5]`。两边的单元仍归调用者。详见[外部调用的证据](docs/auto.md#只有声明的外部调用)。
 
@@ -75,6 +75,16 @@ python3 -m spectest run examples/call-effects/client.c --function client \
 python3 -m spectest run examples/computed-effect/client.c --function client \
   --main examples/computed-effect/main.c -I QCP_examples/QCP_demos_human \
   --output-dir .spectest/computed-effect
+```
+
+[连续调用示例](examples/adaptive-calls/client.c)中，`shift` 的数学关系唯一确定整数结果，`classify` 在命中时允许任意非零值，只有声明的 `record` 负责写回。两个驱动分别传入 3 和 9。inline 按函数体算出 6 和 12，最后读回 0 和 1。modular 先证明关系的结果唯一，再证明应排除哪个分支，保留其他可能的非零值。两路都要检查写回的权限。
+
+```sh
+for driver in main above; do
+  python3 -m spectest run examples/adaptive-calls/client.c --function client \
+    --main "examples/adaptive-calls/$driver.c" -I QCP_examples/QCP_demos_human \
+    --output-dir ".spectest/adaptive-$driver"
+done
 ```
 
 [嵌套调用示例](examples/nested-calls/client.c)中，`main` 传入 3 和 8。`distance` 递归时交换参数，再调用只有声明的 `difference`。内层的 `a` 和 `b` 分别为 8 和 3，Auto 据此构造返回值 5。两路都能通过。
@@ -419,7 +429,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 ## 基准与回归
 
-[765 个具体 C 入口](paper/evidence/streams-c-main.csv)覆盖 398 条 QCP 规约和 FormalEval 的 147 道题。Auto 首轮联合判定 622 个，含 7 个失败。原先被外部声明阻断的 169 个输入都达到具体退出，其中 156 个通过双路检查。见[两轮结果、耗时及 Fulminate 对照](docs/streams.md)。
+[765 个具体 C 入口](paper/evidence/observers-c-main.csv)覆盖 398 条 QCP 规约和 FormalEval 的 147 道题。Auto 在固定预算下联合判定 642 个，含 7 个失败。原先被外部声明阻断的 169 个输入均达到具体退出并通过双路检查。见[逐项结果、耗时及 Fulminate 对照](docs/observers.md)。
 
 [固定答案的唯一性检查](benchmark/formaleval/uniqueness/README.md)无需实现即可检查同一输入是否有别的合法返回值。FormalEval 的 171 个答案中，160 个确定唯一的 C 整数，另 11 个允许同一布尔值的多种整数编码。
 

@@ -4,8 +4,8 @@ cd -- "$(dirname -- "$0")"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 if [[ "${1:-}" != "--pdf-only" ]]; then
-    modules=(CallEffects ObservationBasis GuardedChoices ObservedCells RecordReadback
-             LocalWitnesses FootprintReplay BranchProjection GroundIntervals GuardReflection DependencySlice)
+    modules=(CallEffects ObservationBasis MatchFamilies GuardedChoices ObservedCells RecordReadback
+             LocalWitnesses FootprintReplay BranchProjection GroundIntervals GuardReflection DependencySlice AdaptiveCalls)
     for module in "${modules[@]}"; do
         cp "theory/$module.v" "$tmp/"
     done

@@ -3,82 +3,78 @@
 
 \paragraph{Does a declaration still stop the test?}
 On the fixed set of 169 inputs, Base stops at the first unresolved
-external call. Replay and Shared obtain a return and final heap on
-every input. Of the 435 external steps in Shared, 322 close locally,
-43 borrow an unchanged resource, three need a separate entry proof,
-45 need a postcondition guard and 22 need guards for both the input
-resource and the result. Replay proves both checks on 135 inputs
-and Shared on 148 (Table~\ref{tab:results}). Full preserves all 169
-exits and proves both checks on 156 inputs. Of the other thirteen,
-eight have only proof obligations left, four time out in the modular
-execution, and one has both a timeout and an open path proof.
+external call. All later configurations obtain a return and
+final heap on every input (Table~\ref{tab:results}). Of the 435
+external steps in Full, 322 close locally, 43 borrow an unchanged
+resource and three need a separate entry proof. Of the 67 that need
+a postcondition guard, 16 also borrow and six also need an entry
+proof. The number passing both checks rises from 135 in
+Replay to 156 in Scalar and 169 in Full. All 169 returns and final
+heaps agree between Scalar and Full.
 
 \paragraph{What changes when we evaluate a return before branching?}
-We take the sixteen external inputs for which Shared proved the
-entry and then timed out in the modular check. On each input we run
-Full with and without scalar proposals. We keep both the time limit
-and the proof search fixed, start a fresh process for each test and
-alternate the order of the two configurations across inputs.
+For Scalar and Full we select the inputs in this subset for
+which its predecessor proved the entry and timed out in the modular
+check. We disable and enable the proposals in the same checker,
+keeping all budgets fixed. Each modular check starts in a fresh
+process. We alternate the order across inputs.
 
-Without proposals all sixteen time out again. With proposals eleven
-finish symbolic execution. They generate 1,301 VCs, of which 136
-require further proof. The kernel checks 131 of these, including
-all 59 integer and 52 Boolean guards justifying the projections.
-Seven inputs pass. The five remaining VCs concern return values on
-four inputs. In each case the prover stops at an opaque definition.
-The sum of the sixteen check times falls from 567 to 431 seconds.
+For Scalar the sixteen checks time out again without proposals.
+With proposals eleven finish symbolic execution and seven pass.
+The kernel checks all 111 projection guards. Total elapsed time
+falls from 567 to 431 seconds.
+
+For Full the five checks time out again with proposals disabled.
+All five pass with proposals enabled. Of 377 VCs, 77 need further
+proof. The kernel checks all 77, including 38 branch exclusions,
+24 integer equalities and five proofs of membership and uniqueness.
+Elapsed time falls from 176.8 to 85.2 seconds. This comparison
+isolates the effect of proposals on these timeouts.
 
 \paragraph{Can a bad proposal authorize a verdict?}
-Six tests use 19 sequence proposals over 11 rounds. All 34
-postcondition guards along those paths have proofs. On each input
-we change one integer in the last round containing a nonempty
-sequence. All six replays use the changed value and leave a guard
-open. For scalar results, 27 modular tests use 209 projections.
-The kernel checks 204 guards. One guard remains open, and one
-interrupted execution records four proposals without generating
-their proof roots. Both tests remain open. We select a passing
-test for each scalar type, minimizing the number of guards and then
-the number of VCs. We flip a Boolean proposal and change an integer
-proposal by one. Each replay uses the new value, leaves a guard
-open and withholds the verdict.
+Full uses 295 projections on 35 modular tests. The kernel checks
+291 guards. One interrupted execution records four proposals
+without emitting their proof roots and remains open. For each kind
+of projection we select a passing test by fewest guards and then
+fewest VCs. We change an integer, flip a Boolean, propose a wrong
+graph value or declare a true conjunct false. In the last test we
+leave the opposite branch undecided so that execution continues.
+All four tests use the erroneous value and withhold a verdict.
+The kernel separately refutes the last two guards. We also perturb
+one element in each of six sequence tests. All six remain open.
 
 \paragraph{Where do the additional verdicts come from?}
-Base gives 417 joint verdicts on 765 inputs. Replay gives 559,
-Shared 608 and Full 622. Full preserves all 608 verdicts of Shared,
-including seven failures. The fourteen gains all have recorded
-returns in Shared. Five lack only a path proof, seven lack only
-a modular proof and two lack both. The four configurations decide
-every example on 46, 97, 111 and 113 of the 147 tasks respectively.
+Base gives 417 joint verdicts on 765 inputs, Replay 559, Shared 608
+and Scalar 622. Full preserves all 622, including seven failures,
+and decides 20 more. Six gains have a new complete exit. Five
+recover mathematical witnesses from the same C inputs. Of the
+fourteen gains with an existing exit, seven lacked only a modular
+proof, one lacked only a path proof and six lacked both. Full decides
+every example on 125 of 147 tasks, up from 113 with Scalar.
 
-Of the 143 open inputs in Full, 61 have a concrete exit.
-On 44 inputs one arm has already passed. A residual proof is the
-only recorded obstacle on 29 of these. Across the entire corpus, 43
-inputs have only residual proofs left. Another 19 inputs, spanning
-nine tasks, fail at the proof of the proposed entry. Rejecting
-one valuation does not refute the precondition for every valuation.
+Of the 123 open tests, 47 have a complete exit. On 33 the only
+remaining obstacle is proof. Of these, 32 require spatial entailments
+and 16 require both entailment and return proofs. Only two tests
+have a single VC left. Across the tasks, 17 inputs stop while proving
+an entry. Failure at a proposed binding does not establish that the
+precondition excludes that C input.
 
 \paragraph{Would more unfolding suffice?}
-We repeat all twelve tests that exhausted the loop bound, raising
-it from 64 to 2,048 in both arms. Shared and Full select the same
-twelve inputs. Four pass in Shared and six in Full. One of the
-two gains needs 1,101 iterations. Both arms discharge 3,308 safety
-obligations and prove the return VC. The path returns 2. Four tests
-time out after entry. In two others the path checker fails to release
-a local array and the modular proof remains open. The six jobs
-take 306 seconds in Shared and 553 in Full, including 364 seconds
-for the last two tests in Full. We report this cost separately.
+We raise the bound from 64 to 2,048 in both arms on all twelve
+tests that exhausted it. Six pass, bringing the number of fully
+decided tasks to 129. Four time out. On two the path check cannot
+release a local array and the modular check leaves return VCs open.
+The six jobs take 521 seconds in total. We keep the original
+verdicts in Table~\ref{tab:results}.
 
 \paragraph{Do the same proof obligations become easier?}
-We pair queries by input, arm and VC index and require identical
+We pair queries by input, arm and VC index, requiring identical
 goal files, roots, dependencies, layout, bindings and queries.
-Shared leaves 917 queries open. Full generates no corresponding
-query at the same position for 522 and changes the context or goal
-for 210. All 185 exact matches remain open. In the reverse direction
-Full has 573 open queries, including six with proofs in Shared.
-All six time out in Full. Four recover in a serial rerun.
-The decrease from 917 to 573 thus reflects a change in the proof
-problems generated. It gives no evidence of faster search on
-identical goals.
+Of the 573 queries left open by Scalar, 66 have no corresponding
+query in Full. Of the 507 exact matches, 455 remain open and 52
+have new kernel proofs. They cover 32 entailments and 20 returns.
+These proofs occur on nineteen inputs. Only nine of the nineteen
+gain joint verdicts. All 455 queries open in Full were open in Scalar.
 
 \paragraph{How much work does projecting declarations save?}
 Five goal files in Shared exceed 4 MiB and admit projection.
@@ -95,25 +91,19 @@ VCs. Including timeouts, mean total time falls from 180.3 to 119.4
 seconds. Several of the 351 VCs can belong to one open
 input, and some already had proofs in Shared.
 
-To check that the retained terms have the same interpretation, we
-compile the full and projected declarations separately with a
-larger budget. All five full modules elaborate. All 917,465 retained
-reference records match, including local binding sites and notation
-resolution. We repeat this check on every module that supplied a
-proof through projection in the main run. All 46 full modules
-elaborate and all 580,378 retained reference records match.
+With a larger budget we elaborate both versions of all five
+modules and compare 917,465 retained references. All agree,
+including binding sites and notation resolution. The same check
+succeeds on all 580,378 references in the 46 modules supplying
+proofs through projection in Scalar.
 
 \paragraph{End-to-end cost}
-In a second run of Full we remove competing experiments and keep
-all budgets fixed. All 622 decisions and all 683 completed executions
-recur, with identical returns and final heaps. Three more inputs
-pass, one with a newly completed execution. The second run decides
-every example on 115 tasks and both checks on 157 of the 169
-external inputs. We retain the first run in all tables.
-
-The host suspended during both runs. We compare CPU time summed
-over workers and their children. Shared uses 7,452 CPU seconds.
-Full uses 9,609 in the first run and 7,754 in the second. Charging
-open inputs to the same budget gives 12.3, 15.4 and 12.4 CPU seconds
-per decision, respectively. The extra coverage costs more even
-though some proof workloads get cheaper.
+We sum CPU time over workers and their children, including open
+tests. Scalar uses 9,609 CPU seconds. A repeat without competing
+experiments takes 7,754 seconds, preserves every verdict and adds
+three. Full uses 7,044 CPU seconds, or 11.0 per verdict compared
+with 15.4 and 12.4 in the two Scalar runs. One verdict unique to the
+second Scalar run times out in Full. Repeating the job with one
+worker recovers this verdict. A second timeout persists.
+The host suspended during the Scalar runs and other workloads
+varied. We use the controlled comparisons above to isolate costs.

@@ -4,11 +4,105 @@ import unittest
 from hashlib import sha256
 from pathlib import Path
 
-from tools.benchmark.automation import checked_timeout, joint_blockers, summarize
+from tools.benchmark.automation import (
+    audit_entry_repeats,
+    checked_timeout,
+    joint_blockers,
+    summarize,
+)
 from tools.benchmark.effect_study import sha
 
 
 class AutomationEvidenceTests(unittest.TestCase):
+    def test_repeat_requires_entire_job_and_unchanged_c_entry(self):
+        identity = {"suite": "s", "task": "t", "input": "a"}
+        arms = [dict(identity, timeout_after_proof=True)]
+        fields = dict.fromkeys(
+            (
+                "source_sha256",
+                "main_sha256",
+                "entry_sha256",
+                "bind_sha256",
+                "limits",
+                "function",
+                "runtime_sha256",
+            ),
+            "x",
+        )
+        calls = {
+            ("s", "t", k): dict(
+                fields, spec="", after_complete=1, after_outcome_sha256="original"
+            )
+            for k in "ab"
+        }
+        repeats = [
+            {
+                "capture": dict(fields, **identity, spec=None) | {"input": k},
+                "repeat": {
+                    "complete": 1,
+                    "outcome_sha256": "original",
+                    "paired": "PASS",
+                },
+            }
+            for k in "ab"
+        ]
+        self.assertEqual(audit_entry_repeats(arms, calls, repeats), {"PASS": 1})
+        with self.assertRaises(ValueError):
+            audit_entry_repeats(arms, calls, repeats[:1])
+        repeats[0]["capture"]["entry_sha256"] = "new"
+        with self.assertRaises(ValueError):
+            audit_entry_repeats(arms, calls, repeats)
+
+    def test_last_proof_counts_across_both_arms_and_all_task_inputs(self):
+        case = {
+            "entry": "C",
+            "external_cohort": 1,
+            "after_paired": "UNKNOWN",
+            "after_inline": "PASS",
+            "after_inline_reason": "ok",
+            "after_modular": "UNKNOWN",
+            "after_modular_reason": "residual_vc_requires_proof",
+        }
+        cases = {
+            ("s", "a", "first"): case,
+            ("s", "a", "second"): dict(
+                case, after_modular_reason="no_concrete_candidate"
+            ),
+            ("s", "b", "one"): dict(
+                case,
+                after_inline="UNKNOWN",
+                after_inline_reason="residual_vc_requires_proof",
+            ),
+            ("s", "c", "missing"): case,
+        }
+
+        def row(task, uid, arm, kind, n):
+            return {
+                "suite": "s",
+                "task": task,
+                "input": uid,
+                "arm": arm,
+                "queries": {kind: n},
+            }
+
+        rows = [
+            row("a", "first", "modular", "return", 1),
+            row("b", "one", "inline", "return", 2),
+            row("b", "one", "modular", "call", 8),
+        ]
+        result = joint_blockers(cases, rows, [])
+        self.assertEqual(result["open_arms"], {"modular": 3, "inline + modular": 1})
+        proof = result["proof_only"]
+        self.assertEqual(
+            proof["inputs_by_vc_kinds"],
+            {"return": 1, "call + return": 1, "unmapped": 1},
+        )
+        self.assertEqual(
+            proof["tasks_by_vc_kinds"], {"call + return": 1, "unmapped": 1}
+        )
+        self.assertEqual(proof["inputs_with_one_vc"], 1)
+        self.assertEqual(proof["vcs_on_fully_mapped_inputs"], 11)
+
     def test_count_blockers_once_per_input_and_across_all_examples(self):
         call = {
             "entry": "C",

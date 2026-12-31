@@ -24,8 +24,10 @@ changes of ownership, quantify over mathematical values, and hide the
 relation between the two. We study how much of this relation a test
 must realize. A test of one path needs a legal outcome at each call.
 A client proof needs coverage of the outcomes allowed by the contract.
-For a fixed precondition match, we characterize exactly when a finite
-set of outcomes suffices for every continuation in a separation logic.
+We characterize the observations needed by a separation logic and
+show when a test can change the grouping of outcomes by precondition
+match. A test that preserves every path can still change what the
+client can guarantee.
 A branch often observes just one component of an outcome. We show
 when fixing that component preserves both universal checks and
 counterexample reachability. Our algorithm can continue on a proposed
@@ -102,8 +104,11 @@ ignores the heap entirely. A client that branches on a zero result can
 share a proof that excludes zero across all later paths. It needs
 no choice among the remaining integers.
 
-We give necessary and sufficient coverage conditions for call
-outcomes and for existential bindings observed by residual guards.
+With several precondition matches, preserving paths requires coverage
+of the union of their outcomes. Transferring a guarantee requires a
+single match whose outcomes all satisfy it. We characterize path
+transfer in general and guarantee transfer when each source match
+has a finite observation basis.
 We derive two proof rules. Fixing the caller's frame lets us check
 independently that two predicates describe the same region. Projecting
 a relation onto the value a branch reads lets us exclude paths or
@@ -283,9 +288,9 @@ every strategy when there are several initial matches. In particular
 a dead end in witness search provides neither a proof of emptiness
 nor a counterexample. The implementation obtains the universal part
 of Equation~\eqref{eq:game} from modular VCs. A validated path
-supplies a nonemptiness witness at the calls it visits. Modular
-partial correctness at unvisited states carries the usual conditional
-meaning of a Hoare triple.
+witnesses nonemptiness only for the matches and states it visits.
+A modular proof alone gives conditional correctness even at a
+reached call. Inconsistent guarantees can close a VC vacuously.
 
 \subsection{Observers and valuations}
 The resolved assertion language has integer coordinates, literals,
@@ -625,18 +630,26 @@ does not require an equality decision on the elements.
 Consider a postcondition containing $r=f(a)$, where $r$ is the
 return variable. Even when $a$ is ground, passing this term to
 the caller can double the number of states at every test of $r$.
-We gather closed applications from observed scalars and sequences
-and evaluate them together in the imported mathematical context.
-The search handles unary operations on integers or integer sequences
-returning an integer or a Boolean. It tries at most 128 applications
-in a batch, with at most 128 elements per sequence.
-A successful evaluation suggests $b$. We retain the postcondition,
-the frame and the range condition on the C result. Before using $b$
-in place of $r$, we issue a fresh obligation $f(a)=b$ with no caller
-hypotheses. If an alternative requires $f(a)=c$, we can instead
-issue $f(a)\ne c$ to eliminate that alternative. The proof refers to
-the original application, including the argument expressions. Two
-calls that suggest the same value still have separate obligations.
+We collect operands from the input, integer cells and small
+counted loops. We evaluate batches of up to 128 closed terms in the
+imported context. An integer replacement requires $f(a)=b$
+without caller hypotheses. To discard a branch requiring $f(a)=c$
+for integers or Booleans, we prove $f(a)\ne c$ instead. When a relation defines one integer coordinate
+by an application to the others, we evaluate that application but
+ask for membership and uniqueness in the \emph{original relation}.
+The result coordinate can occur at any argument position.
+
+Successive calls can produce operands absent from the input.
+For a disjunction we inspect the conjuncts of each instantiated
+alternative. A partial evaluator can propose that a closed
+conjunct is false. We generate its negation as a proof obligation,
+preserving the polarity of the original test. We allow up to 512 queries with
+at most eight integer or sequence arguments of length at most 128.
+An unanswered query leaves the alternative available. In all three
+cases the obligation refers to the actual application at this call.
+We retain the frame, the range constraint and the other conjuncts.
+Theorem~\ref{thm:guard-projection} explains why this works even
+when the proposal determines which application we evaluate next.
 
 In a loop, even a single successor can accumulate a long term for
 the value of an accumulator. After generating the safety obligation
@@ -687,8 +700,9 @@ against the original root, including every use of an exclusion.
 Only a completed compilation can discharge any roots in its unit.
 
 For existential conclusions we match resources in the antecedent
-of the current goal by predicate and fixed arguments. The remaining
-arguments suggest equations for Section~\ref{sec:local}. We orient
+of the current goal by predicate and fixed arguments. A relation in
+the entry can also suggest arguments for a fresh occurrence at exit.
+We reuse only the argument tuple. The resulting equations feed Section~\ref{sec:local}. We orient
 equalities towards a known value, enumerate up to 32 assignments
 and try up to eight, ranking agreement with visible cells first.
 The proof must establish the original entailment, including any
@@ -705,6 +719,14 @@ requiring two nonempty parts rules out the former. We check the
 side conditions as they become ground and accept a witness only
 through a proof of the whole formula. This search uses at most
 64 recursive steps per path and one second per attempt.
+
+For optimality we can avoid enumerating the candidates. To show
+$k\le d(x)$ for every $x$ meeting a guard, we expose constructors
+where the natural-valued cost $d$ stops reducing. A successor reduces
+the required bound by one. At zero cost with a positive bound we
+must refute the guard. At zero bound we are done, even if $x$ has
+an unexamined suffix. This rule leaves the payloads universally
+quantified. We try bounds up to 128.
 
 The dependency between guards and the final check affects both proof
 and refutation. Suppose QCP has already refuted the original return
@@ -737,10 +759,11 @@ Concurrent workers in a process elect a single builder per closure.
 Other threads wait within their own deadlines. A failed compilation
 publishes no entry. Successful builds are held in a bounded
 process-local cache and restored into private proof directories.
-The distinction between a declaration and a proof matters even
-within one test. A single execution can generate thousands of
-definitions. Its return and entailment proofs use different tactics
-but refer to constants in the same module.
+The two checks of one input can also request the same entry proof.
+We compare the staged goal, proof script, dependency closure,
+compiler settings and checking boundary before sharing a successful
+compilation. Each arm reads the result and checks its assumptions
+independently. Later calls and proofs can differ between arms.
 
 \paragraph{Which declarations must the proof read?}
 Consider a well-formed sequence of transparent definitions with
@@ -787,7 +810,7 @@ The Rocq development starts with resolved slots, interpretations of
 logical operators, a call relation and a continuation. It proves
 the finite matcher correct in both directions, recovery for readable
 derivations, exact projection of aggregate values, preservation under
-instantiation, coverage of observations and quantified guards,
+instantiation, adaptive observations, coverage of quantified guards,
 and soundness of guarded traces.
 It also proves the fixed-frame rule, its application to entry replay,
 and the equality check on computed values. The proofs of projection
@@ -808,12 +831,6 @@ decisions and solver results retain their own evidence labels.
 \section{Evaluation}
 \label{sec:evaluation}
 
-How often does a relational declaration lead to a checkable execution?
-When it does, how often can the verifier establish the client obligations?
-We measure the two separately. We also examine the cost of repeatedly
-loading a mathematical development and compare the checking of QCP and
-CN annotations on shared C tests.
-
 \subsection{Experimental design}
 The first corpus contains 398 function contracts from C verifier
 examples, 224 from one collection and 174 from a second. Named
@@ -824,33 +841,25 @@ examples. The examples determine inputs. The expected answers play
 no role in proving the postconditions. Both corpora include complete
 C functions whose callees may have only declarations.
 
-We compare four configurations on the same programs, contracts
-and inputs. We withhold archived logical values and types and retain
-six supplied external bodies. Of the 765 inputs, 761 have a C driver
-in the fixed comparison. The other four supply only numeric callback
-arguments. We count them as open and also repeat them with the
-original drivers recovered from an earlier distribution. All four
-reach the target call. Three need a predicate specifying the callback's
-behavior and one needs a mathematical function interpreting its
-result. A function pointer identifies the code but supplies neither proof.
+All five configurations withhold archived logical values and types
+and retain six supplied external bodies. The fixed comparison uses
+761 C drivers and four numeric callbacks. Repeating the latter with
+their original C drivers reaches all four calls but leaves each open.
+Three lack a callback contract and one a logical interpretation.
 
 Base supports both checks and simple declarations.
 Replay adds resource matching, hidden witnesses, checked external
 outcomes and fixed-frame replay. Shared also projects branch
 observations, recovers bindings in the current call frame and shares
-declarations across groups of proofs. Full adds checked scalar
+declarations across groups of proofs. Scalar adds checked scalar
 proposals at the call site, reduction under local equalities, search
 for relational witnesses and projection of declarations onto proof
-roots. These cumulative comparisons measure end-to-end coverage.
-We isolate the cost of projecting declarations and reusing logical
-dependencies in separate experiments. For two by-value arguments,
-every configuration after Base records the private parameter copy.
-All other captures agree.
-
-We fix a subset of 169 FormalEval calls whose earlier inline run
-stopped at a symbolic external result. Membership is defined before
-the comparison. We count how often an external step ceases to block
-a test, then evaluate the change on the complete corpora.
+roots. Full adds adaptive exclusions and graph queries, matching
+nested resources, and sharing the entry proof across arms.
+Two by-value arguments acquire a private parameter copy after
+Base. All other captures agree. We fix the external subset before
+comparison by taking the 169 FormalEval inputs whose earlier
+inline run stopped at a symbolic external result.
 
 We keep the limits fixed across versions for each input.
 Auto allows two seconds per SMT query and twenty seconds per
@@ -863,74 +872,45 @@ For FormalEval the unfolding and call-depth bounds are 64, with
 30 seconds for native execution. The verifier examples use depth
 16 and an unfolding bound of 16, raised to 128 in four cases.
 The time limit there is six seconds except for two inputs with
-limits of 60 and 180 seconds. Each configuration
-runs with three workers on an Apple M5 Pro with 24\,GB of memory.
-The two arms of a fixed test can
-run concurrently. We count a completed execution only when the inline
-arm has a realized return and a final memory, with no unproved guard
-on the selected external outcomes. A complete execution can still
-have an open client VC. We distinguish \pass{}, \fail{}, a safety
-diagnostic, an inadmissible input, an execution error and \unk{}.
-A joint \fail{} can arise from one arm even if the other is open.
-All tables use Auto decisions before optional proof replay.
+limits of 60 and 180 seconds. We use three workers on an Apple M5 Pro with 24\,GB of memory.
+The arms can run concurrently. Completion requires an inline return,
+a final memory and every guard on external outcomes. A client VC
+can still be open. We measure Auto before interactive fallback.
 
 \input{effect-results}
 
 \subsection{What the proof sees}
 
-Consider a FormalEval client that must find the second distinct
-element of a sequence. The helper has the specification discussed
-in the introduction. If the input prefix is $x$, the two existential
-sequences $u,v$ have to satisfy
-\[
- |u|=k,\quad |v|=n,\quad v[0:k]=u,\quad
- \mathit{Sorted}(u),\quad \mathit{Permutation}(x,u).
-\]
-The helper returns ownership of the array containing $v$. For
-$x=[5,1,4,3,2]$ we have $k=n=5$. The proposal fills $u$ with
-$[1,2,3,4,5]$ and copies it into $v$. The five consumed cells and
-five returned cells agree in location and type. The postcondition
-guard checks the whole conjunction, including multiplicity of elements
-and the order imposed by the supplied comparison direction.
-The inline client returns 2. The modular check also establishes the
-contract. With $x=[1,1]$ the same mechanism discharges the helper's
-guard and the client returns $-1$. The path proof uses that concrete result. The modular
-proof reasons about the permitted sequences.
+In one FormalEval test a client keeps the first occurrence of
+each number. The helper checks membership in a growing array. Its
+contract permits any nonzero return on success. A client calls it
+nine times, last with 123 and $[5,3,2,9,0]$. The tool obtains
+this prefix from the symbolic state, rules out membership, and
+emits the proposition $123\notin[5,3,2,9,0]$. On a hit it rules
+out nonmembership and leaves the nonzero result unconstrained.
+All nine exclusions have proofs. The contract of a second helper
+requires both a permutation and a sorted result. Checking just
+the output order would also accept a sorted array of zeros.
 
-A second client uses a more demanding definition of sortedness.
-It keeps the integers with only odd digits and calls a reordering
-operation. Writing $N$ for pointwise conversion to naturals, the
-postcondition for an ascending result $y$ includes
-\[
-   \forall z.\ \mathit{Permutation}(z,y) \Longrightarrow
-          N(y)=\mathit{sort}(N(z)).
-\]
-For input $[15,33,1422,1]$ the proposed prefix is $[1,15,33]$.
-There are six cases for $z$. The guard closes by reduction in each
-case. For the second input the prefix is empty, leaving one case.
-Here $y$ stays symbolic in the modular proof, so the same
-universal property occurs as a hypothesis. The filter supplies
-the source prefix $x$ and the call supplies a proof of
-$\mathit{Permutation}(x,y)$. Instantiating the hypothesis at
-$z=x$ determines $N(y)$ directly. Both path tests and both modular
-checks pass.
+Another client sorts integers by a score. Its helper relates $x$
+and $r$ by machine range constraints and $r=f(x)$, where $f$ counts
+the sign on the leading digit only. For $x=-12$ the proposal is 1.
+The modular check proves that the relation holds at 1 and that
+every related integer is 1. The resulting equality can determine
+which array element supplies the next score. All five applications
+receive separate proofs.
 
-A third client searches for any rotation of a word $b$ inside
-a word $a$. The helper takes a shift $s$. For lengths $0<m\le n$
-and $0\le s<m$, its result is one exactly when
+A third client looks for a rotation of $b$ in $a$. At shift $s$
+the postcondition tests
 \[
    \exists i.\ 0\le i\land i+m\le n\land
-   \forall j.\ 0\le j<m\Rightarrow a[i+j]=b[(s+j)\bmod m].
+   \forall j.\ 0\le j<m\Rightarrow a[i+j]=b[(s+j)\bmod m],
 \]
-In a path proof, each loop iteration supplies a concrete index.
-In a modular proof, each call supplies two implications, one for
-each permitted Boolean result. To exclude a positive result it
-suffices to find one mismatch for every possible start. To exclude
-a negative result one start must work at every position.
-The outer cover is $[0,n-m+1)$ and the inner cover is $[0,m)$.
-The same decision procedure therefore handles both polarities,
-even when the specification refers to the formula through a
-negated definition. Both checks pass on all four inputs to this client.
+where $0<m=|b|\le n=|a|$. To exclude a positive result the verifier
+finds one mismatch for every start. To exclude a negative result one
+start must work at every position. The covers in
+Theorem~\ref{thm:alternating} are $[0,n-m+1)$ and $[0,m)$.
+All four inputs pass both checks.
 
 \input{dependency-cost}
 

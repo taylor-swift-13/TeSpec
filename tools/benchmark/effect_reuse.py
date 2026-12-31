@@ -1,4 +1,4 @@
-"""Measure process-local Coq dependency reuse on fresh C main captures.
+"""Measure Coq dependency reuse or paired entry reuse on fresh C main captures.
 
 Each arm starts one fresh process. Its ordinary inline and modular tasks share
 the same dependency setting. Repetitions reverse arm order to balance warm-up.
@@ -15,6 +15,7 @@ import platform
 import subprocess
 import sys
 from collections import Counter
+from contextlib import nullcontext
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -27,7 +28,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from spectest import coq_objects, goal_module
-from spectest.auto_original_arm import _GROUND_MODULES, _decision_compiler
+from spectest.auto_original_arm import (
+    _GROUND_MODULES,
+    _RUNTIME_PRELUDE,
+    _decision_compiler,
+)
 from spectest.auto_route import DEFAULT_ROCQ_TIMEOUT_MS
 from tools.benchmark import main_study as study
 
@@ -143,7 +148,25 @@ def source_identity(pair):
     )
 
 
-def observations(trial, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS):
+def entry_script(attempt):
+    """Reconstruct the exact Coq compiler input from a checked entry receipt."""
+    proof = attempt["proof"]
+    manifest = Path(attempt["original_manifest"])
+    vc = json.loads(manifest.read_bytes())
+    raw = Path(vc["files"]["goal"]).read_bytes()
+    suffix = proof["proof_program"].encode()
+    if (
+        proof["certificate"] != "KERNEL_CHECKED"
+        or not proof["proof_roots"]
+        or proof["manifest_sha256"] != study.sha(manifest)
+        or not sha256(raw).hexdigest() == proof["goal_sha256"] == vc["immutable_sha256"]["goal"]
+        or proof["proof_program_sha256"] != sha256(suffix).hexdigest()
+    ):
+        raise ValueError("unbound entry proof")
+    return sha256(raw + suffix + f"\nRequire {_RUNTIME_PRELUDE}.\n".encode()).hexdigest()
+
+
+def observations(trial, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS, *, receipts=None):
     key = trial["task"]
     if any(p.get("capture") != "ok" for p in trial["inputs"]):
         raise ValueError(f"incomplete C main capture for {key}")
@@ -172,10 +195,29 @@ def observations(trial, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS):
         record["main_sha256"] = point["main_sha256"]
         record["entry_sha256"] = point["entry_sha256"]
         record["instance_sha256"] = digest(case["instance"])
+        if receipts is not None:
+            driver = Path(point["driver"])
+            if (study.sha(driver) != point["main_sha256"]
+                    or study.sha(driver.with_name("entry.json")) != point["entry_sha256"]):
+                raise ValueError("changed main or captured input")
         for name, arm in arms.items():
             result = arm["results"][i]
             if result["id"] != point["id"]:
                 raise ValueError("arm input order changed")
+            if receipts is not None:
+                native = json.loads(Path(result["stdout"]).read_bytes())["spec_test"]
+                record[name]["native_vcs_sha256"] = digest(native["vc_results"])
+                record[name]["execution_sha256"] = digest(
+                    [result[k] for k in ("arguments", "bindings", "type_bindings", "spec", "instance")]
+                )
+                entry = result.get("entry_match", {})
+                if entry.get("status") == "MATCHED" and (a := entry["attempts"][-1]).get("proof"):
+                    script = entry_script(a)
+                    record[name]["entry_script_sha256"] = script
+                    receipts.append({
+                        "task": key, "input": point["id"], "arm": name, "script": script,
+                        "sharing": a["proof"]["compiler"].get("paired_entry"),
+                    })
             if vc := result.get("vc"):
                 frozen = vc["immutable_sha256"]["goal"]
                 if study.sha(Path(vc["files"]["goal"])) != frozen:
@@ -210,12 +252,15 @@ def cpu():
     return t.user + t.system + t.children_user + t.children_system
 
 
-def arm(enabled, groups, folder, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS):
+def arm(enabled, groups, folder, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS, paired_entry=False):
     folder.mkdir()
     meter = Meter()
     started, before = monotonic(), cpu()
     with (
-        patch.object(coq_objects, "enabled", Switch(enabled)),
+        # Vary one feature only. Dependency reuse stays at its production
+        # setting when measuring the two arms' shared Require.
+        nullcontext() if paired_entry and enabled else patch("spectest.paired_entry.current", return_value=None),
+        nullcontext() if paired_entry else patch.object(coq_objects, "enabled", Switch(enabled)),
         patch.object(study, "run_job", partial(study.run_job, rocq_timeout_ms=proof_ms)),
         patch.object(subprocess, "run", meter),
     ):
@@ -226,10 +271,13 @@ def arm(enabled, groups, folder, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS):
         "cpu_seconds": round(cpu() - before, 6),
         "coqc": dict(sorted(meter.calls.items())),
     }
+    receipts = [] if paired_entry else None
     evidence = {
-        "results": {t["task"]: observations(t, proof_ms) for t in trials},
+        "results": {t["task"]: observations(t, proof_ms, receipts=receipts) for t in trials},
         "goal_compile_multiset": dict(sorted(meter.goals.items())),
     }
+    if paired_entry:
+        metrics.update(pid=os.getpid(), entries=receipts)
     study.save(folder / "metrics.json", dict(metrics, **evidence))
     return metrics, evidence
 
@@ -360,6 +408,66 @@ def workload_record(folders, sample_per_suite, proof_ms):
     }
 
 
+def entry_cost(samples):
+    """Attribute missing successful compiles only to matching owner receipts."""
+    summary = timed_series(samples)
+    if len({m["pid"] for m in samples}) != len(samples):
+        raise ValueError("worker process reused")
+    reference = Counter(samples[0]["goal_compile_multiset"])
+    for m in samples:
+        entries = {(r["task"], r["input"], r["arm"]): r for r in m["entries"]}
+        if not entries or len(entries) != len(m["entries"]):
+            raise ValueError("empty or duplicate entry receipts")
+        compiled, shared = Counter(), Counter()
+        for (task, uid, arm), r in entries.items():
+            match = r["sharing"]
+            if (match is not None) != m["enabled"]:
+                raise ValueError("wrong entry sharing policy")
+            if match and match["shared"]:
+                owner = entries.get((task, uid, match["owner"]))
+                if (not owner or owner["script"] != r["script"]
+                        or owner["sharing"] != dict(match, shared=False)):
+                    raise ValueError("missing matching entry owner")
+                shared[r["script"] + "/0"] += 1
+            else:
+                if match and match["owner"] != arm:
+                    raise ValueError("wrong entry owner")
+                compiled[r["script"] + "/0"] += 1
+        actual = Counter(m["goal_compile_multiset"])
+        if compiled - actual or actual + shared != reference:
+            raise ValueError("unexplained change in compiler attempts")
+        times = summary["times"]["enabled" if m["enabled"] else "disabled"]
+        times.setdefault("entry_compiles", []).append(compiled.total())
+        times.setdefault("shared_entries", []).append(shared.total())
+    return summary
+
+
+def paired_record(folder, tasks, proof_ms):
+    """Recompute paired observations and ownership from the raw reports."""
+    samples = []
+    results = None
+    for i in range(4):
+        run = folder / str(i)
+        m = json.loads((run / "metrics.json").read_bytes())
+        receipts = []
+        current = {
+            task: observations(json.loads((run / task / "drivers.json").read_bytes()),
+                               proof_ms, receipts=receipts)
+            for task in tasks
+        }
+        if current != m.pop("results") or receipts != m["entries"]:
+            raise ValueError("changed entry study artifacts")
+        if results is None:
+            results = current
+        if current != results:
+            raise ValueError("changed inputs, execution or VC evidence")
+        samples.append(m)
+    return {
+        "schema": "tespec-paired-entry-cost/v1", "dependency_reuse": True,
+        "results": results, "samples": samples, "summary": entry_cost(samples),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -375,6 +483,8 @@ def main():
         help="Select jobs in SHA-256 order among those with prior kernel decisions",
     )
     parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--paired-entry", action="store_true",
+                        help="vary only cross-arm entry sharing with normal dependency reuse")
     parser.add_argument(
         "--workload", action="store_true",
         help="Record a counterbalanced sample, flagging any change of proof attempts",
@@ -382,6 +492,8 @@ def main():
     parser.add_argument("--proof-ms", type=int, default=DEFAULT_ROCQ_TIMEOUT_MS,
                         help="same Rocq budget in both dependency configurations")
     args = parser.parse_args()
+    if args.paired_entry and (args.workload or args.repeats != 2):
+        parser.error("--paired-entry requires two repetitions without --workload")
     if args.workload and (args.sample_per_suite is None or args.repeats != 2):
         parser.error("--workload requires --sample-per-suite and two repetitions")
     if not 1 <= args.proof_ms <= 60000:
@@ -451,10 +563,14 @@ def main():
     with multiprocessing.get_context("spawn").Pool(1, maxtasksperchild=1) as pool:
         for i in range(args.repeats):
             for enabled in (False, True)[:: 1 if i % 2 == 0 else -1]:
-                sample = pool.apply(arm, (enabled, groups, folder / str(len(samples)), args.proof_ms))
+                sample = pool.apply(
+                    arm, (enabled, groups, folder / str(len(samples)), args.proof_ms, args.paired_entry)
+                )
                 samples.append(sample)
-                print(sample[0], flush=True)
-    if args.workload:
+                print({k: v for k, v in sample[0].items() if k != "entries"}, flush=True)
+    if args.paired_entry:
+        study.save(out, metadata | paired_record(folder, args.tasks, args.proof_ms))
+    elif args.workload:
         study.save(out, workload_record([folder], args.sample_per_suite, args.proof_ms))
     else:
         study.save(out, dict(metadata, **compare(samples)))

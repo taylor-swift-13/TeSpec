@@ -1,0 +1,102 @@
+"""Recompute both main tables from the driver study and matched CN evidence."""
+
+import argparse
+import csv
+import json
+from collections import Counter
+from pathlib import Path
+
+PAPER = Path(__file__).resolve().parents[1]
+ROOT = PAPER.parent
+CONFIGS = {
+    "Base": "effects",
+    "Replay": "footprints",
+    "Shared": "modules",
+    "Scalar": "streams",
+    "Full": "observers",
+}
+DECISIONS = {"PASS", "FAIL"}
+BUILD = {"instrument_failed", "compile_failed", "link_failed"}
+STOP = {"signal", "abnormal_exit"}
+
+
+def results(root, series):
+    file = "effect-study" if series == "effects" else series
+    evidence = json.loads((root / f"paper/evidence/{file}.json").read_bytes())
+    side = "before" if series == "effects" else "after"
+    for section in ("qcp", "fe", "external_cohort"):
+        counts = evidence[section][side]
+        line = [counts["complete"]]
+        for mode in ("inline", "modular", "paired"):
+            bucket = Counter(counts[mode])
+            values = [bucket[key] for key in ("PASS", "FAIL", "UNKNOWN")]
+            absent = int(mode == "modular" and section == "qcp")
+            if sum(values) + absent != evidence[section]["inputs"] or bucket["NOT_RUN"] != absent:
+                raise ValueError((series, section, mode, bucket))
+            line.extend(values)
+        yield line
+
+
+def cohorts(root, series):
+    with (root / "benchmark/comparison" / series / "formaleval.csv").open() as f:
+        data = list(csv.DictReader(f))
+    yield [r for r in data if r["cn"] != "no_cn"]
+    yield [r for r in data if r["same_code"] == "True"]
+
+
+def native(root, column):
+    for cohort in cohorts(root, CONFIGS["Full"]):
+        counts = Counter(r[column] for r in cohort)
+        if counts.keys() - DECISIONS - BUILD - STOP:
+            raise ValueError((column, counts))
+        yield [sum(counts[k] for k in group) for group in (DECISIONS, BUILD, STOP)] + [
+            "---", len(cohort)
+        ]
+
+
+def compare(root, series):
+    column = "control_paired" if series == "effects" else "latest_paired"
+    for cohort in cohorts(root, series):
+        counts = Counter(r[column] for r in cohort)
+        if counts.keys() - DECISIONS - {"UNKNOWN"}:
+            raise ValueError((series, counts))
+        yield [counts["PASS"] + counts["FAIL"], "---", "---", counts["UNKNOWN"], len(cohort)]
+
+
+def render(table, rows, current):
+    values = {
+        k: iter(rows(current if k == "Full" else ROOT, series)) for k, series in CONFIGS.items()
+    }
+    if rows is compare:
+        values["Fulminate"] = native(current, "cn")
+        values["Fulminate, supplementary"] = native(current, "diagnostic")
+    lines = []
+    for line in table.read_text().splitlines():
+        fields = [s.strip() for s in line.split("&")]
+        if len(fields) > 1:
+            label = fields[1].removeprefix(r"\sys{}, ")
+            if label in values:
+                row = next(values[label])
+                line = " & ".join(fields[:2] + list(map(str, row))) + r" \\"
+        lines.append(line)
+    if any(next(it, None) is not None for it in values.values()):
+        raise ValueError(f"{table.name}: missing configuration")
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", default=ROOT, type=Path, help="directory for the Full run")
+    parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
+    args = parser.parse_args()
+    updates = {
+        path: render(path, fn, args.data)
+        for path, fn in ((PAPER / "effect-counts.tex", results),
+                         (PAPER / "effect-cross-table.tex", compare))
+    }
+    for table, text in updates.items():
+        if args.write:
+            table.write_text(text)
+        elif table.read_text() != text:
+            raise ValueError(f"{table.name}: table does not match released evidence")
+        print(f"Checked {table.name}")

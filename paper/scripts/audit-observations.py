@@ -127,15 +127,17 @@ def verify_repeat(data, series, main, first):
     return {"joint": counts, "matching_exits": both, "timing": other["timing"][1]}
 
 
-def scalar_control(evidence, calls, binaries):
+def scalar_control(evidence, calls, binaries, series="streams"):
     from tools.benchmark import scalar_ablation as scalar
 
-    trial = read(evidence / "streams-scalars.json")
-    expected = scalar.selected(read(scalar.EVIDENCE), calls)
-    check(trial["cohort_sha256"] == sha(scalar.EVIDENCE)
+    baseline = PREVIOUS[series]
+    source = scalar.EVIDENCE.with_name(f"{baseline}-automation.json")
+    trial = read(evidence / ("streams-scalars.json" if series == "streams" else "observers-ablation.json"))
+    expected = scalar.selected(read(source), calls)
+    check(trial.get("baseline", "modules") == baseline and trial["cohort_sha256"] == sha(source)
           and [trial["prior_binary_sha256"], trial["binary_sha256"]] == binaries
           and trial["tables_sha256"] == [
-              sha(ROOT / folder / "modules.csv") for folder in study.SUITES.values()
+              sha(ROOT / folder / f"{baseline}.csv") for folder in study.SUITES.values()
           ], "scalar cohort")
     check(trial["processes"] == 2 * len(expected) == 2 * len(trial["inputs"]), "processes")
     for i, (key, row) in enumerate(zip(expected, trial["inputs"])):
@@ -150,6 +152,11 @@ def scalar_control(evidence, calls, binaries):
         check(not row["off"]["guard_vcs"] and not row["off"]["recorded_proposals"], key)
         for arm in scalar.ARMS:
             obs = row[arm]
+            if series == "observers":
+                check(obs["disabled_queries"] == obs["disabled_preparations"] == int(arm == "off"), key)
+                if arm == "off":
+                    check(not (obs["relation_proposals"] or obs["predicate_queries"]
+                               or obs["predicate_answers"]), key)
             check(0 <= obs["checked_guard_vcs"] <= obs["guard_vcs"]
                   == sum(obs["guards_by_kind"].values()), key)
             if obs["status"] == "PASS":
@@ -430,11 +437,11 @@ def verify_projection(evidence, forward, baseline_binary):
 
 
 
-def verify_guards(evidence, calls, binary):
+def verify_guards(evidence, calls, binary, series="streams"):
     """Check the joint ledger and reselect both mutation controls."""
     from tools.benchmark import projection_controls as guards
 
-    data = read(evidence / "streams-projections.json")
+    data = read(evidence / f"{series}-projections.json")
     check(data["binary_sha256"] == binary, "projection binary")
     rows = data["inputs"]
     keys = {(*key, arm) for key in calls for arm in guards.MODES}
@@ -476,13 +483,16 @@ def verify_guards(evidence, calls, binary):
         subset = [r for r in rows if r["mode"] == mode]
         check(data["summary"][mode] == guards.summary(subset), mode)
         check(data["c_main"][mode] == guards.summary([r for r in subset if r["entry"] == "C"]), mode)
-    check(set(data["controls"]) == {"B", "Z"}, "scalar domains")
+    domains = {"B", "Z"} if series == "streams" else {"B", "Z", "P", "R"}
+    check(set(data["controls"]) == domains, "proposal domains")
     for kind, control in data["controls"].items():
         r, g = guards.select(rows, kind)
         for k in ("task", "input", "mode", "main_sha256", "entry_sha256", "bind_sha256"):
             check(control[k] == r[k], (kind, k))
         check(control["term"] == g["term"] and control["original"] == g["value"]
               and control["replacement"] != g["value"], "mutation")
+        if kind in ("P", "R"):
+            guards.verify_added_control(r, g, control)
         changed = {x["guard_vc"] for x in control["mutant"]["guards"]
                    if x["term"] == g["term"] and x["value"] == control["replacement"]}
         check(changed and changed == set(control["mutated_guard_vcs"])
@@ -492,14 +502,14 @@ def verify_guards(evidence, calls, binary):
     return data["summary"]
 
 
-def verify_c_drivers(evidence, folder, calls, binary, depth):
+def verify_c_drivers(evidence, folder, calls, binary, depth, series="streams"):
     """Replace the numeric fallbacks only in the all-C panel."""
     from hashlib import sha256
 
     from tools.benchmark.callback_study import ARCHIVE, adapt
     from tools.benchmark.depth_study import limited
 
-    recovered = read(evidence / "streams-callbacks.json")
+    recovered = read(evidence / f"{series}-callbacks.json")
     check(recovered["binary_sha256"] == binary and recovered["without_hints"], "callback policy")
     check(recovered["archive_sha256"] == sha(ARCHIVE), "callback provenance")
     archive = read(ARCHIVE)
@@ -541,6 +551,10 @@ def verify_c_drivers(evidence, folder, calls, binary, depth):
     result = {}
     for label, panel in (("C", primary), ("C_then_retry", extra)):
         stats = {m: Counter(item[m] for item in panel.values()) for m in study.MODES}
+        tasks = {key[1] for key in panel if key[0] == "fe"}
+        open_tasks = {key[1] for key, row in panel.items()
+                      if key[0] == "fe" and row["paired"] not in ("PASS", "FAIL")}
+        stats["fe_tasks"] = {"all_decided": len(tasks - open_tasks), "total": len(tasks)}
         for match in (True, False):
             subset = [(r, panel["fe", task, uid]["paired"]) for (task, uid), r in fe.items()
                       if (r["same_code"] == "True" if match else r["cn"] != "no_cn")]
@@ -551,6 +565,51 @@ def verify_c_drivers(evidence, folder, calls, binary, depth):
             }
         result[label] = stats
     return result
+
+
+def verify_admissions(evidence, calls, binary):
+    data = read(evidence / "observers-admissions.json")
+    guards = read(evidence / "observers-projections.json")
+    check(data["complete"] and data["binary_sha256"] == binary
+          and data["manifest_sha256"] == guards["manifest_sha256"], "entry proof cohort")
+    check(data["excluded_callbacks"] == sum(c["entry"] == "callback" for c in calls.values()),
+          "callback count")
+    counts = Counter()
+    for suite, items in data["suites"].items():
+        n = Counter(items)
+        check(n["inputs"] == sum(k[0] == suite and r["entry"] == "C" for k, r in calls.items()), suite)
+        check(n["proof_requests"] == n["proof_compilations"] + n["reused_requests"]
+              and n["proof_compilations"] == n["owners_inline"] + n["owners_modular"]
+              and n["reused_requests"] == n["consumers_inline"] + n["consumers_modular"]
+              == n["same_input_reuses"] + n["other_input_reuses"] + n["ambiguous_input_reuses"]
+              and n["both_admitted"] <= n["same_input_reuses"], suite)
+        counts.update(n)
+    check(counts == data["total"] and set(data["suites"]) == set(study.SUITES), "entry totals")
+    trial = read(evidence / "observers-entry-cost.json")
+    previous = read(ROOT / "paper/evidence/streams-reuse.json")
+    check(trial["tasks"] == previous["tasks"] and trial["without_hints"]
+          and trial["dependency_reuse"] and trial["workers"] == 1
+          and trial["fresh_process_per_arm"] and trial["rocq_timeout_ms"] == 60000,
+          "entry sharing design")
+    attempts = {}
+    for task in trial["tasks"]:
+        result = trial["results"][task]
+        provenance = result["provenance"]
+        check(provenance["binary_sha256"] == binary, task)
+        for case in result["cases"]:
+            k = (*task.split("/"), case["id"])
+            c = calls[k]
+            check(c["source_sha256"] == provenance["source_sha256"]
+                  and c["entry_sha256"] == case["entry_sha256"]
+                  and c["main_sha256"] == case["main_sha256"], k)
+            for arm in study.MODES[:2]:
+                if script := case[arm].get("entry_script_sha256"):
+                    attempts[task, case["id"], arm] = script
+    for run in trial["samples"]:
+        check({(r["task"], r["input"], r["arm"]): r["script"] for r in run["entries"]}
+              == attempts, "entry proof identities")
+    check(trial["summary"] == effect_reuse.entry_cost(trial["samples"]), "entry timing")
+    return {"receipts": counts, "cost": trial["summary"]}
 
 
 def verify_replays(data, base, folder, calls, binary, series):
@@ -618,6 +677,13 @@ def verify_replays(data, base, folder, calls, binary, series):
     for key, n in proofs.items():
         check(n <= calls[key[:3]]["before_" + key[3] + "_kernel_vcs"], key)
     repeated = diagnostics.get("repeated", [])
+    if series == "observers" and any(a.get("timeout_after_proof") for a in diagnostics["arms"]):
+        check(diagnostics.get("entry_repeats"), "missing repeat after checked entry")
+    if repeats := diagnostics.get("entry_repeats"):
+        from tools.benchmark.automation import audit_entry_repeats
+
+        check(audit_entry_repeats(diagnostics["arms"], calls, repeats["inputs"])
+              == repeats["targets"], "entry repeat cohort")
     if "repeated" in diagnostics:
         targets = timeout_targets(rev)
         for item in repeated:
@@ -628,7 +694,13 @@ def verify_replays(data, base, folder, calls, binary, series):
             if item["result"] == "VALID":
                 check(len(item["proof_sha256"]) == 64, key)
         check(not targets, "all reopened timeouts")
-    selected = cohort()
+    if series == "observers":
+        from tools.benchmark.depth_study import limited
+
+        selected = {(f"{suite}/{task}", uid): row for (suite, task, uid), row in calls.items()
+                    if row["entry"] == "C" and limited(row, "after_")}
+    else:
+        selected = cohort()
     depth = read(evidence / f"{series}-depth.json")
     check(depth["binary_sha256"] == binary and depth["factor"] > 1, "depth trial")
     check(depth["paired"] == Counter(r["paired"] for r in depth["inputs"]), "depth counts")
@@ -643,7 +715,7 @@ def verify_replays(data, base, folder, calls, binary, series):
         check("/".join(map(str, limits)) == old["limits"] == current["limits"], task)
         check(row["trial_limit"] == row["original_limit"] * depth["factor"], task)
         check(row["entry_errors"].keys() <= set(study.MODES[:2]), task)
-        if series == "streams":
+        if series in ("streams", "observers"):
             check(set(row["checks"]) == set(study.MODES[:2]), task)
             for audit in row["checks"].values():
                 check(len(audit["report_sha256"]) == 64 and all(
@@ -722,14 +794,13 @@ def verify_replays(data, base, folder, calls, binary, series):
         )
     check(owned["verified"] == len(ids), "owned replay count")
     projection = {}
-    if series in ("relations", "modules", "streams"):
+    if series in ("relations", "modules", "streams", "observers"):
         if series == "relations":
             projection["projection"] = verify_projection(
                 evidence, forward, meta["binary_sha256"][0]
             )
         if series == "streams":
             from tools.benchmark import projection_origins, projection_study
-            from tools.benchmark.automation import joint_blockers
 
             sliced = read(evidence / "streams-slicing.json")
             check(sliced["binary_sha256"] == meta["binary_sha256"][0], "slicing binary")
@@ -750,10 +821,17 @@ def verify_replays(data, base, folder, calls, binary, series):
                 *key, arm = r["arm"]
                 check(arm in study.MODES[:2] and calls[tuple(key)]["after_" + arm + "_kernel_vcs"],
                       r["arm"])
-            projection["projected_calls"] = verify_guards(evidence, calls, binary)
-            projection["drivers"] = verify_c_drivers(evidence, folder, calls, binary, depth)
+        if series == "observers":
+            projection["admissions"] = verify_admissions(evidence, calls, binary)
+            projection["adaptive_ablation"] = scalar_control(evidence, calls, meta["binary_sha256"], series)
+            projection["entry_repeats"] = diagnostics.get("entry_repeats", {}).get("targets", {})
+        if series in ("streams", "observers"):
+            from tools.benchmark.automation import joint_blockers
+
+            projection["projected_calls"] = verify_guards(evidence, calls, binary, series)
+            projection["drivers"] = verify_c_drivers(evidence, folder, calls, binary, depth, series)
             projection["joint_blockers"] = joint_blockers(
-                calls, diagnostics["arms"], read(evidence / "streams-callbacks.json")["inputs"]
+                calls, diagnostics["arms"], read(evidence / f"{series}-callbacks.json")["inputs"]
             )
         if series == "modules":
             from tools.benchmark import module_study
@@ -806,17 +884,18 @@ def main():
     base = ROOT / "benchmark/comparison" / PREVIOUS[series]
     folder = data / "benchmark/comparison" / series
     binary = totals["binary_sha256"][1]
-    ablations = verify_reuse(data, calls, binary, series)
-    links = verify_fe(base, folder, calls, totals["binary_sha256"], launches=series in ("relations", "modules", "streams"))
+    ablations = {} if series == "observers" else verify_reuse(data, calls, binary, series)
+    links = verify_fe(base, folder, calls, totals["binary_sha256"], launches=series in ("relations", "modules", "streams", "observers"))
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
     if series in REVERSE_SERIES:
         results.update(verify_replays(data, base, folder, calls, binary, series))
-    if series == "streams":
+    if series in ("streams", "observers"):
         from tools.benchmark import driver_panel
 
-        results["repeat"] = verify_repeat(data, series, calls, totals)
-        panel = data / driver_panel.PANEL
-        check(panel.read_bytes() == driver_panel.render(data), "driver outcome table")
+        if series == "streams":
+            results["repeat"] = verify_repeat(data, series, calls, totals)
+        panel = data / driver_panel.EVIDENCE / f"{series}-c-main.csv"
+        check(panel.read_bytes() == driver_panel.render(data, series), "driver outcome table")
         results["driver_panel_sha256"] = sha(panel)
     if stage:
         loader = read(data / "paper/evidence" / f"{series}-definitions.json")

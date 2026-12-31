@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/streams.md) · [comparison with Fulminate](../docs/streams.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/observers.md) · [comparison with Fulminate](../docs/observers.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -14,8 +14,10 @@ for the preceding version and `python3 paper/scripts/audit-observations.py --ser
 for fixed-frame replay. Run `python3 paper/scripts/audit-observations.py --series relations`
 for branch projection and `python3 paper/scripts/audit-observations.py --series modules`
 for shared proof modules. Run `python3 paper/scripts/audit-observations.py --series streams`
-for the current endpoint. This also checks the driver captures, transitions on
-unchanged VC inputs, definition and proof reuse experiments and CN joins. `--pdf-only` typesets the manuscript.
+for scalar proposals. Use `python3 paper/scripts/audit-observations.py --series observers`
+for the final study. It checks driver captures, VC transitions, the on/off experiments,
+guard interventions and CN joins. Run `python3 paper/scripts/check-call-tables.py`
+to compare the manuscript's two main tables against all five configurations. `--pdf-only` typesets the manuscript.
 
 | Claim | Rocq sources and results |
 |---|---|
@@ -30,6 +32,8 @@ unchanged VC inputs, definition and proof reuse experiments and CN joins. `--pdf
 | Coverage of existential assignments under residual guards | [LocalWitnesses.v](theory/LocalWitnesses.v), `pruned_sound`, `local_decision_exact`, `guard_basis_exact` and `projection_basis_exact` |
 | Fixed-frame matching, entry replay and checked computations | [FootprintReplay.v](theory/FootprintReplay.v), `shared_complement`, `borrow_exact`, `replay_exact`, `checked_context` and `arrangements_exact` |
 | Substituting a projected observation in every continuation | [BranchProjection.v](theory/BranchProjection.v), `substitution_exact`, `exact_cover_decision` and `guarded_projection` |
+| Changing the family of precondition matches | [MatchFamilies.v](theory/MatchFamilies.v), `path_transfer`, `strategy_transfer` and `same_paths_different_strategies` |
+| Adaptive updates under alternating call and witness choices | [AdaptiveCalls.v](theory/AdaptiveCalls.v), `observation_test_exact`, `rules_exact` and `adaptive_preservation` |
 | Nested guard coverage and branch selection at permitted returns | [GuardReflection.v](theory/GuardReflection.v), `coverage_iff_uniform`, `negative_witnesses`, `uniform_branch` and `permitted_returns_exact` |
 | Preservation and minimality for ordered, transparent declarations | [DependencySlice.v](theory/DependencySlice.v), `project_preserves`, `project_admissible`, `project_minimal` and `replay_roots` |
 | Substitution and branch exclusion for proofs and reachability | [DependencySlice.v](theory/DependencySlice.v), `all_observers`, `some_observers`, `witness_local` and `projected_calls` |
@@ -37,7 +41,16 @@ unchanged VC inputs, definition and proof reuse experiments and CN joins. `--pdf
 
 The theories formalize resolved observations with a fixed layout and logical
 interpretation. The experiment uses QCP to generate the original goals.
-The [C-only table](evidence/streams-c-main.csv) includes the [recovered callback
+The final configuration uses [all 765 C entries](evidence/observers-c-main.csv).
+[Primary results](evidence/observers.json), [open obligations](evidence/observers-automation.json),
+[projections](evidence/observers-projections.json) and the [controlled replay](evidence/observers-ablation.json)
+separate completion of the C path from proof of its obligations. The
+[entry receipts](evidence/observers-admissions.json) count successful compilations
+and reuse. The [five-call experiment](evidence/observers-entry-cost.json) independently
+measures compiler invocations with and without entry sharing. The [depth experiment](evidence/observers-depth.json)
+does not replace primary results.
+
+For the preceding configuration, the [C-only table](evidence/streams-c-main.csv) includes the [recovered callback
 drivers](evidence/streams-callbacks.json). The [fixed comparison](evidence/streams.json)
 and [replication](evidence/streams-repeat.json) keep the same input policy across
 versions. The [forward](evidence/streams-vcs.csv) and [reverse](evidence/streams-reverse.csv)

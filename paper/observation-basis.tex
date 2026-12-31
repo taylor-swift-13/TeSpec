@@ -49,12 +49,35 @@ its truth is independent of how $\sigma$ is completed. The VC
 therefore excludes exactly the outcomes with no representative.
 \end{proof}
 
-One legal sample suffices for every client VC exactly when all
-permitted outcomes agree on the return and the owned heap.
-For a fixed VC we can weaken this test. A pure assertion ignores
-the heap. An assertion whose free variables omit the return
-ignores its value. These bounds are exact for the respective
-fragments, as witnessed by $\mathsf{ret}=r$ and $D(K)$.
-For example, two allocations at distinct addresses can agree on
-the pure test $\mathsf{ret}\ne 0$ while a client testing equality
-to one of the addresses distinguishes them.
+A singleton suffices when all outcomes agree. Restricting the VCs
+can weaken this criterion. Pure VCs ignore the heap, while VCs
+omitting the return ignore its value. These bounds are exact,
+as witnessed by $\mathsf{ret}=r$ and $D(K)$ respectively.
+
+\paragraph{Changing the precondition matches}
+Consider a call that can return 0 or 1 under a single match.
+Splitting it into two matches, one for each result, preserves all
+paths. It also lets the client guarantee 0 by choosing the first
+match. This changes Equation~\eqref{eq:game}. We can characterize
+exactly when regrouping outcomes is safe.
+
+Let $S,T$ be two families of legal outcome sets at the same visible
+binding, one set per precondition match. Omit empty sets. Write
+$A\preceq B$ when every element of $A$ has a representative in $B$.
+
+\begin{theorem}[Transfer across matches]
+\label{thm:match-transfer}
+Path success transfers from $S$ to $T$ for every VC exactly when
+$\bigcup S\preceq\bigcup T$. If each member of $S$ has a finite
+observation basis, strategy success transfers for every VC exactly when
+$\forall A\in S.\ \exists B\in T.\ B\preceq A$.
+\end{theorem}
+\begin{proof}
+For paths, apply the transfer to $\chi_o$ at each source outcome $o$.
+For strategies, fix $A$ and take the disjunction of the characteristic
+tests for its basis. The source can choose $A$. The target must
+supply one nonempty $B$ satisfying this disjunction throughout.
+This gives $B\preceq A$. Conversely transport a path witness along
+the first inclusion, or a proof for every outcome in the chosen
+$A$ along the second. These constructions need no enumeration of matches.
+\end{proof}

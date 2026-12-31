@@ -64,18 +64,18 @@ class DriverPanelTests(unittest.TestCase):
             )
         ]
 
-    def render(self):
-        for name, rows in (("streams", self.first), ("streams-repeat", self.repeat)):
+    def render(self, series="streams"):
+        for name, rows in ((series, self.first), ("streams-repeat", self.repeat)):
             with (self.data / (name + ".csv")).open("w", newline="") as stream:
                 writer = csv.DictWriter(stream, self.first[0])
                 writer.writeheader()
                 writer.writerows(rows)
         for name, rows in (("callbacks", self.callbacks), ("depth", self.depth)):
-            (self.evidence / f"streams-{name}.json").write_text(
+            (self.evidence / f"{series}-{name}.json").write_text(
                 json.dumps({"inputs": rows})
             )
         with patch.object(panel, "SUITES", {"s": "."}):
-            return panel.render(self.data)
+            return panel.render(self.data, series)
 
     def test_recovered_main_is_the_only_source_for_a_callback(self):
         raw = self.render()
@@ -105,3 +105,10 @@ class DriverPanelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.render()
             rows[-1] = item
+
+    def test_no_repeat_borrowed_from_another_binary(self):
+        raw = self.render("observers")
+        a, b = csv.DictReader(io.StringIO(raw.decode()))
+        self.assertEqual((a["repeat_paired"], b["repeat_paired"]), ("", ""))
+        self.assertEqual((a["paired"], a["depth_paired"]), ("UNKNOWN", "PASS"))
+        self.assertEqual(b["driver"], "callback_main")

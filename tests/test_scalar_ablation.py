@@ -1,4 +1,4 @@
-"""The scalar comparison fixes the inputs and perturbs only one proposal source."""
+"""Compare the same modular call under two projection policies."""
 
 import tempfile
 import unittest
@@ -10,6 +10,24 @@ from tools.benchmark import scalar_ablation as trial
 
 
 class ScalarAblationTests(unittest.TestCase):
+    def test_cli_default_and_explicit_cohort(self):
+        for args, expected in (([], "modules"), (["--baseline", "streams"], "streams")):
+            with (
+                self.subTest(baseline=expected),
+                patch.object(
+                    trial.sys, "argv", ["study", "old", "release", "work", *args]
+                ),
+                patch.object(trial, "prepare", return_value=({}, [])) as prepare,
+                patch.object(trial, "measure"),
+                patch.object(trial, "read", return_value={}),
+                patch.object(trial, "verify_runtime"),
+                patch.object(trial, "analyze"),
+            ):
+                trial.main()
+                prepare.assert_called_once_with(
+                    Path("old").resolve(), Path("release").resolve(), expected
+                )
+
     def test_preselection_uses_the_historical_cohort_and_checked_timeout(self):
         row = {
             "suite": "s",
@@ -61,6 +79,7 @@ class ScalarAblationTests(unittest.TestCase):
     def test_worker_leaves_non_scalar_proposals_untouched(self):
         def fake_run(path, folder):
             self.assertEqual(trial.effect_words.propose(), {"word": "1,2"})
+            self.assertEqual(trial.effect_queries.prepare(), "active")
             proposals.append(trial.effect_words.scalar_proposals())
             trial.save(folder / "report.json", {})
             return {"results": [{"status": "UNKNOWN"}]}
@@ -73,6 +92,7 @@ class ScalarAblationTests(unittest.TestCase):
                 trial.effect_words, "scalar_proposals", return_value={"Z:f(3)": "7"}
             ),
             patch.object(trial.effect_words, "propose", return_value={"word": "1,2"}),
+            patch.object(trial.effect_queries, "prepare", return_value="active"),
         ):
             folder = Path(tmp)
             trial.save(folder / "job.json", {})
@@ -80,7 +100,38 @@ class ScalarAblationTests(unittest.TestCase):
                 trial.worker(folder, arm)
                 m = trial.read(folder / "measurement.json")
                 self.assertEqual(m["disabled_queries"], int(arm == "off"))
+                self.assertNotIn("disabled_preparations", m)
         self.assertEqual(proposals, [{}, {"Z:f(3)": "7"}])
+
+    def test_streams_disables_both_projection_channels_for_the_same_job(self):
+        batch = {"B:b(1)": "1", "Z:f(2)": "3", "R:g(3,?)": "4"}
+        actions = []
+
+        def fake_run(path, folder):
+            self.assertEqual(trial.effect_words.propose(), {"word": "1,2"})
+            actions.append(
+                (trial.effect_words.scalar_proposals(), trial.effect_queries.prepare())
+            )
+            trial.save(folder / "report.json", {})
+            return {"results": [{"status": "UNKNOWN"}]}
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(trial, "run_job", fake_run),
+            patch.object(trial.effect_words, "scalar_proposals", return_value=batch),
+            patch.object(trial.effect_queries, "prepare", return_value="predicate"),
+            patch.object(trial.effect_words, "propose", return_value={"word": "1,2"}),
+        ):
+            folder = Path(tmp)
+            trial.save(folder / "job.json", {"binds": [{"id": "same"}]})
+            fingerprint = trial.sha(folder / "job.json")
+            for arm in ("off", "on"):
+                trial.worker(folder, arm, "streams")
+                measurement = trial.read(folder / "measurement.json")
+                self.assertEqual(measurement["job_sha256"], fingerprint)
+                for key in ("disabled_queries", "disabled_preparations"):
+                    self.assertEqual(measurement[key], int(arm == "off"))
+        self.assertEqual(actions, [({}, None), (batch, "predicate")])
 
     def test_receipt_must_match_both_historical_and_paired_entries(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -191,3 +242,19 @@ class ScalarAblationTests(unittest.TestCase):
         self.assertEqual(result["on"]["vc_ready"], 3)
         self.assertEqual(result["on"]["remaining_by_kind"], {"return": 4})
         self.assertEqual(result["on"]["remaining_reasons"], {"opaque_definition": 4})
+        self.assertNotIn("predicate_answers", result["on"])
+        for row in rows:
+            for arm in trial.ARMS:
+                r = row[arm]
+                used = int(r["guard_vcs"] > 0)
+                r.update(
+                    recorded_proposals=4 * used,
+                    relation_proposals=used,
+                    predicate_queries=2 * used,
+                    predicate_answers=used,
+                )
+        counted = trial.summarize(rows)["on"]
+        self.assertEqual(counted["recorded_proposals"], 16)
+        self.assertEqual(counted["relation_proposals"], 4)
+        self.assertEqual(counted["predicate_queries"], 8)
+        self.assertEqual(counted["predicate_answers"], 4)

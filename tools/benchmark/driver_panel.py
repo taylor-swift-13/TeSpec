@@ -13,7 +13,8 @@ sys.path.insert(0, str(ROOT))
 from tools.benchmark.depth_study import limited
 from tools.benchmark.effect_study import SUITES, check, read, unique
 
-PANEL = Path("paper/evidence/streams-c-main.csv")
+EVIDENCE = Path("paper/evidence")
+PANEL = EVIDENCE / "streams-c-main.csv"
 KEY = ("suite", "task", "input")
 HASHES = ("source_sha256", "main_sha256", "entry_sha256")
 IDENTITY = (*KEY, "function", "spec")
@@ -32,17 +33,20 @@ def _runs(data, name):
 
 
 def _additional(data, name):
-    rows = read(data / PANEL.parent / name)["inputs"]
+    rows = read(data / EVIDENCE / name)["inputs"]
     return unique(rows, lambda r: (*r["task"].split("/"), r["input"]))
 
 
-def render(data: Path) -> bytes:
+def render(data: Path, series="streams") -> bytes:
     """Reconstruct the released table from the audited per-run evidence alone."""
-    first = unique(_runs(data, "streams.csv"), itemgetter(*KEY))
-    repeat = unique(_runs(data, "streams-repeat.csv"), itemgetter(*KEY))
-    callbacks = _additional(data, "streams-callbacks.json")
-    depth = _additional(data, "streams-depth.json")
-    check(first and first.keys() == repeat.keys(), "repeat inputs")
+    first = unique(_runs(data, f"{series}.csv"), itemgetter(*KEY))
+    check(first, "empty driver table")
+    repeat = {}
+    if series == "streams":
+        repeat = unique(_runs(data, f"{series}-repeat.csv"), itemgetter(*KEY))
+        check(first.keys() == repeat.keys(), "repeat inputs")
+    callbacks = _additional(data, f"{series}-callbacks.json")
+    depth = _additional(data, f"{series}-depth.json")
     check(
         callbacks.keys() == {k for k, r in first.items() if r["entry"] == "callback"},
         "callback mains",
@@ -57,13 +61,13 @@ def render(data: Path) -> bytes:
     writer = csv.DictWriter(buf, FIELDS, lineterminator="\n")
     writer.writeheader()
     for key in sorted(first):
-        r, second = first[key], repeat[key]
+        r = first[key]
         fixed = ("entry", "function", "spec", "limits", *HASHES)
-        check(all(r[f] == second[f] for f in fixed), key)
+        if repeat:
+            check(all(r[f] == repeat[key][f] for f in fixed), key)
         row = {f: r[f] for f in IDENTITY}
         if key in callbacks:
-            # Neither numeric replay observed a C call. Only the recovered
-            # main supplies results, and it has no independent repeat.
+            # Only the recovered main supplies results for a callback.
             call = callbacks[key]
             check(all(call[f] == r[f] for f in ("function", "source_sha256")), key)
             row.update(
@@ -78,7 +82,9 @@ def render(data: Path) -> bytes:
         else:
             check(r["entry"] == "C", key)
             call = r
-            row.update(driver="main", repeat_paired=second["after_paired"])
+            row["driver"] = "main"
+            if repeat:
+                row["repeat_paired"] = repeat[key]["after_paired"]
             row.update({f: r["after_" + f] for f in OUTCOMES})
         check(all(re.fullmatch("[a-f0-9]{64}", call[f]) for f in HASHES), key)
         row.update({f: call[f] for f in HASHES})
@@ -95,5 +101,7 @@ def render(data: Path) -> bytes:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
-    data = parser.parse_args().data
-    (data / PANEL).write_bytes(render(data))
+    parser.add_argument("--series", choices=("streams", "observers"), default="streams")
+    args = parser.parse_args()
+    path = args.data / EVIDENCE / f"{args.series}-c-main.csv"
+    path.write_bytes(render(args.data, args.series))

@@ -14,38 +14,42 @@ Paired & Fulminate & 80 & 187 & 6 & --- & 273 \\
  & \sys{}, Base & 100 & --- & --- & 173 & 273 \\
  & \sys{}, Replay & 213 & --- & --- & 60 & 273 \\
  & \sys{}, Shared & 243 & --- & --- & 30 & 273 \\
- & \sys{}, Full & 249 & --- & --- & 24 & 273 \\
+ & \sys{}, Scalar & 249 & --- & --- & 24 & 273 \\
+ & \sys{}, Full & 257 & --- & --- & 16 & 273 \\
 \midrule
 Matching C & Fulminate & 47 & 160 & 2 & --- & 209 \\
  & Fulminate, supplementary & 111 & 88 & 10 & --- & 209 \\
  & \sys{}, Base & 59 & --- & --- & 150 & 209 \\
  & \sys{}, Replay & 159 & --- & --- & 50 & 209 \\
  & \sys{}, Shared & 187 & --- & --- & 22 & 209 \\
- & \sys{}, Full & 189 & --- & --- & 20 & 209 \\
+ & \sys{}, Scalar & 189 & --- & --- & 20 & 209 \\
+ & \sys{}, Full & 195 & --- & --- & 14 & 209 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On matching code, \sys{} decides 189 of 209 calls
+On matching code, \sys{} decides 195 of 209 calls
 (Table~\ref{tab:shared}). Of the 47 that Fulminate decides, the
 tools agree on 46. On the remaining input the client takes 1,101
 iterations. Both QCP checks reach the unfolding limit.
 The uniform retry at 2,048 iterations gives agreement on all 47
-inputs and 190 decisions in total. Of the 143 additional verdicts
-at the original bound, 118 concern programs that stop before linking
-or terminate abnormally. The other 25 programs fail to link. Each linker
-report names an operation for which the path test constructs
-an outcome from the declaration. All 25 pass both checks.
+inputs and 196 decisions in total. Of the 149 additional verdicts
+at the original bound, 124 stop before linking or terminate abnormally
+in Fulminate. The other 25 calls across eleven tasks fail to link.
+The linker reports three distinct allocation helpers. The path
+test constructs their effects from declarations. All 25 pass both checks.
 In the supplementary configuration, 81 of 82 link failures with
 matching code have such an intersection. Of those 81, 75 reach a
-complete execution and 68 pass both checks. A shared symbol
+complete execution and 74 pass both checks. In thirteen of the 81,
+the linker reports a missing sorting routine on the QCP path.
+Twelve of these pass both checks. A shared symbol
 identifies the missing operation. It does not establish that the
 two declarations specify the same relation.
 
 For the 49 matching calls that reach execution in Fulminate, the
 original instrumentation and all subsequent stages take 28.5 seconds
 in total, including 16.4 seconds of execution. The corresponding
-20 jobs in \sys{} take 348.9 seconds in total, including both
+20 jobs in \sys{} take 352.3 seconds in total, including both
 symbolic continuations and the cost of proving logical conditions.
 
 The supplementary configuration also exposes a disagreement.

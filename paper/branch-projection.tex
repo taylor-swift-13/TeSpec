@@ -10,51 +10,50 @@ client it suffices to prove that the mismatch excludes zero. The
 same proof can discharge every path that assumes equality at that
 comparison, irrespective of the other three results.
 
-Let $R(x)$ describe the possible states after a call, including its
-logical witnesses. A branch reads $v=\pi(x)$ and tests $B(v)$.
-Let $V$ be a cover of the observations, so that $R(x)$ implies
-$\pi(x)\in V$. Only the image needs a cover. The states themselves
-may form an infinite set. For a fixed value $b$, say that
-\emph{substitution} holds if for every witness type and continuation $Q$,
+Let $R(s)$ describe a successor, including the heap and logical
+witnesses. A client reads $v=\pi(s)$. At a reachability node the
+client asks whether some such pair satisfies $Q(s,v)$. At a proof
+node it asks whether every pair does. The next call may depend on
+both $s$ and $v$. We allow a proposal $a(s)$ to discard a successor
+or supply a value. Thus the two relations offered to the client are
 \[
- \big(\forall x.\ R(x)\Rightarrow\exists w.\ Q(x,\pi(x),w)\big)
- \ \Longleftrightarrow\
- \big(\forall x.\ R(x)\Rightarrow\exists w.\ Q(x,b,w)\big).
+  D(s,v) = R(s)\land v=\pi(s),\qquad
+  D_a(s,v) = R(s)\land a(s)=\mathsf{Some}(v).
 \]
 
-\begin{theorem}[Projection of a call relation]
+\begin{theorem}[Adaptive call observations]
 \label{thm:guard-projection}
-Substitution holds exactly when every legal state projects to $b$.
-It suffices that every member of a cover $V$ equals $b$.
-If $V$ is the exact image of $R$, then $V=\{b\}$ exactly when
-$R$ has a witness and substitution holds.
+For either kind of node, replacing $D$ by $D_a$ preserves the answer
+for every client exactly when
+$R(s)\Rightarrow a(s)=\mathsf{Some}(\pi(s))$ for every $s$.
+In a well-founded tree mixing both kinds of node, this condition
+at the root and recursively at the retained children suffices for
+agreement on every predicate of the leaves.
 \end{theorem}
 \begin{proof}
-For necessity use the unit witness type and take $Q(x,v,w)$ to
-be $v=b$. The right side holds, so the left side gives the required
-equality on each legal state. For sufficiency, fix a legal $x$ and
-rewrite by $\pi(x)=b$, keeping $w$ local to $x$. The cover condition
-supplies this equality. For an exact image, membership of $b$ also
-gives a legal preimage, and conversely any legal state puts $b$
-in the image under substitution.
+For a proof node take $Q(s,v)$ to be $a(s)=\mathsf{Some}(v)$.
+Every pair in $D_a$ satisfies it, so every pair in $D$ must as well.
+For reachability fix a legal $s_0$ and take $Q(s,v)$ to be
+$s=s_0\land v=\pi(s_0)$. The witness in $D$ must survive in $D_a$.
+Conversely the condition makes the two relations equal pointwise.
+Induct on the tree. Each legal child occurs with the same state
+and value on both sides, so its induction hypothesis applies.
+Either quantifier preserves the resulting equivalences.
 \end{proof}
 
-The same criterion governs reachability. Replacing $\pi(x)$ by $b$
-in $\exists x.\ R(x)\land P(x,\pi(x))$ preserves truth for every
-$P$ exactly when every legal state observes $b$. For necessity, fix
-a legal $x_0$ and choose $P(x,v)$ to be $v=\pi(x_0)$. The original
-query has witness $x_0$, so the replacement must satisfy
-$b=\pi(x_0)$. Sufficiency follows by rewriting. Eliminating a whole
-alternative preserves all universal and existential checks exactly
-when its relation is empty, as witnessed by the constant false and
-constant true continuations respectively.
-
-Given a finite cover of the possible states, we can discard
-candidates whose guards we refute, then project the survivors to obtain $V$.
-A singleton may still describe an inconsistent relation. A path test
-needs a legal call witness. For a branch exclusion, it suffices that
-$B$ fails on the cover. For example, all negative integers project
-to false under a test for zero.
+The checker can always retain the original expression. To discard
+a successor it finds a necessary condition $P$ and proves $\neg P$.
+To return $b$ it can use an atom $G(\pi(s))$ implied by $R(s)$
+and prove
+\[
+                 G(b)\land\forall y.\ G(y)\Rightarrow y=b.
+\]
+Membership alone would allow $G(y)\equiv y=0\lor y=1$ to hide
+a counterexample at 1 by selecting 0. Uniqueness justifies the
+replacement. Membership rules out a vacuous graph certificate.
+Neither proves that the rest of $R$ is satisfiable. A path still
+needs a witness for the full successor. A finite cover also suffices
+when all its surviving elements have the same observation.
 
 \paragraph{From exclusions to VCs}
 Consider a batch of proof roots $i$ of the form

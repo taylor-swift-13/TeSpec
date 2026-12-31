@@ -1,14 +1,15 @@
-"""The ablation changes dependency reuse in both arms, never goal checks."""
+"""Independent controls for declaration caching and shared entry checks."""
 
 import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import Mock, patch
 
-from spectest import coq_objects
+from spectest import coq_objects, paired_entry
 from tools.benchmark import effect_reuse as reuse
 
 
@@ -121,6 +122,78 @@ class EffectReuseTests(unittest.TestCase):
     def test_failed_capture_cannot_vanish_from_results(self):
         with self.assertRaisesRegex(ValueError, "incomplete C main capture"):
             reuse.observations({"task": "example", "inputs": [{"capture": "error"}]})
+
+    def test_entry_switch_only_disables_cross_arm_sharing(self):
+        seen = []
+        original = coq_objects.enabled
+
+        @coq_objects.entry_dependency_cache()
+        def trial(group, out):
+            with paired_entry.Admissions().arm("inline"), paired_entry.admission():
+                self.assertIs(coq_objects.enabled, original)
+                self.assertTrue(original.get())
+                seen.append(paired_entry.current() is not None)
+            return {"task": group}
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(reuse.study, "trial", trial),
+            patch.object(reuse, "observations", return_value={}),
+        ):
+            for enabled in (False, True):
+                reuse.arm(enabled, ["job"], Path(tmp) / str(enabled), paired_entry=True)
+        self.assertEqual(seen, [False, True])
+
+    def test_entry_compiler_input_commits_to_goal_and_tactic(self):
+        with TemporaryDirectory() as tmp:
+            goal, manifest = Path(tmp, "entry.v"), Path(tmp, "manifest.json")
+            goal.write_text("Definition entry := True.\n")
+            fingerprint = reuse.study.sha(goal)
+            reuse.study.save(manifest, {
+                "files": {"goal": str(goal)}, "immutable_sha256": {"goal": fingerprint},
+            })
+            proof = {
+                "certificate": "KERNEL_CHECKED", "proof_roots": ["entry"],
+                "manifest_sha256": reuse.study.sha(manifest), "goal_sha256": fingerprint,
+                "proof_program": "exact I.", "proof_program_sha256": reuse.sha256(b"exact I.").hexdigest(),
+            }
+            receipt = {"original_manifest": str(manifest), "proof": proof}
+            raw = goal.read_bytes() + f"exact I.\nRequire {reuse._RUNTIME_PRELUDE}.\n".encode()
+            self.assertEqual(reuse.entry_script(receipt), reuse.sha256(raw).hexdigest())
+            proof["proof_program"] = "auto."
+            with self.assertRaisesRegex(ValueError, "unbound entry"):
+                reuse.entry_script(receipt)
+
+    def test_cost_preserves_actual_counts_and_requires_matching_owner(self):
+        script, post = "a" * 64, "b" * 64
+        rows = []
+        for i, flag in enumerate((False, True, True, False)):
+            owner = "inline" if i == 1 else "modular"
+            receipts = []
+            for arm in ("inline", "modular"):
+                share = {"owner": owner, "shared": arm != owner, "request_sha256": "c" * 64}
+                receipts.append({"task": "task", "input": "one", "arm": arm, "script": script,
+                                 "sharing": share if flag else None})
+            rows.append({
+                "enabled": flag, "pid": i, "entries": receipts, "coqc": {"goal": 3 - flag},
+                "wall_seconds": 5, "cpu_seconds": 6,
+                "goal_compile_multiset": {script + "/0": 2 - flag, post + "/0": 1},
+            })
+        summary = reuse.entry_cost(rows)
+        self.assertFalse(summary["identical_scripts"])
+        self.assertFalse(summary["identical_compiler_outcomes"])
+        off, on = (summary["times"][key] for key in ("disabled", "enabled"))
+        self.assertEqual(off["goal_compiles"], [3, 3])
+        self.assertEqual(on["goal_compiles"], [2, 2])
+        self.assertEqual(on["entry_compiles"], [1, 1])
+        self.assertEqual(on["shared_entries"], [1, 1])
+        wrong = deepcopy(rows)
+        wrong[1]["entries"][1]["sharing"]["request_sha256"] = "d" * 64
+        with self.assertRaisesRegex(ValueError, "matching entry owner"):
+            reuse.entry_cost(wrong)
+        rows[1]["goal_compile_multiset"] = {script + "/0": 2}
+        with self.assertRaisesRegex(ValueError, "unexplained change"):
+            reuse.entry_cost(rows)
 
 
 if __name__ == "__main__":

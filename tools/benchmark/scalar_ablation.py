@@ -1,8 +1,8 @@
-"""Isolate closed scalar proposals on the published post-entry timeout cohort.
+"""Isolate call projections on a published post-entry timeout cohort.
 
-Measure serially with a new Python interpreter per arm. The off arm changes
-only scalar_proposals to return an empty dictionary. Audit saved artifacts
-separately, outside the timed region, without repeating any solver invocation.
+Use a new Python interpreter per modular arm. For modules the ablation
+disables the scalar batch. For streams it also disables the on-demand
+predicate channel. Audit saved artifacts outside the timed region.
 """
 
 import argparse
@@ -22,7 +22,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from spectest import effect_words
+from spectest import effect_queries, effect_words
 from spectest.core import run_job
 from tools.benchmark.automation import checked_timeout
 from tools.benchmark.effect_study import SUITES, check, digest, read, sha, unique
@@ -30,6 +30,7 @@ from tools.benchmark.main_study import save
 from tools.benchmark.projection_controls import audit
 
 ARMS = ("off", "on")
+BASELINES = ("modules", "streams")
 EVIDENCE = ROOT / "paper/evidence/modules-automation.json"
 
 
@@ -70,9 +71,11 @@ def verify_runtime(validated):
     return sha(manifest)
 
 
-def prepare(archive, validated):
+def prepare(archive, validated, baseline="modules"):
+    check(baseline in BASELINES, "unknown baseline")
     runtime = verify_runtime(validated)
-    evidence = read(EVIDENCE)
+    cohort = EVIDENCE.with_name(f"{baseline}-automation.json")
+    evidence = read(cohort)
     check(
         read(archive / "run.json")["without_hints"], "historical inputs contain hints"
     )
@@ -83,14 +86,14 @@ def prepare(archive, validated):
     binary = validated / "release/bin/symexec"
     build = read(binary.with_suffix(".build.json"))
     check(sha(binary) == build["binary_sha256"], "executor changed")
-    tables = [ROOT / directory / "modules.csv" for directory in SUITES.values()]
+    tables = [ROOT / directory / f"{baseline}.csv" for directory in SUITES.values()]
     rows = []
     for path in tables:
         with path.open() as fp:
             rows.extend(csv.DictReader(fp))
     calls = unique(rows, lambda r: (r["suite"], r["task"], r["input"]))
     candidates = selected(evidence, calls)
-    check(len(candidates) == 16, "unexpected cohort size")
+    check(candidates, "empty timeout cohort")
     jobs = []
     for index, (key, receipt) in enumerate(candidates.items()):
         suite, task, uid = key
@@ -157,11 +160,13 @@ def prepare(archive, validated):
         "binary_sha256": build["binary_sha256"],
         "sac_revision": build["sac_revision"],
         "runtime_manifest_sha256": runtime,
-        "cohort_sha256": sha(EVIDENCE),
+        "cohort_sha256": sha(cohort),
         "tables_sha256": [sha(p) for p in tables],
         "prior_binary_sha256": evidence["binary_sha256"],
         "inputs": [p for p, _ in jobs],
     }
+    if baseline == "streams":
+        plan.update(schema="tespec-projection-ablation/v1", baseline=baseline)
     return plan, jobs
 
 
@@ -175,13 +180,18 @@ def cpu():
     )
 
 
-def worker(folder, arm):
+def worker(folder, arm, baseline="modules"):
     gate = (
         patch.object(effect_words, "scalar_proposals", return_value={})
         if arm == "off"
         else nullcontext()
     )
-    with gate as disabled:
+    channel = (
+        patch.object(effect_queries, "prepare", return_value=None)
+        if baseline == "streams" and arm == "off"
+        else nullcontext()
+    )
+    with gate as disabled, channel as blocked:
         start, initial = monotonic(), cpu()
         result = run_job(folder / "job.json", folder)
         wall, usage = monotonic() - start, cpu() - initial
@@ -194,6 +204,11 @@ def worker(folder, arm):
             "wall_seconds": wall,
             "cpu_seconds": usage,
             "disabled_queries": disabled.call_count if disabled else 0,
+            **(
+                {"disabled_preparations": blocked.call_count if blocked else 0}
+                if baseline == "streams"
+                else {}
+            ),
             "status": case["status"],
             "report_sha256": sha(folder / "report.json"),
             "job_sha256": sha(folder / "job.json"),
@@ -209,7 +224,9 @@ def measure(work, plan, jobs):
             folder = work / f"{index:02d}" / arm
             folder.mkdir(parents=True)
             save(folder / "job.json", job)
-            process = get_context("spawn").Process(target=worker, args=(folder, arm))
+            process = get_context("spawn").Process(
+                target=worker, args=(folder, arm, plan.get("baseline", "modules"))
+            )
             process.start()
             process.join()
             check(process.exitcode == 0, f"worker failed at {folder}")
@@ -383,6 +400,11 @@ def outcome(folder, arm, plan, point, job):
         case["status"] == m["status"] and m["disabled_queries"] == int(arm == "off"),
         "wrong treatment",
     )
+    streams = plan.get("baseline") == "streams"
+    if streams:
+        check(
+            m["disabled_preparations"] == int(arm == "off"), "wrong predicate treatment"
+        )
     identity = entry_identity(case, point, job["binds"][0])
     identity["included_source_sha256"] = prov["included_source_sha256"]
     timed_out = checked_timeout(case) is not None
@@ -394,7 +416,7 @@ def outcome(folder, arm, plan, point, job):
             "invalid timeout",
         )
     projection = audit(case, prov)
-    check(arm == "on" or not projection, "leaked scalar proposals")
+    check(arm == "on" or not projection, "leaked projection proposals")
     guards = projection.get("guards", [])
     details = {
         "status": case["status"],
@@ -417,6 +439,14 @@ def outcome(folder, arm, plan, point, job):
         "recorded_query_seconds": projection.get("query_seconds"),
         **raw_inventory(report, case),
     }
+    if streams:
+        details.update(
+            disabled_preparations=m["disabled_preparations"],
+            relation_proposals=projection.get("relation_proposals", 0),
+            predicate_queries=projection.get("predicate_queries", 0),
+            predicate_answers=projection.get("predicate_answers", 0),
+            predicate_queries_sha256=projection.get("predicate_queries_sha256"),
+        )
     if details["status"] == "PASS":
         check(
             details["vc_ready"]
@@ -463,6 +493,14 @@ def summarize(rows):
             "median_wall_seconds": round(median(r["wall_seconds"] for r in data), 6),
             "cpu_seconds": round(sum(r["cpu_seconds"] for r in data), 6),
         }
+        if "predicate_queries" in data[0]:
+            for key in (
+                "recorded_proposals",
+                "relation_proposals",
+                "predicate_queries",
+                "predicate_answers",
+            ):
+                totals[arm][key] = sum(r[key] for r in data)
     pairs = [(row["off"], row["on"]) for row in rows]
     recovered = [
         on for off, on in pairs if off["timeout_after_proof"] and on["vc_ready"]
@@ -519,6 +557,11 @@ def analyze(work, plan, jobs):
         timing="Elapsed time inside run_job, including entry checking, execution and Auto. CPU includes child processes.",
         query_accounting="Only proposals retained in the final report count. A timeout may discard a replay query.",
     )
+    if plan.get("baseline") == "streams":
+        result.update(
+            method="One fresh process per modular call. Off disables scalar and relation proposals and the predicate channel. On uses the ordinary evaluator.",
+            query_accounting="Counts cover retained batch proposals and answered predicate requests. Query time covers batch preparation only. A timeout may discard the replay transcript.",
+        )
     save(work / "scalars.json", result)
     print(json.dumps(stats, indent=2))
 
@@ -526,13 +569,16 @@ def analyze(work, plan, jobs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "archive", type=Path, help="published modules main_study directory"
+        "archive", type=Path, help="published baseline main_study directory"
     )
     parser.add_argument("validated", type=Path, help="frozen study and release parent")
     parser.add_argument("work", type=Path, help="new trial directory")
     parser.add_argument("--audit-only", action="store_true")
+    parser.add_argument("--baseline", choices=BASELINES, default="modules")
     args = parser.parse_args()
-    plan, jobs = prepare(args.archive.resolve(), args.validated.resolve())
+    plan, jobs = prepare(
+        args.archive.resolve(), args.validated.resolve(), args.baseline
+    )
     work = args.work.resolve()
     if not args.audit_only:
         measure(work, plan, jobs)
