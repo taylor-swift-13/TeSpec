@@ -120,6 +120,47 @@ class ExecutionPairTests(unittest.TestCase):
                     self.assertEqual(report["summary"]["paired_outcomes"], {outcomes: 1})
                     self.assertEqual(report["results"][0]["instance"]["return_value"], expected)
 
+    def test_modular_nonnull_guard_selects_the_readable_spatial_clause(self):
+        # The entry can establish the slot from a concrete address. Opening
+        # it for a read also needs the branch's explicit non-null guard.
+        (self.root / "slot.h").write_text(
+            "/*@ Extern Coq (slot : Z -> Z -> Assertion) */\n"
+        )
+        (self.root / "slot.strategies").write_text("""#include "slot.h"
+id : 45
+priority : core(2)
+right : slot(?p, ?n) at 0
+check : infer(p != NULL);
+action : right_erase(0); right_add(store(p,I32,n));
+id : 46
+priority : core(5)
+left : slot(?p : Z, ?n) at 0
+       (p != NULL || NULL != p) at 1
+right : store(p,I32,?v : Z) at 2
+action : left_erase(0); left_add(store(p,I32,n));
+""")
+        source = """#include "slot.h"
+/*@ include strategies "slot.strategies" */
+int caller(int *p)
+/*@ Require slot(p,7) Ensure __return == ANSWER && data_at(p,int,7) */
+"""
+        for body in ("if (p == 0) return 0; return *p;", "if (p != 0) return *p; return 0;"):
+            for answer, expected, status in ((7, "PASS", "VALID"), (8, "FAIL", "INVALID")):
+                with self.subTest(body=body, answer=answer):
+                    report = self.run_program(
+                        source.replace("ANSWER", str(answer)) + "{" + body + "}",
+                        [{"args": {"p": 4096}, "memory": [cell(7)]}],
+                        execution="modular",
+                        include_dirs=[str(self.root)],
+                    )
+                    [case] = report["results"]
+                    self.assertEqual(case["precondition_result"], "SAT")
+                    self.assertTrue(case["instance"]["predicate_view"])
+                    self.assertTrue(case["execution_completed"], case["reason"])
+                    self.assertEqual(case["status"], expected)
+                    [post] = [v for v in case["vc_results"] if v["kind"] == "return"]
+                    self.assertEqual(post["status"], status)
+
     def test_compact_arithmetic_keeps_the_operator_safety_check(self):
         for expression, value in (("x+1", 2147483647), ("3/x", 0), ("3%x", 0)):
             with self.subTest(expression=expression):
