@@ -30,8 +30,10 @@ def table(path, *keys):
         return unique(csv.DictReader(f), lambda row: tuple(row[k] for k in keys))
 
 
-def main_results(data, series):
+def main_results(data, series, *, repeat=False):
     earlier = PREVIOUS[series]
+    if repeat:
+        series += "-repeat"
     stage = earlier != "effects"
     baseline = earlier if stage else "effect-study"
     totals = read(data / "paper/evidence" / (series + ".json"))
@@ -100,6 +102,61 @@ def main_results(data, series):
         totals["external_cohort"] == study.summary(subset, whole_jobs=False), "cohort"
     )
     return totals, main
+
+
+def verify_repeat(data, series, main, first):
+    other, runs = main_results(data, series, repeat=True)
+    check(other["binary_sha256"] == first["binary_sha256"]
+          and other["policies"] == first["policies"]
+          and other["timing"][0] == first["timing"][0], "repeat policy")
+    for label, suffix in (("open_vcs", "vcs"), ("reverse_vcs", "reverse")):
+        path = data / "paper/evidence" / f"{series}-repeat-{suffix}.csv"
+        with path.open() as fp:
+            rows = list(csv.DictReader(fp))
+        check(other[label] == {"counts": vc_transitions.summary(rows),
+                               "csv_sha256": sha(path)}, path)
+    counts, both = Counter(), 0
+    for key, row in main.items():
+        trial = runs[key]
+        for k in ("source_sha256", "main_sha256", "entry_sha256", "bind_sha256", "limits"):
+            check(row[k] == trial[k], (key, k))
+        if row["after_complete"] and trial["after_complete"]:
+            check(row["after_outcome_sha256"] == trial["after_outcome_sha256"], key)
+            both += 1
+        counts[row["after_paired"] + "/" + trial["after_paired"]] += 1
+    return {"joint": counts, "matching_exits": both, "timing": other["timing"][1]}
+
+
+def scalar_control(evidence, calls, binaries):
+    from tools.benchmark import scalar_ablation as scalar
+
+    trial = read(evidence / "streams-scalars.json")
+    expected = scalar.selected(read(scalar.EVIDENCE), calls)
+    check(trial["cohort_sha256"] == sha(scalar.EVIDENCE)
+          and [trial["prior_binary_sha256"], trial["binary_sha256"]] == binaries
+          and trial["tables_sha256"] == [
+              sha(ROOT / folder / "modules.csv") for folder in study.SUITES.values()
+          ], "scalar cohort")
+    check(trial["processes"] == 2 * len(expected) == 2 * len(trial["inputs"]), "processes")
+    for i, (key, row) in enumerate(zip(expected, trial["inputs"])):
+        check(key == tuple(row[f] for f in ("suite", "task", "input"))
+              and row["prior"] == expected[key]
+              and row["order"] == list(scalar.sequence(i)), key)
+        for k in ("source_sha256", "main_sha256", "entry_sha256", "bind_sha256", "runtime_sha256"):
+            check(row[k] == calls[key][k], (key, k))
+        check("/".join(str(row["limits"][k]) for k in (
+            "loop_unroll_limit", "call_depth_limit", "timeout_seconds"
+        )) == calls[key]["limits"], key)
+        check(not row["off"]["guard_vcs"] and not row["off"]["recorded_proposals"], key)
+        for arm in scalar.ARMS:
+            obs = row[arm]
+            check(0 <= obs["checked_guard_vcs"] <= obs["guard_vcs"]
+                  == sum(obs["guards_by_kind"].values()), key)
+            if obs["status"] == "PASS":
+                check(obs["vc_ready"] and not obs["remaining_unknown"]
+                      and obs["guard_vcs"] == obs["checked_guard_vcs"], key)
+    check(trial["summary"] == scalar.summarize(trial["inputs"]), "scalar timings")
+    return trial["summary"]
 
 
 def decode(rows):
@@ -395,14 +452,24 @@ def verify_guards(evidence, calls, binary):
         vcs = unique(r["guards"], lambda g: g["guard_vc"])
         checked = 0
         for i, g in vcs.items():
-            check(0 <= i < r["original_vcs"] and g["roots"], (key, i))
+            check(0 <= i < r["original_vcs"], (key, i))
+            if not g["roots"]:
+                # An interrupted execution can log a proposal before the
+                # generator emits its proof root. This is never a proof.
+                check(r["status"] == g["status"] == "UNKNOWN"
+                      and case["after_" + m + "_reason"] == "incomplete_symbolic_execution"
+                      and "goal_sha256" not in r and "context_sha256" not in r
+                      and not {"certificate", "receipt_sha256", "proof_sha256"} & g.keys(),
+                      (key, "unissued guard"))
+                continue
             if g.get("certificate") == "KERNEL_CHECKED":
                 for name in ("receipt", "proof", "compiler"):
                     check(len(g[name + "_sha256"]) == 64, (key, name))
                 check(g["status"] == "VALID", (key, i))
                 checked += 1
             else:
-                check(r["status"] == "UNKNOWN", (key, i))
+                check(r["status"] == g["status"] == "UNKNOWN"
+                      and "certificate" not in g, (key, i))
         check(checked <= case["after_" + m + "_kernel_vcs"], key)
     check(not keys, "missing projection inputs")
     for mode in guards.MODES:
@@ -576,6 +643,16 @@ def verify_replays(data, base, folder, calls, binary, series):
         check("/".join(map(str, limits)) == old["limits"] == current["limits"], task)
         check(row["trial_limit"] == row["original_limit"] * depth["factor"], task)
         check(row["entry_errors"].keys() <= set(study.MODES[:2]), task)
+        if series == "streams":
+            check(set(row["checks"]) == set(study.MODES[:2]), task)
+            for audit in row["checks"].values():
+                check(len(audit["report_sha256"]) == 64 and all(
+                    isinstance(n, int) and n > 0 for n in audit["vcs"].values()
+                ), task)
+                if row["paired"] == "PASS":
+                    check(audit["vcs"] and all(
+                        k.endswith("/VALID") for k in audit["vcs"]
+                    ), task)
         if row["job_seconds"] is not None:
             check(row["job_seconds"] > 0 and task not in timed, task)
             timed.add(task)
@@ -651,12 +728,28 @@ def verify_replays(data, base, folder, calls, binary, series):
                 evidence, forward, meta["binary_sha256"][0]
             )
         if series == "streams":
-            from tools.benchmark import projection_study
+            from tools.benchmark import projection_origins, projection_study
             from tools.benchmark.automation import joint_blockers
 
             sliced = read(evidence / "streams-slicing.json")
             check(sliced["binary_sha256"] == meta["binary_sha256"][0], "slicing binary")
             projection["slicing"] = projection_study.audit_compact(sliced)
+            projection["scalar_ablation"] = scalar_control(evidence, calls, meta["binary_sha256"])
+            origins = read(evidence / "streams-origins.json")
+            projection["origins"] = projection_origins.audit(origins)
+            check([origins[m]["binary_sha256"] for m in ("study", "final")]
+                  == meta["binary_sha256"], "declaration audit executor")
+            plans = {tuple(r["arm"]): r for r in sliced["arms"]}
+            for r in origins["study"]["rows"]:
+                plan = plans.pop(tuple(r["arm"]))
+                check((r["goal_sha256"], r["manifest_sha256"], r["projected_sha256"])
+                      == (plan["goal"], plan["manifest"], plan["projection"]["source_sha256"]),
+                      "declaration audit identity")
+            check(not plans, "incomplete declaration audit")
+            for r in origins["final"]["rows"]:
+                *key, arm = r["arm"]
+                check(arm in study.MODES[:2] and calls[tuple(key)]["after_" + arm + "_kernel_vcs"],
+                      r["arm"])
             projection["projected_calls"] = verify_guards(evidence, calls, binary)
             projection["drivers"] = verify_c_drivers(evidence, folder, calls, binary, depth)
             projection["joint_blockers"] = joint_blockers(
@@ -718,6 +811,13 @@ def main():
     results = verify_pairs(base, folder, binary, fixed_capture=stage)
     if series in REVERSE_SERIES:
         results.update(verify_replays(data, base, folder, calls, binary, series))
+    if series == "streams":
+        from tools.benchmark import driver_panel
+
+        results["repeat"] = verify_repeat(data, series, calls, totals)
+        panel = data / driver_panel.PANEL
+        check(panel.read_bytes() == driver_panel.render(data), "driver outcome table")
+        results["driver_panel_sha256"] = sha(panel)
     if stage:
         loader = read(data / "paper/evidence" / f"{series}-definitions.json")
         check(loader["binary_sha256"] == binary, "definition replay executor")
