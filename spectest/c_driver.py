@@ -24,13 +24,47 @@ extern void __ts_slot(unsigned, unsigned, const void *, unsigned, unsigned,
 """
 
 
-def _wrapper(function, parameters, shapes):
+def _callbacks(driver, parameters):
+    """Register code symbols explicitly. An index conveys no QCP call permission."""
+    masked = core._C_LEXICAL_TRIVIA.sub(lambda m: " " * len(m[0]), driver)
+    result = {}
+    for line in masked.splitlines():
+        if not re.match(r"^\s*#\s*pragma\s+tespec\s+callback\b", line):
+            continue
+        m = re.fullmatch(
+            r"\s*#\s*pragma\s+tespec\s+callback\s+([a-zA-Z_]\w*)\s+([a-zA-Z_]\w*)\s*", line
+        )
+        if not m or m[1] in result or not any(p.name == m[1] for p in parameters):
+            raise JobError("invalid or duplicate C main callback registration")
+        result[m[1]] = m[2]
+    return result
+
+
+def _wrapper(function, parameters, shapes, callbacks=None):
+    callbacks = callbacks or {}
+    symbols = []
     declarations, actuals, records = [], [], []
     for i, p in enumerate(parameters):
         decl, name = p.declaration, p.name
         arg = f"__ts_a{i}"
         aggregate = not p.pointer_like and re.search(r"\b(struct|union)\b", decl)
-        if aggregate:
+        if name in callbacks:
+            # Resolve at file scope, outside the scope of the formal parameters.
+            # A pointer variable or data object cannot stand in for a function.
+            symbol = callbacks[name]
+            code = f"__ts_code_{i}"
+            symbols.extend((
+                (f'_Static_assert(__builtin_types_compatible_p(__typeof__({symbol}),'
+                 f' __typeof__(*{symbol})), "expected a function symbol");'),
+                f"static __typeof__(&{symbol}) const {code} = &{symbol};",
+            ))
+            records.extend((
+                (f'_Static_assert(__builtin_types_compatible_p(__typeof__({code}),'
+                 f' __typeof__({name})), "incompatible callback type");'),
+                f"if ({name} != {code}) __builtin_trap();",
+            ))
+            kind = "callback"
+        elif aggregate:
             tag = re.search(r"\bstruct\s+(\w+)\b", decl)
             fields = shapes.get(tag[1]) if tag else None
             if not fields:
@@ -45,7 +79,7 @@ def _wrapper(function, parameters, shapes):
                 f'__ts_slot(2,{i},&__ts_copy{i},sizeof(void*),1,"void*","{name}");'
             )
             continue
-        if p.pointer_like:
+        elif p.pointer_like:
             kind = "void*"
         elif re.search(r"\b(float|double)\b", decl):
             kind = "double" if "double" in decl else "float"
@@ -61,7 +95,8 @@ def _wrapper(function, parameters, shapes):
     # for aggregate initializers. __ts_entry cannot return to the caller.
     formal = ",".join(f"__ts_a{i}" for i in range(len(parameters)))
     return (
-        "static _Noreturn void __ts_entry("
+        "".join(symbol + "\n" for symbol in symbols)
+        + "static _Noreturn void __ts_entry("
         + (",".join(declarations) or "void")
         + "){\n"
         + "\n".join(records)
@@ -157,7 +192,9 @@ def _execute(wasm):
     return slots, snapshot
 
 
-def _decode(slots, snapshot, parameters):
+def _decode(slots, snapshot, parameters, callbacks=None):
+    callbacks = callbacks or {}
+
     def label(p):
         end = snapshot.find(b"\0", p, p + 512)
         if p <= 0 or end < p:
@@ -189,6 +226,11 @@ def _decode(slots, snapshot, parameters):
             if not math.isfinite(number):
                 raise JobError("non-finite C main input")
             return number
+        if kind == "callback":
+            index = int.from_bytes(raw, "little")
+            if not index or any(lo <= index < hi for lo, hi in target):
+                raise JobError("C main callback collides with a data pointer or null")
+            return index
         if kind == "void*":
             ptr = int.from_bytes(raw, "little")
             if not ptr:
@@ -204,7 +246,9 @@ def _decode(slots, snapshot, parameters):
         if tag == 1:
             continue
         kind, name = label(typ), label(expr)
-        width = 4 if kind == "void*" else _STORAGE.get(kind.removeprefix("unsigned "))
+        if (kind == "callback") != (tag == 2 and name in callbacks):
+            raise JobError("inconsistent C main callback argument")
+        width = 4 if kind in ("void*", "callback") else _STORAGE.get(kind.removeprefix("unsigned "))
         if tag not in (0, 2) or defined not in (0, 1) or size != width:
             raise JobError(f"invalid C main cell or incompatible width for {name}")
         value = read(address, size, kind) if defined else None
@@ -253,6 +297,7 @@ def capture(
     masked = core._C_LEXICAL_TRIVIA.sub(lambda m: " " * len(m[0]), driver)
     _, end = core._consume_balanced(masked, head.start("body"), "{", "}")
     prefix, body = driver[: split.start()], driver[split.start() : end]
+    callbacks = _callbacks(prefix, parameters)
     if main != source and not re.search(rf"\b{re.escape(function)}\s*\(", prefix):
         prefix = text + "\n" + prefix
     shapes = {}
@@ -264,14 +309,15 @@ def capture(
     if not re.search(
         r"\bTESPEC_(CELL|REGION)\s*\(", core._C_LEXICAL_TRIVIA.sub("", body)
     ):
-        body = instrument(body, function, shapes=shapes)
+        symbols = {i: callbacks[p.name] for i, p in enumerate(parameters) if p.name in callbacks}
+        body = instrument(body, function, shapes=shapes, callbacks=symbols)
     # Keep later definitions intact and limit call interception to main.
     tail = driver[end:]
     if tail.strip():
         tail = f"\n#undef {function}\n" + tail
     code = (
-        _HEADER + prefix + "\n" + _wrapper(function, parameters, shapes) + body + tail
+        _HEADER + prefix + "\n" + _wrapper(function, parameters, shapes, callbacks) + body + tail
     )
     with tempfile.TemporaryDirectory(prefix="tespec-main-") as folder:
         wasm = _compile(code, [main.parent, source.parent, *include_dirs], Path(folder))
-    return _decode(*_execute(wasm), parameters)
+    return _decode(*_execute(wasm), parameters, callbacks)

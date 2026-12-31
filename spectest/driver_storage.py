@@ -167,7 +167,7 @@ def _marks(locals_):
     return result
 
 
-def _prefix(body, function, shapes):
+def _prefix(body, function, shapes, callbacks=None):
     # sizeof is unevaluated only once variably modified types are excluded.
     stack = [body]
     targets = []
@@ -278,8 +278,18 @@ def _prefix(body, function, shapes):
         elif isinstance(stmt, c.Assignment) and isinstance(stmt.lvalue, c.ID):
             call = stmt.rvalue
         if call is targets[0]:
-            if call.args:
-                read(call.args)
+            for i, arg in enumerate(call.args.exprs if call.args else ()):
+                if callbacks and i in callbacks:
+                    if isinstance(arg, c.UnaryOp) and arg.op == "&":
+                        arg = arg.expr
+                    _require(
+                        isinstance(arg, c.ID)
+                        and arg.name == callbacks[i]
+                        and arg.name not in objects,
+                        "expected registered function symbol",
+                    )
+                else:
+                    read(arg)
             return call.coord, _marks(objects)
         if isinstance(stmt, c.Decl):
             _require(
@@ -313,7 +323,7 @@ def _prefix(body, function, shapes):
     raise JobError("main storage: missing direct call to " + function)
 
 
-def instrument(main: str, function: str, *, shapes=None) -> str:
+def instrument(main: str, function: str, *, shapes=None, callbacks=None) -> str:
     """Add TESPEC_CELL calls without evaluating or rewriting C expressions."""
     mask = _C_LEXICAL_TRIVIA.sub(lambda m: " " * len(m[0]), main)
     _require(
@@ -330,7 +340,7 @@ def instrument(main: str, function: str, *, shapes=None) -> str:
             and tree.ext[0].decl.name == "main",
             "expected one plain main function",
         )
-        coord, marks = _prefix(tree.ext[0].body, function, shapes or {})
+        coord, marks = _prefix(tree.ext[0].body, function, shapes or {}, callbacks)
     except (plyparser.ParseError, RecursionError) as error:
         raise JobError("main storage: unsupported C syntax") from error
     if not marks:
