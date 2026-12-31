@@ -230,6 +230,30 @@ def _fixed_alternatives(bound, generated, memory, require):
             yield replace(bound, values={**bound.values, name: value}), generated, memory
 
 
+def _image_candidate(source, signature_source, path, function, config, scratch,
+                     initial, bound, memory, missing):
+    """Use QCP's typed binders, including its inferred postcondition type."""
+    from .contract_query import _export
+    from .contract_relational_entry import exact_inputs
+    from .contract_terms import Terms
+
+    annotations = [t[0] for t in core.qcp_annotations(signature_source, include_line=True)]
+    for token in annotations:
+        directive = " ".join(token[3:].removesuffix("*/").split())
+        if ("Printing Coq" in directive
+                and directive != "Printing Coq Name program := StateRelMonad.M"):
+            raise ValueError("unverified Coq name mapping")
+    snapshot = scratch / "image.c"
+    snapshot.write_text(source, encoding="utf-8")
+    data = _export(config, snapshot, function, bound.spec)
+    imports = core._source_coq_imports("\n".join(annotations))
+    rules = Terms(data["target_layout"], imports, path, config, {})
+    added, types = exact_inputs(
+        data["contract"], rules, initial, bound, missing, memory.bindings
+    )
+    return replace(bound, types=types, values=bound.values | added)
+
+
 def search(
     source,
     signature_source,
@@ -314,10 +338,21 @@ def search(
             if initial.memory is not None:
                 # Each logical candidate keeps the same concrete input. Only
                 # a proved Require can authorize the corresponding execution.
-                if trace.get("unresolved"):
-                    raise NoInstance(
-                        "unresolved logical inputs: " + ", ".join(trace["unresolved"])
-                    )
+                if missing := trace.get("unresolved"):
+                    reason = "unresolved logical inputs: " + ", ".join(missing)
+                    if not mem or not re.search(r"\bsafeExec\s*\(", spec.body):
+                        raise NoInstance(reason)
+                    try:
+                        bound = _image_candidate(
+                            relocate(source), signature_source, path, function, config,
+                            scratch, initial, bound, mem, missing,
+                        )
+                    except (ValueError, KeyError, TypeError, OSError, RecursionError,
+                            IndexError, AttributeError, core.JobError) as error:
+                        raise NoInstance(reason) from error
+                    # An alternate heap interpretation would need a fresh image.
+                    # Replay the complete Require with this binding only.
+                    alternatives = None
                 info["plan"] = mem.receipt()
                 if alternatives is not None:
                     start, end = core._require_span(spec.body)

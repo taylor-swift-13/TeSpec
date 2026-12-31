@@ -8,12 +8,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 from spectest.core import run_job
-from spectest.effect_words import _requests
+from spectest.effect_words import _observed_words, _requests
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ComputedWordTests(unittest.TestCase):
+    def test_observed_subobjects_precede_nested_prefixes(self):
+        words = _observed_words([[[1, 2, 3], [4, 5], [[6]]], [7, 8], True, [False], [4, 5]])
+        self.assertEqual(
+            list(words), [(7, 8), (4, 5), (1, 2, 3), (6,), (1, 2), (4,), (), (1,)]
+        )
+        self.assertEqual(list(_observed_words([[1, 2]])), [(1, 2)])
+        self.assertEqual(_observed_words([[1] * 129, [[True, 4]]]), {})
+        self.assertLessEqual(len(_observed_words([[[i, i + 1] for i in range(128)]])), 128)
+
     def test_bounded_first_order_terms_only(self):
         term = "outer(inner((- 3), cons{Z_1}(1, nil{Z_1})), false)"
         requests = _requests(

@@ -868,13 +868,30 @@ def check_observation(verdict, output, generated):
             if c["result"] is not None:
                 scalar(c["result"])
         pending = _effect_guards(calls, native["vc_results"])
+    proposed = record.get("binding_proposals", 0)
+    bindings = [i for i, vc in enumerate(native.get("vc_results", [])) if vc.get("binding_guard")]
+    if (type(proposed) is not int or proposed < 0 or len(bindings) > proposed
+            or (proposed and not verdict.get("call_vc"))):
+        raise JobError("invalid call binding proposals")
     projected = "result_projections" in record
-    cutoff = projected and (
+    cutoff = (projected or proposed) and (
         native.get("completed") is not True
         or verdict["execution_completed"] is not True
         or verdict["scope"] != "execution"
         or not any(vc["kind"] == "return" for vc in verdict["vc_results"])
     )
+    if proposed and not cutoff:
+        # The same Require can guard both a proposed logical argument and
+        # the concrete effect. It is a single prerequisite of the path.
+        if len(bindings) != proposed:
+            raise JobError("unaccounted call binding proposal")
+        for i in bindings:
+            guard = native["vc_results"][i]
+            if (guard["binding_guard"] is not True or guard["kind"] != "partial_solve"
+                    or guard["status"] != "UNKNOWN" or not guard.get("proof_roots")):
+                raise JobError("unbound call binding proposal")
+            if i not in pending:
+                pending.append(i)
     if projected and not cutoff:
         # Proposals describe a single deterministic observation on each
         # symbolic successor. They never count as concrete call models.
@@ -884,6 +901,7 @@ def check_observation(verdict, output, generated):
         records = native["vc_results"]
         used = {c[k] for c in record.get("external_calls", [])
                 for k in ("guard_vc", "post_guard_vc") if k in c}
+        used.update(bindings)
         for projection in projections:
             i = projection.get("guard_vc") if isinstance(projection, dict) else None
             if (type(i) is not int or i in used or not 0 <= i < len(records)

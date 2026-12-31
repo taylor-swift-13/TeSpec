@@ -435,11 +435,14 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
         root for p in (case.get("instance") or {}).get("result_projections", [])
         for root in original[p["guard_vc"]]["proof_roots"]
     }
+    projection_roots.update(
+        root for vc in original if vc.get("binding_guard") for root in vc.get("proof_roots", [])
+    )
 
     def solve(record, budget):
         if projection_roots.intersection(record["vc"].get("proof_roots", [])):
             # A name, the evaluator's output and an SMT interpretation of it
-            # cannot justify substitution. Check the original closed equality.
+            # cannot justify substitution. Check the original assertion.
             return residuals.defer(record, {"status": "UNKNOWN", "reason": "result_projection"})
         if import_error is None:
             try:

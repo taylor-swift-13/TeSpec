@@ -108,12 +108,24 @@ def export_program_preflight(
 
     source = _bind_externals(source, function, case.externals)
 
+    signatures = _extern_logic_signatures(signature_source)
     try:
-        case, _ = propose(
-            source, _extern_logic_signatures(signature_source), function,
-            case, config.architecture_bits,
-            logic_context=(signature_source, source_path, config),
-        )
+        try:
+            case, _ = propose(
+                source, signatures, function, case, config.architecture_bits,
+                logic_context=(signature_source, source_path, config),
+            )
+        except NoInstance:
+            if case.memory is None or "safeExec" not in source:
+                raise
+            # The fixed-memory path only requests layout and typed-contract
+            # preflights. It never runs a trial or reads a previous verdict.
+            from .concrete_search import search
+
+            case, _, _ = search(
+                source, signature_source, signatures, source_path, function,
+                case, config, output, {},
+            )
     except NoInstance as exc:
         raise JobError(f"no concrete candidate for preflight: {exc}") from exc
     provenance = _report_provenance(

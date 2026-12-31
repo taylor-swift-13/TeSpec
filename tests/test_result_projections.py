@@ -8,10 +8,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from spectest.c_driver import capture
 from spectest.core import JobError, _extern_logic_signatures, run_job
 from spectest.effect_words import _scalar_terms
 from spectest.instance import check_observation
-from spectest.itp_schedule import admitted_instance
+from spectest.itp_schedule import admitted_instance, bind_proof_roots
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,8 +34,7 @@ int target(int x, int *p) { /* c(x); */ return a(x) + b(*p); }
         self.assertEqual(set(terms), {"Z:f(-2)", "Z:f(3)", "B:g([3,-4])"})
 
     @staticmethod
-    def observation(strategy, *, cutoff=False, count=1):
-        guard = {"term": "Z:f(9)", "value": "12", "guard_vc": 0}
+    def trace(strategy, *, cutoff=False, count=1, binding=False):
         record = {
             "schema": "sac-concrete-instance/v1",
             "initial_memory": [],
@@ -42,7 +42,6 @@ int target(int x, int *p) { /* c(x); */ return a(x) + b(*p); }
             "return_count": 0,
             "return_value": None,
             "final_memory": None,
-            "result_projections": [guard] * count,
         }
         if strategy == "modular":
             record["entry_only"] = True
@@ -50,7 +49,7 @@ int target(int x, int *p) { /* c(x); */ return a(x) + b(*p); }
             {
                 "kind": "partial_solve",
                 "status": "UNKNOWN",
-                "proof_roots": [] if cutoff else ["root"],
+                "proof_roots": [] if cutoff else ["target_partial_solve_wit_1_pure"],
             },
             {"kind": "return", "status": "INVALID"},
         ]
@@ -73,6 +72,16 @@ int target(int x, int *p) { /* c(x); */ return a(x) + b(*p); }
             if strategy == "modular"
             else "inline-with-symbolic-contracts",
         }
+        if binding:
+            record["binding_proposals"] = count
+            vcs[0]["binding_guard"] = True
+        else:
+            guard = {"term": "Z:f(9)", "value": "12", "guard_vc": 0}
+            record["result_projections"] = [guard] * count
+        return verdict, native
+
+    @staticmethod
+    def observation(verdict, native):
         check_observation(verdict, json.dumps({"spec_test": native}), [])
         return verdict
 
@@ -80,14 +89,84 @@ int target(int x, int *p) { /* c(x); */ return a(x) + b(*p); }
         for strategy in ("inline", "modular"):
             with self.subTest(strategy=strategy):
                 for cutoff in (True, False):
-                    verdict = self.observation(strategy, cutoff=cutoff)
+                    verdict = self.observation(*self.trace(strategy, cutoff=cutoff))
                     self.assertEqual(verdict["status"], "UNKNOWN")
                     self.assertEqual(verdict["test_result"], "UNKNOWN")
                     self.assertFalse(verdict["instance"]["complete"])
                     if cutoff or strategy == "inline":
                         self.assertFalse(admitted_instance(verdict))
                 with self.assertRaisesRegex(JobError, "unbound result projection"):
-                    self.observation(strategy, count=2)
+                    self.observation(*self.trace(strategy, count=2))
+
+    def test_unproved_bindings_withhold_positive_and_negative_results(self):
+        for strategy in ("inline", "modular"):
+            for cutoff in (False, True):
+                for status in ("PASS", "FAIL"):
+                    with self.subTest(strategy=strategy, cutoff=cutoff, status=status):
+                        verdict, native = self.trace(strategy, cutoff=cutoff, binding=True)
+                        verdict.update(status=status, test_result=status)
+                        if status == "PASS":
+                            native["vc_results"][1]["status"] = "VALID"
+                        self.observation(verdict, native)
+                        self.assertEqual(verdict["status"], "UNKNOWN")
+                        self.assertEqual(verdict["test_result"], "UNKNOWN")
+                        instance = verdict["instance"]
+                        self.assertFalse(instance["complete"])
+                        if cutoff:
+                            self.assertFalse(admitted_instance(verdict))
+                            self.assertNotIn("pending_effect_vcs", instance)
+                        elif strategy == "modular":
+                            self.assertEqual(instance["pending_effect_vcs"], [0])
+
+    def test_shared_call_and_binding_guard_is_checked_once(self):
+        verdict, native = self.trace("inline", binding=True)
+        verdict["result_scope"] = "inline-with-concrete-models"
+        native["declaration_call_policy"] = "checked-effects/v2"
+        native["abstraction_events"] = [
+            {"kind": "concrete-model", "function": "inspect", "count": 1}
+        ]
+        call = {
+            "function": "inspect", "post": "emp", "result": "7", "consumed": 1,
+            "returned": 0, "created": 0, "validation": "require", "guard_vc": 0,
+        }
+        native["instance"].update(
+            external_calls=[call], return_count=1, return_value="7", final_memory=[]
+        )
+        self.observation(verdict, native)
+        self.assertEqual(verdict["instance"]["pending_effect_vcs"], [0])
+        self.assertFalse(verdict["instance"]["complete"])
+        self.assertEqual(verdict["status"], "UNKNOWN")
+
+    def test_binding_counts_and_trace_roots_must_match(self):
+        for count in (None, 0, 2, -1, True):
+            with self.subTest(count=count), self.assertRaisesRegex(JobError, "binding proposal"):
+                verdict, native = self.trace("modular", binding=True, count=count)
+                if count is None:
+                    del native["instance"]["binding_proposals"]
+                self.observation(verdict, native)
+        for update in ({"proof_roots": []}, {"status": "VALID"}, {"kind": "safety"}):
+            with self.subTest(update=update), self.assertRaisesRegex(JobError, "unbound call"):
+                verdict, native = self.trace("modular", binding=True)
+                native["vc_results"][0].update(update)
+                self.observation(verdict, native)
+        verdict, native = self.trace("modular")
+        native["instance"]["binding_proposals"] = 1
+        native["vc_results"][0]["binding_guard"] = True
+        with self.assertRaisesRegex(JobError, "unbound result projection"):
+            self.observation(verdict, native)
+
+    def test_two_proposals_cannot_reuse_one_root_or_name_a_stale_root(self):
+        interface = ["proof_of_target_partial_solve_wit_1_pure"]
+        binding = {"all_interface_roots": interface, "interface_roots": interface}
+        for second in (1, 2):
+            verdict, native = self.trace("modular", binding=True, count=2)
+            vcs = native["vc_results"]
+            name = f"target_partial_solve_wit_{second}_pure"
+            vcs.insert(1, dict(vcs[0], proof_roots=[name]))
+            self.observation(verdict, native)
+            self.assertEqual(verdict["instance"]["pending_effect_vcs"], [0, 1])
+            with self.assertRaisesRegex(ValueError, "unknown_or_duplicate_native_root"):
+                bind_proof_roots("target", vcs, binding)
 
 
 @unittest.skipUnless(os.getenv("TESPEC_COQ_INTEGRATION"), "requires QCP runtime")
@@ -96,6 +175,59 @@ class ProjectionIntegration(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+
+    def test_repeated_observation_is_a_candidate_not_an_injectivity_axiom(self):
+        main = self.root / "main.c"
+        main.write_text("int target(int*); int main(void){int n=7; return target(&n);}")
+        source = self.root / "sample.c"
+        job = self.root / "job.json"
+        config = {
+            "execution": "both",
+            "memory_scope": "caller",
+            "include_dirs": ["QCP_examples/QCP_demos_human"],
+            "qcip_root": str(ROOT / "runtime/qcip"),
+        }
+        if binary := os.getenv("TESPEC_TEST_EXECUTOR"):
+            config["binary"] = binary
+        # Length one is compatible with many lists. The proposed [7] must
+        # satisfy the extra element constraint before a return can be used.
+        for head, answer, expected in (
+            (7, 7, "PASS"), (7, 8, "FAIL"), (8, 7, "UNKNOWN"), (8, 8, "UNKNOWN")
+        ):
+            with self.subTest(head=head, answer=answer):
+                source.write_text(f"""#include "verification_stdlib.h"
+#include "verification_list.h"
+#include "int_array_def.h"
+int observe(int *p)
+  /*@ With actual hint
+      Require 1 == Zlength(actual) && 1 == Zlength(hint) &&
+              Znth(0,hint,0) == {head} && IntArray::full(p,1,actual)
+      Ensure __return == 7 && IntArray::full(p,1,actual) */;
+int target(int *p)
+  /*@ Require data_at(p,int,7) Ensure __return == {answer} && data_at(p,int,7) */
+{{ return observe(p); }}
+""")
+                entry = capture(source, "target", main)
+                job.write_text(json.dumps({
+                    "source": source.name, "function": "target",
+                    "binds": [entry], "qcp": config,
+                }))
+                report = run_job(job, self.root / f"run-{head}-{answer}")
+                [row] = report["results"]
+                self.assertEqual(row["status"], expected, row["reason"])
+                self.assertEqual(row["instance"]["complete"], head == 7)
+                for arm, branch in report["branches"].items():
+                    [case] = json.loads(Path(branch["report"]).read_bytes())["results"]
+                    self.assertEqual(case["instance"]["binding_proposals"], 1)
+                    [guard] = [v for v in case["vc_results"] if v.get("binding_guard")]
+                    self.assertEqual(guard["goal"].count("Zlength"), 2)
+                    self.assertIn("Znth", guard["goal"])
+                    if head != 7:
+                        self.assertEqual(case["status"], "UNKNOWN")
+                        self.assertEqual(guard["status"], "UNKNOWN")
+                    elif arm == "inline" or expected == "PASS":
+                        self.assertEqual(guard["status"], "VALID")
+                        self.assertEqual(guard["auto_decision"]["certificate"], "KERNEL_CHECKED")
 
     def execute(self, name, post, caller, expected, *, inline=False, shadow=False):
         (self.root / "Closed.v").write_text(r"""From Coq Require Import ZArith List.

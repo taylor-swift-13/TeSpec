@@ -83,6 +83,39 @@ def _graph_terms(vc, posts, signatures, operands):
                     ) + ")"
 
 
+def _observed_words(values):
+    """Prefer entire arguments, then subobjects and their proper prefixes.
+
+    A caller may own a longer interval than the callee reads. Only an
+    instantiated call can select one of these terms. Bound traversal even
+    for nested values with many repeated subobjects or unusable leaves.
+    """
+    queue = [(v, False) for v in values if isinstance(v, list)][:128]
+    words = {}
+    inner = []
+    for row, nested in queue:
+        if len(row) > 128:
+            continue
+        if all(type(x) is int for x in row):
+            word = tuple(row)
+            words[word] = None
+            if nested:
+                inner.append(word)
+        else:
+            for child in row:
+                if len(queue) == 128:
+                    break
+                if isinstance(child, list):
+                    queue.append((child, True))
+    for removed in range(1, max(map(len, inner), default=0) + 1):
+        for word in inner:
+            if len(words) >= 128:
+                return words
+            if removed <= len(word):
+                words[word[:-removed]] = None
+    return words
+
+
 def _scalar_terms(source, function, signatures, case, memory, *, vc=None):
     """Seed closed calls at observed values and small counted loop domains.
 
@@ -103,9 +136,7 @@ def _scalar_terms(source, function, signatures, case, memory, *, vc=None):
     observed = [v for v in case.arguments.values() if type(v) is int and v not in cells]
     observed.extend(v for ty, v in cells.values() if "*" not in ty and type(v) is int)
     observed.extend(_loop_values(code, case.arguments))
-    words = [tuple(v) for v in case.values.values()
-             if isinstance(v, list) and len(v) <= 128 and all(type(x) is int for x in v)]
-    operands = {"Z": dict.fromkeys(observed), "list Z": dict.fromkeys(words)}
+    operands = {"Z": dict.fromkeys(observed), "list Z": _observed_words(case.values.values())}
     def candidates():
         for post in posts:
             for match in re.finditer(

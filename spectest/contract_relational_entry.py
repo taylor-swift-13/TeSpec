@@ -5,7 +5,9 @@ obligation or justify rejection. In particular, a liberal precondition with a
 constant true postcondition says nothing about termination of its program.
 """
 
+import json
 import re
+from pathlib import Path
 
 from . import auto_definitions as defs
 from . import core
@@ -34,7 +36,36 @@ def _compact(text):
     return "".join(text.split())
 
 
-def _scope(rules, relational):
+def _check_image_layout(path, raw, layout):
+    """Reproduce a prepared library from a bundled original, byte for byte.
+
+    The staged name is only a lookup key. A manifest alone cannot certify a
+    user-supplied library. Projected and rewritten imports remain unsupported.
+    """
+    from .layout import generate_layout_source, target_layout_digest
+    from .layout_libraries import elaborate_library
+
+    folder = path.parent
+    require(folder.parts[-2:] == ("dependencies", "coq"), "unknown_layout_location")
+    context = json.loads((folder.parents[1] / "job.json").read_bytes())["field_layout_context"]
+    (module,) = [m for m, name in context["modules"].items() if name == path.stem]
+    require(
+        re.fullmatch(rf"{ID}(?:\.{ID})+", module)
+        and context["target_layout_sha256"] == target_layout_digest(layout),
+        "wrong_image_layout",
+    )
+    original = core._runtime_coq_module(module, core.bundled_qcip_root())
+    address = Path(__file__).resolve().parents[1] / "runtime/tespec/LayoutAddress.v"
+    require(
+        original
+        and raw == elaborate_library(original.read_text(), check_address_aliases=True).encode()
+        and (folder / "GeneratedLayout.v").read_bytes() == generate_layout_source(layout).encode()
+        and (folder / "LayoutAddress.v").read_bytes() == address.read_bytes(),
+        "unverified_image_layout",
+    )
+
+
+def _scope(rules, relational, *, image=False):
     """Resolve only a verified state-relation export. Reject error monads.
 
     Installed libraries are matched to the distribution. A local wrapper
@@ -57,6 +88,9 @@ def _scope(rules, relational):
             "inconsistent_library",
         )
         raw = defs.frozen_bytes(path, digest)
+        if image and direct and not ref and re.fullmatch(r"TeSpecLayout_[0-9a-f]{24}", name):
+            _check_image_layout(path, raw, rules.layout)
+            ref = path
         if name in hashes:
             return
         require(len(hashes) < 64, "relational_library_budget")
@@ -231,7 +265,7 @@ def _closed(arg, decls, pinned):
     return scalar(data, ty)
 
 
-def _safety(fact, commands, decls, choose, types, pinned):
+def _safety(fact, commands, decls, choose, types, pinned, *, exact=False):
     """Introduce either the greatest postcondition or the exact state image."""
     _, (state, result), (initial, program, post) = _call(fact)
     require(
@@ -252,12 +286,12 @@ def _safety(fact, commands, decls, choose, types, pinned):
             "unknown_continuation",
         )
         continuation = _BOTTOM
-        if cont in pinned:
+        if exact or cont in pinned:
             domain = _sort(arg, types)
             ty = f"{domain} -> program {_argument(_sort(state, types))} {_argument(domain)}"
             identity = {"type": ty, "rocq": _IDENTITY}
             require(
-                pinned[cont] == identity and domain == _sort(ret, types),
+                pinned.get(cont, identity) == identity and domain == _sort(ret, types),
                 "unsupported_fixed_continuation",
             )
             continuation = identity
@@ -275,7 +309,7 @@ def _safety(fact, commands, decls, choose, types, pinned):
         == 1,
         "unknown_relational_program",
     )
-    if post not in pinned or pinned[post] == _TOP:
+    if not exact and (post not in pinned or pinned[post] == _TOP):
         choose(post, _TOP)
     else:
         # The strongest post-image at this state is itself an admissible
@@ -295,6 +329,88 @@ def _safety(fact, commands, decls, choose, types, pinned):
         )
         choose(post, {"type": ty, "rocq": f"(fun r s => {term} {start} r s)"})
     return {"state": start, "post": post, "program": program}
+
+
+def exact_inputs(contract, rules, initial, bound, missing, observed):
+    """Propose a state image for one captured call. Never project its contract.
+
+    At a unique start s, safeExec P m X requires inclusion of m s in X.
+    Choose m s itself, even if it is empty. A continuation may be tested at
+    the identity when its result type is free. Neither choice proves a VC.
+    """
+    (entry,) = contract["require"]
+    (exit_,) = contract["ensure"]
+    pre, post = map(checked_branch, (entry, exit_))
+    (guard,) = [f for f in pre.facts if f.startswith("safeExec{")]
+    (goal,) = [f for f in post.facts if f.startswith("safeExec{")]
+    _, (state, result), (start, program, image) = _call(guard)
+    _, outputs, (_, observation, target) = _call(goal)
+    require(
+        (state == "unit" or start.startswith("equiv{"))
+        and outputs == [state, result] and image == target,
+        "unsupported_state_image",
+    )
+    params = set(contract["type_parameters"])
+    decls = {d["symbol"]: d for d in contract["with"]}
+    locals_ = contract["args"] + contract["with"] + contract.get("globals", [])
+    symbols = {d["symbol"] for d in locals_}
+    require(
+        len(symbols) == len(locals_)
+        and not symbols.intersection(pre.names)
+        and not symbols.intersection(post.names)
+        and not symbols.intersection(params | {"safeExec", "bind", "ATrue", "equiv", "applyf", "return"})
+        and image in decls and decls[image]["name"] in missing,
+        "ambiguous_image_binder",
+    )
+    # Only coordinates fixed by a user or a heap read may enter the image.
+    pinned = {
+        s: bound.values[name]
+        for s, d in decls.items()
+        if (name := d["name"]) in bound.values
+        and any(name in fixed and fixed[name] == bound.values[name] for fixed in (observed, initial.values))
+    }
+    types = dict(initial.types)
+    used = {image}
+    op, sorts, args = _call(observation)
+    if program.startswith("bind{"):
+        _, (_, domain, _), (_, cont) = _call(program)
+        require(
+            op == "applyf" and sorts == [domain, f"program({state}{result})"]
+            and len(args) == 2 and args[0] == cont,
+            "unknown_image_observation",
+        )
+        used.add(cont)
+        if result in params:
+            ty = _sort(domain, {})
+            require(_closed_sort(ty), "open_continuation_domain")
+            types.setdefault(result, ty)
+    else:
+        require(op == "return" and sorts == outputs and len(args) == 1,
+                "unknown_image_observation")
+    require(
+        types.keys() == params and params <= {result}
+        and not params.intersection(re.findall(ID, state))
+        and not initial.values.keys() & set(missing),
+        "unknown_image_parameters",
+    )
+    # An image or continuation shared with a second constraint may require a
+    # different witness. Do not retry by replacing an explicit value.
+    for clause in (entry, exit_):
+        names = re.findall(ID, clause["text"])
+        require(all(names.count(k) == 1 for k in used), "escaping_image")
+    values = {}
+
+    def choose(symbol, value):
+        name = decls[symbol]["name"]
+        if name in bound.values:
+            require(bound.values[name] == value, "changed_image_binding")
+        else:
+            values[name] = value
+
+    commands, _ = _scope(rules, True, image=True)
+    _safety(guard, commands, decls, choose, types, pinned, exact=True)
+    require(values.keys() == set(missing), "incomplete_image")
+    return values, types
 
 
 def _empty(atom, commands, decls, choose, params, pinned):

@@ -713,6 +713,70 @@ def _cell_assertion(address, ctype, value):
     return f"(naive_C_Rules.{store} ({address}) ({value}))"
 
 
+# Derive a finite inductive cover for a pair of indices. Exhausting fuel,
+# an open successor or an unprovable state abandons this candidate.
+_FINITE_COVER = r"""
+Fixpoint tespec_states_cover {A B: Type} (seen : list (A * B)) (x : A) (y : B) : Prop :=
+  match seen with
+  | nil => False
+  | (a,b) :: rest => (x = a /\ y = b) \/ tespec_states_cover rest x y
+  end.
+Ltac expose_states :=
+  repeat match goal with
+  | H : tespec_states_cover _ _ _ |- _ => cbn [tespec_states_cover] in H
+  | H : _ \/ _ |- _ => destruct H
+  | H : _ /\ _ |- _ => destruct H
+  | H : ?x = _ |- _ => is_var x; subst x
+  end.
+Ltac contains_state := first [left;split;reflexivity |right; contains_state].
+Ltac check_state :=
+  first [contradiction | solve [cbn [tespec_states_cover]; contains_state]
+        | solve [vm_compute in *;
+            first [discriminate | contradiction
+                  | match goal with H : ?n <> ?n |- _ => exfalso; exact (H eq_refl) end
+                  | contains_state]]].
+Ltac state_loop deriv x y A B seen fuel :=
+  (* One induction step proposes a missing ground pair. The implication
+     used to explore the constructors is discarded before proving closure. *)
+  let candidate := open_constr:(_ : (A * B)%type) in
+  let candidate := (eval cbv beta in candidate) in
+  let probe := fresh in let weaken := fresh in
+  assert (probe : (forall a b, tespec_states_cover seen a b) -> tespec_states_cover seen x y) by
+    (intro weaken; clear - weaken deriv; induction deriv; expose_states;
+      first [solve [clear weaken; check_state]
+            | lazymatch goal with |- tespec_states_cover _ ?x1 ?y1 =>
+                tryif is_evar candidate then
+                   (let v := eval vm_compute in (x1,y1) in is_ground v; unify candidate v)
+                else idtac; apply weaken
+              end]);
+  clear probe;
+  tryif is_evar candidate then
+    (unify candidate (x,y);
+     let C := fresh in assert (C : tespec_states_cover seen x y) by
+        (induction deriv; expose_states; check_state);
+     clear deriv; expose_states; first [contradiction | solve [vm_compute; intuition discriminate]])
+  else
+    (lazymatch fuel with
+    | O => fail
+    | S ?n => let candidate := (eval cbv beta in candidate) in let next := constr:((candidate :: seen)%list) in
+              state_loop deriv x y A B next n
+    end).
+Ltac explore_states :=
+  let x := fresh in let y := fresh in let deriv := fresh in
+  intros x y; hnf; intro deriv; clear - deriv;
+  let A := type of x in let B := type of y in
+  let empty := constr:(@nil (A * B)%type) in
+  state_loop deriv x y A B empty 12%nat.
+Ltac finite_invariants :=
+  hnf;
+  lazymatch goal with
+  | |- _ /\ _ => split; finite_invariants
+  | |- forall (_ : _), forall (_ : _), _ => explore_states
+  | |- _ => solve [vm_compute; intuition discriminate]
+  end.
+"""
+
+
 def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=False,
              bound_witnesses=()):
     (root,) = roots
@@ -766,7 +830,9 @@ def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=Fals
     support = "GroundIntervals GroundRelations"
     if extended:
         support += " OutputWitnesses"
-        tactics += "\nLtac extra_guard ::= timeout 2 prove_observation.\n"
+        tactics += _FINITE_COVER
+        tactics += ("\nLtac extra_guard ::= first [solve [timeout 2 prove_observation] "
+                    "| solve [timeout 2 finite_invariants]].\n")
     return f"\nRequire Import {support}.\n" + _audited_program(tactics, [lemma], 1)
 
 
