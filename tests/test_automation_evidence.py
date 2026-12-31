@@ -4,16 +4,65 @@ import unittest
 from hashlib import sha256
 from pathlib import Path
 
+from tools.benchmark import receipt_replay
 from tools.benchmark.automation import (
     audit_entry_repeats,
+    audit_recovered,
     checked_timeout,
     joint_blockers,
+    reopened_targets,
     summarize,
+    timeout_targets,
 )
 from tools.benchmark.effect_study import sha
 
 
 class AutomationEvidenceTests(unittest.TestCase):
+    def test_archive_replay_requires_the_same_goal_and_all_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "reverse.csv"
+            ledger.write_text(
+                "suite,task,input,arm,index,result,proof_sha256,original_goal_sha256,roots,before_identity\n"
+                "s,t,a,inline,1,VALID,p,g,x y,c\n"
+                "s,t,a,inline,3,VALID,p,g,z,d\n"
+            )
+            batch, = receipt_replay.plans(ledger)
+            batch.update(manifest="f" * 64, batch=["x", "y", "z"], checked=["x", "z"])
+            data = {"ledger": sha(ledger), "seconds_per_batch": 60, "batches": [batch]}
+            self.assertEqual(receipt_replay.audit(data, ledger), 1)
+            batch["checked"].append("y")
+            self.assertEqual(receipt_replay.audit(data, ledger), 2)
+            for change in ({"goal": "new"}, {"checked": ["foreign"]}, {"program": "q"}):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    receipt_replay.audit(dict(data, batches=[batch | change]), ledger)
+
+    def test_pooled_time_does_not_count_two_proofs_as_two_calls(self):
+        recorded = {"suite": "s", "task": "t", "input": "a", "arm": "inline",
+                    "status": "VALID", "local": "VALID", "certificate": "KERNEL_CHECKED",
+                    "identity": "1" * 64, "goal": "2" * 64, "proof": "3" * 64, "budget_ms": 1200}
+        rows = [dict(recorded, index=0, roots="r"), dict(recorded, index=1, roots="s")]
+        calls = {("s", "t", "a"): {"after_inline_kernel_vcs": 2, "after_paired": "UNKNOWN"}}
+        self.assertEqual(audit_recovered(rows, calls), {
+            "queries": 2, "arms": 1, "inputs": 1, "paired": {"UNKNOWN": 1}
+        })
+        for change in ({"status": "UNKNOWN"}, {"index": 0}, {"proof": ""}, {"budget_ms": 1400}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                audit_recovered([rows[0], dict(rows[1], **change)], calls)
+
+    def test_replay_covers_reopened_checkpoints_but_not_changed_queries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "reverse.csv"
+            ledger.write_text(
+                "suite,task,input,arm,index,result,proof_sha256,reason\n"
+                "s,t,a,inline,1,VALID,p,timeout\n"
+                "s,t,a,inline,2,VALID,q,batch_open_root\n"
+                "s,t,a,inline,3,VALID,r,group_budget_exhausted_before_start\n"
+                "s,t,a,inline,4,CHANGED,s,batch_open_root\n"
+                "s,t,a,inline,5,VALID,,timeout\n"
+            )
+            self.assertEqual({k[-1] for k in reopened_targets(ledger)}, {1, 2, 3})
+            self.assertEqual({k[-1] for k in timeout_targets(ledger)}, {1})
+
     def test_repeat_requires_entire_job_and_unchanged_c_entry(self):
         identity = {"suite": "s", "task": "t", "input": "a"}
         arms = [dict(identity, timeout_after_proof=True)]

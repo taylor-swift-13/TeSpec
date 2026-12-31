@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from spectest.auto_resource_match import _prove
 from spectest.native_obligations import _checked_events
-from spectest.resource_relation import Residuals, valid_accounting
+from spectest.resource_relation import Residuals, _prove_with_slack, valid_accounting
 from tests.test_modular_spatial_boundaries import symbolic_sample
 
 
@@ -72,6 +72,40 @@ class ResourceRelationTests(unittest.TestCase):
         rhs = "(4 # Int |-> w) ** (0 # Int |-> p)"
         self.assertTrue(_prove(lhs + "“ (w = q) ” && " + rhs, {}, set(), 500))
         self.assertFalse(_prove(lhs + "“ (w = p) ” && " + rhs, {}, set(), 500))
+
+    def test_reuse_only_unspent_group_time_on_remaining_roots(self):
+        records = [
+            {"vc": {"proof_roots": [root], "kind": kind}}
+            for root, kind in (("a", "return"), ("b", "safety"), ("c", "return"))
+        ]
+        cert = {"proof_roots": ["c"]}
+        for elapsed, allowance in ((0.5, 4000), (6.25, 1750), (7.5, None)):
+            diagnostics = [{}, {}, {"reason": "batch_open_root"}]
+            with patch("spectest.resource_relation.monotonic", side_effect=[0, elapsed]), patch(
+                "spectest.auto_decide.prove_original_batch",
+                side_effect=[[{"a": 1}, {"b": 2}, None], [cert]],
+            ) as run:
+                result = _prove_with_slack({}, records, 4000, diagnostics)
+            self.assertEqual(result[:2], [{"a": 1}, {"b": 2}])
+            if allowance is None:
+                self.assertEqual(run.call_count, 1)
+                self.assertIsNone(result[2])
+            else:
+                self.assertEqual(run.call_args.args[1:], ([records[2]], allowance))
+                self.assertEqual(result[2], dict(cert, recovered_with_slack_ms=allowance))
+
+    def test_no_retry_on_timeout_no_progress_or_several_unfinished_groups(self):
+        rows = [{"vc": {"kind": k, "proof_roots": [name]}}
+                for name, k in (("a", "return"), ("b", "return"), ("c", "entailment"))]
+        for outcomes, reason in (
+            ([True, None, True], "timeout"),
+            ([True, True, None], "batch_open_root"),
+            ([True, None, None], "batch_open_root"),
+        ):
+            with patch("spectest.auto_decide.prove_original_batch", return_value=outcomes) as run:
+                notes = [{"reason": reason} for _ in rows]
+                self.assertEqual(_prove_with_slack({}, rows, 4000, notes), outcomes)
+                run.assert_called_once()
 
     def test_one_proof_cannot_authorize_its_sibling(self):
         shared = {"status": "UNKNOWN", "reason": "pending"}

@@ -89,12 +89,16 @@ def parent_status(case, source, decision):
     return source["status"]
 
 
-def records(folder, *, wanted=None):
+def records(folder, *, wanted=None, recovered=False):
     for key, prov, case in cases(folder):
         if wanted is not None and key not in wanted:
             continue
         decisions = case.get("auto_route", {}).get("results", [])
-        if wanted is None:
+        if recovered:
+            decisions = [
+                r for r in decisions if r["reason"] == "original_decide_kernel_checked"
+            ]
+        elif wanted is None:
             decisions = [
                 r
                 for r in decisions
@@ -109,6 +113,8 @@ def records(folder, *, wanted=None):
             path = Path(decision["artifact"])
             check(sha(path) == decision["sha256"], path)
             body = read(path)
+            if recovered and "recovered_with_slack_ms" not in body:
+                continue
             query = body["input"]
             check(idx == body["vc_index"], path)
             check(body["status"] == decision["status"], path)
@@ -149,6 +155,9 @@ def records(folder, *, wanted=None):
                 program_hash = sha256(body["proof_program"].encode()).hexdigest()
                 check(program_hash == body["proof_program_sha256"], path)
                 result["proof"] = program_hash
+            if recovered:
+                check(result["proof"] and accepted == "VALID", path)
+                result["budget_ms"] = body["recovered_with_slack_ms"]
             yield (*key, idx), result
 
 

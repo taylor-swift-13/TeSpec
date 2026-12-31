@@ -1,18 +1,14 @@
 \subsection{Cost of logical dependencies}
 
-We isolate two forms of reuse. In Scalar we disable
-sharing the entry proof in both treatments. One workload contains
-five calls to two functions. We also sample three jobs per corpus
-in SHA-256 order from the 98 and 119 jobs with earlier kernel
-decisions, giving eleven calls. We run twice per treatment in
-opposite orders, with one worker in a fresh process and 60 seconds
-per proof group. We compare the captures, exits and VC verdicts,
-then the compiled goals, scripts and compiler outcomes.
+In Scalar we disable entry proof sharing. We take five calls
+to two functions and a second sample of eleven calls from six jobs.
+We choose three per corpus in SHA-256 order from the 98 and 119 jobs
+with earlier kernel decisions. Each treatment runs twice in opposite
+orders, with one worker in a fresh process and 60 seconds per group.
 
 \begin{table}[t]
-\caption{Compiler invocations for definitions, proof libraries,
-namespace queries and original goals per run. Times are medians.
-CPU time includes child processes.}
+\caption{Compiler invocations per run for definitions, proof libraries,
+namespace queries and goals. Median times include child processes.}
 \label{tab:reuse}
 \centering\small
 \begin{tabular}{@{}llrrrrrr@{}}
@@ -28,21 +24,18 @@ Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
 \end{tabular}
 \end{table}
 
-For five calls all 33 proof attempts and outcomes agree.
-Auxiliary invocations fall from 96 to six. Median elapsed time
-falls by 45.0\% (Table~\ref{tab:reuse}). For eleven calls the
-verdicts agree. Auxiliary invocations fall from 418 to 31 and
-elapsed time by 64.4\%. Four additional goal compilations fit
-the deadline with sharing. Parsing costs less. On 1,473 requests
-from Full, a 32-entry cache cuts parser calls from 1,384 to 175,
-saving 0.36 seconds with identical environments and refusals.
+On five calls all 33 scripts and outcomes agree. Auxiliary
+invocations fall from 96 to six. Median elapsed time falls by
+45.0\% (Table~\ref{tab:reuse}). On eleven calls the verdicts agree.
+Auxiliary invocations fall from 418 to 31 and elapsed time by 64.4\%.
+Four more goal compilations fit the deadline with sharing.
+On 1,473 requests a 32-entry cache cuts parser calls from 1,384
+to 175, saving 0.15 seconds with identical environments and refusals.
 
-In Adaptive we enable dependency sharing in both treatments.
-On the same five calls, sharing reduces entry compilations from
-ten to five. The other 23 goal compilations agree in script and
-outcome. Median CPU time falls from 64.5 to 57.1 seconds.
-The two arms run concurrently. Median elapsed time changes little,
-from 60.7 to 60.4 seconds.
-In Full, across 761 ordinary drivers, 398 compilations serve 796
-successful entry proof requests. On 397 of these
-pairs both arms confirm the entry by reading back the initial heap.
+In Adaptive we share dependencies throughout. Sharing entry proofs
+halves the ten entry compilations on five calls. The other 23 scripts
+and outcomes agree. Median CPU time falls from 64.5 to 57.1 seconds.
+With concurrent arms median elapsed time changes from 60.7 to
+60.4 seconds. Across 761 ordinary drivers in Full, 398 compilations
+serve 796 successful entry requests. On 397 pairs both arms confirm
+the entry by reading back the initial heap.

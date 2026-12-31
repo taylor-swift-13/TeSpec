@@ -386,6 +386,29 @@ execution. Our current check conservatively declines that combination.
 Even a correct final split could mask a temporary collision followed
 by deallocation.
 
+\paragraph{When no binding can work}
+An abstract resource can promise more storage than any entry can
+supply. Let $R(M)$ describe the resource after borrowing the keys
+in $M$. Suppose that, for every key $k\in D\setminus M$,
+$R(M)\vdash P(k)*R(k::M)$. This rule alone constrains the
+domain on which the resource can be used.
+
+\begin{proposition}[Resource capacity]
+\label{prop:capacity}
+If $h$ satisfies $R([])$, then for every finite list of distinct
+keys from $D$ the heap contains disjoint witnesses of all their
+$P(k)$. In particular, if each witness needs at least $b(k)$
+cells, the sum of these bounds is at most $|h|$.
+\end{proposition}
+\begin{proof}
+Split off the first witness. Every remaining key is still
+available in the residual resource. Induction supplies the other
+witnesses in the residual heap. Disjoint union adds cell counts.
+\end{proof}
+One key with an impossible local requirement rules out every
+heap. The choice of key is independent of the keys used by the
+particular C execution.
+
 \paragraph{Recovering a fixed entry after abstraction}
 A verifier can fold observed cells into a predicate before generating
 the VC for a load. This can hide a fact the driver fixed. Suppose the
@@ -585,26 +608,50 @@ bound a universal quantifier in a guard.
 
 \subsection{The two executions}
 
-The inline check follows the bodies of available functions, including
-nested callees. It checks their call boundaries. For a declaration it
-uses the construction above. At each reached invariant it emits a VC
-from a copy of the current assertion and then discards the copy.
-This matters when checking a false invariant. Assuming an inconsistent
-assertion at iteration $i$ would make the absence of a failure at
-$i+1$ vacuous. The check includes the first loop head for a loop
-whose initial test is false. A break creates no extra visit. The
-inline policy ignores ordinary intermediate assertions.
+The inline check follows available bodies, checks their contracts,
+and constructs outcomes for declarations. It ignores intermediate
+assertions. It observes each reached loop invariant on a private
+copy, including at a false initial test. A break creates no extra
+visit. Discarding the copy matters. Assuming a false invariant at
+iteration $i$ would make every check at $i+1$ vacuous.
 
-The modular check starts from the same entry and uses the callee
-contract at each call. It also checks intermediate assertions and the
-initialization, preservation, and exit conditions of annotated loops.
-For loops without an invariant the executor has a finite unfolding
-budget. Neither the chosen return nor the final heap from the other
-check is a premise of this reasoning. At a join, the two reports must
-agree on the input binding and ownership split. A joint success
-requires both successes and an observed complete inline return. A
-valid counterexample on either side can diagnose a problem while the
-other side is unresolved.
+\paragraph{Whose binding does the frame use?}
+Suppose the caller owns $a\points x$ with $x=7$ at entry.
+An observation inside the callee leaves this cell untouched.
+Specializing the current state before attaching the caller frame
+can produce $a\points 7\vdash \mathsf{emp} * (a\points x)$.
+A proof must then work even for $x=0$.
+
+Let $\sigma$ fix a subset of typed slots. Write $P\sigma$ for
+substitution on resolved terms, masking each existential's fresh
+slot. For assertions built from interpreted atoms, separating
+conjunction and typed existentials, we have
+\[
+  P\sigma\vdash Q\sigma * F\sigma
+  \quad\Longleftrightarrow\quad
+  \forall \rho\supseteq\sigma, h.\;
+  P(\rho,h)\Rightarrow (Q*F)(\rho,h).
+\]
+Indeed, evaluating a specialized assertion at a residual valuation
+amounts to overriding that valuation with $\sigma$. Induction
+preserves the same split at a star and the same fresh witness at
+an existential. The overrides range over exactly the extensions
+of $\sigma$. Substitution can erase the expected type of a function.
+For example, $c=f$ becomes $f=f$ when $\sigma(c)=f$. We annotate
+the input and state of a synthesized identity continuation so
+that either occurrence elaborates on its own.
+
+For a scalar slot disjointness fixes its current value
+and the remaining cells up to permutation. We therefore take the
+address of a global from the entry and read its value at the
+observation. A pointer slot contributes no ownership of its target.
+
+The modular check uses the same entry, applies contracts at calls
+and checks assertions, loop initiation, preservation and exit.
+Unannotated loops have a finite unfolding budget. A joint success
+requires agreement on binding and ownership, two successes and
+a complete inline return. A valid counterexample on one side
+can diagnose a problem while the other remains open.
 
 \subsection{Closing the remaining propositions}
 
@@ -625,10 +672,13 @@ exact. For a fixed existential formula the outer interval need only
 contain its possible witnesses. We limit this search to 128 points
 per interval. The nested procedure requires the inner width check
 to reduce with the outer index still symbolic.
-For a recursive relation,
-constructor proofs reduce the obligation on the observed values.
-For example, a sortedness check on $a::b::t$ can expose the edge
-between $a$ and $b$ and a smaller obligation about $b::t$.
+A constructor may hide an integer index $p$ absent from its
+conclusion. A premise $p\geq b$ suggests trying $p=b$.
+We share that witness across the other premises, recursively trying
+constructors to depth five. For example, deriving an interval
+relation at $[l,b]$ may require a property at $p$ and the same
+relation at $[l,p-1]$. A failed choice leaves the goal open.
+
 To prove a guard $\forall y.\, \mathit{Permutation}(y,x)\Rightarrow P(y)$
 on a concrete $x$, we cover the possible positions of the head.
 For every permutation of the tail, insert the head at every split
@@ -767,27 +817,19 @@ this fallback.
 
 \subsection{Sharing the fixed part of a proof}
 
-A batch of tests can change the arguments and heap much more
-frequently than the logical definitions. Name resolution still
-depends on scope. Two imports with the same basename can provide
-different predicates. We reuse parsed declarations by content and resolve names in
-the importing scope. Qualified references can reach a dependency
-through its re-exports. An opaque declaration can shadow a definition. A
-missing definition leaves the goal unresolved. A compiled dependency
-is reusable only with matching logical load paths, compiler identity,
-runtime objects, and source digests for the dependency closure.
-A change in a generated module invalidates this key even if the C
-signature stays the same.
+We cache syntax by content and resolve names in the importing
+scope, including re-exports and shadowing. Compiled objects also
+require matching load paths, compiler identity, runtime objects and
+source digests for the dependency closure. One thread builds each
+closure. Others wait within their own deadlines. Each arm audits
+the assumptions of a shared entry proof independently.
 
-Concurrent workers in a process elect a single builder per closure.
-Other threads wait within their own deadlines. A failed compilation
-publishes no entry. Successful builds are held in a bounded
-process-local cache and restored into private proof directories.
-The two checks of one input can also request the same entry proof.
-We compare the staged goal, proof script, dependency closure,
-compiler settings and checking boundary before sharing a successful
-compilation. Each arm reads the result and checks its assumptions
-independently. Later calls and proofs can differ between arms.
+We group roots by obligation kind and matching rule. A search
+that fails yields a term of unit type. Only a term whose type
+matches the original proposition can discharge that root. We
+audit completed groups of roots separately under one deadline.
+A later timeout leaves earlier proofs available. All roots of
+one VC stay together, even if the VC alone exceeds the group size.
 
 \paragraph{Which declarations must the proof read?}
 Consider a well-formed sequence of transparent definitions with
@@ -830,28 +872,16 @@ We check the well-formedness of the omitted declarations
 separately in the evaluation.
 
 \paragraph{Scope of the mechanization}
-The Rocq development starts with resolved slots, interpretations of
-logical operators, a call relation and a continuation. It proves
-the finite matcher correct in both directions, recovery for readable
-derivations, exact projection of aggregate values, preservation under
-instantiation, adaptive observations, finite and cofinite result images,
-coverage of quantified guards, symbolic sequence expansion and
-soundness of guarded traces.
-It also proves the fixed-frame rule, its application to entry replay,
-and the equality check on computed values. The proofs of projection
-and root coverage compose with the trace theorem through a ledger
-that records the premise needed at each call.
-Moving to a source declaration requires inclusion of realized outcomes
-in the source relation. Moving a universal result to that declaration
-also requires coverage. The development makes both premises explicit.
-Our implementation relies on QCP for C semantics, layout, VC
-generation and the identification of spatial predicates, and on the
-driver instrumentation for the captured values. The dependency
-theorem assumes that name resolution supplies the declared read
-sets. The implementation extracts them from the generated syntax.
-The dedicated Rocq
-proofs check the individual goals submitted to the kernel. Native
-decisions and solver results retain their own evidence labels.
+Our Rocq proofs start with resolved slots, interpreted operators,
+a call relation and a continuation. They cover the observation
+semantics, matching and recovery, frame specialization, replay,
+guard evaluation and conditional traces. Lifting a path to a source
+declaration requires inclusion of realized outcomes in its relation.
+Lifting a universal guarantee also requires coverage. The dependency
+theorem assumes correct read sets. We rely on the driver for
+captured values and on QCP for C semantics, layout, predicate
+resolution and VC generation. Only goals submitted to the Rocq
+kernel carry individual proof certificates.
 
 \section{Evaluation}
 \label{sec:evaluation}
@@ -883,7 +913,8 @@ roots. Adaptive adds branch exclusions, graph queries, nested
 resource matching and shared entry proofs. Full adds least images,
 inductive entry proofs and call witnesses from typed subregions
 and repeated observations. It computes zero tests on relational
-results and specializes quantified premises at finite indices.
+results, specializes quantified premises and caller frames,
+and checks groups of roots incrementally.
 Two by-value arguments acquire a private parameter copy after
 Base. All other captures agree. We fix the external subset before
 comparison by taking the 169 FormalEval inputs whose earlier
@@ -895,7 +926,13 @@ group of original proof obligations in the main comparison.
 A shared preparation of cost $c$, including dependency checks
 and loading, must fit the first group's original deadline.
 We charge $c/g$ to each group, leaving the aggregate
-allowance at $20g$ seconds. Proof search time stays local to a group.
+allowance at $20g$ seconds. We checkpoint at 16 roots, assigning
+each search one of $k+1$ shares of remaining time for a block of
+$k$ roots, rounded down to whole seconds with a one-second minimum.
+After this pass we can pool unspent time. If just one group
+has open roots, has proved at least one VC and has no interrupted
+attempts, we try its remaining VCs once more with at most
+twenty seconds from the unused allowance.
 For FormalEval the unfolding and call-depth bounds are 64, with
 30 seconds for native execution. The verifier examples use depth
 16 and an unfolding bound of 16, raised to 128 in four cases.

@@ -7,6 +7,7 @@ proof of the original assertion can justify using a candidate.
 
 from collections import Counter
 from dataclasses import dataclass, field
+from time import monotonic
 
 
 def valid_transfers(calls, states, transfers):
@@ -56,6 +57,36 @@ def valid_accounting(events, transfers):
     return valid_transfers(calls, states, transfers)
 
 
+def _prove_with_slack(case, records, timeout_ms, diagnostics):
+    """Reinvest unspent group time once, only after a productive checkpoint."""
+    from .auto_decide import proof_group, prove_original_batch
+
+    groups = [proof_group(r) for r in records]
+    deadline = monotonic() + len(set(groups) - {None}) * timeout_ms / 1000
+    proofs = prove_original_batch(case, records, timeout_ms, diagnostics=diagnostics)
+    if len(proofs) != len(records):
+        raise ValueError("incomplete_original_proof_batch")
+    gaps = [i for i, proof in enumerate(proofs) if proof is None]
+    if not gaps or any(diagnostics[i].get("reason") != "batch_open_root" for i in gaps):
+        return proofs
+    # A smaller batch can give each pending VC more time. Do not pool a
+    # second allowance for each gap or retry a group that made no progress.
+    key = groups[gaps[0]]
+    if any(groups[i] != key for i in gaps) or groups.count(key) == len(gaps):
+        return proofs
+    remaining = min(timeout_ms, int((deadline - monotonic()) * 1000))
+    if remaining < 1000:
+        return proofs
+    notes = [{} for _ in gaps]
+    extra = prove_original_batch(case, [records[i] for i in gaps], remaining, diagnostics=notes)
+    for i, proof, note in zip(gaps, extra, notes, strict=True):
+        if proof is not None:
+            proofs[i] = dict(proof, recovered_with_slack_ms=remaining)
+        else:
+            diagnostics[i]["slack_attempt"] = dict(note, budget_ms=remaining)
+    return proofs
+
+
 @dataclass
 class Residuals:
     """Keep candidates local to their VC. Share the compiler, never its verdict."""
@@ -73,16 +104,11 @@ class Residuals:
     def discharge(self):
         if not self.pending:
             return
-        from .auto_decide import prove_original_batch
         from .auto_decide_negative import refute_original_decide
 
         records = [r for r, _ in self.pending]
         diagnostics = [{} for _ in records]
-        proofs = prove_original_batch(
-            self.case, records, self.timeout_ms, diagnostics=diagnostics
-        )
-        if len(proofs) != len(records):
-            raise ValueError("incomplete_original_proof_batch")
+        proofs = _prove_with_slack(self.case, records, self.timeout_ms, diagnostics)
         for (record, prior), checked, positive in zip(
             self.pending, proofs, diagnostics, strict=True
         ):

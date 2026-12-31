@@ -2,79 +2,66 @@
 \label{sec:cn}
 
 Fulminate instruments C with runtime checks for CN
-specifications~\cite{fulminate,cnworkflow}. We pair each configuration
-with the same native runs using the same input values, object extents
-and pointer relationships. The matching-code stratum also requires
-identical C tokens for signatures, bodies and local helpers after
-removing annotations, whitespace and preprocessing directives.
-Annotations, headers and machine arithmetic may differ.
+specifications~\cite{fulminate,cnworkflow}. We compare each
+configuration with the same native runs, matching input values,
+object extents and pointer relationships. Matching code further
+requires identical C tokens for signatures, bodies and local
+helpers after stripping annotations, whitespace and preprocessing
+directives. Contracts, headers and machine arithmetic may differ.
 
 \paragraph{Can the input reach a verdict?}
-FormalEval supplies both languages for 110 tasks (273 calls).
-Of these, 82 tasks (209 calls) have matching code. A build failure
-prevents a verdict and leaves runtime decidability untested.
-
-The original CN annotations yield 80 completed checks. To verify
-that the target actually carried a check, we repeat each successful
-call with a contradictory postcondition at the target. All 80
-repetitions detect that contradiction. Of the other inputs, 2 stop
-at instrumentation, 149 at compilation and 36 at linking. Four
-terminate by signal and two exit abnormally. A supplementary
-configuration supplies inferable integer ghost arguments and retries
-selected compilation failures after repairing generated code. It
-produces 143 checked successes and seven check failures.
+FormalEval supplies both specifications for 110 tasks (273 calls).
+Of these, 82 tasks (209 calls) have matching code.
+All 80 successful native calls detect a contradictory postcondition
+when we repeat them with that change at the target. Two calls stop
+at instrumentation, 149 at compilation and 36 at linking. These
+failures leave runtime decidability untested. Four calls terminate
+by signal and two exit abnormally. Supplying inferable integer ghost
+arguments and repairing selected generated files gives 143 checked
+successes and seven failures.
 \input{effect-cross-table}
 
 \paragraph{What do successful launches check?}
 Of 1,561 calls from 45 groups of verification examples, 1,505
-satisfy our pairing criteria. Original CN instrumentation reaches
-execution on 372. Full reports 263 successes, 86 failures and 23
-safety diagnostics on these calls. Six failures come from modular
-refutations where the path check cannot name a returned local address.
+satisfy our pairing criteria. Native CN reaches execution on 372.
+Full reports 263 successes, 86 failures and 23 safety diagnostics
+on these. Six failures are modular refutations where the path
+check cannot name a returned local address.
 
-Of the 372 calls, 282 have matching C code. Among the 259 for which
-both tools report contract success or failure, 256 agree. In the
-three disagreements the CN postcondition fails for an unsigned sum
-that wraps around. Making reduction modulo $2^{32}$ explicit in the
-annotation gives agreement. A further 17 CN access failures correspond
-exactly to missing read or write permissions reported by \sys{}.
-The remaining six invocations complete the CN checks and trigger
-safety diagnostics in \sys{}. These six invocations use four drivers.
+Among 282 launches with matching C, both tools give a contract
+verdict on 259. They agree on 256. The three disagreements concern
+an unsigned sum that wraps around. Specifying reduction modulo
+$2^{32}$ in CN restores agreement. Of the 23 safety diagnostics,
+17 concern missing read or write permissions. CN reports an access
+failure on exactly these calls. The other six pass CN checks.
 
 \paragraph{Removing the selection on execution}
-The 1,505 pairs use 1,493 distinct QCP invocations. Original CN
-instrumentation stops on 1,126 pairs and linking on seven more.
-Porting the annotations to the installed CN checker yields 1,093
-successes and 412 failures. All 1,476 contract verdicts from \sys{}
-agree with the port. The 29 safety diagnostics span seven CN
-successes and 22 CN failures. We replay all 29 uninstrumented
-drivers (27 distinct). The undefined-behavior sanitizer reports nine
-signed overflows and a null dereference. Clang's static analyzer
-identifies an uninitialized read in one driver used three times.
-In the remaining sixteen pairs the client has a valid address but
-lacks the permission to access the cell. Both tools flag the access
-with the original annotations.
+The 1,505 pairs use 1,493 distinct QCP invocations. Native CN stops
+on 1,126 pairs at instrumentation and seven at linking. Porting the
+annotations to the installed CN checker yields 1,093 successes
+and 412 failures. All 1,476 contract verdicts from \sys{} agree
+with the port. The other 29 span seven CN successes and 22 failures.
+Replaying their 27 distinct uninstrumented drivers with the
+undefined-behavior sanitizer reveals nine signed overflows and
+one null dereference. Clang's static analyzer identifies an
+uninitialized read in one driver used three times. The remaining
+sixteen use valid addresses without the corresponding permissions.
 
 On 1,033 matching-code pairs Full reports 614 successes,
 390 failures and all 29 diagnostics. Eight refutations use only
-the modular check. On six other calls the driver retains two
-cells outside the client's footprint. The fixed-frame rule
-recovers exactly the six or eight owned cells. Of the 44 groups
-with eligible pairs, 37 receive a contract verdict on every input.
+the modular check. On six calls the driver retains two cells
+outside the client's footprint. The fixed-frame rule recovers
+exactly the six or eight owned cells. Of 44 groups with eligible
+pairs, 37 receive a contract verdict on every input.
 
-\paragraph{What changes with a proposition-valued contract?}
-The sequence client needs ownership of an array containing a
-sorted permutation. A character-search client needs less. Its
-declaration preserves a string and specifies when the result is
-null. When the character occurs, any representable nonzero pointer
-meets the return condition. The client branches only on nullness.
-
-On the three tests of the sequence client,
-the original CN instrumentation produces C that fails to compile.
-With the generated C repaired, the linker reports the missing
-reordering operation. The QCP proofs on all three inputs use its
-mathematical specification. The character-search client
-illustrates a different tradeoff. Fulminate's supplementary
-configuration checks all four inputs with the library available.
-Full tries null and pointers into the observed footprint, then checks the
-selected disjunct and its membership condition. Both checks pass on all four inputs.
+\paragraph{What does a proposition-valued contract buy?}
+The sequence client needs ownership of a sorted permutation.
+On all three inputs native CN generates C that fails to compile.
+Repairing it exposes a missing reordering operation at link time.
+QCP uses the mathematical relation on all three. A character-search
+client only needs to know whether the result is null. Its contract
+preserves the string and permits any representable nonzero pointer
+on a hit. Full tries null and pointers into the footprint, checking
+the chosen disjunct and membership condition. Both arms pass on
+all four inputs. With the library available, the supplementary
+Fulminate configuration also checks all four.

@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.benchmark.depth_study import limited
-from tools.benchmark.effect_study import SUITES, check, read, unique
+from tools.benchmark.effect_study import SUITES, check, read, series_from, unique
 
 EVIDENCE = Path("paper/evidence")
 PANEL = EVIDENCE / "streams-c-main.csv"
@@ -48,7 +48,7 @@ def render(data: Path, series="streams") -> bytes:
     callbacks = _additional(data, f"{series}-callbacks.json")
     depth = _additional(data, f"{series}-depth.json")
     schedule = None
-    if series == "branches":
+    if series in series_from("branches"):
         schedule = _additional(data, f"{series}-scheduled.json")
         check(schedule.keys() <= depth.keys(), "unplanned retry")
     check(
@@ -113,7 +113,7 @@ def render(data: Path, series="streams") -> bytes:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
-    parser.add_argument("--series", choices=("streams", "observers", "witnesses", "branches"), default="streams")
+    parser.add_argument("--series", choices=series_from("streams"), default="streams")
     args = parser.parse_args()
     path = args.data / EVIDENCE / f"{args.series}-c-main.csv"
     path.write_bytes(render(args.data, args.series))

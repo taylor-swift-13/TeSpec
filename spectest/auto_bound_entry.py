@@ -558,7 +558,7 @@ Ltac bound_post :=
 
     tactics += observed_tactics(final, bindings, returned, _store_symbols())
     tactics += SYMBOLIC + imported
-    from .auto_decide import proof_search
+    from .auto_decide import fair_search, proof_search
 
     # The left-hand heap of a local entailment is also a source of
     # witnesses. Its own cells may differ from both ends of the trace.
@@ -641,16 +641,11 @@ Ltac entry_resource ::=
                 search = f"first [solve [timeout 4 ({attempt})] | {search}]"
         if root in folds:
             search = f"first [solve [timeout 2 (unshelve local_entailment)] | {search}]"
-        if folds and root in local and batch_seconds is not None and len(local) > 1:
-            # Budget the other local searches too. A costly miss can erase
-            # its siblings' proofs even when it has no fold of its own.
-            # Reserve a share for compilation and the assumptions audit.
-            share = max(1, batch_seconds // (len(roots) + 1))
-            search = f"timeout {share} ({search})"
         if root in finite:
             search = try_finite(search)
         if root in cuts:
             search = f"first [solve [{cuts[root]}] | {search}]"
+        search = fair_search(search, roots, batch_seconds)
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
 

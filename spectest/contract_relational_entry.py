@@ -29,7 +29,7 @@ _STATE_LIBS = {
 }
 _TOP = "fun _ _ => True"
 _BOTTOM = "fun _ _ _ _ => False"
-_IDENTITY = r"(fun x => (fun s y t => y = x /\ t = s))"
+_IMPLICIT_IDENTITY = r"(fun x => (fun s y t => y = x /\ t = s))"
 
 
 def _compact(text):
@@ -288,8 +288,15 @@ def _safety(fact, commands, decls, choose, types, pinned, *, exact=False):
         continuation = _BOTTOM
         if exact or cont in pinned:
             domain = _sort(arg, types)
-            ty = f"{domain} -> program {_argument(_sort(state, types))} {_argument(domain)}"
-            identity = {"type": ty, "rocq": _IDENTITY}
+            world = _sort(state, types)
+            ty = f"{domain} -> program {_argument(world)} {_argument(domain)}"
+            # After substitution both sides of a reflexive equality can
+            # be lambdas. Neither side then supplies an expected type.
+            term = rf"(fun (x : {domain}) (s : {world}) y t => y = x /\ t = s)"
+            identity = {"type": ty, "rocq": term}
+            # Preserve a user-supplied implicit identity verbatim.
+            if pinned.get(cont) == {"type": ty, "rocq": _IMPLICIT_IDENTITY}:
+                identity = pinned[cont]
             require(
                 pinned.get(cont, identity) == identity and domain == _sort(ret, types),
                 "unsupported_fixed_continuation",

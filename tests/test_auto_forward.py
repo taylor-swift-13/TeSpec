@@ -29,6 +29,10 @@ Lemma initial : forall x, pulse x 0 x.
 Proof. constructor. Qed.
 Lemma next : forall x i a, i < 2 -> pulse x i a -> pulse x (i+1) (2*a+3).
 Proof. intros. now apply tick. Qed.
+Inductive descends (limit : Z) : Z -> Prop :=
+  | at_zero : descends limit 0
+  | lower : forall n m, m >= n -> m <= limit ->
+            descends limit (m-1) -> descends limit n.
 """
 _SOURCE = """From SimpleC.Verification Require Import VCPrelude.
 Import naive_C_Rules.
@@ -39,6 +43,9 @@ Definition reached := (32 # Int |-> 5) |-- “ pulse 5 2 29 ” && (32 # Int |->
 Definition blocked := emp |-- “ pulse 5 3 61 ” && emp.
 Definition wrong := emp |-- “ pulse 5 2 28 ” && emp.
 Definition altered := (32 # Int |-> 5) |-- “ pulse 5 2 29 ” && (32 # Int |-> 7).
+Definition within := False \\/ (TT && emp |-- “ descends 4 3 ” && emp).
+Definition beyond := False \\/ (TT && emp |-- “ descends 2 3 ” && emp).
+Definition sibling := False \\/ (TT && emp |-- “ descends 4 3 ” && “ 2 = 3 ” && emp).
 """.encode()
 
 
@@ -73,12 +80,18 @@ class ForwardRules(unittest.TestCase):
                 "runtime_dependencies": [],
                 "qcip_root": str(bundled_qcip_root()),
             }
-            roots = ["reached", "blocked", "wrong", "altered"]
-            imported = imported_tactics(manifest, _SOURCE, {"goal": "pulse(x,n,a)"})
+            roots = ["reached", "blocked", "wrong", "altered", "within", "beyond", "sibling"]
+            imported = imported_tactics(
+                manifest, _SOURCE, {"goal": "pulse(x,n,a) && descends(bound,k)"}
+            )
             self.assertIn("extend_chain", imported)
+            self.assertIn("constructor_image", imported)
+            self.assertNotIn("constructor_image", imported_tactics(
+                manifest, _SOURCE, {"goal": "unrelated(k)"}
+            ))
             program = _proof_program(roots, structural=True, imported=imported)
             log = _compile_original(
                 manifest, None, _SOURCE, _batch_program(program, roots), time.monotonic() + 30
             )
-            self.assertEqual(_batch_roots(log, roots), ["reached"])
+            self.assertEqual(_batch_roots(log, roots), ["reached", "within"])
             _verified_assumptions(log, len(roots))

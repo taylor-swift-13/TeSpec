@@ -2,61 +2,41 @@
 \label{sec:related-work}
 
 \paragraph{Checking ownership during execution}
-CN combines separation logic with refinement types. Its resource
-binders specify which values a predicate takes as inputs and which
-it determines from the owned memory~\cite{cn}. Fulminate exploits this
-discipline to compile CN specifications to C. It computes resource
-outputs and tracks ownership transfers between stack frames while the
-program runs~\cite{fulminate}. Subsequent work extends the checks to
-loop invariants, lemma applications, and explicit ghost
-arguments~\cite{cnworkflow}. SLICK uses a similar input/output
-discipline for Java predicates and transfers permissions by
-recoloring objects~\cite{slick}. Proof search at run time also has
-a precedent. \citet{heapshape} interpret the cells of the current
-heap as linear hypotheses in a proof of a shape assertion.
-
-Fixing the entire C heap can leave logical quantifiers intact.
-Reading $n=4$ in $\forall x,y.\,x+y=n\Rightarrow Q(x,y)$
-still requires checking every decomposition of $4$.
-The specialized VC retains both binders.
+CN resource binders distinguish inputs to a predicate from values
+determined by owned memory~\cite{cn}. Fulminate uses this discipline
+to compile checks to C and track ownership across stack
+frames~\cite{fulminate}. Later work checks loop invariants, lemma
+applications and explicit ghost arguments~\cite{cnworkflow}.
+SLICK transfers permissions by recoloring Java objects~\cite{slick}.
+\citet{heapshape} use cells as linear hypotheses in proofs of shape
+assertions. In QCP, reading every cell can still leave quantifiers.
+For example, reading $n=4$ in $\forall x,y.\,x+y=n\Rightarrow Q(x,y)$
+leaves both binders in the specialized VC.
 
 \paragraph{Generating inputs and modeling callees}
-Bennet synthesizes randomized generators from CN preconditions,
-Darcy solves constraints along selected paths, and Lucas refines
-abstract values during sampling~\cite{bennet,cnworkflow,lucas}.
-Even with the entry heap fixed, a call to an external function
-can introduce fresh choices. Kiasan/KUnit builds contract-based
-mocks that reproduce the effects of successive invocations on a
-symbolic path~\cite{kunit}. \citet{contractvalues} use contracts
-as symbolic values to reason about unknown higher-order components.
-In our setting the mock must account for ownership as well as data.
-A call may return the same integer on two paths and give the caller
-different permissions to read a cell. The continuation distinguishes
-these paths at its first load.
+Bennet generates random inputs from CN preconditions, Darcy solves
+path constraints and Lucas refines abstract values during
+sampling~\cite{bennet,cnworkflow,lucas}. Kiasan/KUnit synthesizes
+contract-based mocks for successive calls~\cite{kunit}.
+\citet{contractvalues} model unknown higher-order components with
+symbolic contracts. In our setting two calls returning the same
+integer can give the caller different read permissions. Its first
+load can distinguish the outcomes.
 
 \paragraph{Reasoning from a call contract}
-StaDy diagnoses weak subcontracts by assigning nondeterministic
-values to a function's result and permitted writes, then assuming
-the postcondition~\cite{stady}. Why3's giant-step assertion checker
-takes candidate values for calls and loops from a solver model and
-checks them against the annotations~\cite{giantstep}. Both compare
-ordinary execution with execution through a specification.
-The consume and produce operations formalized for Gillian give
-separate conditions for path coverage and path reachability in
-compositional symbolic execution~\cite{gillian}.
-For a concrete call we fix the frame at the precondition match.
-One permitted outcome suffices for a path. Our coverage theorem
-characterizes which further outcomes a modular proof needs.
+StaDy assigns nondeterministic results and permitted writes,
+then assumes the postcondition~\cite{stady}. Why3's giant-step
+checker tests model values at calls and loops~\cite{giantstep}.
+Gillian gives separate conditions for path coverage and reachability
+in compositional symbolic execution~\cite{gillian}. We fix the
+frame at each precondition match. Our coverage theorem characterizes
+which outcomes a modular check needs beyond the realized path.
 
 \paragraph{Instantiating and reusing proof obligations}
-\citet{dynamicinst} use terms from symbolic runs to instantiate
-quantifiers while searching for tests that explain failed proofs.
-Coins turns concrete input--output pairs into proof obligations
-for Rocq specifications~\cite{coins}. We specialize the VCs produced
-by QCP's symbolic execution of annotated C~\cite{qcp}. The execution
-supplies values for free variables, leaving bound variables in scope
-and spatial hypotheses available to the prover.
-\citet{vccache} reuse verification results across program edits by
-tracking dependencies down to individual checks. For a fixed VC and interpretation,
-our reuse criterion requires agreement on the free variables and
-equality of the two heaps up to permutation.
+\citet{dynamicinst} instantiate quantifiers with terms from symbolic
+runs to explain proof failures. Coins generates proof obligations
+from input--output pairs and Rocq specifications~\cite{coins}.
+We specialize QCP's VCs~\cite{qcp} at observed free variables
+while retaining spatial hypotheses. \citet{vccache} track individual
+checks across edits. Our reuse criterion for a fixed interpretation
+requires agreement on free variables and equal heaps up to permutation.

@@ -3,6 +3,8 @@
 import copy
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from dataclasses import replace
@@ -103,7 +105,7 @@ class ExactImageTests(unittest.TestCase):
         values, types = self.image(spec, missing=missing)
         self.assertEqual(types, {"T": "unit"})
         self.assertEqual(self.call.types, {})
-        identity = r"(fun x => (fun s y t => y = x /\ t = s))"
+        identity = r"(fun (x : unit) (s : unit) y t => y = x /\ t = s)"
         self.assertEqual(
             values["step"], {"type": "unit -> program unit unit", "rocq": identity}
         )
@@ -115,12 +117,37 @@ class ExactImageTests(unittest.TestCase):
         self.assertEqual(
             self.image(spec, supplied=existing), ({"finish": values["finish"]}, types)
         )
+        # A supplied, implicitly typed identity keeps its original spelling.
+        implicit = r"(fun x => (fun s y t => y = x /\ t = s))"
+        fixed = replace(existing, values={"step": dict(values["step"], rocq=implicit)})
+        chosen, _ = self.image(spec, supplied=fixed)
+        self.assertIn(implicit, chosen["finish"]["rocq"])
         with self.assertRaises(ValueError):
             self.image(
                 spec, supplied=replace(self.call, types={"T": "Z"}), missing=missing
             )
         with self.assertRaises(ValueError):
             self.image(spec, supplied=replace(self.call, values={"step": "other"}))
+
+    @unittest.skipUnless(shutil.which("coqc"), "requires the local Coq compiler")
+    def test_substitution_leaves_no_expected_type_for_a_function_equality(self):
+        self.module.write_text(STATE.replace("program unit unit", "program unit (list Z)"))
+        spec = relation(
+            "safeExec{unit,list(Z)}(ATrue{unit}, bind{unit,list(Z),list(Z)}(transition, step), finish)",
+            "safeExec{unit,list(Z)}(ATrue{unit}, applyf{list(Z),program(unit list(Z))}(step,nil{Z}), finish)",
+            binders={
+                "step": "(list(Z) -> program(unit list(Z)))",
+                "finish": "(list(Z) -> (unit -> Prop))",
+            },
+        )
+        values, _ = self.image(spec, missing=("step", "finish"))
+        term = values["step"]["rocq"]
+        goal = self.root / "ObservedIdentity.v"
+        goal.write_text(
+            "From Coq Require Import List ZArith.\n"
+            f"Example same : {term} = {term}. Proof. reflexivity. Qed.\n"
+        )
+        subprocess.run(["coqc", "-q", goal.name], cwd=self.root, check=True, timeout=20)
 
     def test_rejects_unknown_scope_shadowing_and_unmatched_occurrences(self):
         for source in (

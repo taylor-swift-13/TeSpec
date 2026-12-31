@@ -22,6 +22,7 @@ from tools.benchmark.effect_study import (
     check,
     read,
     rows_at,
+    series_from,
     sha,
     unique,
 )
@@ -237,11 +238,11 @@ def joint_blockers(calls, rows, callbacks, *, ledger=None):
 
 
 def repeated_proofs(directory, calls, binary, reverse):
-    """Replay jobs where a previously proved query now times out."""
+    """Replay jobs where a previously proved query reopens."""
     from tools.benchmark.vc_transitions import inventory
 
     check(read(directory / "run.json")["binary_sha256"] == binary, directory)
-    targets = timeout_targets(reverse)
+    targets = reopened_targets(reverse)
     wanted = {k[:4] for k in targets}
     subjects = {k[:2] for k in targets}
     groups = read(directory / "manifest.json")
@@ -320,12 +321,53 @@ def entry_repeats(directory, arms, calls, binary):
     return {"targets": audit_entry_repeats(arms, calls, data), "inputs": data}
 
 
-def timeout_targets(reverse):
+def recovered_proofs(folder):
+    """Only count completed original proofs, never a changed tactic verdict."""
+    fields = ("suite", "task", "input", "arm", "index")
+    return [
+        dict(zip(fields, key, strict=True)) | record
+        for key, record in records(folder, recovered=True)
+    ]
+
+
+def audit_recovered(rows, calls):
+    from spectest.auto_route import DEFAULT_ROCQ_TIMEOUT_MS
+
+    keys = ("suite", "task", "input", "arm", "index")
+    receipts = unique(rows, lambda row: tuple(row[k] for k in keys))
+    budgets = {}
+    for key, r in receipts.items():
+        check(
+            r["certificate"] == "KERNEL_CHECKED" and r["status"] == r["local"] == "VALID"
+            and r["roots"] and all(len(r[k]) == 64 for k in ("proof", "goal", "identity"))
+            and 1000 <= r["budget_ms"] <= DEFAULT_ROCQ_TIMEOUT_MS
+            and budgets.setdefault(key[:4], r["budget_ms"]) == r["budget_ms"],
+            ("resumed proof", key),
+        )
+    arms = Counter(k[:4] for k in receipts)
+    for k, count in arms.items():
+        check(count <= calls[k[:3]]["after_" + k[3] + "_kernel_vcs"], k)
+    inputs = {k[:3] for k in arms}
+    return {
+        "queries": len(receipts),
+        "arms": len(arms),
+        "inputs": len(inputs),
+        "paired": Counter(calls[k]["after_paired"] for k in sorted(inputs)),
+    }
+
+
+def reopened_targets(reverse):
+    """All identical goals whose kernel proof failed to recur, including open checkpoints."""
     return {
         k: r
         for k, r in reverse_index(reverse).items()
-        if r["result"] == "VALID" and r["proof_sha256"] and r["reason"] == "timeout"
+        if r["result"] == "VALID" and r["proof_sha256"]
     }
+
+
+def timeout_targets(reverse):
+    """Historical protocol for comparisons before checkpointing."""
+    return {k: r for k, r in reopened_targets(reverse).items() if r["reason"] == "timeout"}
 
 
 def main():
@@ -362,6 +404,9 @@ def main():
         "summary": summarize(calls, rows),
         "arms": rows,
     }
+    if args.series in series_from("closure"):
+        result["recovered"] = recovered_proofs(args.folder)
+        audit_recovered(result["recovered"], calls)
     if args.repeat:
         result["repeated"] = repeated_proofs(
             args.repeat,

@@ -163,6 +163,16 @@ python3 scripts/audit-qcp-corpus.py --output out/predicate-audit.json group/*/jo
 
 双路报告中的 `branches.inline.report` 和 `branches.modular.report` 指向各自的 Auto 报告。每份 Auto 报告包含原生报告路径 `native_report`、逐例 `auto_route` 和尚需处理的 `itp_vcs`。自动生成的绑定见 `resolved_binds` 指向的文件。旧作业要删除 `qcp.spatial_smt` 和 `qcp.spatial_smt_timeout_ms`，这两个字段会触发配置错误。
 
+### 入口绑定与证明预算
+
+两路使用同一组已确认的入参、逻辑绑定和资源。生成调用处的 VC 时，在前件和后件的副本上代入同一份入口值。调用者与被调函数按各自的声明解析名字。当前全局标量从观察点的存储读取，指针槽的所有权不涵盖其指向对象。结构匹配保留字段路径，算术检查单独化简地址。对推导出的恒等延续，生成器显式标注输入值和状态类型。即使等式两侧的逻辑变量都被替换，Rocq 仍能推断表达式的类型。
+
+Auto 按检查方式和义务种类共享 Rocq 预算。默认每组 20 秒，按最多 16 个不同的证明根分批，同一个 VC 的全部根始终在一起。单个 VC 可以超过这个分批阈值。一个批次须先完成编译和依赖核对，才会记录其中的有效证明。后续超时不会抹掉此前批次的证明。
+
+如果仅剩一组还有未决目标，且该组已经成功证明部分 VC，其余全部属于已完成编译的开放目标，Auto 会把本次调用中各组没用完的时间集中给这些目标。最多再试一次，上限是单组预算。成功的凭证用 `recovered_with_slack_ms` 标记本次分配的毫秒数。这个数字是分配上限，实际运行可能更快。
+
+检查 `original_decision.proof.reason` 时，`batch_open_root` 表示该批完成，但至少一个必要的根没有证明。`group_budget_exhausted_before_start` 表示前面的批次用完了本组时间。两种情况都不能用来推断规约为假。未决的原始目标仍可交给 ITP。
+
 ## 原生执行后的求解路线
 
 双路检查自动把未决的原始 VC 交给本地 ITP 重放。作业中的 `itp.proof_cache` 或 `run --proof-cache` 可指定证明源码目录。设置 `"itp": {"generate": true}` 或 `run --itp-generate` 允许证明代理在重放不能解决时生成候选。缺少证明或没有可检查的 VC 时保留 UNKNOWN。

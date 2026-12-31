@@ -11,6 +11,29 @@ from .auto_definitions import _REQUIRE, PRELUDE, _modules, _reexports, frozen_by
 from .auto_induction import induction_tactics
 from .certificates import strip_comments
 
+_CONSTRUCTORS = r"""
+(* A constructor can quantify an intermediate index which the conclusion
+   does not determine. Try an observed endpoint of a weak inequality. A
+   choice is useful only if all subsequent premises close with that choice. *)
+Ltac pin_boundary :=
+  let pin x y := is_evar x; is_ground y; unify x y; lia in
+  lazymatch goal with
+  | |- (?x >= ?y)%Z => first [pin x y | pin y x]
+  | |- (?x <= ?y)%Z => first [pin x y | pin y x]
+  end.
+Ltac derive_relation depth :=
+  first [pin_boundary | solve [certify]
+        | lazymatch depth with
+          | S ?d => solve [econstructor; derive_relation d]
+          end].
+Ltac constructor_image :=
+  try lazymatch goal with |- _ \/ _ => right end;
+  intros; normalize_context;
+  lazymatch goal with
+  | |- TT && emp |-- _ => entailer!; derive_relation 5%nat
+  end.
+"""
+
 _TACTICS = r"""
 Lemma tespec_empty_interval {A: Type} (l: list A) i j :
  (j <= i)%Z -> sublist i j l = nil.
@@ -65,7 +88,7 @@ def _module_index(data):
     source = strip_comments(data.decode())
     # A module block needs a qualified name that a text index cannot infer.
     if re.search(r"(?m)^\s*Module\b", source):
-        return {}, (), ()
+        return {}, (), (), frozenset()
 
     def symbols(text):
         return frozenset(re.findall(r"\b\w+\b", text))
@@ -87,7 +110,12 @@ def _module_index(data):
         if match:
             name, statement = match.groups()
             lemmas.append((name, statement, symbols(statement)))
-    return definitions, tuple(lemmas), tuple(_reexports(data))
+    # Only suggest constructor search for relations in scope. No strings
+    # from the definition or constructor names enter the proof program.
+    relations = frozenset(re.findall(
+        r"(?ms)^\s*Inductive\s+([A-Za-z_]\w*)\b[^.]*?\bProp\s*:=", source
+    ))
+    return definitions, tuple(lemmas), tuple(_reexports(data)), relations
 
 
 def _suggestions(manifest, direct, names):
@@ -97,7 +125,7 @@ def _suggestions(manifest, direct, names):
         for field in ("coq_dependencies", "generated_coq_dependencies", "runtime_dependencies")
         for d in manifest.get(field, ())
     }
-    definitions, lemmas = {}, []
+    definitions, lemmas, relations = {}, [], set()
     queue, visited = list(direct), set()
     for module in queue:
         if module in visited or module not in providers or module in PRELUDE:
@@ -105,7 +133,8 @@ def _suggestions(manifest, direct, names):
         visited.add(module)
         dep = providers[module]
         data = frozen_bytes(dep.get("staged") or dep["source"], dep["sha256"])
-        edges, facts, public = _module_index(data)
+        edges, facts, public, inductives = _module_index(data)
+        relations.update(inductives)
         queue.extend(public)
         for name, references in edges.items():
             definitions.setdefault(name, set()).update(references)
@@ -127,7 +156,9 @@ def _suggestions(manifest, direct, names):
     hidden_model = any(
         "EX" in definitions[n] and (definitions[n] - {n}) & scope for n in scope
     )
-    return [(n, statement) for n, statement, _ in candidates], hidden_model
+    return [(n, statement) for n, statement, _ in candidates], hidden_model, bool(
+        relevant & relations
+    )
 
 
 def imported_tactics(manifest, raw, vc):
@@ -151,7 +182,7 @@ def imported_tactics(manifest, raw, vc):
             r"\b([a-zA-Z_]\w*)\s*[(]", vc.get("path", "") + " " + vc.get("goal", "")
         )
     )
-    steps, hidden_model = _suggestions(manifest, direct, names)
+    steps, hidden_model, inductive = _suggestions(manifest, direct, names)
     fold = ""
     if hidden_model and re.search(r"\bstore\(\s*\(?\s*-?\d+\b", vc.get("path", "")):
         from .auto_spatial_folding import fold_tactics
@@ -159,6 +190,9 @@ def imported_tactics(manifest, raw, vc):
         fold = fold_tactics()
     rules = _TACTICS.replace("INDUCTION_RULES", induction_tactics(steps, names))
     search = "solve [timeout 2 fold_views] | " if fold else ""
+    if inductive:
+        rules += _CONSTRUCTORS
+        search += "solve [timeout 1 constructor_image] | "
     return rules + fold + (
         f"Ltac expand_target := first [{search}solve [timeout 2 induction_step] | expand_simple].\n"
     )

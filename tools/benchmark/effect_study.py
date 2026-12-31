@@ -33,8 +33,20 @@ PREVIOUS = {
     "observers": "streams",
     "witnesses": "observers",
     "branches": "witnesses",
+    "closure": "branches",
 }
-REVERSE_SERIES = ("footprints", "relations", "modules", "streams", "observers", "witnesses", "branches")
+
+
+def series_from(first):
+    """All successors inheriting an evidence requirement, including its first use."""
+    series = [first]
+    for name, previous in PREVIOUS.items():
+        if previous in series:
+            series.append(name)
+    return tuple(series)
+
+
+REVERSE_SERIES = series_from("footprints")
 
 
 def digest(obj):

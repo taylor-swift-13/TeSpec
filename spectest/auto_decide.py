@@ -279,7 +279,15 @@ def proof_search(*, structural, imported, observed=False, symbolic=False, guided
     return "first [" + " | ".join(f"solve [{step}]" for step in steps) + "]"
 
 
-def _proof_program(roots, *, structural=False, imported="", raw=b""):
+def fair_search(search, roots, batch_seconds):
+    """Limit *all* alternatives of a root together, reserving one audit share."""
+    if batch_seconds is None or len(roots) < 2:
+        return search
+    share = max(1, batch_seconds // (len(roots) + 1))
+    return f"timeout {share} ({search})"
+
+
+def _proof_program(roots, *, structural=False, imported="", raw=b"", batch_seconds=None):
     from .auto_finite_views import finite_views, try_finite
 
     tactics = (_TACTICS if structural else _COMMON_TACTICS + _ORIGINAL) + imported
@@ -287,7 +295,7 @@ def _proof_program(roots, *, structural=False, imported="", raw=b""):
     extra, finite = finite_views(raw, roots) if structural else ("", set())
     lemmas = [
         f"Lemma checked_{index} : {root}.\nProof. unfold {root}. "
-        f"{try_finite(proof) if root in finite else proof}. Qed.\n"
+        f"{fair_search(try_finite(proof) if root in finite else proof, roots, batch_seconds)}. Qed.\n"
         for index, root in enumerate(roots)
     ]
     return _audited_program(tactics + extra, lemmas, len(roots))
@@ -418,6 +426,7 @@ def check_original_decision(
     instance = case.get("instance") or {}
     is_return = record["vc"].get("kind") == "return"
     guided = is_return or record["vc"].get("kind") == "partial_solve"
+    seconds = int(deadline - time.monotonic()) if batch else None
     if program_builder is not None:
         program = program_builder(roots)
     elif _use_post_views(case, raw, is_return=guided):
@@ -439,11 +448,11 @@ def check_original_decision(
             raw=raw,
             guided=guided,
             entry=case.get("entry_match"),
-            batch_seconds=round(deadline - time.monotonic()) if batch else None,
+            batch_seconds=seconds,
         )
     else:
         program = _proof_program(
-            roots, imported=imported, raw=raw,
+            roots, imported=imported, raw=raw, batch_seconds=seconds,
             structural=bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw))
         )
     module, names = None, roots
@@ -564,8 +573,9 @@ def _batch_roots(log, roots):
     return [roots[int(i)] for i, state in tags if state == "CHECKED"]
 
 
-def _proof_units(records, groups, timeout_ms, budget=None):
+def _proof_units(records, groups, timeout_ms, budget=None, *, checkpoint=None):
     """Share repeated roots. Keep each VC intact under one deadline per kind."""
+    limit = min(_ROOT_LIMIT, checkpoint or _ROOT_LIMIT)
     for index, indices in enumerate(groups):
         if budget is not None:
             budget.index = index
@@ -573,7 +583,8 @@ def _proof_units(records, groups, timeout_ms, budget=None):
         group, roots = [], {}
         for i in indices:
             current = records[i]["vc"]["proof_roots"]
-            if len(roots) + sum(r not in roots for r in current) > _ROOT_LIMIT:
+            extra = sum(r not in roots for r in current)
+            if group and extra and len(roots) + extra > limit:
                 yield group, list(roots), deadline
                 group, roots = [], {}
             group.append(i)
@@ -582,26 +593,49 @@ def _proof_units(records, groups, timeout_ms, budget=None):
             yield group, list(roots), deadline
 
 
+def checkpoint_width(timeout_ms):
+    """Use up to four fifths of a deadline for one-second root attempts.
+
+    The rest is for compilation and the final dependency audit. If fewer
+    than two attempts fit, keep a single object and its hard deadline.
+    """
+    width = (timeout_ms * 4) // (5 * 1000)
+    return width if width >= 2 else None
+
+
+def proof_group(record):
+    if _valid_roots(record["vc"].get("proof_roots")):
+        return record.get("check_mode"), record["vc"].get("kind")
+    return None
+
+
 def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
     """Compile independent roots in one frozen namespace, preserving VC order."""
     results = [None] * len(records)
     notes = diagnostics if diagnostics is not None else [{} for _ in records]
     groups = {}
     for i, row in enumerate(records):
-        roots = row["vc"].get("proof_roots")
-        if not _valid_roots(roots):
+        key = proof_group(row)
+        if key is None:
             notes[i]["reason"] = "original_decide_roots"
             continue
-        key = row.get("check_mode"), row["vc"].get("kind")
         groups.setdefault(key, []).append(i)
     requested = tuple(dict.fromkeys(
         root for ids in groups.values() for i in ids for root in records[i]["vc"]["proof_roots"]
     ))
     budget = goal_module.GroupBudget(len(groups), roots=requested)
-    for group, unit, deadline in _proof_units(records, groups.values(), timeout_ms, budget):
+    # Ltac timeouts are integral seconds. Save an independently audited
+    # object before even one second per root could exhaust the whole group.
+    # A single VC is indivisible. Checkpoints never reset the deadline.
+    for group, unit, deadline in _proof_units(
+        records, groups.values(), timeout_ms, budget, checkpoint=checkpoint_width(timeout_ms)
+    ):
         deadline += budget.adjustment()
+        if time.monotonic() >= deadline:
+            for i in group:
+                notes[i]["reason"] = "group_budget_exhausted_before_start"
+            continue
         try:
-            require(time.monotonic() < deadline, "original_proof_timeout")
             rows = [records[i] for i in group]
             row = rows[0]
             require(all(x["layout"] == row["layout"] for x in rows), "batch_layout")

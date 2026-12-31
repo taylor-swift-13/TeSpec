@@ -12,13 +12,13 @@ The returns and final heaps agree with Scalar, yet thirteen more
 inputs pass both checks.
 
 \paragraph{What does early evaluation buy?}
-For each of Scalar and Adaptive we replay the external inputs
-where its predecessor proved the entry and timed out in the modular
-check. We toggle proposals, alternating order in fresh processes.
-Without proposals all sixteen Scalar and five Adaptive checks time out.
-With proposals, eleven Scalar checks finish symbolic execution and
-seven pass. All five Adaptive checks pass. Total times fall from
-567 to 431 and from 177 to 85 seconds respectively.
+We replay the external inputs on which the preceding configuration
+proved the entry and timed out in the modular check. We toggle
+proposals in alternating order in fresh processes. Disabling them
+gives sixteen timeouts in Scalar and five in Adaptive. Enabling
+them gives eleven completed executions and seven passes in Scalar
+and five passes in Adaptive. Total times fall from 567 to 431
+and from 177 to 85 seconds respectively.
 
 \paragraph{Fault injection}
 Adaptive uses 295 projections on 35 modular tests. The kernel checks
@@ -30,15 +30,14 @@ withhold a verdict. The kernel refutes the last two guards.
 Changing one element of a sequence leaves six other tests open.
 
 \paragraph{Where do the additional verdicts come from?}
-Full decides 660 of 765 inputs, including seven failures.
-It decides every example on 129 of 147 tasks. Of 105 open inputs,
-46 already reach an exit. To separate proof gains from changes in
-execution, we compare Full with the configuration before zero tests
-and index specialization. All 706 common exits agree on the return
-and final heap. Eight open inputs become successes. Six benefit
-from index specialization and one from a zero test. The eighth
-had already passed a serial replay after a timeout.
-All previous verdicts persist.
+Full decides 663 of 765 inputs, including seven failures. It
+decides every example on 129 of 147 tasks. Of 102 open tests,
+43 reach an exit. The last change to frame specialization
+and scheduling preserves all 706 common return values and heaps.
+Four open path checks now succeed. One modular check reopens.
+Its four outstanding VCs have identical statements and contexts
+across versions. Replaying the earlier proof script with a
+sixty-second limit checks all four in 22.9 seconds.
 
 A least image supplies a missing relation on twelve examples.
 Three also need a continuation. All twelve reach an exit.
@@ -47,11 +46,29 @@ heap. Using it twice works on three inputs, with six checked guards.
 A constraint on the first element rules out the same proposal on
 a fourth input. The test stays open despite the expected return.
 
-We also ask whether a failed entry contradicts the inferred binding.
-Four examples contain \code{\&\&} where the precondition requires
-the letters \code{and}. A fifth supplies negative integers to an
-interface requiring nonnegative inputs. The kernel refutes these
-five bindings. The implementation tests remain open.
+\paragraph{Is the entry satisfiable?}
+Four examples supply \code{\&\&} where the precondition requires
+the letters \code{and}. A fifth supplies negative integers where
+the interface requires nonnegative ones. Rocq refutes these five
+bindings. Eight further examples across four tasks expose a
+stronger obstruction (Proposition~\ref{prop:capacity}). An imported
+rule lets a client split a global resource at \emph{any} string.
+The extracted cell sequence must have strictly positive payload
+bytes. Choosing a one-byte string containing zero gives a contradiction.
+We prove the negation of each of the eight original entry goals
+under this rule. Auto excludes the split axiom from its trusted
+assumptions. All thirteen implementation tests remain open.
+
+\paragraph{Can a timeout hide easy proofs?}
+We freeze all eighteen multi-VC timeout batches from the preceding
+version. Without pooling time across groups, we toggle per-root
+limits and checkpoints together. Both treatments use the same
+tactics, twenty seconds per group, one worker and cold compiled
+caches. We repeat in reverse order. The control proves none of
+322 VCs. With scheduling, fifteen in seven batches pass in both
+runs and one more passes once. No batch closes entirely. Mean
+total time falls from 361 to 331 seconds. In Full, pooling unused
+time proves 17 VCs on seven inputs. Five pass both checks.
 
 \paragraph{When is more unfolding worth its cost?}
 We raise the bound from 64 to 2,048 on all twelve unfolding stops.
@@ -61,34 +78,32 @@ arm's elapsed time by 32 and require the estimate to fit the
 original 30-second budget. Every other arm must have passed.
 This selects exactly the six successes, bringing the number of
 fully decided tasks to 133. The sum of elapsed job
-times falls from 523 to 54 seconds on this workload.
+times falls from 540 to 58 seconds on this workload.
 Table~\ref{tab:results} uses only the initial run.
 
 \paragraph{Do symbolic elements require enumeration?}
-We isolate index specialization on the thirteen previously open
-batches containing an eligible root. We replay each batch twice in
-each configuration, in opposite orders with cold dependency caches.
-Both runs prove the same 30 of 58 VCs with specialization, and
-neither proves any without it. The gains cover three variants of a
-sorting client in each of two collections. The 28 VCs for a sliding
-window remain open. The entire batch exceeds twenty seconds in
-both configurations. Mean total time falls from 174 to 103 seconds.
+We isolate index specialization on thirteen previously open
+batches. We run each treatment twice in opposite orders with cold
+caches. Both trials prove 30 of 58 VCs with specialization and
+none without it. These cover three variants of a sorting client in
+two collections. The 28 sliding-window VCs remain open. Mean total
+time falls from 174 to 103 seconds.
 
 \paragraph{How much work does projecting declarations save?}
-Five projectable goal files in Shared exceed 4 MiB. They contain
-471 VCs with 483 roots. We replay the same scripts twice per
-treatment in opposite orders, with one worker, a cold cache, shared
-declarations and twenty seconds per group. Projection reduces the
-source from 59.95 to 6.17 MB. With full modules every unit times out.
-Projection proves 363 roots covering the same 351 VCs in both runs.
-Two units time out, leaving 56 and 64 VCs. Mean total time falls
-from 180.3 to 119.4 seconds. With a larger budget we elaborate both
-versions. All 917,465 retained references agree on their binding sites
-and notation resolution. The same check succeeds on 580,378 references
-in the 46 modules supplying proofs through projection in Scalar.
+Five projectable files in Shared exceed 4 MiB. We replay their
+471 VCs twice per treatment in opposite orders, with one worker,
+cold caches, shared declarations and twenty seconds per group.
+Projection reduces the source from 59.95 to 6.17 MB. All full
+modules time out. Projected modules prove the same 363 of 483
+roots covering 351 VCs in both runs. Mean total time falls from
+180.3 to 119.4 seconds. With a larger budget we elaborate both
+versions. All 917,465 retained references agree on binding sites
+and notation resolution. The same holds for 580,378 references
+in 46 modules supplying proofs through projection in Scalar.
 
 \paragraph{What if only a zero test is determined?}
-Six modular checks on two tasks use 23 such observations. We replay
+Six modular checks on two tasks use 23 observations. In the
+preceding configuration we replay
 each native invocation twice per setting in opposite orders, varying
 only the zero tests. Mean total time falls from 48.66 to 3.25 seconds,
 including timeouts.
@@ -99,5 +114,5 @@ input the proof stage takes 24 seconds, down from 1,011 in an
 earlier run that justified all 64 paths. The second task already has
 one path on one input. Here the observation costs one extra VC.
 All 23 obligations receive kernel proofs.
-Across all inputs wall time falls from 2,378 to 1,964 seconds and
-CPU time including child processes from 7,502 to 6,259 seconds.
+Across all inputs wall time changes from 1,964 to 2,046 seconds
+and CPU time including child processes from 6,259 to 6,509 seconds.

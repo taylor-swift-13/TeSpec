@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from spectest.core import run_job
 
@@ -81,6 +81,47 @@ class EntryAndAnnotationScopeTests(unittest.TestCase):
         self.assertEqual(case["precondition_result"], "SAT", case)
         self.assertTrue(case["execution_completed"], case)
         self.assertEqual(case["status"], "PASS", case)
+
+    def test_observed_global_slot_has_the_current_value(self):
+        for predicate, expected in (("i == 2", "PASS"), ("counter == 8", "PASS"),
+                                    ("counter == 7", "FAIL"), ("i == 9", "FAIL")):
+            with self.subTest(predicate=predicate):
+                case = self.run_source(
+                    "int counter;\nint sample(void) /*@ Require counter == 7 && emp "
+                    "Ensure counter == 8 && __return == 8 && emp */ { "
+                    "counter++; int i = 2; /*@ Assert " + predicate
+                    + " && emp */ return counter; }"
+                )
+                self.assertEqual(case["status"], expected)
+                self.assertTrue(case["instance"]["complete"])
+                self.assertEqual(case["instance"]["return_value"], 8)
+                if predicate == "i == 2":
+                    cut, = (v for v in case["vc_results"] if v["kind"] == "entailment")
+                    for side in ("path", "goal"):
+                        self.assertRegex(cut[side], r"store\(\d+, 8, signed int\)")
+
+    def test_callee_receives_its_own_witness_and_specialized_caller_frame(self):
+        for offset, expected in ((1, "PASS"), (2, "FAIL")):
+            with self.subTest(offset=offset):
+                case = self.run_source(
+                    "int bump(int n) /*@ With k Require n == k && 0 <= k && k < 32 && emp "
+                    "Ensure __return == k+1 && emp */ { int z = n + 1; "
+                    f"/*@ Assert z == k + {offset} && emp */ return z; }}\n"
+                    "int sample(int m) /*@ With k Require m == k && 0 <= k && k < 15 && emp "
+                    "Ensure __return == k+2 && emp */ { int t = bump(m); return bump(t); }",
+                    args={"m": 5}, values={"k": 5},
+                )
+                self.assertEqual(case["status"], expected)
+                self.assertEqual(case["instance"]["return_value"], 7)
+                # A native PASS alone could hide an uninstantiated printed VC.
+                from spectest.auto_root_witnesses import root_bodies
+                roots = [r for v in case["vc_results"] if v["kind"] == "entailment"
+                         for r in v["proof_roots"]]
+                raw = Path(case["vc"]["files"]["goal"]).read_bytes()
+                bodies = root_bodies(raw, roots)
+                self.assertTrue(bodies)
+                for body in bodies.values():
+                    self.assertNotRegex(body, r"\b(?:m|k)\b")
 
     def test_local_frame_does_not_hide_missing_external_heap(self):
         source = (

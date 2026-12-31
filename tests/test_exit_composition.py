@@ -12,6 +12,7 @@ from spectest.auto_decide import (
     _batch_program,
     _batch_roots,
     _verified_assumptions,
+    checkpoint_width,
     prove_original_batch,
 )
 from spectest.auto_original_arm import _compile_original
@@ -125,6 +126,28 @@ class ExitCompositionTests(unittest.TestCase):
         self.assertEqual(a.args[2], b.args[2])
         self.assertEqual([x["proof_roots"] for x in answers],
                          [r["vc"]["proof_roots"] for r in rows])
+
+    def test_checkpoints_do_not_renew_or_erase_a_finished_object(self):
+        rows = [
+            {"layout": {}, "check_mode": "exact",
+             "vc": {"kind": "entailment", "proof_roots": part}}
+            for part in (["a", "b", "c"], ["b"], ["d"], ["e"], ["f"])
+        ]
+        notes = [{} for _ in rows]
+        self.assertEqual(checkpoint_width(2500), 2)
+        self.assertIsNone(checkpoint_width(1000))
+        with patch("spectest.auto_decide.time.monotonic", side_effect=[0, 0.1, 1, 3]), patch(
+            "spectest.auto_decide.check_original_decision",
+            side_effect=[{"proof_roots": ["a", "b", "c"]}, subprocess.TimeoutExpired("coqc", 1)],
+        ) as check:
+            result = prove_original_batch({}, rows, 2500, diagnostics=notes)
+        self.assertEqual([x.args[2] for x in check.call_args_list], [2.5, 2.5])
+        self.assertEqual([x.args[1]["vc"]["proof_roots"] for x in check.call_args_list],
+                         [["a", "b", "c"], ["d", "e"]])
+        self.assertEqual([r and r["status"] for r in result],
+                         ["VALID", "VALID", None, None, None])
+        self.assertEqual([n.get("reason") for n in notes],
+                         [None, None, "timeout", "timeout", "group_budget_exhausted_before_start"])
 
     def test_batch_lemma_order_is_audited_before_compilation(self):
         good = "Lemma checked_0 : a.\nProof. exact I. Qed.\n"
