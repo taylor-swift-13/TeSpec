@@ -1733,40 +1733,41 @@ def _source_coq_imports(source: str) -> list[str]:
     return list(dict.fromkeys(modules))
 
 
+_COQ_OPEN = re.compile(r'\(\*|"')
+_COQ_COMMENT = re.compile(r"\(\*|\*\)")
+
+
 def _coq_dependency_code(source: str) -> str:
-    """Mask nested comments and strings before scanning vernacular imports."""
-    chars = list(source)
-    index, depth = 0, 0
-    quoted = False
-    while index < len(source):
-        pair = source[index : index + 2]
-        width = 1
-        masked = depth > 0 or quoted
-        if depth:
-            if pair == "(*":
-                depth += 1
-                width = 2
-            elif pair == "*)":
-                depth -= 1
-                width = 2
-        elif quoted:
-            if pair == '""':
-                width = 2
-            elif source[index] == '"':
-                quoted = False
-        elif pair == "(*":
+    """Mask comments and strings, preserving offsets, even inside nested comments."""
+    # Scan between delimiters rather than copying a whole VC into a list of
+    # characters. String delimiters in comments and vice versa are inert.
+    parts = []
+    start = 0
+    while opening := _COQ_OPEN.search(source, start):
+        parts.append(source[start:opening.start()])
+        end = opening.end()
+        if opening[0] == '"':
+            # Doubled quotes can be treated as closing and immediately
+            # opening another string. Both delimiters are masked.
+            close = source.find('"', end)
+            if close < 0:
+                raise JobError("unterminated Rocq comment or string in dependency source")
+            end = close + 1
+        else:
             depth = 1
-            width, masked = 2, True
-        elif source[index] == '"':
-            quoted, masked = True, True
-        if masked:
-            for pos in range(index, index + width):
-                if chars[pos] != "\n":
-                    chars[pos] = " "
-        index += width
-    if depth or quoted:
-        raise JobError("unterminated Rocq comment or string in dependency source")
-    return "".join(chars)
+            while depth:
+                token = _COQ_COMMENT.search(source, end)
+                if not token:
+                    raise JobError("unterminated Rocq comment or string in dependency source")
+                depth += 1 if token[0] == "(*" else -1
+                end = token.end()
+        span = source[opening.start():end]
+        parts.append(re.sub(r"[^\n]+", lambda m: " " * len(m[0]), span))
+        start = end
+    if not parts:
+        return source
+    parts.append(source[start:])
+    return "".join(parts)
 
 
 def _coq_required_modules(source: str) -> list[str]:

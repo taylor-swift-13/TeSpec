@@ -7,6 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import goal_module
 from .auto_definitions import frozen_bytes, require
 from .auto_list_cuts import LIST_CUT_TACTICS
 from .auto_original_arm import _compile_original
@@ -370,7 +371,8 @@ def _valid_roots(roots):
 
 
 def check_original_decision(
-    case, record, deadline, program_builder=None, *, entry_decision=False, batch=False
+    case, record, deadline, program_builder=None, *, entry_decision=False, batch=False,
+    budget=None,
 ):
     """Bind the checker to the exact goal, layout, imports and original proof roots."""
     roots = record["vc"]["proof_roots"]
@@ -436,8 +438,14 @@ def check_original_decision(
         program = _proof_program(
             roots, imported=imported, structural=bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw))
         )
+    module, names = None, roots
+    if (program_builder is None and budget is not None
+            and goal_module.worth_sharing(len(raw), budget.groups)):
+        module = goal_module.eligible(raw, Path(manifest["files"]["goal"]).stem, roots)
+        if module:
+            program, names = module.qualify(program)
     if batch:
-        program = _batch_program(program, roots)
+        program = _batch_program(program, names)
     compiler = {}
     log = _compile_original(
         manifest,
@@ -446,6 +454,8 @@ def check_original_decision(
         program,
         deadline,
         compiler_evidence=compiler,
+        goal_module=module,
+        budget=budget,
     )
     assumptions = _verified_assumptions(log, len(roots), sizes=sizes)
     evidence = {
@@ -546,9 +556,11 @@ def _batch_roots(log, roots):
     return [roots[int(i)] for i, state in tags if state == "CHECKED"]
 
 
-def _proof_units(records, groups, timeout_ms):
+def _proof_units(records, groups, timeout_ms, budget=None):
     """Share repeated roots. Keep each VC intact under one deadline per kind."""
-    for indices in groups:
+    for index, indices in enumerate(groups):
+        if budget is not None:
+            budget.index = index
         deadline = time.monotonic() + timeout_ms / 1000
         group, roots = [], {}
         for i in indices:
@@ -574,7 +586,9 @@ def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
             continue
         key = row.get("check_mode"), row["vc"].get("kind")
         groups.setdefault(key, []).append(i)
-    for group, unit, deadline in _proof_units(records, groups.values(), timeout_ms):
+    budget = goal_module.GroupBudget(len(groups))
+    for group, unit, deadline in _proof_units(records, groups.values(), timeout_ms, budget):
+        deadline += budget.adjustment()
         try:
             require(time.monotonic() < deadline, "original_proof_timeout")
             rows = [records[i] for i in group]
@@ -585,7 +599,7 @@ def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
             for field in ("path", "goal"):
                 vc[field] = "\n".join(x["vc"].get(field, "") for x in rows)
             proof = check_original_decision(
-                case, dict(row, vc=vc), deadline, batch=len(group) > 1
+                case, dict(row, vc=vc), deadline, batch=len(group) > 1, budget=budget
             )
             checked = set(proof["proof_roots"])
             for i in group:

@@ -116,6 +116,8 @@ def goal_interface(source: str) -> list[tuple[str, str]]:
         raise JobError("unsupported or empty VC_Correct interface")
     if len({name for name, _ in entries}) != len(entries):
         raise JobError("duplicate proof name in VC_Correct")
+    if {name for name, _ in entries} & {root for _, root in entries}:
+        raise JobError("proof name shadows an original root in VC_Correct")
     return entries
 
 

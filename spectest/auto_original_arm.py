@@ -199,8 +199,11 @@ def _compile_original(
     compiler_evidence=None,
     dependency_output=None,
     namespace_probe=False,
+    goal_module=None,
+    budget=None,
 ):
     """Compile the frozen goal and proof suffix in its original logical namespace."""
+    started = time.monotonic()
     source_name = Path(manifest["files"]["goal"]).name
     require(re.fullmatch(ID + r"\.v", source_name), "invalid_goal_module")
     strict = deadline is not None
@@ -404,6 +407,29 @@ def _compile_original(
                 build_dependencies()
                 if cache:
                     audit_build()
+        if goal_module is not None:
+            from .goal_module import WRAPPER
+
+            require(strict and not namespace_probe and dependency_output is None
+                    and goal_module.name == source_name[:-2]
+                    and not {goal_module.name, WRAPPER} & trusted_modules,
+                    "ambiguous_goal_module")
+            # Only the unchanged declarations, without proof tools or proof
+            # suffix, can enter this cache. The manifest and runtime audit
+            # above still run for every attempt, including hits.
+            obj = Path(source_name).with_suffix(".vo")
+            key = None
+            if reuse:
+                key = ("declarations", closure, source_name, hashlib.sha256(raw).digest())
+            with coq_objects.checked_build(key, wd, [obj], deadline) as reused:
+                if not reused:
+                    compile_source(source_name, raw)
+                    audit_build()
+            trusted_modules.add(goal_module.name)
+            if reuse and budget is not None:
+                finished = time.monotonic()
+                require(finished < deadline, "original_proof_timeout")
+                deadline += budget.share(finished - started)
         if strict:
             # Stage proof tools only after compiling the frozen dependencies.
             # Preserve the original namespace and audit every resolved import.
@@ -464,9 +490,20 @@ def _compile_original(
                     compile_source(source_name, program)
                     audit_build()
             log = b""
+        elif goal_module is not None:
+            wrapper = goal_module.wrapper(suffix)
+            log = compile_source(WRAPPER + ".v", wrapper)
+            goal_module.audit(wrapper, (wd / (WRAPPER + ".glob")).read_text())
+            if compiler_evidence is not None:
+                compiler_evidence["declarations"] = {
+                    "module": goal_module.name,
+                    "object_sha256": digest(wd / obj),
+                    "wrapper_sha256": hashlib.sha256(wrapper).hexdigest(),
+                    "reused": reused,
+                }
         else:
             log = compile_source(source_name, program)
-        if strict and compiler_evidence is not None and support:
+        if strict and compiler_evidence is not None and support and goal_module is None:
             # Inspect references inside the original VC only. A proof tactic
             # using another module cannot resolve a name in the declaration.
             refs = {}

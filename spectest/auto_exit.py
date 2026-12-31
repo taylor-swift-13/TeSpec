@@ -377,21 +377,59 @@ Proof.
   - left. destruct W as [x [_ K]]; now exists x.
   - right. intros [x K]. apply N; exists x; pose proof (cover x K); split; [lia|exact K].
 Defined.
+(* Use the same finite domain for a universal nested inside a witness.
+   The equivalence includes the empty interval. *)
+Fixpoint exit_decide_points (n : nat) (lo : Z) (P : Z -> Prop)
+  (d : forall x, {P x}+{~P x}) {struct n} :
+  {check_points n lo P}+{~check_points n lo P}.
+Proof.
+  destruct n as [|n].
+  - left; exact I.
+  - exact (decide_and _ _ (d lo) (exit_decide_points n (lo+1) P d)).
+Defined.
+Definition exit_bounded_all (lo hi : Z) (P : Z -> Prop)
+  (d : forall x, {P x}+{~P x}) :
+  {forall x, lo <= x < hi -> P x}+{~forall x, lo <= x < hi -> P x}.
+Proof.
+  destruct (exit_decide_points (Z.to_nat (hi-lo)) lo P d) as [Y|N].
+  - left; now apply interval_points.
+  - right; intro H; apply N; now apply interval_points.
+Defined.
 Ltac exit_cover :=
   let x := fresh "i" in intro x; intros;
   repeat match goal with
     | H : _ /\ _ |- _ => destruct H
     | H : exists _, _ |- _ => destruct H
     end;
-  match goal with L : ?lo <= x, U : x < ?hi |- _ =>
+  (* Evaluate the upper guard at zero to propose the offset in an affine
+     expression. Even for a non-affine guard, the original inequalities
+     must imply the proposed cover before the search can use it. *)
+  let cover lo lhs upper :=
+    lazymatch lhs with context E[x] =>
+      let offset := context E[0%Z] in
+      let hi := constr:(upper - offset) in
+      is_ground lo; is_ground hi; small_width lo hi;
+      refine (conj (_ : lo <= x) (_ : x < hi)); lia
+    end in
+  match goal with
+  | L : ?lo <= x, U : x < ?hi |- _ =>
      is_ground lo; is_ground hi; small_width lo hi; split; [exact L | exact U]
+  | L : ?lo <= x, U : ?lhs < ?hi |- _ => cover lo lhs hi
+  | L : ?lo <= x, U : ?lhs <= ?hi |- _ => cover lo lhs (hi+1)
   end.
 Ltac exit_decide_bounded :=
   first [apply Bool.bool_dec | solve [decide_guard]
     | apply decide_and; exit_decide_bounded | apply decide_arrow; exit_decide_bounded
     | eapply exit_bounded_ex; [exit_cover | intro; exit_decide_bounded]
+    | lazymatch goal with
+      | |- {forall x : Z, ?lo <= x < ?hi -> @?P x}+{_} =>
+        small_width lo hi; apply (exit_bounded_all lo hi P); intro; exit_decide_bounded
+      end
     | progress unfold iff; exit_decide_bounded
-    | unfold not; apply decide_arrow; [exit_decide_bounded|right; tauto]].
+    | unfold not; apply decide_arrow; [exit_decide_bounded|right; tauto]
+    | lazymatch goal with |- {?P}+{~?P} =>
+        let q := eval hnf in P in progress change ({q}+{~q}); exit_decide_bounded
+      end].
 Ltac exit_reflect_bounded :=
   lazymatch goal with |- ?P =>
     lazymatch P with context [@ex Z _] => idtac end;
@@ -704,10 +742,14 @@ Ltac exit_impossible :=
     lazymatch q with
     | ?x = ?y => tryif constr_eq x y then fail else discriminate H
     | ?x = ?x -> False => exfalso; apply H; reflexivity
-    | _ \/ _ =>
-      let rec reject F := first [discriminate F | destruct F as [F|F]; reject F] in
-      exfalso; change q in H; clear -H; reject H
+    | _ \/ _ => exfalso; refine ((_ : ~q) H); clear; exit_no
     | (_ \/ _) -> False => exfalso; apply H; clear; vm_compute; relation_closure
+    (* Keep the guard syntax for the cover proof. The computed form is
+       used only to distinguish the two polarities. *)
+    | @ex Z _ =>
+      exit_constant P; let r := eval hnf in P in
+      exfalso; refine ((_ : ~r) H); clear; exit_reflect_bounded
+    | @ex Z _ -> False => exit_constant P; exfalso; apply H; clear; hnf; exit_reflect_bounded
     | False => exfalso; exact H
     end
   end.

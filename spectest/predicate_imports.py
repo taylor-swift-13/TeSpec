@@ -30,18 +30,21 @@ _PROOF = re.compile(
 
 @lru_cache(maxsize=128)
 def _commands(raw):
+    return tuple(commands(raw))
+
+
+def commands(raw):
+    """Stream sentences for large generated modules outside the library cache."""
     # Mask comments and string delimiters when locating full stops, but keep
     # string *contents* (in particular field names) in the identity.
     text = strip_comments(raw.decode())
     masked = core._coq_dependency_code(text)
     start = 0
-    result = []
     for m in re.finditer(r"\.(?=\s|$)", masked):
-        result.append(text[start : m.start()].strip())
+        yield text[start : m.start()].strip()
         start = m.end()
     if text[start:].strip():
         raise JobError("incomplete Rocq library")
-    return tuple(result)
 
 
 @lru_cache(maxsize=64)
