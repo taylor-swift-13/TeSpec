@@ -12,16 +12,20 @@ def _head(expression):
     return match[1] if match else None
 
 
-def _candidates(lemmas, source, target):
-    """Look for a source view to expose, or compatible packing and join laws."""
-    opening, packing, joining = [], [], []
+def _laws(lemmas):
     for name, statement in lemmas:
         if statement.count("|--") != 1 or "||" in statement or len(statement) > 8192:
             continue
         pre, post = statement.split("|--")
         # Avoid splitting QCP field selectors written with an arrow.
         pre = re.split(r"\s+->\s+", pre.partition(",")[2])[-1].strip()
-        pred, result = _head(pre), _head(post)
+        yield name, pre, post, _head(pre), _head(post)
+
+
+def _candidates(laws, source, target):
+    """Look for a source view to expose, or compatible packing and join laws."""
+    opening, packing, joining = [], [], []
+    for name, pre, post, pred, result in laws:
         if result == "EX" and pred in source & target and "**" not in pre:
             opening.append(name)
         if result not in source or "**" in post or "**" not in pre:
@@ -53,6 +57,12 @@ Ltac align_resources :=
     let w := open_constr:(_ : T) in rexists w
   end;
   repeat access_field.
+Ltac resource_steps action :=
+  let rec go fuel :=
+    lazymatch fuel with
+    | S ?n => try (action; go n)
+    | O => idtac
+    end in go 8%nat.
 Ltac resource_close :=
   align_resources; entailer!; first [eassumption | reflexivity | lia].
 Ltac resource_open law :=
@@ -112,12 +122,6 @@ Ltac resource_pack law :=
   sep_apply law;
   first [lazymatch goal with |- _ |-- _ => idtac end |
          solve [assumption | reflexivity | discriminate | lia]].
-Ltac resource_steps action :=
-  let rec go fuel :=
-    lazymatch fuel with
-    | S ?n => try (action; go n)
-    | O => idtac
-    end in go 8%nat.
 Ltac resource_compose :=
   resource_steps ltac:(PACK);
   resource_steps ltac:(JOIN);
@@ -134,13 +138,13 @@ Ltac resource_compose :=
 """
 
 
-def resource_tactics(lemmas, vc, hidden_model, *, align=False):
-    """Select only rules that can consume visible predicates in the antecedent."""
-    def symbols(field):
-        return set(re.findall(r"\b([a-zA-Z_]\w*)\s*\(", vc.get(field, "")))
+def _symbols(vc, field):
+    return set(re.findall(r"\b([a-zA-Z_]\w*)\s*\(", vc.get(field, "")))
 
-    source, target = symbols("path"), symbols("goal")
-    opening, packing, joining = _candidates(lemmas, source, target)
+
+def _resources(laws, vc, hidden_model, *, align=False):
+    source, target = _symbols(vc, "path"), _symbols(vc, "goal")
+    opening, packing, joining = _candidates(laws, source, target)
     actions, support = [], ""
     if re.search(r"\bEX\s", vc.get("goal", "")):
         actions.extend(f"solve [resource_open {name}]" for name in opening[:4])
@@ -167,3 +171,202 @@ Ltac imported_resource :=
   | _ => attempt true
   end.
 """.replace("ACTIONS", choices)
+
+
+_CHAIN = r"""
+(* A constructor index can expose a guard on the address of its predicate. *)
+Ltac view_indices :=
+ match goal with H : ?x <> ?y |- ?lhs |-- _ =>
+   match lhs with context [?p ?v] =>
+      is_var v;
+      let T := type of v in tryif unify T Z then fail else idtac;
+      let S := type of (p v) in unify S Assertion;
+      let rec base f :=
+        lazymatch f with ?g ?arg => first [is_const g; constr_eq arg x | base g] end in
+      base p;
+      destruct v; try solve [cbn; Intros; contradiction]
+   end
+ end.
+Ltac view_apply law :=
+ lazymatch type of law with
+ | ?P -> _ => let H := fresh in assert (H : P) by
+    solve [assumption | reflexivity | discriminate | lia | split; lia];
+    view_apply constr:(law H)
+ | _ |-- _ =>
+   first [eapply derivable1_trans; [exact law |] |
+     eapply derivable1_trans; [ | eapply derivable1_trans;
+       [eapply derivable1_sepcon_mono; [exact law | apply derivable1_refl] | ] ];
+       [sepcon_assoc_change; cancel; reflexivity | sepcon_assoc_change]]
+ end.
+(* A missing atom may have a checked neutral instance. Prove that
+   this instance consumes precisely emp before using it for a join. *)
+Ltac neutral_view q :=
+  lazymatch q with ?f ?v =>
+    is_evar v; is_ground f;
+    let T := type of v in let w := constr:((ltac:(constructor 1)) : T) in
+    unify v w;
+    let K := fresh in assert (K : emp |-- q) by
+      (cbn; entailer!; first [reflexivity|discriminate|lia]);
+    eapply derivable1_trans; [apply derivable1_sepcon_emp_r|];
+    eapply derivable1_trans; [eapply derivable1_sepcon_mono;[apply derivable1_refl|exact K]|]
+  end.
+(* Instantiate the entire antecedent before applying a law. A proposed
+   match can reuse the same atom twice. Exact cancellation cannot. *)
+Ltac view_route law allow :=
+ let rec specialize_rule t :=
+   let rec premise ty :=
+     lazymatch ty with
+     | _ -> ?u => premise u
+     | ?pre |-- _ =>
+       lazymatch goal with |- ?src |-- _ =>
+         let rec pick r q cont :=
+           lazymatch r with
+           | ?a ** ?b => first [pick a q cont | pick b q cont]
+           | _ => unify q r; cont true
+           end in
+         let rec match_all q cont :=
+           lazymatch q with
+           | ?a ** ?b => match_all a ltac:(fun _ => match_all b cont)
+           | _ => first [pick src q cont | constr_eq allow true; neutral_view q; cont true]
+           end in match_all pre ltac:(fun _ => is_ground t; view_apply t)
+       end
+     end in
+   lazymatch type of t with
+   | ?a -> ?b => premise (a -> b)
+   | forall _, _ => let tm := open_constr:(t _) in specialize_rule tm
+   | ?ty => premise ty
+   end in specialize_rule law.
+
+Ltac view_match law := view_route law false.
+Ltac view_neutral law := view_route law true.
+Ltac view_intros :=
+  repeat lazymatch goal with |- ?src |-- _ =>
+    lazymatch src with context[@naive_C_Rules.exp _ _] => let x := fresh in Intros x end
+  end;
+  Intros.
+Ltac view_finish :=
+  view_intros; align_resources; entailer!;
+  first [eassumption | reflexivity | lia | rewrite <- List.app_assoc; reflexivity |
+    match goal with H : ?x = ?y |- context[?y] =>
+      progress rewrite <- H; cbn;
+      repeat first [reflexivity | solve [normalize_context; reflexivity] | solve [lia]
+                   | match goal with |- context [match ?d with _ => _ end] => destruct d end]
+    end].
+"""
+
+_INITIAL = r"""
+(* At an empty cut, use a known index of the expected type. Check both
+   the complete conjunction and the exact folded heap after substitution. *)
+Ltac view_initial :=
+  tryif match goal with x : _ |- ?s |-- _ =>
+    lazymatch s with context [x] => idtac end end then fail else idtac;
+  lazymatch goal with |- _ |-- @naive_C_Rules.exp ?T _ =>
+    let E := eval hnf in T in lazymatch E with list ?U => Exists (@nil U) end end;
+  match goal with H: _ = ?x |- _ |-- @naive_C_Rules.exp ?T _ =>
+      let K := type of x in unify K T; Exists x
+  end; normalize_context; align_resources;
+  simple apply _derivable1_andp_intros; [intros;repeat split;reflexivity | fold_views].
+"""
+
+
+_PREFIX = r"""
+(* An unknown prefix of a concrete list is either empty or starts with
+   the specified head. Every surviving branch has to prove the same VC. *)
+Ltac view_prefix :=
+  let expose l xs H :=
+    is_var l; cut_target xs; destruct l; cbn [app] in H;
+    try discriminate; try injection H; intros; normalize_context in
+  match goal with
+  | H : ?xs = @app _ ?l _ |- _ => expose l xs H
+  | H : @app _ ?l _ = ?xs |- _ => expose l xs H
+  end;
+  try solve [lia | exfalso; match goal with H : ?P |- False =>
+    let t := eval hnf in P in
+    lazymatch t with _ /\ _ => change t in H; destruct H; lia end
+  end].
+"""
+
+
+def _chains(laws, vc, *, fold):
+    source, target = _symbols(vc, "path"), _symbols(vc, "goal")
+    path = vc.get("path", "")
+    split = bool(re.search(r"\bapp\s*[{(]", path) and re.search(r"\bcons\s*[{(]", path))
+    packs, joins, base, projects, opens = [], [], [], [], []
+    intermediate, combine = [], []
+    for name, lhs, rhs, p, q in laws:
+        if q == "EX" and p in source:
+            (projects if "**" in lhs else opens).append(name)
+        elif p in source and "**" not in lhs and re.search(r"\bemp\b", rhs):
+            base.append(name)
+        elif "**" in lhs and "**" not in rhs:
+            if "|->" in lhs and "store" in source:
+                if q in target:
+                    packs.append(name)
+                if q in source:
+                    intermediate.append(name)
+            elif p in source:
+                if q in target:
+                    joins.append(name)
+                elif q in source:
+                    combine.append(name)
+
+    def choose(names, tactic="view_match"):
+        return "first [" + " | ".join(f"{tactic} {n}" for n in names[:4]) + "]"
+
+    def saturate(names):
+        return f"resource_steps ltac:({choose(names)}); " if names else ""
+
+    actions, support = [], _CHAIN
+    if split and (projects or joins or base):
+        support += _PREFIX
+        tail = ["lia"]
+        if base:
+            tail.append(f"{choose(base)}; Intros; discriminate")
+        if intermediate and joins:
+            tail.append(saturate(intermediate) + saturate(combine) + saturate(joins) + "view_finish")
+        actions.append("view_prefix; first [" + " | ".join(f"solve [{x}]" for x in tail) + "]")
+    propose_cut = "EX " in vc.get("goal", "") and re.search(r"\bapp\s*[{(]", vc["goal"])
+    if propose_cut and laws:
+        actions.append("align_resources; local_cut ltac:(entailer!; cbn; entailer!)")
+    if joins and packs:
+        actions.append(f"{choose(packs)}; {choose(joins)}; view_finish")
+        if fold:
+            support += _INITIAL
+    prefix = f"try ({choose(base)}; Intros; normalize_context; try rewrite List.app_nil_r); " if base else ""
+    if projects and packs:
+        if opens:
+            actions.append(f"view_indices; {choose(packs)}; {choose(projects)}; view_finish")
+        actions.append(f"{prefix}{choose(packs)}; {choose(projects)}; view_finish")
+    if projects or opens:
+        actions.append(f"{choose(projects + opens)}; view_finish")
+    if base and joins:
+        actions.append(f"{prefix}{choose(joins)}; view_finish")
+    if projects and base:
+        neutral = choose(projects, "view_neutral")
+        actions.append(f"resource_steps ltac:({choose(base)}; Intros; normalize_context); {neutral}; view_finish")
+    if not actions:
+        return ""
+    attempts = " | ".join(f"solve [normalize_context; {a}]" for a in actions)
+    initial = "solve [left; intros; view_initial] | " if _INITIAL in support else ""
+    order = ("left", "right") if propose_cut and not split else ("right", "left")
+    return support + r"""
+Ltac imported_chain :=
+  let step dummy := intros; first [ACTIONS] in
+  lazymatch goal with
+  | |- _ \/ _ => first [INITIALsolve [PRIMARY; step true] | SECONDARY; step true]
+  | _ => step true
+  end.
+""".replace("INITIAL", initial).replace("ACTIONS", attempts).replace(
+        "PRIMARY", order[0]).replace("SECONDARY", order[1])
+
+
+def spatial_tactics(lemmas, vc, hidden_model, *, align, fold):
+    """Rank short framed derivations ahead of recursive model exposure."""
+    laws = tuple(_laws(lemmas))
+    resources = _resources(laws, vc, hidden_model, align=align)
+    chains = _chains(laws, vc, fold=fold)
+    support = resources or (_COMMON if chains else "")
+    priority = "solve [timeout 2 imported_chain] | " if chains else ""
+    if resources:
+        priority += "solve [timeout 2 imported_resource] | "
+    return support + chains, priority

@@ -7,10 +7,11 @@ the unmodified goal, including the original hypotheses and assumption audit.
 import re
 from functools import lru_cache
 
-from .auto_definitions import _REQUIRE, PRELUDE, _modules, _reexports, frozen_bytes
+from .auto_definitions import _REQUIRE, PRELUDE, _modules, frozen_bytes
 from .auto_induction import induction_tactics
-from .auto_spatial_rules import resource_tactics
+from .auto_spatial_rules import spatial_tactics
 from .certificates import strip_comments
+from .predicate_imports import _normalized_commands
 
 _CONSTRUCTORS = r"""
 (* A constructor can quantify an intermediate index which the conclusion
@@ -269,13 +270,33 @@ Ltac expand_simple :=
 """
 
 
-@lru_cache(maxsize=16)
+def _outer_declarations(data):
+    """Use the same string- and comment-aware sentences as the import resolver.
+
+    Only a matching End restores file scope. Module aliases do not open a
+    scope. Leave signatures, private lemmas and functor results to Rocq.
+    """
+    stack, outer = [], []
+    for command in _normalized_commands(data):
+        if command.startswith("Module "):
+            module = re.match(r"Module (?:Type |Import |Export )?([A-Za-z_][\w']*)(?=\s|:|$)", command)
+            if not module:
+                return ()
+            if ":=" not in command:
+                stack.append(module[1])
+        elif stack:
+            if command == "End " + stack[-1]:
+                stack.pop()
+        else:
+            outer.append(command)
+    return () if stack else outer
+
+
+@lru_cache(maxsize=32)
 def _module_index(data):
     """Share syntax only. The caller authenticates the bytes for every VC."""
-    source = strip_comments(data.decode())
-    # A module block needs a qualified name that a text index cannot infer.
-    if re.search(r"(?m)^\s*Module\b", source):
-        return {}, (), (), frozenset()
+    commands = _outer_declarations(data)
+    source = ".\n".join((*commands, ""))
 
     def symbols(text):
         return frozenset(re.findall(r"\b\w+\b", text))
@@ -287,8 +308,11 @@ def _module_index(data):
             source,
         )
     }
-    lemmas = []
-    for command in re.split(r"\.(?=\s|$)", source):
+    lemmas, exports = [], []
+    for command in commands:
+        dep = _REQUIRE.fullmatch(command)
+        if dep and dep[2] == "Export":
+            exports.extend(_modules(dep))
         match = re.fullmatch(
             r"\s*(?:Theorem|Lemma|Corollary)\s+([A-Za-z_]\w*'*)(?=\s|:)(.*)",
             command,
@@ -302,7 +326,7 @@ def _module_index(data):
     relations = frozenset(re.findall(
         r"(?ms)^\s*Inductive\s+([A-Za-z_]\w*)\b[^.]*?\bProp\s*:=", source
     ))
-    return definitions, tuple(lemmas), tuple(_reexports(data)), relations
+    return definitions, tuple(lemmas), tuple(exports), relations
 
 
 def _suggestions(manifest, direct, names):
@@ -390,10 +414,8 @@ def imported_tactics(manifest, raw, vc):
 
         rules += BASE_TACTICS
         search = "solve [timeout 1 empty_model] | " + search
-    resource = resource_tactics(steps, vc, hidden_model, align=align)
-    if resource:
-        rules += resource
-    priority = "solve [timeout 2 imported_resource] | " if resource else ""
+    resource, priority = spatial_tactics(steps, vc, hidden_model, align=align, fold=bool(fold))
+    rules += resource
     if steps and "EX " in vc.get("goal", ""):
         rules += _SHARED
         search = "solve [timeout 1 (unshelve close_aligned)] | " + search

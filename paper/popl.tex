@@ -790,29 +790,41 @@ if two interpretations make the same VC true and false, no Boolean verdict
 based on the signature can be sound for both. We seek certificates of
 both polarities using constant functions.
 
-\paragraph{Composing spatial rules}
-An imported entailment $L\vdash\exists x.\,R(x)$ can change the
-view of a subheap. To prove $S\vdash T$, split $S$ into $L*F$
-up to permutation, discharge the rule's premises under one
-substitution, then prove $R(x)*F\vdash T$ for every $x$.
+\paragraph{When a proof exposes a load}
+A client holds $S$ and must read a cell hidden in a predicate.
+A local implication describes the same memory in a form that
+exposes the cell. Let $x$ range over the rule's inputs, $b$ over
+its branches and $y$ over the witnesses of branch $b$. At one
+snapshot we check two obligations, applicability and the law.
+\[
+ S\vdash\exists x.\,L(x)*F(x) \qquad
+ \forall x.\ L(x)\vdash\bigvee_b\exists y.\,R_b(x,y).
+\]
+A proof of the law alone says nothing about ownership at the load.
 
-\begin{proposition}[Spatial composition]
-Every finite derivation by this rule and permutation preserves
-entailment. Such derivations compose and admit an additional frame.
+\begin{proposition}[Local transfer]\label{prop:transfer}
+If every $R_b(x,y)*F(x)$ suffices for the continuation, then
+$S$ suffices. This rule composes along any finite proof tree.
 \end{proposition}
 \begin{proof}
-Split the heap along the permutation. The part satisfying $L$
-inherits legality, so the rule supplies a witness on that part.
-Reattach the untouched frame and apply the induction hypothesis
-for this witness. To compose derivations, graft the second at
-every leaf of the first. To extend a frame, carry it through each
-split in the untouched part.
+Applicability splits each source heap into $d$ and $f$ for some
+$x$. Legality descends to $d$. The law supplies $b,y$ on this
+very $d$. Reattach $f$ and use the continuation for $x,b,y$ on
+the original heap. Induction repeats the argument at each node.
+In particular, no live source can reach an empty family of branches.
 \end{proof}
 
-We select up to four imported rules per operation by predicate
-head. We try exposing an existential or packing cells and joining
-views, with at most eight packing and eight joining steps. Reusing
-a rule twice still requires two disjoint footprints.
+Modular first cancels the demand against the folded source.
+Opening an unrelated predicate can destroy a match needed later.
+If no frame is found, we still check applicability with $F=\top$
+and the law, and continue from $S$. Inline always retains $S$.
+An open premise blocks success in either case.
+
+An imported law permits the same step inside a proof. We index
+up to four rules per operation by predicate head. All atoms share
+one substitution. Exact cancellation checks disjointness, and
+a missing premise $A$ requires a proof of $\mathsf{emp}\vdash A$.
+Each packing or joining pass takes at most eight steps.
 
 For a sequence of proved length $n\le 8$, we expose $n$ constructors
 with fresh variables. For predicates of two indices, we instantiate
@@ -911,8 +923,8 @@ The Rocq proofs assume resolved slots, interpreted operators, a call
 relation and a continuation. A path requires inclusion of realized
 outcomes in that relation. A universal guarantee also requires coverage.
 The dependency theorem assumes correct read sets. We trust the driver
-for captured values, the translation of array views to typed spans,
-and QCP for C semantics, layout, predicate resolution and VC generation.
+for captured values, the translation to typed spans, and QCP for
+C semantics, layout, branch routing, matching and VC generation.
 Individual proof certificates cover goals submitted to the kernel.
 
 \section{Evaluation}
@@ -937,10 +949,9 @@ Shared projects branch observations and shares declarations.
 Scalar proposes checked scalar values and projects dependencies
 onto proof roots. Adaptive adds branch exclusions, graph queries,
 nested matching and shared entry proofs. Full adds least images,
-inductive entry proofs, witnesses from typed subregions, relational
-zero tests, mixed updates, shared compilations and entry
-exclusion. The last reports an invalid test input separately from
-a client failure.
+inductive entry proofs, typed subregions, relational zero tests,
+mixed updates, shared compilations, local transfer and entry
+exclusion. We report a refuted precondition separately.
 
 After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval

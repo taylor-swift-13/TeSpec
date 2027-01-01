@@ -9,26 +9,18 @@ entry proof. The other 67 need a postcondition guard, including 16
 that also borrow and six that also need an entry proof.
 Scalar produces the same returns and heaps but leaves thirteen inputs open.
 
-\paragraph{Which decisions depend on early evaluation?}
-For each upgrade we take every external input with a proved entry
-and a modular timeout. We toggle proposals in fresh processes,
-alternating order. Scalar recovers eleven exits and seven verdicts
-on sixteen inputs. Adaptive recovers all five remaining exits in its
-trial. Time falls from 567 to 431 and 177 to 85 seconds respectively.
-
-In Adaptive the kernel checks 291 of 295 guards on 35 modular tests.
-One test stops early. For each projection kind we take the passing
-test with fewest guards, breaking ties by VC count. We change an
-integer, flip a Boolean, give a wrong graph value or declare a true
-conjunct false. All four use the proposal and withhold a verdict.
-The kernel refutes the last two guards. Changing one sequence
-element leaves six other tests open.
+\paragraph{What do early proposals buy?}
+We toggle proposals in both orders on every external input with
+a proved entry and a modular timeout. Scalar recovers eleven of
+sixteen exits and seven verdicts in 431 seconds versus 567.
+Adaptive recovers the five remaining exits in 85 seconds versus 177.
+The kernel checks 291 of 295 guards. Perturbing an integer, Boolean,
+graph value or conjunct in the shortest passing traces blocks all
+four verdicts. The kernel refutes the last two guards.
 
 \paragraph{How far does a concrete input go?}
-Full decides 678 of 765 inputs including seven failures. It decides
-every example on 131 tasks. Of 82 open inputs, 32 reach an exit.
-On twelve examples a least image supplies a missing relation.
-Three also need a continuation. All twelve reach an exit.
+Full decides 684 of 765 inputs including seven failures. It decides
+every example on 131 tasks. Of 76 open inputs, 26 reach an exit.
 
 \paragraph{What information is missing?}
 Four drivers supply \code{\&\&} where the precondition requires
@@ -55,48 +47,49 @@ We then drop the last row of each proposed string sequence.
 The return, final heap and 75 other VCs stay fixed. Only the
 three call postconditions block acceptance. Rocq refutes each.
 
-\paragraph{Where does proof time go?}
-We replay 18 batches with multiple timeouts twice in opposite
-orders, with cold caches, one worker and twenty seconds each.
-Per-root limits and checkpoints prove 15 of 322 VCs both times
-and one more once. The control proves none. Mean time falls from
-361 to 331 seconds. No batch closes.
+\paragraph{Which change justifies the next load?}
+We cross two changes on all eight inputs previously blocked
+on modular reads. With local transfer (Proposition~\ref{prop:transfer}),
+seven reach a modular return. Without transfer, none do.
+Neither change alone decides an input. Together they decide six.
+On the same seven sets of VCs, Rocq checks all 36 newly closed
+goals, including eight local laws and fourteen returns.
+One remaining test requires a write outside the inferred loop frame.
+The other needs a step of an abstract relation at two loop edges
+and two returns.
 
+\paragraph{Do more proofs mean more verdicts?}
+On 18 batches with repeated timeouts, checkpointing and per-root
+limits prove 15 of 322 VCs in both orders and one more once.
+The control proves none. No batch closes.
 In Full, 23 inputs await only proofs. One accounts for 123 of
-413 open VCs. The five smallest sets total 22. Proving all entailments
-could finish at most three inputs. Adding return goals raises this
-bound to ten and adding partial solver obligations to seventeen.
-Proving all 148 timed-out or unstarted VCs alone could finish one.
+345 open VCs. Holding all else fixed, proving every entailment
+could finish at most six inputs. Adding return goals raises this
+bound to thirteen. Adding partial solver goals raises it to seventeen.
 
 \paragraph{When does enumeration pay?}
 At 2,048 iterations six of twelve tests pass, four time out and two
 lack entry replay. Retrying only pairs whose arms passed or hit
-64 iterations within $30/32$ seconds finds all six in 43 seconds
-versus 528 for uniform deepening. This raises task coverage to 135.
-Of 76 inputs still open, 51 submit no original VC on any
-unfinished arm. Twenty of these already have 80 unanswered VCs.
-On thirteen batches, specializing indices proves 30 of 58 VCs
-across three sorting clients. The control proves none. Both orders
-agree with cold caches. Mean time falls from 174 to 103 seconds.
+64 iterations within $30/32$ seconds finds all six in 35 seconds
+versus 503 for uniform deepening. This raises task coverage to 135.
+Of 70 inputs still open, 44 submit no original VC on any
+unfinished arm.
 
-\paragraph{What does declaration projection save?}
-With cold caches, all five eligible modules over 4 MiB in Shared time
-out at twenty seconds per group. Projection reduces 59.95 MB to 6.17 MB
-and proves 363 of 483 roots covering 351 of 471 VCs in both orders.
-Mean time falls from 180 to 119 seconds. With longer limits we check
-that both elaborations agree on bindings and notation for all 917,465
-retained references, and for 580,378 in 46 modules in Scalar.
+\paragraph{Projection costs}
+In Shared, all five eligible modules over 4 MiB time out at twenty
+seconds per group. Projection cuts 59.95 MB to 6.17 MB and proves
+351 of 471 VCs in both orders. With longer limits the compiler
+confirms identical bindings and notation for 917,465 retained
+references and for 580,378 in 46 modules in Scalar.
 
-\paragraph{What if only a zero test is determined?}
-On six modular checks in both orders, fixing zero tests cuts mean
-native time from 48.66 to 3.25 seconds. At five, six and nine calls
-the control emits 441 VCs, 887 VCs and no result in 30 seconds.
-The treatment emits 47, 54 and 71 VCs. With six calls, the proof
-takes 24 seconds versus 1,011 for all 64 paths. An input with only
-one path costs an extra VC. The kernel checks all 23 observations.
+On six modular checks, projecting only zero tests cuts mean
+native time from 48.66 to 3.25 seconds. At six calls we emit 54 VCs
+versus 887 for all 64 paths. Proof takes 24 versus 1,011 seconds. An input with one path costs an extra VC.
+The kernel checks all 23 observations.
 
-\paragraph{Which changes finish a test?}
-The three new decisions require both the spatial split and a
-proof about symbolic outputs. All 707 common exits agree.
-Wall time falls from 1,637 to 1,571 seconds and CPU time
-from 6,555 to 6,400 seconds across the two full runs.
+\paragraph{End-to-end cost}
+Relative to the preceding version, all 710 common exits agree.
+The eight blocked jobs now take 192 seconds in total, up from 125.
+Across the full run, wall time rises from 1,571 to 1,582 seconds
+and CPU time from 6,400 to 6,509. One modular run times out
+before emitting its VCs. A serial retry still leaves 32 goals open.

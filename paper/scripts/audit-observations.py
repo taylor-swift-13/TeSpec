@@ -1399,23 +1399,39 @@ def main():
             data / "paper/evidence", calls, binary, series)
         results["projected_calls"] = verify_projection(
             read(data / f"paper/evidence/{series}-projection.json"), calls, binary)
-    if series == "segments":
+    if series in series_from("segments"):
         from tools.benchmark.automation import submission_stages
         from tools.benchmark.repeat_native import verify as native_repeat
         from tools.benchmark.transfer_evidence import verify, verify_controls
 
         evidence = data / "paper/evidence"
-        with (evidence / "segments-c-main.csv").open(newline="") as stream:
+        with (evidence / f"{series}-c-main.csv").open(newline="") as stream:
             results["after_schedule"] = submission_stages(
-                csv.DictReader(stream), read(evidence / "segments-automation.json")["arms"],
-                read(evidence / "segments-callbacks.json")["inputs"],
+                csv.DictReader(stream), read(evidence / f"{series}-automation.json")["arms"],
+                read(evidence / f"{series}-callbacks.json")["inputs"],
             )
-        results["native_repeat"] = native_repeat(data / "paper/evidence/segments-native.json")
-        pairs = read(data / "paper/evidence/segments-transfers.json")
+        # Keep the native repeat and the original projection cohort fixed.
+        # Recheck both the guarded calls and the shortened columns on this binary.
+        first = series == "segments"
+        results["native_repeat"] = native_repeat(
+            (data if first else ROOT) / "paper/evidence/segments-native.json")
+        pairs = read(evidence / f"{series}-transfers.json")
         archive = read(ROOT / "paper/evidence/covers-projection.json")
-        results["mixed_calls"] = verify(pairs, archive, calls, binary)
+        first_run = None if first else main_results(ROOT, "segments")[1]
+        results["mixed_calls"] = verify(pairs, archive, calls, binary, first_run=first_run)
         results["refuted_columns"] = verify_controls(
-            pairs, read(data / "paper/evidence/segments-controls.json"))
+            pairs, read(evidence / f"{series}-controls.json"))
+    if series == "views":
+        from tools.benchmark import view_evidence
+
+        implementations = [
+            read(folder / "paper/evidence" / f"{name}-cost.json")["implementation_sha256"]
+            for folder, name in ((ROOT, PREVIOUS[series]), (data, series))
+        ]
+        results["local_transfer"] = view_evidence.verify(
+            read(data / "paper/evidence/views-factorial.json"), calls,
+            totals["binary_sha256"], implementations,
+        )
     if series in series_from("joins"):
         from tools.benchmark.prefix_replay import audit
 

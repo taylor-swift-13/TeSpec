@@ -181,7 +181,8 @@ def verify_controls(data, controls):
     return len(controls["controls"])
 
 
-def verify(data, archive, calls, binary):
+def verify(data, archive, calls, binary, *, first_run=None):
+    """Check the original gain on the frozen cohort and its retention on replay."""
     expected = projected(archive)
     check(
         data["binary"] == binary and len(data["arms"]) == len(expected),
@@ -192,16 +193,18 @@ def verify(data, archive, calls, binary):
         key = tuple(row["key"])
         prior = expected.pop(key)
         call = calls[key[:3]]
+        first = call if first_run is None else first_run[key[:3]]
         inline = key[-1] == "inline"
         hints = row["hints"]
         fixed = {k[2:]: v for k, v in hints.items() if k.startswith("I:")}
         outputs = {k[2:]: v for k, v in hints.items() if k.startswith("O:")}
         candidate = prior["candidate"]
         check(
-            call["before_paired"] == "UNKNOWN"
-            and call["after_paired"] == "PASS"
+            first["before_paired"] == "UNKNOWN"
+            and first["after_paired"] == call["after_paired"] == "PASS"
+            and (first_run is None or call["before_paired"] == first["after_paired"])
             and all(
-                call[k] == prior[k]
+                call[k] == first[k] == prior[k]
                 for k in ("source_sha256", "main_sha256", "entry_sha256")
             )
             and row["entry_goal"] == prior["context_sha256"]
