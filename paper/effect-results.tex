@@ -17,8 +17,8 @@ recovers the other five exits in 85 seconds versus 177. Of 295 guards,
 traces block all four verdicts.
 
 \paragraph{How far does a concrete input go?}
-Full decides 700 of 765 inputs including seven failures. It decides
-every example on 132 tasks. Of 60 open inputs, 27 reach an exit.
+Full decides 701 of 765 inputs including seven failures. It decides
+every example on 131 tasks. Of 59 open inputs, 24 reach an exit.
 One client asks a declaration to update three cells, one at a time,
 to integers strictly between 0 and 100. Inline writes three ones
 and passes the return check. Modular refutes the client's assertion
@@ -66,19 +66,39 @@ passed. On the other, the new search proved a local implication
 and the return VC, completing both checks. The third binding
 still had an outstanding call guard.
 
-In Full, 24 inputs await only proofs. One accounts for 123 of
-444 open VCs. The smallest ten together need 67. Holding other
-goals fixed, proving every heap entailment could finish seven inputs.
-Including return goals raises the bound to seventeen. Adding
-safety goals raises it to 21. Time limits alone block one input.
+\paragraph{Do fewer open VCs imply more verdicts?}
+Of 450 previously open obligations we discharge 164 at identical
+roots. Ten previously proved obligations reopen and two disappear
+with their execution. The new total is 294. A single client
+accounts for 123 discharges. Four proposed generalizations span
+118 instances in its inline check. Across 36 batches, replaying
+only the proposed specializations closes 152 of 414 roots, including
+all 118 in that check. Those 118 contribute to one verdict.
+Three other clients close after specializing
+sequence equations (Proposition~\ref{prop:words}).
+
+We replayed seven proof groups containing repeated columns or
+both existential quantification and integer division in both orders with and without
+clearing irrelevant hypotheses before reduction. Of 176 obligations,
+one gained a proof in both orders. Its three-goal group took
+5.8 seconds versus 9.2 and 9.6. One further gain depended on order.
+Two groups exhausted the isolated 20-second budget in both arms.
 
 \paragraph{When does enumeration pay?}
 At 2,048 iterations six of twelve tests pass, four time out and two
 lack entry replay. Retrying only pairs whose arms passed or hit
-64 iterations within $30/32$ seconds finds all six in 45 seconds
-versus 535 for uniform deepening. This raises task coverage to 136.
-Of 54 inputs still open, 28 submit no original VC on any
-unfinished arm.
+64 iterations within $30/32$ seconds finds all six in 62 seconds
+versus 424 for uniform deepening. This raises task coverage to 135.
+
+We then tested a one-retry policy motivated by the open cases.
+It selects a timeout following an entry proof, or a complete
+execution with one passing arm and one outstanding VC on the
+other. We rerun both checks from the same driver at the same
+limits. Four of five selected inputs pass in 153 seconds.
+The remaining input passes on an independent replay. We keep it
+open. Together with selective deepening, the policy gives 711
+verdicts, five exclusions and 49 open inputs. The primary
+comparison uses the first attempt throughout.
 
 \paragraph{Projection costs}
 All five Shared modules over 4 MiB time out. Projection cuts
@@ -92,11 +112,9 @@ versus 887 for all 64 paths. Proof takes 24 versus 1,011 seconds. An input with 
 The kernel checks all 23 observations.
 
 \paragraph{End-to-end cost}
-All 722 exits common to Full and its predecessor agree.
-Full adds five exits and five verdicts, retaining all joint decisions.
-A pilot gained four verdicts and lost eight. We restricted index
-inversion to matching predicates and shared spare time across
-productive groups, then reran all inputs.
-With three workers, wall time rose from 1,635 to 1,893 seconds
-and CPU time from 6,819 to 7,350. Throughput fell from 25.5 to
-22.2 verdicts per minute. Other experiments overlapped these runs.
+All 724 common inline returns and heaps agree with the preceding
+version. Five inputs gain verdicts and four lose them. CPU time
+rises from 7,350 to 8,587 seconds. Across 545 jobs the median
+duration rises from 4.08 to 5.37 seconds. We omit a throughput
+ratio because the host clock advanced discontinuously during the
+second run. Other experiments shared the machine.

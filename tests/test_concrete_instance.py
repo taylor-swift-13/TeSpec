@@ -672,6 +672,7 @@ class ConcreteInstanceTests(unittest.TestCase):
             )
         [result] = checked["results"]
         self.assertEqual(result["status"], "FAIL")
+        self.assertFalse(result["satisfied"])
         self.assertTrue(result["instance"]["complete"])
         key = native["id"]
         checked["proof_completion"]["agent"] = {

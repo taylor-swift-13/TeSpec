@@ -121,6 +121,25 @@ Definition outer (n : Z) : Z := middle n.
             with self.subTest(stmt=stmt), self.assertRaises(Unsupported):
                 parse_library(head + stmt + tail, {})
 
+    def test_focused_proof_endings_preserve_the_next_declaration(self):
+        # Braces are focus tokens without a full stop. Several proofs and
+        # the next definition can occur on a single line.
+        source = (
+            "Lemma closed : True. Proof. { exact I. } Qed. "
+            "Fact nested : True. Proof. { { exact I. } (* . *) } Defined. "
+            "Definition scalar (x : Z) := x."
+        )
+        parsed = parse_library(source, {})
+        self.assertEqual(set(parsed), {"closed", "nested", "scalar"})
+        self.assertEqual(parsed["closed"].result, "opaque")
+        self.assertEqual(parsed["nested"].result, "opaque")
+        for ending in (
+            "Admitted.", "Abort.", "1: Qed.", "exact I; Qed.",
+            "Import Hidden. Qed.", "Qed. Import Hidden.", 'idtac "Qed.".',
+        ):
+            with self.subTest(ending=ending), self.assertRaises(Unsupported):
+                parse_library("Lemma closed : True. Proof. { exact I. } " + ending, {})
+
     def test_inductive_export_stays_opaque_and_reserved(self):
         text = """Inductive reach : Z -> Prop :=
               | start : reach 0

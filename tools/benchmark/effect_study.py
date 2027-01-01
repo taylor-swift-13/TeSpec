@@ -44,6 +44,7 @@ PREVIOUS = {
     "bridges": "views",
     "discharge": "bridges",
     "contexts": "discharge",
+    "conditions": "contexts",
 }
 
 

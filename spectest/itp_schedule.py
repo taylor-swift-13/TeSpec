@@ -34,14 +34,41 @@ def bind_proof_roots(function, records, binding):
     return {root: owners[root] for root in sorted(roots & owners.keys())}
 
 
+def conditional_inline_exit(case):
+    """A complete trace can still owe a proposed call's precondition.
+
+    check_observation emits the pending inventory only for a usable exit.
+    A body call can need the same proof without any modeled declaration.
+    Such a trace must account for every pending index by a binding guard.
+    """
+    instance = case.get("instance") or {}
+    pending = instance.get("pending_effect_vcs")
+    if not (isinstance(pending, list) and pending and all(type(i) is int for i in pending)
+            and instance.get("complete") is False and not instance.get("entry_only")
+            and case.get("execution_strategy") == "inline"
+            and case.get("scope") == "execution" and case.get("execution_completed") is True
+            and case.get("precondition_result") == "SAT"):
+        return False
+    if case.get("result_scope") == "inline-with-concrete-models":
+        return True
+    if (case.get("result_scope") != "concrete-execution" or case.get("call_vc") is not True
+            or "external_calls" in instance or "result_projections" in instance
+            or type(instance.get("entry_branch")) is not int or instance["entry_branch"] <= 0
+            or instance.get("return_count") != 1 or "return_value" not in instance
+            or not isinstance(instance.get("initial_memory"), list)
+            or not isinstance(instance.get("final_memory"), list)):
+        return False
+    records = case.get("vc_results", [])
+    guards = [i for i, vc in enumerate(records) if vc.get("binding_guard") is True]
+    return (pending == guards and len(guards) == instance.get("binding_proposals")
+            and any(v.get("kind") == "return" for v in records)
+            and all(records[i].get("kind") == "partial_solve" and records[i].get("proof_roots")
+                    for i in guards))
+
+
 def guarded_return_index(case, owners=None):
     """Locate a provisional native failure, never a refuted auxiliary or call guard."""
-    instance = case.get("instance") or {}
-    if not (instance.get("pending_effect_vcs") and instance.get("complete") is False
-            and case.get("execution_strategy") == "inline"
-            and case.get("result_scope") == "inline-with-concrete-models"
-            and case.get("scope") == "execution" and case.get("execution_completed") is True
-            and case.get("precondition_result") == "SAT" and case.get("returncode") == 0
+    if not (conditional_inline_exit(case) and case.get("returncode") == 0
             and case.get("status") == "UNKNOWN" and case.get("reason") == "unverified_external_call"
             and case.get("phases", {}).get("postcondition") == "FAIL"):
         return None
@@ -189,13 +216,9 @@ def completed_boundary_residual(case):
 
 def admitted_instance(case):
     instance = case.get("instance") or {}
-    return instance.get("complete") is True or (
-        case.get("execution_strategy") == "inline"
-        and case.get("result_scope") == "inline-with-concrete-models"
-        and bool(instance.get("pending_effect_vcs"))
-        and case.get("execution_completed") is True
-        and case.get("precondition_result") == "SAT"
-    ) or (
+    if instance.get("complete") is True:
+        return not instance.get("pending_effect_vcs")
+    return conditional_inline_exit(case) or (
         case.get("execution_strategy") == "modular"
         and instance.get("entry_confirmed") is True
         and instance.get("entry_only") is True

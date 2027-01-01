@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/contexts.md) · [comparison with Fulminate](../docs/contexts.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/conditions.md) · [comparison with Fulminate](../docs/conditions.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -20,21 +20,35 @@ for Adaptive and its guard interventions. Run
 `python3 paper/scripts/audit-observations.py --series closure` for proof scheduling
 and `python3 paper/scripts/audit-observations.py --series sharing` for dependency reuse.
 Use `--series joint` for the joint analysis, `--series cuts` for the split study and `--series joins` for positional joins.
-Run `python3 paper/scripts/audit-observations.py --series covers` for closed projections, `--series segments` for mixed transfers, `--series views` for local transfer, `--series bridges` for invocation witnesses, `--series discharge` for joint partitioning and `--series contexts` for Full. It checks the
+Run `python3 paper/scripts/audit-observations.py --series covers` for closed projections, `--series segments` for mixed transfers, `--series views` for local transfer, `--series bridges` for invocation witnesses, `--series discharge` for joint partitioning, `--series contexts` for the preceding release and `--series conditions` for Full. It checks the
 driver captures, VC transitions, entry and call receipts, negative binding replays,
 retry selection, the inventory of native faults, the reconstructed pure candidate
 and control scripts, and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
 to compare the manuscript's two main tables against all six configurations.
 Use `bash paper/build-popl.sh --pdf-only` to typeset the manuscript.
 
-The [unresolved inputs](evidence/contexts-open.csv) list the reason on each arm,
+The [unresolved inputs](evidence/conditions-open.csv) list the reason on each arm,
 the open goals submitted to Auto and the goals still waiting on arms that never
 submitted a request. Empty counts indicate missing ledgers. To reconstruct the
-inventory, run `python3 paper/scripts/audit-observations.py --series contexts --open-inputs paper/evidence/contexts-open.csv`.
+inventory, run `python3 paper/scripts/audit-observations.py --series conditions --open-inputs paper/evidence/conditions-open.csv`.
 The audit compares an existing file byte for byte and creates a missing file.
+
+The primary table uses the first attempt. The unresolved list includes
+selective deepening. Run `python3 paper/scripts/check-completion.py` to check
+the [experimental retry](evidence/conditions-completion.json) against the
+original selection and reconstruct the [remaining inputs](evidence/conditions-remaining.csv).
+The [context experiment](evidence/conditions-context/README.md) holds the
+individual tactics fixed and varies the hypotheses in scope. Run
+`python3 paper/scripts/check-context-ablation.py` for both orders.
+Run `python3 tools/benchmark/family_replay.py` to check the
+[specialization counts](evidence/conditions-families.json). Passing the
+original staged study directory checks the hashes of the goals, proof batches
+and isolated scripts. Adding `--compile` runs Rocq on the isolated scripts
+without the alternative tactics.
 
 | Claim | Rocq sources and results |
 |---|---|
+| Source coverage, unique target decoding and a counterexample for a failed sequence test | [WordSpecialization.v](theory/WordSpecialization.v), `sources_exact`, `decode_exact`, `specialization_exact`, `witness_exact` |
 | Reading shared cells at equal length or up to a delimiter | [ObservedWords.v](theory/ObservedWords.v), `common_readback`, `same_count_readback` and `delimited_readback` |
 | From legal subheaps to input exclusion and exact recovery | [EntryObservations.v](theory/EntryObservations.v), `spatial_readback`, `exclude_all`, `fixed_word_exact` and `terminated_word_exact` |
 | Indeterminacy under two permitted interpretations | [EntryObservations.v](theory/EntryObservations.v), `opposing_interpretations` |
@@ -97,17 +111,17 @@ kernel certificate. The two crossed runs measure verdicts only.
 
 The [earlier projection experiment](evidence/covers-projection.json) records
 the input bindings, proposals and perturbations for calls that stopped at
-a permission check. [Transfer receipts](evidence/contexts-transfers.json)
+a permission check. [Transfer receipts](evidence/conditions-transfers.json)
 link the same inputs to the original entrance, exit and client obligations.
 Each arm checks its own precondition. Only inline supplies exit columns.
-[Negative controls](evidence/contexts-controls.json) shorten one exit column.
+[Negative controls](evidence/conditions-controls.json) shorten one exit column.
 The checker verifies that every other VC and the final heap remain unchanged
 and checks the negation of the original modified guard. The [native replay](evidence/segments-native.json)
 checks the two CN runs against the archived inputs, stages and outcomes.
-The [first-access controls](../benchmark/comparison/contexts/access.json)
+The [first-access controls](../benchmark/comparison/conditions/access.json)
 distinguish a pointer into the caller's frame from a cell in the callee's footprint.
 
-The [safety certificates](evidence/contexts-safety.json) cover failing arithmetic obligations
+The [safety certificates](evidence/conditions-safety.json) cover failing arithmetic obligations
 under valid, disjoint placements of the local words. Each certificate also supplies
 a concrete layout. Run `python3 tools/benchmark/safety_witnesses.py --runtime "$RUNTIME"`
 with the matching compiled QCP theory to recheck the published goals. With
@@ -116,27 +130,27 @@ proofs independently from both original execution reports. The main audit
 checks the digests and the disjoint categories of safety evidence. These
 diagnostics contribute no postcondition verdicts.
 
-Full has [one row per C entry](evidence/contexts-c-main.csv), including four
-[callback drivers](evidence/contexts-callbacks.json). The [fixed comparison](evidence/contexts.json)
-retains numeric captures for those four inputs. The [binding receipts](evidence/contexts-bindings.json)
+Full has [one row per C entry](evidence/conditions-c-main.csv), including four
+[callback drivers](evidence/conditions-callbacks.json). The [fixed comparison](evidence/conditions.json)
+retains numeric captures for those four inputs. The [binding receipts](evidence/conditions-bindings.json)
 associate inferred higher-order values with checked entry scripts. They identify the
-original proof roots for proposed arguments at a call. [Negative replays](evidence/contexts-rejections.json)
+original proof roots for proposed arguments at a call. [Negative replays](evidence/conditions-rejections.json)
 separate a refuted substitution from a proof excluding all compatible
-bindings. The [model controls](evidence/contexts-extern-sensitivity.json)
-test the remaining goals under opposite interpretations of missing functions. [Uniform](evidence/contexts-depth.json)
-and [scheduled](evidence/contexts-scheduled.json) retries preserve both first-run verdicts.
-See the [experimental protocol](../docs/contexts.md) and [remaining obligations](evidence/contexts-automation.json).
+bindings. The [model controls](evidence/conditions-extern-sensitivity.json)
+test the remaining goals under opposite interpretations of missing functions. [Uniform](evidence/conditions-depth.json)
+and [scheduled](evidence/conditions-scheduled.json) retries preserve both first-run verdicts.
+See the [experimental protocol](../docs/conditions.md) and [remaining obligations](evidence/conditions-automation.json).
 
-[Body entries](evidence/contexts-body-entries.json) count additional checked
+[Body entries](evidence/conditions-body-entries.json) count additional checked
 queries separately from the selected entries. Each replay retains the
-public postcondition. [Interventions](evidence/contexts-body-controls.json)
+public postcondition. [Interventions](evidence/conditions-body-controls.json)
 conjoin a contradiction to each of three clauses in separate runs on
 all passing QCP inputs that needed a body witness. Rebuild the receipts
 from the full run with the same binary, runtime and original C drivers.
 
 ```sh
-python3 tools/benchmark/body_entries.py "$run" "$out/contexts-body-entries.json"
-python3 tools/benchmark/body_controls.py "$run" "$work" "$out/contexts-body-entries.json" "$out/contexts-body-controls.json" --run
+python3 tools/benchmark/body_entries.py "$run" "$out/conditions-body-entries.json"
+python3 tools/benchmark/body_controls.py "$run" "$work" "$out/conditions-body-entries.json" "$out/conditions-body-controls.json" --run
 ```
 
 Omit `--run` to check existing interventions in the same work directory.
@@ -155,15 +169,19 @@ budget allocation. The comparison keeps the two runs separate.
 The [earlier partition experiment](evidence/discharge-partition.json) crosses executor versions
 and imported-lemma planners in both orders. The cohort includes every earlier
 QCP inline success with a residual modular proof and a local implication.
-The [paired analysis](evidence/contexts-paired-availability.json) reports verdict
+The [paired analysis](evidence/conditions-paired-availability.json) reports verdict
 availability on matching code, the baseline external-call subset and the
 subset that launches under each comparator. The secondary FormalEval comparison applies the same retry schedule regardless of CN availability. Exploratory paired tests use
 one observation per entire task or group. Recheck these two analyses with
 
 ```sh
 python3 tools/benchmark/partition_study.py audit
-python3 paper/scripts/paired-availability.py --check
+python3 paper/scripts/paired-availability.py --series conditions --check
 ```
+
+The historical partition audit reads the two proof modules at commit
+`15fe7c92c6dde781278f25296411d354ede409d6`. In a shallow clone, supply
+`--contexts-source` with a checkout of that revision.
 
 An earlier [pilot](evidence/bridges-pilot.csv) records a complete run before
 changing proof order. Its [batch replay](evidence/bridges-order.json)
@@ -174,11 +192,11 @@ in a fresh output directory. The index identifies the checked sibling
 whose receipt retained the original two-root script. Both scripts run
 twice. Only the independent full rerun contributes to the main tables.
 
-[Compilation receipts](evidence/contexts-requests.json) match proof and quotation
+[Compilation receipts](evidence/conditions-requests.json) match proof and quotation
 requests to their original owners. The [permission experiment](evidence/sharing-permission-cost.json)
 compares native replay at the same binding and verifies that its goal file,
-return value and final heap are unchanged. The [counterbalanced experiment](evidence/contexts-cost.json)
-varies only sharing after entry. The [dependency experiment](evidence/contexts-prefix.json)
+return value and final heap are unchanged. The [counterbalanced experiment](evidence/conditions-cost.json)
+varies only sharing after entry. The [dependency experiment](evidence/conditions-prefix.json)
 uses four fresh processes. It varies prefix reuse across distinct dependency
 sets and checks the compiler inputs and output digests of all eight goals.
 The [lock experiment](../benchmark/comparison/covers/lock-study/README.md)
@@ -189,7 +207,7 @@ Historical proof replays use a [frozen tactic prelude](evidence/joins-proof-prel
 The audit regenerates both proof requests for a retained exclusion using
 the prelude associated with each release, including the original guarded
 refutations in the earlier observation study.
-The [CLI replay](evidence/contexts-cli.json)
+The [CLI replay](evidence/conditions-cli.json)
 recaptures each previously limited C call through the public command and
 checks the entire pair at the selected bound. The previous [proof replay](evidence/sharing-replay.json)
 compiles previous scripts for reopened targets in the new contexts. It checks

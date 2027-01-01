@@ -179,6 +179,11 @@ def _checked_refinements(case, stdout, native, records):
     return True
 
 
+def _pending_inline(case):
+    return (case.get("execution_strategy") == "inline"
+            and bool((case.get("instance") or {}).get("pending_effect_vcs")))
+
+
 def _decision_binding(case):
     """Bind original diagnostic formulas to parent names printed by this executor."""
     from .native_obligations import _obligation_artifacts
@@ -195,7 +200,8 @@ def _decision_binding(case):
         if records and not any(vc.get("proof_roots") for vc in native):
             return None
         if len(native) != len(records) or any(
-            any(old.get(key) != new.get(key) for key in ("kind", "line", "path", "goal", "proof_roots"))
+            any(old.get(key) != new.get(key)
+                for key in ("kind", "line", "path", "goal", "proof_roots", "binding_guard"))
             for old, new in zip(native, records)
         ):
             return None
@@ -204,7 +210,7 @@ def _decision_binding(case):
         owners = bind_proof_roots(case["vc"]["function"], native, binding)
         if executor.get("preconditions") != case.get("preconditions"):
             return None
-        if guarded_return_index(case) is not None:
+        if _pending_inline(case):
             from .instance import check_observation
             from .native_obligations import _checked_events
             from .verdict import _executor_result
@@ -212,12 +218,19 @@ def _decision_binding(case):
             baseline = _executor_result(stdout.decode(), case["returncode"], case["vc"],
                                         expected_strategy="inline")
             check_observation(baseline, stdout.decode(), case.get("generated_inputs"))
-            failure = guarded_return_index(case, owners)
-            if (failure is None or baseline.get("instance") != case["instance"]
-                    or native[failure]["status"] != "INVALID"
-                    or baseline.get("reason") != case["reason"]
+            if (baseline.get("instance") != case["instance"]
+                    or baseline.get("result_scope") != case.get("result_scope")
+                    or baseline.get("call_vc") != case.get("call_vc")
+                    or any(owners.get("proof_of_" + root) != i
+                           for i in case["instance"]["pending_effect_vcs"]
+                           for root in native[i]["proof_roots"])
                     or not _checked_events(case, executor["spec_test"], executor["functionName"])):
                 return None
+            if guarded_return_index(case) is not None:
+                failure = guarded_return_index(case, owners)
+                if (failure is None or native[failure]["status"] != "INVALID"
+                        or baseline.get("reason") != case["reason"]):
+                    return None
     except (OSError, AttributeError, KeyError, TypeError, ValueError):
         # Older executors and synthetic reports keep full-group checking.
         return None
@@ -354,7 +367,12 @@ def prepare_run_certificates(
         ):
             raise JobError("use precondition refutation for an entry goal")
         refute = refute_entry or refute_vc
-        origin = _decision_binding(case) if task and not refute else None
+        # Proving the entire group cannot establish that an edited observation
+        # is the one for which QCP generated that group.
+        conditional = _pending_inline(case)
+        origin = _decision_binding(case) if conditional or (task and not refute) else None
+        if conditional and origin is None:
+            continue
         selected = _decision_roots(case, task["goals"], origin) if task and not refute else None
         # A full-group fallback would try to prove the failed Ensure.
         # Only accept the exact mapped prerequisites of this execution.
@@ -551,7 +569,7 @@ def check_run_certificates(
         case.update(
             status=status,
             overall=status,
-            satisfied=not (proved_unsat or previous_fail),
+            satisfied=status == "PASS",
             reason=case["reason"] if previous_fail else reason,
         )
         case["phases"]["precondition"] = "UNSAT" if proved_unsat else "SAT"

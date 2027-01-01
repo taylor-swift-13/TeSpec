@@ -662,12 +662,30 @@ Induction on rewrites then lets the prover use the reduced graph
 in the continuation check. Equality of returned values alone would
 lose the state passed to the continuation.
 
-For $\forall y.\, \mathit{Permutation}(y,x)\Rightarrow P(y)$
-with concrete $x$, insert the head at every split of each permutation
-of the tail. Insertion preserves the relation. Conversely, removing
-one occurrence of the head from any permutation yields a permutation
-of the tail, even with duplicates. We need no equality test on
-elements. For closed guards we stop at length five (120 leaves).
+A loop can quantify over every split of an input and require
+one split of the updated word. The new prefix can depend on which
+input split reached the store.
+
+\begin{proposition}[Sequence specialization]\label{prop:words}
+Let $s$ range over partitions of permutations of a finite word at
+a fixed number of cuts. Each $s$ determines a target word and the
+signed lengths of all but its last piece. For decidable $G,R$ we
+can decide whether every $s$ with $G(s)$ admits a target partition
+$t$ with $R(s,t)$, and return a violating $s$ on failure.
+\end{proposition}
+\begin{proof}
+Insert the head into every gap of each rearrangement of the tail.
+Removing one occurrence proves coverage even with duplicates.
+Each cut ranges from zero to the remaining length. At the target,
+a length outside this range is impossible. Otherwise take the
+specified prefix and recurse on the suffix. Induction gives the
+unique partition, so failure at a guarded source refutes the VC.
+\end{proof}
+
+We expand up to four elements for loops and five for closed guards.
+Matching a heap predicate by address and extent suggests a word.
+We propagate lengths through concatenations and check the original
+entailment, which can stay open if a cut or residual test is unknown.
 
 \paragraph{Computing an observation before opening the next call}
 Consider a postcondition containing $r=f(a)$, where $r$ is the
@@ -707,56 +725,24 @@ tests explicit. A spatial rule can select a clause by matching the
 non-null test before the arithmetic solver sees the entailment.
 
 \paragraph{Using a symbolic result}
-A permutation constraint in a hypothesis requires a different
-construction. We keep one fresh variable $b$ across every leaf
-of the cover. Each leaf must either prove its extra guard false
-or prove that it gives the same $b$. For a universally quantified
-guard we try indices in the observed range and check a proposed
-counterexample at up to two nested binders. A failed counterexample
-leaves the leaf in the cover. We bound this search at four elements.
-If agreement succeeds, Theorem~\ref{thm:guard-projection} justifies
-substitution. An equality on a slice determines an indexed read
-only after a proof of its bounds.
+To replace a symbolic result by $b$ we require agreement across
+the permutation cover (Theorem~\ref{thm:guard-projection}).
+Each leaf must yield $b$ or refute its guard. To refute a
+universal we try observed indices under up to two binders. We
+preserve any leaf without a checked exclusion. For a hidden
+existential we match typed cells by address, sharing variables
+across fields and recursive calls. We try four constructors per
+node to depth 32.
 
-A quantified hypothesis can also apply directly. For example, from
-$R(a,b)$ and $\forall x.\ R(x,b)\Rightarrow P(x,b)$ we obtain
-$P(a,b)$ even when $b$ is symbolic. If a heap predicate hides an
-existential, we expose the binder and narrow its value by matching
-typed cells at equal addresses. We try up to four constructors at
-a node and bound the depth by 32. Fields of a constructor share
-variables with recursive calls. A change in the value stored at
-one address can invalidate the entire candidate.
-
-Sometimes a boundary fixes one index of a recursive relation
-$R(i,m)$ and hides the model $m$. We generalize the remaining
-indices $i$ and try the first nullary constructor $b$.
-Suppose every witness on heap $h$ either gives $R(i,b)$ on $h$
-or exposes a smaller witness $R(j,m')$ on a subheap where the
-step guard excludes $R(j,b)$. Induction rules out the step.
-The base assertion must still entail the requested heap.
-
-\paragraph{Sharing exclusions}
-We group VCs by kind and heap matching policy. In each batch we
-look for a relation on a result tested against a literal and rewrite
-the other arguments using equalities from the antecedent. Each
-repeated pair of relation and test suggests an exclusion. To refute
-an existential on integers we first prove that the body implies
-membership in an interval and then refute the body at every point
-of that interval. To refute
-a universal it suffices to supply one point satisfying the guard
-and violating the body.
-
-A compilation unit holds at most 256 roots and tries up to
-sixteen shared exclusions. Each use must typecheck against local
-hypotheses. A group shares one deadline across units. Each
-completed unit retains its proofs if a later one times out.
-
-To instantiate exit existentials we match antecedent resources by
-predicate and fixed arguments. An entry relation may suggest a tuple
-for another occurrence at exit. We orient equations towards known
-values and try up to eight of 32 assignments, ranking agreement with
-visible cells first (Section~\ref{sec:local}). The original entailment
-retains all constraints.
+\paragraph{Sharing proofs across iterations}
+Align integer literals in VCs of the same syntactic shape.
+Choose the column with most distinct entries, merge identical
+columns, then group by the remaining columns. In a row whose
+chosen value occurs only in the merged column, abstract it and
+try to prove $\forall z:\mathbb Z.\;0\le z\Rightarrow P(z)$.
+Each specialization must typecheck at its original VC. We also
+try sixteen shared exclusions per unit of up to 256 roots. A
+group shares one deadline across units and retains completed proofs.
 
 \paragraph{Missing interpretations}
 A signature alone can suffice. For each missing first-order mathematical
@@ -790,53 +776,32 @@ the original heap. Induction repeats the argument at each node.
 In particular, no live source can reach an empty family of branches.
 \end{proof}
 
-Modular first cancels the demand against the folded source.
-Opening an unrelated predicate can destroy a match needed later.
-If no frame is found, we still check applicability with $F=\top$
-and the law, and continue from $S$. Inline always retains $S$.
-An open premise blocks success in either case.
+Modular cancels the demand before opening folded predicates.
+Without a frame we check applicability with $F=\top$ and continue
+from $S$, which inline always retains. A witness must work on
+every legal subheap at its index. A missing component $A$ can
+occupy the empty piece if $\mathsf{emp}\vdash A$. We try four
+rules per predicate head and eight packing or joining steps.
 
-We keep a shared predicate folded. For each source index we seek a
-witness valid for every legal subheap at that index or prove the
-index impossible. We can add a missing component $A$
-after proving $\mathsf{emp}\vdash A$. The empty piece leaves the
-original subheap and frame unchanged. Exact cancellation checks
-disjointness. We index up to four rules per predicate head and
-allow eight steps per packing or joining pass.
+For a proved length $n\le8$ we specialize two-index premises on
+$[0,n)^2$. A universal conclusion needs a proof that its guard
+implies both bounds. A blocked match on a symbolic value triggers
+constructor search (64 steps, one second). For a cost bound
+$d(y)\ge k$ with $k\le128$ we stop unfolding when $k$ steps have
+been exposed.
 
-Given a sequence of proved length $n\le 8$, we expose its elements
-as fresh variables and specialize two-index premises on $[0,n)^2$.
-A universal conclusion requires a proof that its guard implies
-both bounds. This reduction is exact if the premises hold trivially
-off the grid. The element type can be infinite.
-
-When $f(y)=v$ for closed $v$ stops reducing at a match on $y$,
-we try each constructor, checking guards as they become ground
-(64 steps per path, one second per attempt). To bound a cost
-$d(y)\ge k$ for $k\le128$, expose only the constructors demanded
-by $d$. Each successor reduces $k$ by one. A zero cost with $k>0$
-requires refuting the guard. At $k=0$ the suffix can remain unknown.
-
-A refuted return VC triggers checks of its prerequisites. A failure
-requires a confirmed entry, a complete path and evidence for the
-other obligations on that path. Refuting a candidate discards the
-path. Refuting one spatial disjunct still leaves its siblings.
-An interactive prover can take over residual goals with known
-proof identities.
+A refuted return requires a confirmed entry, complete path and
+all prerequisite VCs. Refuting a candidate discards that path.
+Unresolved goals with known proof identities can pass to an
+interactive prover.
 
 \subsection{Sharing the fixed part of a proof}
 
-We cache syntax by content and resolve names at import. One thread
-builds a closure for fixed paths, compiler, runtime and transitive
-sources. Others wait within their deadlines. Independently checked
-closures can share storage for identical objects.
-
-Two arms can share successful compilations of identical tasks,
-ordered roots, layout premises, objects and source, including the
-boundary between goal and proof. Each audits assumptions and checks
-its constraints on quoted terms. A batch may return a term of unit
-type for a failed search. We keep such batches private. Only a term
-of the original proposition discharges a root.
+We cache syntax by content and resolve names at import. Threads
+share compilation for fixed paths, compiler, runtime and transitive
+sources. The arms can reuse a proof for identical tasks, ordered
+roots, layout premises, objects and source boundaries. Each audits
+assumptions and quoted terms. We keep incomplete batches private.
 
 \paragraph{Which declarations must the proof read?}
 Consider a well-formed sequence of transparent definitions with
@@ -893,22 +858,19 @@ count separately. We also extract 367 calls from 147 FormalEval
 tasks~\cite{formaleval}. We use their inputs and withhold expected
 answers. In both corpora a function can call a declaration.
 
-All six configurations withhold archived logical values and types
-and retain six supplied external bodies. For comparable timings we use 761 C drivers and four
-numeric callbacks throughout. Full reports outcomes for all 765 C
-drivers. The four callbacks stay open in both representations.
-Three lack a contract and one a logical interpretation.
+We withhold archived logical values and types and retain six
+supplied external bodies. Timings use 761 C drivers and four
+numeric callbacks. We also run all 765 C drivers in Full. In
+both representations three callbacks lack a contract and one
+lacks a logical interpretation.
 
-Base handles simple declarations. Each step adds capabilities.
-Replay adds resource matching, hidden witnesses and checked replay.
-Shared projects branch observations and shares declarations.
-Scalar proposes checked scalar values and projects dependencies
-onto proof roots. Adaptive adds branch exclusions, graph queries,
-nested matching and shared entry proofs. Full adds least images,
-inductive entry proofs, typed subregions, relational zero tests,
-mixed updates, shared compilations, local transfer, entry
-exclusion and recovery of bindings and frames from caller inputs.
-We count refuted preconditions separately.
+Base handles simple declarations. Replay adds resource matching,
+witnesses and checked replay. Shared projects observations and
+shares declarations. Scalar adds scalar proposals and dependency
+projection. Adaptive adds exclusions, graph queries, nested
+matching and shared entry proofs. Full combines these with the
+remaining rules, including local transfer and sequence specialization.
+We separate refuted preconditions.
 
 After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval

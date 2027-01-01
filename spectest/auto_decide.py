@@ -453,6 +453,10 @@ def check_original_decision(
     is_return = record["vc"].get("kind") == "return"
     guided = is_return or record["vc"].get("kind") == "partial_solve"
     seconds = int(deadline - time.monotonic()) if batch else None
+    module, names = None, roots
+    if (program_builder is None and budget is not None
+            and goal_module.worth_sharing(len(raw), budget.groups)):
+        module = goal_module.eligible(raw, Path(manifest["files"]["goal"]).stem, roots)
     if program_builder is not None:
         program = program_builder(roots)
     elif _use_post_views(case, raw, is_return=guided):
@@ -475,18 +479,15 @@ def check_original_decision(
             guided=guided,
             entry=case.get("entry_match"),
             batch_seconds=seconds,
+            namespace=module.name + "." if module else "",
         )
     else:
         program = _proof_program(
             roots, imported=imported, raw=raw, batch_seconds=seconds,
             structural=bool(re.search(rb"(?m)^Import naive_C_Rules\.\s*$", raw))
         )
-    module, names = None, roots
-    if (program_builder is None and budget is not None
-            and goal_module.worth_sharing(len(raw), budget.groups)):
-        module = goal_module.eligible(raw, Path(manifest["files"]["goal"]).stem, roots)
-        if module:
-            program, names = module.qualify(program)
+    if module:
+        program, names = module.qualify(program)
     if batch:
         program = _batch_program(program, names)
     compiler = {}
@@ -618,13 +619,34 @@ def _batch_roots(log, roots):
     return [roots[int(i)] for i, state in tags if state == "CHECKED"]
 
 
-def _proof_units(records, groups, timeout_ms, budget=None, *, checkpoint=None):
+def _shared_checkpoint(case, records, indices, width):
+    """Fit a repeated family as one proof search with separate kernel checks."""
+    from .auto_parametric import compact
+    from .auto_root_witnesses import root_bodies
+
+    roots = {name for i in indices for name in records[i]["vc"]["proof_roots"]}
+    if not width < len(roots) <= _ROOT_LIMIT:
+        return False
+    try:
+        manifest = case["vc"]
+        raw = frozen_bytes(manifest["files"]["goal"], manifest["immutable_sha256"]["goal"])
+        if b"EX " not in raw or not _use_post_views(case, raw, is_return=False):
+            return False
+        bodies = root_bodies(raw, roots)
+        return bodies.keys() == roots and compact(bodies, width)
+    except (KeyError, OSError, TypeError, ValueError, Unsupported, JobError):
+        return False
+
+
+def _proof_units(records, groups, timeout_ms, budget=None, *, checkpoint=None, case=None):
     """Share repeated roots. Keep each VC intact under one deadline per kind."""
-    limit = min(_ROOT_LIMIT, checkpoint or _ROOT_LIMIT)
     for index, indices in enumerate(groups):
         if budget is not None:
             budget.index = index
         deadline = time.monotonic() + timeout_ms / 1000
+        limit = min(_ROOT_LIMIT, checkpoint or _ROOT_LIMIT)
+        if case and _shared_checkpoint(case, records, indices, limit):
+            limit = _ROOT_LIMIT
         group, roots = [], {}
         for i in indices:
             current = records[i]["vc"]["proof_roots"]
@@ -673,7 +695,7 @@ def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
     # object before even one second per root could exhaust the whole group.
     # A single VC is indivisible. Checkpoints never reset the deadline.
     for group, unit, deadline in _proof_units(
-        records, groups.values(), timeout_ms, budget, checkpoint=checkpoint_width(timeout_ms)
+        records, groups.values(), timeout_ms, budget, checkpoint=checkpoint_width(timeout_ms), case=case
     ):
         deadline += budget.adjustment()
         if time.monotonic() >= deadline:

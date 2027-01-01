@@ -539,7 +539,7 @@ def _matcher(values=(), *, witnesses=(), floating=False):
 
 def bound_post_program(
     roots, final, bindings, sizes, *, imported="", returned=None, check_return=True,
-    guided=False, raw=b"", batch_seconds=None, entry=None,
+    guided=False, raw=b"", batch_seconds=None, entry=None, namespace="",
 ):
     """Recover witnesses from the original VC or propose terms from concrete cells."""
     from .auto_finite_views import finite_views, try_finite
@@ -580,8 +580,11 @@ Ltac bound_post :=
         root for root, body in bodies.items()
         if "EX " in body and "|->" in body and "|--" in body
     }
+    from .auto_word_constraints import TACTICS as word_tactics, eligible as word_goal
+
+    words = {root for root, body in bodies.items() if word_goal(body)}
     support = ""
-    if guided or local:
+    if guided or local or words:
         from .auto_exit import SUPPORT, exit_tactics
 
         support = SUPPORT
@@ -612,6 +615,8 @@ Ltac ordered_context ::=
 Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked_range]
                           | solve [exit_descending] | solve [apply tespec_suffix; consume_cells]].
 """
+    if words:
+        tactics += word_tactics
     cuts = {}
     if guided or local:
         from .auto_path_guards import projections
@@ -637,6 +642,14 @@ Ltac entry_resource ::=
   first [solve [forget_contents]
         | eapply derivable1_trans; [apply derivable1_sepcon_comm | forget_contents]].
 """
+    instances = {}
+    quotients = {r for r, body in bodies.items() if "÷" in body or "Z.quot " in body}
+    if quotients or (batch_seconds is not None and len(bodies) >= 3):
+        from .auto_parametric import TACTICS, proposals as family_proposals
+
+        definitions, instances = family_proposals(bodies, namespace)
+        if instances or quotients:
+            tactics += TACTICS + definitions
     lemmas = []
     for i, root in enumerate(roots):
         search = proof
@@ -664,6 +677,14 @@ Ltac entry_resource ::=
         if root in cuts:
             search = f"first [solve [{cuts[root]}] | {search}]"
         search = with_frame(search, bodies.get(root, ""), imported)
+        if root in words:
+            search = f"first [solve [timeout 3 finite_words] | {search}]"
+        if instances or root in quotients or (quotients and root in local):
+            arm = "left; " if r"\/" in bodies.get(root, "") else ""
+            fallback = "tespec_symbolic_prove" if root in quotients else "tespec_instance"
+            proposal = instances.get(root, arm + fallback)
+            attempt = f"solve [timeout 1 ({proposal})]"
+            search = f"first [{attempt} | {search}]"
         search = fair_search(search, roots, batch_seconds)
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)

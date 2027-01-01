@@ -246,7 +246,9 @@ def parse_library(source, module_exports):
         if not command:
             continue
         if in_proof:
-            if command in {"Qed", "Defined"}:
+            # Closing focus braces have no full stop and can therefore
+            # prefix the terminator. Match the entire remaining sentence.
+            if command.lstrip("} ") in {"Qed", "Defined"}:
                 in_proof = False
                 continue
             require(

@@ -263,9 +263,9 @@ Definition run i n := repeat_break shift (i, n).
             checked = self.checked_chain(manifest, raw, imported, list(targets))
             self.assertEqual(checked, ["advance", "finish"])
 
-    def checked_chain(self, manifest, raw, imported, roots):
+    def checked_chain(self, manifest, raw, imported, roots, *, tactic="imported_chain"):
         lemmas = [
-            f"Lemma checked_{i} : {name}.\nProof. unfold {name}. imported_chain. Qed.\n"
+            f"Lemma checked_{i} : {name}.\nProof. unfold {name}. {tactic}. Qed.\n"
             for i, name in enumerate(roots)
         ]
         program = _audited_program(_TACTICS + imported, lemmas, len(roots))
@@ -274,6 +274,34 @@ Definition run i n := repeat_break shift (i, n).
         )
         _verified_assumptions(log, len(roots))
         return _batch_roots(log, roots)
+
+    def test_shared_witness_preserves_only_provably_unchanged_updates(self):
+        library = _LIBRARY + (
+            r"""
+Definition edit (xs : list Z) (i j : Z) :=
+  replace_Znth i (Znth j xs 0) (replace_Znth j (Znth i xs 0) xs).
+Definition tracked (P : list Z -> Prop) xs := True /\ P xs.
+"""
+        ).encode()
+        targets = {
+            "unchanged": ("2", "3"),
+            "unfixed": ("3", "3"),
+            "altered": ("2", "4"),
+        }
+        raw = (_HEADER + "Require Import Views.\n" + "".join(
+            f"""Definition {name} := forall (xs : list Z) (i : Z) (P Q : list Z -> Prop),
+              2 <= i -> i <= {limit} -> tracked P xs -> Q (edit xs i 2) ->
+              tag 8 3 |-- EX w : list Z, “ Q w ” && “ P w ” && tag 8 {value}.
+"""
+            for name, (limit, value) in targets.items()
+        )).encode()
+        with TemporaryDirectory() as folder:
+            manifest = self.views(folder, library)
+            imported = imported_tactics(manifest, raw, {"goal": "EX w Q(w) P(w) tag(8,v)"})
+            checked = self.checked_chain(
+                manifest, raw, imported, list(targets), tactic="unshelve close_aligned"
+            )
+            self.assertEqual(checked, ["unchanged"])
 
     def test_projection_retains_the_hidden_index_and_the_frame(self):
         library = _HEADER + """

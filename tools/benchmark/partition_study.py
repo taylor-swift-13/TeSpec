@@ -289,7 +289,7 @@ def summarize(data):
         )
 
 
-def audit(data, evidence):
+def audit(data, evidence, *, contexts_source=None):
     import csv
 
     blocked = "index_sha256" in data
@@ -300,7 +300,16 @@ def audit(data, evidence):
     )
     if blocked:
         for field, path in (("planner_sha256", PLANNER), ("index_sha256", INDEX)):
-            check(data[field][1] == digest((ROOT / "spectest" / path).read_bytes()), path)
+            # Check the planner actually used in the historical crossing.
+            # Its successor may change independently of that experiment.
+            if contexts_source is not None:
+                raw = (contexts_source / "spectest" / path).read_bytes()
+            else:
+                commit = "15fe7c92c6dde781278f25296411d354ede409d6"
+                raw = subprocess.check_output(
+                    ["git", "cat-file", "blob", f"{commit}:spectest/{path}"], cwd=ROOT
+                )
+            check(data[field][1] == digest(raw), path)
     else:
         successor = read(evidence / "contexts-partition.json")
         check(data["planner_sha256"][1] == successor["planner_sha256"][0], "planner chain")
@@ -353,9 +362,12 @@ if __name__ == "__main__":
     run.add_argument("--old-index", type=lambda p: Path(p).resolve(),
                      help="cross the two-module planner on all previously unbound calls")
     verify.add_argument("--evidence", type=Path, default=ROOT / "paper/evidence")
+    verify.add_argument("--contexts-source", type=Path,
+                        help="export of the contexts release when Git history is unavailable")
     args = parser.parse_args()
     if args.command == "audit":
         for series in ("discharge", "contexts"):
-            audit(read(args.evidence / f"{series}-partition.json"), args.evidence)
+            audit(read(args.evidence / f"{series}-partition.json"), args.evidence,
+                  contexts_source=args.contexts_source)
     else:
         study(args)

@@ -70,6 +70,20 @@ Ltac collapse_uniform :=
    end;
    rewrite !Znth_repeat_lt in B by (cbn;lia); lia
  end.
+(* A transparent operation may write the old value back at an index
+   fixed by the path. Reduce it locally so other conjuncts can still
+   use the original witness with imported lemmas. *)
+Ltac project_updates :=
+ match goal with
+ | |- context[?f ?x] =>
+    is_ground (f x);
+    let g := get_head (f x) in
+    let body := eval unfold g in (f x) in
+    lazymatch body with context [replace_Znth _ _ _] =>
+      change (f x) with body; progress repeat rewrite replace_Znth_Znth;
+      first [assumption | solve [open_conjunctions; repeat split; assumption]]
+    end
+ end.
 (* Instantiate all the witnesses by unifying the entire spatial tail
    with the source. Do this before attempting any of the guards.
    Prove pure conjuncts left to right so later ones can reuse a derived
@@ -77,7 +91,7 @@ Ltac collapse_uniform :=
 Ltac shared_pure :=
  first [assumption | reflexivity | solve [lia] |
   solve [first [apply Z.quot_pos | apply Z.quot_le_upper_bound | apply Z.quot_lt_upper_bound]; lia] |
-  solve [imported_step] | solve [open_conjunctions; assumption] |
+  solve [imported_step] | solve [open_conjunctions; assumption] | solve [project_updates] |
   solve [vm_compute; easy]].
 Ltac shared_conditions :=
  lazymatch goal with |- ?lhs |-- ?rhs =>

@@ -350,3 +350,17 @@ All available development logs, including three failed initial proof attempts,
 are retained. The 12 unchanged modules are reused by source hash; this revision
 does not pretend to have rerun those modules. The replay script now includes
 all 13 modules when a fresh full replay is requested.
+
+## Specializing a sequence entailment
+
+[WordSpecialization.v](WordSpecialization.v) separates the quantifiers on
+the two sides of a loop obligation. The source lists range over every
+partition of a permutation, including empty pieces and duplicate values.
+On each guarded branch, fixed signed lengths determine the target cuts.
+The final piece consumes the remainder. A negative length and a prefix
+larger than the available word both fail. `specialization_exact` proves
+the finite check equivalent to the original universal-existential statement
+when the guard and residual test are decidable. `witness_exact` returns a
+guarded source with no acceptable target on failure. The tactic can also
+suggest values outside that fragment. Only successful proofs of the
+original QCP roots count as discharges.

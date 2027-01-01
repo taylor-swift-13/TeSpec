@@ -12,7 +12,8 @@ from spectest.c_driver import capture
 from spectest.core import JobError, _extern_logic_signatures, run_job
 from spectest.effect_words import _scalar_terms
 from spectest.instance import _effect_guards, check_observation
-from spectest.itp_schedule import admitted_instance, bind_proof_roots
+from spectest.itp_schedule import admitted_instance, bind_proof_roots, guarded_return_index
+from spectest.run_certificates import prepare_run_certificates
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -117,6 +118,31 @@ int target(int x, int *p) { /* c(x); */ return a(x) + b(*p); }
                             self.assertNotIn("pending_effect_vcs", instance)
                         elif strategy == "modular":
                             self.assertEqual(instance["pending_effect_vcs"], [0])
+
+    def test_guarded_body_needs_a_complete_exit_and_exact_prerequisites(self):
+        verdict, native = self.trace("inline", binding=True)
+        verdict.update(result_scope="concrete-execution", returncode=0,
+                       phases={"execution": "PASS", "postcondition": "FAIL"})
+        native["instance"].update(return_count=1, return_value="7", final_memory=[])
+        native["vc_results"][1]["proof_roots"] = ["target_return_wit_1"]
+        self.observation(verdict, native)
+        self.assertTrue(admitted_instance(verdict))
+        self.assertEqual(guarded_return_index(verdict), 1)
+        self.assertIsNone(guarded_return_index(verdict, {"proof_of_target_return_wit_1": 0}))
+        for change in ({"call_vc": False}, {"execution_completed": False},
+                       {"precondition_result": "UNKNOWN"}, {"scope": "specification-only"}):
+            with self.subTest(change=change):
+                self.assertFalse(admitted_instance({**verdict, **change}))
+        for change in (
+            {"entry_branch": 0}, {"entry_only": True}, {"return_count": 0},
+            {"initial_memory": None}, {"final_memory": None}, {"binding_proposals": 2},
+            {"pending_effect_vcs": [1]}, {"pending_effect_vcs": [False]},
+            {"external_calls": []}, {"result_projections": []}, {"complete": True},
+        ):
+            with self.subTest(change=change):
+                altered = dict(verdict, instance={**verdict["instance"], **change})
+                self.assertFalse(admitted_instance(altered))
+                self.assertIsNone(guarded_return_index(altered))
 
     def test_shared_call_and_binding_guard_is_checked_once(self):
         verdict, native = self.trace("inline", binding=True)
@@ -275,6 +301,12 @@ int target(void)
                     self.assertIn(row["vc_results"].index(guard), row["instance"]["pending_effect_vcs"])
 
     def test_repeated_observation_is_a_candidate_not_an_injectivity_axiom(self):
+        self.check_repeated_observation(";")
+
+    def test_inline_body_requires_the_same_guard_before_return(self):
+        self.check_repeated_observation("{ return *p; }")
+
+    def check_repeated_observation(self, body):
         main = self.root / "main.c"
         main.write_text("int target(int*); int main(void){int n=7; return target(&n);}")
         source = self.root / "sample.c"
@@ -283,7 +315,7 @@ int target(void)
             "execution": "both",
             "memory_scope": "caller",
             "include_dirs": ["QCP_examples/QCP_demos_human"],
-            "qcip_root": str(ROOT / "runtime/qcip"),
+            "qcip_root": os.getenv("TESPEC_TEST_RUNTIME") or str(ROOT / "runtime/qcip"),
         }
         if binary := os.getenv("TESPEC_TEST_EXECUTOR"):
             config["binary"] = binary
@@ -300,7 +332,7 @@ int observe(int *p)
   /*@ With actual hint
       Require 1 == Zlength(actual) && 1 == Zlength(hint) &&
               Znth(0,hint,0) == {head} && IntArray::full(p,1,actual)
-      Ensure __return == 7 && IntArray::full(p,1,actual) */;
+      Ensure __return == 7 && IntArray::full(p,1,actual) */{body}
 int target(int *p)
   /*@ Require data_at(p,int,7) Ensure __return == {answer} && data_at(p,int,7) */
 {{ return observe(p); }}
@@ -315,9 +347,40 @@ int target(int *p)
                 self.assertEqual(row["status"], expected, row["reason"])
                 self.assertEqual(row["instance"]["complete"], head == 7)
                 for arm, branch in report["branches"].items():
-                    [case] = json.loads(Path(branch["report"]).read_bytes())["results"]
+                    branch_report = json.loads(Path(branch["report"]).read_bytes())
+                    [case] = branch_report["results"]
                     self.assertEqual(case["instance"]["binding_proposals"], 1)
                     [guard] = [v for v in case["vc_results"] if v.get("binding_guard")]
+                    if arm == "inline" and body != ";":
+                        raw = json.loads(Path(branch_report["native_report"]).read_bytes())
+                        [native] = raw["results"]
+                        self.assertEqual(native["result_scope"], "concrete-execution")
+                        self.assertEqual(native["status"], "UNKNOWN")
+                        self.assertFalse(native["instance"]["complete"])
+                        self.assertNotIn("external_calls", native["instance"])
+                        self.assertEqual(native["instance"]["pending_effect_vcs"],
+                                         [case["vc_results"].index(guard)])
+                        self.assertEqual(case["instance"]["return_value"], 7)
+                        self.assertEqual(case["instance"]["final_memory"],
+                                         case["instance"]["initial_memory"])
+                        self.assertGreater(case["auto_route"]["attempted"], 0)
+                        self.assertEqual("replayed_return_vc" in case["auto_route"],
+                                         expected == "FAIL")
+                        if head == answer == 7:
+                            request = prepare_run_certificates(
+                                Path(branch_report["native_report"]), self.root / "original",
+                                decision_only=True,
+                            )
+                            self.assertTrue(request["proof_required"])
+                            native["instance"]["final_memory"] = []
+                            altered = self.root / "altered.json"
+                            altered.write_text(json.dumps(raw))
+                            for decision in (False, True):
+                                request = prepare_run_certificates(
+                                    altered, self.root / f"stale-{decision}",
+                                    decision_only=decision,
+                                )
+                                self.assertFalse(request["proof_required"])
                     self.assertEqual(guard["goal"].count("Zlength"), 2)
                     self.assertIn("Znth", guard["goal"])
                     if head != 7:
