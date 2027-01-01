@@ -33,6 +33,41 @@ def table(path, *keys):
         return unique(csv.DictReader(f), lambda row: tuple(row[k] for k in keys))
 
 
+def verify_order_archive(folder, panel):
+    """The search-order pilot is a historical control, never a replacement verdict."""
+    pilot = folder / "bridges-pilot.csv"
+    order = read(folder / "bridges-order.json")
+    key_fields = ("suite", "task", "input")
+    before, after = (table(p, *key_fields) for p in (pilot, panel))
+    check(before.keys() == after.keys() and sha(pilot) == order["pilot_sha256"], "order population")
+    for key, row in before.items():
+        check(all(row[k] == after[key][k] for k in
+                  ("source_sha256", "main_sha256", "entry_sha256", "function", "spec")), key)
+    receipt = order["replay"]
+    point = tuple(order["point"])
+    root = receipt["unresolved"]
+    cohort = before[point]
+    check(cohort[receipt["mode"]] == cohort["paired"] == "UNKNOWN"
+          and cohort["input"] == receipt["input"] and root["reason"] == "batch_open_root",
+          "order control subject")
+    check(receipt["schema"] == "tespec-alternative-replay/v1" and receipt["budget_seconds"] == 20
+          and receipt["order"] == "".join(r["arm"] for r in receipt["runs"]) == "ABBA"
+          and len(set(receipt["scripts_sha256"].values())) == 2, "order control design")
+    roots = {v["root"] for v in [root, *receipt["siblings"]]}
+    check(1 < len(roots) == 1 + len(receipt["siblings"]), "duplicate proof root")
+    for row in receipt["runs"]:
+        entries = row["checked"] + row["open"]
+        check(not row["assumptions"] and len(entries) == len(roots) and set(entries) == roots
+              and min(row["wall_seconds"], row["cpu_seconds"]) > 0, "incomplete batch")
+    return {
+        "pilot": Counter(r["paired"] for r in before.values()),
+        "changes": Counter(row["paired"] + " to " + after[k]["paired"]
+                           for k, row in before.items() if row["paired"] != after[k]["paired"]),
+        "closed": Counter(r["arm"] for r in receipt["runs"] if not r["open"]),
+        "target_checked": Counter(r["arm"] for r in receipt["runs"] if root["root"] in r["checked"]),
+    }
+
+
 def main_results(data, series, *, repeat=False):
     earlier = PREVIOUS[series]
     if repeat:
@@ -695,7 +730,9 @@ def verify_replays(data, base, folder, calls, binary, series):
     for key, n in proofs.items():
         check(n <= calls[key[:3]]["before_" + key[3] + "_kernel_vcs"], key)
     repeated = diagnostics.get("repeated", [])
-    if series == "observers" and any(a.get("timeout_after_proof") for a in diagnostics["arms"]):
+    if (series == "observers" or series in series_from("bridges")) and any(
+        a.get("timeout_after_proof") for a in diagnostics["arms"]
+    ):
         check(diagnostics.get("entry_repeats"), "missing repeat after checked entry")
     if repeats := diagnostics.get("entry_repeats"):
         from tools.benchmark.automation import audit_entry_repeats
@@ -1421,16 +1458,21 @@ def main():
         results["mixed_calls"] = verify(pairs, archive, calls, binary, first_run=first_run)
         results["refuted_columns"] = verify_controls(
             pairs, read(evidence / f"{series}-controls.json"))
-    if series == "views":
+    if series in series_from("views"):
         from tools.benchmark import view_evidence
 
+        # The crossed experiment compares segments and views. Its four cells
+        # stay attached to those releases even when the main comparison moves on.
+        original = series == "views"
+        source = data if original else ROOT
+        trial, population = (totals, calls) if original else main_results(ROOT, "views")
         implementations = [
             read(folder / "paper/evidence" / f"{name}-cost.json")["implementation_sha256"]
-            for folder, name in ((ROOT, PREVIOUS[series]), (data, series))
+            for folder, name in ((ROOT, PREVIOUS["views"]), (source, "views"))
         ]
-        results["local_transfer"] = view_evidence.verify(
-            read(data / "paper/evidence/views-factorial.json"), calls,
-            totals["binary_sha256"], implementations,
+        results["local_transfer" if original else "views_local_transfer"] = view_evidence.verify(
+            read(source / "paper/evidence/views-factorial.json"), population,
+            trial["binary_sha256"], implementations,
         )
     if series in series_from("joins"):
         from tools.benchmark.prefix_replay import audit
@@ -1438,6 +1480,13 @@ def main():
         prefix = read(data / f"paper/evidence/{series}-prefix.json")
         receipts = read(data / f"paper/evidence/{series}-admissions.json")
         check(prefix["manifest_sha256"] == receipts["manifest_sha256"], "prefix cohort")
+        if series == "bridges":
+            from tools.benchmark import body_entries, body_controls
+
+            entries = read(data / f"paper/evidence/{series}-body-entries.json")
+            controls = read(data / f"paper/evidence/{series}-body-controls.json")
+            results["body_entries"] = body_entries.verify(entries, calls, binary, receipts["manifest_sha256"])
+            results["body_controls"] = body_controls.verify(controls, entries, calls)
         results["dependency_prefixes"] = audit(prefix, binary)
         for row in prefix["candidates"]:
             key = (*row["task"].split("/"), row["input"])
@@ -1454,6 +1503,8 @@ def main():
         panel = data / driver_panel.EVIDENCE / f"{series}-c-main.csv"
         check(panel.read_bytes() == driver_panel.render(data, series), "driver outcome table")
         results["driver_panel_sha256"] = sha(panel)
+        if series == "bridges":
+            results["search_order"] = verify_order_archive(ROOT / "paper/evidence", panel)
     if stage:
         loader = read(data / "paper/evidence" / f"{series}-definitions.json")
         check(loader["binary_sha256"] == binary, "definition replay executor")

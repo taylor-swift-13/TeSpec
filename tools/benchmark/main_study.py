@@ -235,6 +235,10 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument(
+        "--first-suite", choices=("fe", "qcp"),
+        help="submit one suite first and announce its completion without changing the manifest order",
+    )
     parser.add_argument("--without-hints", action="store_true")
     parser.add_argument("--callback-fallback", action="store_true")
     args = parser.parse_args()
@@ -261,8 +265,20 @@ def main():
             "callback_fallback": args.callback_fallback,
         },
     )
+    # Use a single worker pool. Only dispatch order changes. The announcement
+    # follows the last committed drivers.json in the requested suite.
+    queue = list(enumerate(groups))
+    if args.first_suite:
+        prefix = args.first_suite + "/"
+        queue.sort(key=lambda pair: not pair[1][0].startswith(prefix))
+        count = sum(group[0].startswith(prefix) for group in groups)
+    results = [None] * len(groups)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        results = list(pool.map(partial(trial, out=out), groups))
+        jobs = pool.map(partial(trial, out=out), (group for _, group in queue))
+        for n, ((index, _), result) in enumerate(zip(queue, jobs, strict=True), 1):
+            results[index] = result
+            if args.first_suite and n == count:
+                print("suite-complete", args.first_suite, flush=True)
     save(out / "manifest.json", results)
     save(out / "summary.json", summarize(out, results))
     records = [p for result in results for p in result["inputs"]]

@@ -81,6 +81,30 @@ Ltac fold_views :=
    unshelve (narrow_heap_models 32%nat)
  | |- forall _, _ => intro; fold_views
  end.
+(* In a ground heap an outermost neutral fragment and a closed side of
+   an index equation can fix two witnesses before any recursive search.
+   Align the remaining slots and prove the full residual entailment. *)
+Ltac seed_model :=
+  try lazymatch goal with |- _ \/ _ => left end;
+  intros; normalize_context;
+  tryif match goal with x : _ |- ?s |-- _ =>
+    lazymatch s with context [x] => idtac end end then fail else idtac;
+  lazymatch goal with
+  | |- _ |-- @naive_C_Rules.exp ?T _ =>
+    let zero := constr:(ltac:(constructor 1) : T) in Exists zero
+  end;
+  lazymatch goal with
+  | |- _ |-- @naive_C_Rules.exp ?A ?g =>
+    match g with
+    | context [@eq A ?v _] => is_ground v; Exists v
+    | context [@eq A _ ?v] => is_ground v; Exists v
+    end
+  end;
+  repeat lazymatch goal with
+  | |- _ |-- @naive_C_Rules.exp ?T _ =>
+    let w := open_constr:(_ : T) in rexists w; cbv beta iota; repeat link_model_slot
+  end;
+  entailer!; solve [lia | reflexivity | fold_views].
 """
 
 

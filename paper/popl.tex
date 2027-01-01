@@ -610,12 +610,11 @@ bound a universal quantifier in a guard.
 
 \subsection{The two executions}
 
-The inline check follows available bodies, checks their contracts,
-and constructs outcomes for declarations. It ignores intermediate
-assertions. It observes each reached loop invariant on a private
-copy, including at a false initial test. A break creates no extra
-visit. Discarding the copy matters. Assuming a false invariant at
-iteration $i$ would make every check at $i+1$ vacuous.
+Inline follows available bodies, checks their contracts and
+constructs outcomes for declarations. It skips ordinary assertions
+and observes each visited loop invariant on a private copy, even
+at a false initial test. A break creates no extra visit. Assuming a
+false invariant at iteration $i$ could justify anything at $i+1$.
 
 \paragraph{Whose binding does the frame use?}
 Suppose the caller owns $a\points x$ with $x=7$ at entry.
@@ -642,25 +641,32 @@ of $\sigma$. A local implication uses the same snapshot on both sides.
 Opening just its premise could turn $x>0\Rightarrow x=7$ at $x=7$
 into the false claim $7>0\Rightarrow\forall x.\,x=7$.
 
-For a global we take its address from the entry and its value
-from the current state. A pointer slot gives no ownership of its target.
+\paragraph{Two contracts on one call}
+For an explicit refinement edge, let $P$ describe the selected
+entry and $B$ the body entry. We check $P(a,h)$ and $B(a,w,h)$
+on the \emph{same} arguments and heap. Their common logical inputs
+are fixed in $a$. We extend the private entry with equations fixing
+$w$ for the entire invocation (Proposition~\ref{prop:body}).
+Only those equations enter execution. The selected postcondition
+remains the exit obligation. If a projected resource has index
+$s$ and the path proves $s=t$, a hidden model at exit can use $t$.
+We check its pure relations and cancel the entire demanded heap.
 
-For a partial invariant the remainder may depend on the current
-witness. For example, a segment can grow by one cell per iteration
-beside an untouched array. We check $P\sigma\vdash\top * Q\sigma$.
-By the equivalence above, each legal source heap must admit a
-subheap satisfying $Q$ under the same valuation. Subtracting that
-subheap yields the remainder, unique up to permutation for this
-choice. Extra disjoint cells preserve the observation. Two demands
-inside $Q$ still require disjoint witnesses. We discard the split
-after the check. A full invariant retains its exact footprint.
+An inline observation of a partial invariant checks
+$P\sigma\vdash \top * Q\sigma$. The split can change as a segment
+grows beside an untouched array. For each witness the remainder
+is unique up to permutation. Extra disjoint cells preserve the
+observation. A full invariant requires the exact heap.
 
-The modular check uses the same entry, applies contracts at calls
-and checks assertions, loop initiation, preservation and exit.
-Unannotated loops have a finite unfolding budget. A joint success
-requires agreement on binding and ownership, two successes and
-a complete inline return. A valid counterexample on one side
-can diagnose a problem while the other remains open.
+Modular uses contracts at calls and checks assertions, loop
+initiation, preservation and exit. If matching a partial invariant
+$I$ stalls, a residual pointer suggests an object. We collect
+unchanged cells within its extent as $F$ and submit $I*F$ at
+initiation and every back edge. Induction preserves each framed
+value by disjointness. Unannotated loops have a finite budget.
+Joint success requires the same entry, two successes and a
+complete inline return. A counterexample on one side can diagnose
+a failure while the other remains open.
 
 \subsection{Closing the remaining propositions}
 
@@ -765,22 +771,17 @@ of that interval. To refute
 a universal it suffices to supply one point satisfying the guard
 and violating the body.
 
-A compilation unit takes at most 256 distinct proof roots and tries
-up to sixteen shared exclusions. Each use applies the proof to the
-local hypotheses. A failed use leaves the original search available.
-Units of the same group share a deadline. The kernel checks a proof
-against the original root, including every use of an exclusion.
-Only a completed compilation can discharge any roots in its unit.
+A compilation unit holds at most 256 roots and tries up to
+sixteen shared exclusions. Each use must typecheck against local
+hypotheses. A group shares one deadline across units. Each
+completed unit retains its proofs if a later one times out.
 
-For existential conclusions we match resources in the antecedent
-of the current goal by predicate and fixed arguments. A relation in
-the entry can also suggest arguments for a fresh occurrence at exit.
-We reuse only the argument tuple. The resulting equations feed Section~\ref{sec:local}. We orient
-equalities towards a known value, enumerate up to 32 assignments
-and try up to eight, ranking agreement with visible cells first.
-The proof must establish the original entailment, including any
-equalities omitted during extraction. Search exhaustion leaves the
-goal open.
+To instantiate exit existentials we match antecedent resources by
+predicate and fixed arguments. An entry relation may suggest a tuple
+for another occurrence at exit. We orient equations towards known
+values and try up to eight of 32 assignments, ranking agreement with
+visible cells first (Section~\ref{sec:local}). The original entailment
+retains all constraints.
 
 \paragraph{Missing interpretations}
 A signature alone can suffice. For each missing first-order mathematical
@@ -826,61 +827,38 @@ one substitution. Exact cancellation checks disjointness, and
 a missing premise $A$ requires a proof of $\mathsf{emp}\vdash A$.
 Each packing or joining pass takes at most eight steps.
 
-For a sequence of proved length $n\le 8$, we expose $n$ constructors
-with fresh variables. For predicates of two indices, we instantiate
-premises on the grid $[0,n)^2$. To reduce a universal conclusion to
-this grid we must prove that its guard implies both bounds. Restricting
-the premises remains sound even if we omit useful facts. The
-reduction is exact when the premises hold trivially off the grid.
-Induction on $n$ identifies the new binders with quantification over
-all sequences of that length. Every indexed fact then follows by
-specialization, and the bounds justify each case of the conclusion.
-The elements can range over an infinite type.
+Given a sequence of proved length $n\le 8$, we expose its elements
+as fresh variables and specialize two-index premises on $[0,n)^2$.
+A universal conclusion requires a proof that its guard implies
+both bounds. This reduction is exact if the premises hold trivially
+off the grid. The element type can be infinite.
 
-When a sequence equation $f(y)=v$ with $v$ closed stops reducing
-at a match on an unknown $y$, we try each constructor there.
-We check side conditions as they become ground and require a proof
-of the whole formula. This search uses at most 64 recursive steps
-per path and one second per attempt.
+When $f(y)=v$ for closed $v$ stops reducing at a match on $y$,
+we try each constructor, checking guards as they become ground
+(64 steps per path, one second per attempt). To bound a cost
+$d(y)\ge k$ for $k\le128$, expose only the constructors demanded
+by $d$. Each successor reduces $k$ by one. A zero cost with $k>0$
+requires refuting the guard. At $k=0$ the suffix can remain unknown.
 
-For optimality we can avoid enumerating the candidates. To show
-$k\le d(x)$ for every $x$ meeting a guard, we expose constructors
-where the natural-valued cost $d$ stops reducing. A successor reduces
-the required bound by one. At zero cost with a positive bound we
-must refute the guard. At zero bound we are done, even if $x$ has
-an unexamined suffix. This rule leaves the payloads universally
-quantified. We try bounds up to 128.
-
-The dependency between guards and the final check affects both proof
-and refutation. Suppose QCP has already refuted the original return
-VC while an earlier postcondition guard remains open. We schedule the
-prerequisites of the return. We recover the failure only with a
-confirmed entry, a complete path, and evidence for the other
-obligations on that path. A failed candidate guard invalidates the
-path as evidence. A false spatial disjunct alone cannot refute the
-parent disjunction. This rule handles a false postcondition at the
-caller without treating a guess at the callee as an assumption.
-Residual obligations with recoverable proof identities can go to an
-interactive prover. The automation measurements below end before
-this fallback.
+A refuted return VC triggers checks of its prerequisites. A failure
+requires a confirmed entry, a complete path and evidence for the
+other obligations on that path. Refuting a candidate discards the
+path. Refuting one spatial disjunct still leaves its siblings.
+An interactive prover can take over residual goals with known
+proof identities.
 
 \subsection{Sharing the fixed part of a proof}
 
-We cache syntax by content and resolve names in the importing scope.
-Compiled objects require matching paths, compiler, runtime and
-transitive sources. One thread builds each closure. Others wait
-within their deadlines. Only the SMT phases serialize.
+We cache syntax by content and resolve names at import. One thread
+builds a closure for fixed paths, compiler, runtime and transitive
+sources. Others wait within their deadlines. Only SMT serializes.
 
-Two arms can share compilations with identical tasks, ordered
-roots, layout premises, objects and source, including the boundary
-between goal and proof. Each arm audits the assumptions and checks
-its own constraints on quoted terms. We exclude failures and
-batches that can leave roots open.
-
-We group roots by obligation and rule, keeping each VC intact.
-Failed searches yield a term of unit type. Only a term typed at
-the original proposition discharges a root. Auditing groups under
-one deadline preserves earlier proofs on timeout.
+Two arms can share successful compilations of identical tasks,
+ordered roots, layout premises, objects and source, including the
+boundary between goal and proof. Each audits assumptions and checks
+its constraints on quoted terms. A batch may return a term of unit
+type for a failed search. We keep such batches private. Only a term
+of the original proposition discharges a root.
 
 \paragraph{Which declarations must the proof read?}
 Consider a well-formed sequence of transparent definitions with
@@ -950,8 +928,8 @@ Scalar proposes checked scalar values and projects dependencies
 onto proof roots. Adaptive adds branch exclusions, graph queries,
 nested matching and shared entry proofs. Full adds least images,
 inductive entry proofs, typed subregions, relational zero tests,
-mixed updates, shared compilations, local transfer and entry
-exclusion. We report a refuted precondition separately.
+mixed updates, shared compilations, local transfer, entry
+exclusion and invocation witnesses. We report a refuted precondition separately.
 
 After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval

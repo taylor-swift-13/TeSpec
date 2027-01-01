@@ -986,20 +986,7 @@ def _check(case, memory, deadline, *, bound_witnesses=()):
     }
 
 
-def _validate_run(original, result, memory, *, check_imports=False):
-    require(
-        result.get("status") != "ERROR" and "generated_source_sha256" in result,
-        result.get("reason", "replay_error"),
-    )
-    for case in (original, result):
-        require(
-            _sha256(Path(case["generated_source"])) == case["generated_source_sha256"],
-            "changed_entry_source",
-        )
-    for key in ("target_layout", "arguments", "bindings", "type_bindings", "spec"):
-        require(original[key] == result[key], "changed_entry_context")
-    require(original.get("externals") == result.get("externals"), "changed_entry_context")
-
+def _validate_dependencies(original, result, *, check_imports=False):
     if check_imports or original.get("entry_scope"):
         # Matching the dependency set alone does not preserve shadowing.
         def imports(case):
@@ -1024,6 +1011,22 @@ def _validate_run(original, result, memory, *, check_imports=False):
             inventory(original, key) == inventory(result, key),
             "changed_entry_dependencies",
         )
+
+
+def _validate_run(original, result, memory, *, check_imports=False):
+    require(
+        result.get("status") != "ERROR" and "generated_source_sha256" in result,
+        result.get("reason", "replay_error"),
+    )
+    for case in (original, result):
+        require(
+            _sha256(Path(case["generated_source"])) == case["generated_source_sha256"],
+            "changed_entry_source",
+        )
+    for key in ("target_layout", "arguments", "bindings", "type_bindings", "spec"):
+        require(original[key] == result[key], "changed_entry_context")
+    require(original.get("externals") == result.get("externals"), "changed_entry_context")
+    _validate_dependencies(original, result, check_imports=check_imports)
     require(
         result["precondition_result"] == "SAT"
         and result["instance"]["entry_branch"]
@@ -1194,12 +1197,14 @@ def admit_entries(native, pending, timeout_ms, output):
     """Keep native artifacts intact, including their original resolved binds."""
     if not pending:
         return native
-    results = [
-        _admit(case, pending[case["id"]], timeout_ms)
-        if case["id"] in pending and _eligible(case)
-        else case
-        for case in native["results"]
-    ]
+    results = []
+    for case in native["results"]:
+        attempt = pending.get(case["id"])
+        if callable(attempt):
+            case = attempt(case, timeout=timeout_ms / 1000)
+        elif attempt and _eligible(case):
+            case = _admit(case, attempt, timeout_ms)
+        results.append(case)
     report = {**native, "results": results, "summary": dict(native["summary"])}
     report["summary"]["concrete_executions"] = sum(
         case.get("instance", {}).get("complete") is True for case in results

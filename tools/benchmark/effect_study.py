@@ -41,6 +41,7 @@ PREVIOUS = {
     "covers": "joins",
     "segments": "covers",
     "views": "segments",
+    "bridges": "views",
 }
 
 

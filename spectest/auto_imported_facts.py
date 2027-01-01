@@ -414,7 +414,12 @@ def imported_tactics(manifest, raw, vc):
 
         rules += BASE_TACTICS
         search = "solve [timeout 1 empty_model] | " + search
-    resource, priority = spatial_tactics(steps, vc, hidden_model, align=align, fold=bool(fold))
+    runtime = {dep["module"] for dep in manifest.get("runtime_dependencies", ())}
+    resource, priority = spatial_tactics(
+        steps, vc, hidden_model, align=align, fold=bool(fold), runtime=runtime
+    )
+    if fold and "EX " in vc.get("goal", "") and "==" in vc["goal"]:
+        priority = "solve [timeout 2 seed_model] | " + priority
     rules += resource
     if steps and "EX " in vc.get("goal", ""):
         rules += _SHARED

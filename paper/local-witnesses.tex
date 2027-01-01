@@ -6,7 +6,7 @@ For example, the equation $u\mathbin{+\!\!+}v=[2,5]$ permits three
 cuts. The guard $|u|=1$ accepts just the middle one. The guard
 $v\ne []$ accepts the first two. A match for the whole array fixes
 neither witness. At a later loop head even the observed array can
-change. We therefore recover witnesses at the point of each entailment.
+change. We therefore choose a local existential at the entailment that binds it.
 
 Fix a partial binding $\sigma$. Consider an ordered sequence of
 equations $p_i=e_i$ over finite integer sequences. A pattern $p_i$
@@ -46,8 +46,27 @@ to that value. For the last claim, each step extends the seed and
 the recheck uses a single completed valuation throughout.
 \end{proof}
 
-The two coverage results concern different quantifiers. To check
-all call outcomes we seek a representative for each client observation.
-To find one existential proof we may stop at the first successful
-binding. For readable equations, a search that must decide every Boolean
-guard on $\pi$ needs a representative of every projected value.
+\paragraph{When must a witness survive the next visit?}
+A function can expose a public contract while its body names an
+additional logical input $w$. A loop may refer to $w$ at every head.
+Fix a call and a finite set $T$ of legal body bindings. Each visit $v$ tests $g(w,v)$, including any local
+existentials. For visits recording bits $0,1$ and $g(w,v)=(w=v)$,
+each visit admits a binding. No binding survives the trace.
+
+\begin{proposition}[A basis for an invocation]\label{prop:body}
+For a finite trace of decidable tests, suppose every legal binding
+has a representative in $T$ passing every visit it passes. At most
+$|T|$ visits suffice to decide whether one legal binding passes
+the trace. This bound is sharp.
+\end{proposition}
+\begin{proof}
+Keep the first failed visit of each representative that fails.
+Every representative passing the retained visits passes the trace.
+If a legal binding passes the trace, so does its representative.
+For sharpness, take $n$ bindings and $n$ visits indexed by the
+same set, with $g(i,j)=(i\ne j)$. Omitting visit $i$ admits $i$.
+\end{proof}
+
+Thus one failed binding can eliminate a candidate. Excluding the
+input requires covering the other candidates too. A unique legal
+binding suffices even when the trace is empty.

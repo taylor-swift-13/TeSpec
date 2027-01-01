@@ -19,8 +19,12 @@ graph value or conjunct in the shortest passing traces blocks all
 four verdicts. The kernel refutes the last two guards.
 
 \paragraph{How far does a concrete input go?}
-Full decides 684 of 765 inputs including seven failures. It decides
-every example on 131 tasks. Of 76 open inputs, 26 reach an exit.
+Full decides 688 of 765 inputs including seven failures. It decides
+every example on 131 tasks. Of 72 open inputs, 28 reach an exit.
+One client asks a declaration to update three cells, one at a time,
+to integers strictly between 0 and 100. Inline writes three ones
+and passes the return check. Modular refutes the client's assertion
+that the sum is below 255. The kernel checks the witness $(57,99,99)$.
 
 \paragraph{What information is missing?}
 Four drivers supply \code{\&\&} where the precondition requires
@@ -30,9 +34,8 @@ that splits a resource at any string and guarantees positive payload
 bytes. A single zero byte yields a contradiction
 (Proposition~\ref{prop:capacity}). Auto leaves those entries open.
 
-We vary missing functions on eighteen open goals. On two,
-the kernel proves opposite answers under the constant zero and
-constant one interpretations.
+On two of eighteen open goals the kernel proves opposite answers
+when a missing function denotes constant zero or constant one.
 
 \paragraph{When a value has two addresses}
 Three inputs require a sorted array of pointers into borrowed
@@ -48,39 +51,44 @@ The return, final heap and 75 other VCs stay fixed. Only the
 three call postconditions block acceptance. Rocq refutes each.
 
 \paragraph{Which change justifies the next load?}
-We cross two changes on all eight inputs previously blocked
-on modular reads. With local transfer (Proposition~\ref{prop:transfer}),
-seven reach a modular return. Without transfer, none do.
-Neither change alone decides an input. Together they decide six.
-On the same seven sets of VCs, Rocq checks all 36 newly closed
-goals, including eight local laws and fourteen returns.
-One remaining test requires a write outside the inferred loop frame.
-The other needs a step of an abstract relation at two loop edges
-and two returns.
+We crossed local transfer (Proposition~\ref{prop:transfer}) and
+proof search on eight blocked reads. Transfer alone reached seven
+returns but decided none. Search alone reached none. Together they
+decided six, with 36 new goals checked by Rocq. Full reaches both
+remaining returns. Two fields inferred from a pointer in the frame
+leave an induction proof open. Unfolding a relation under the same
+continuation at two back edges and two returns settles the other input.
+
+\paragraph{Which contract supplies a loop variable?}
+Of nine inputs with an unbound variable, seven have a direct
+refinement edge. We bind all seven. Three pass. On these three,
+conjoining false to the selected postcondition gives three failures.
+Doing so to the body postcondition preserves all three successes.
+Both changes preserve every return and heap. Conjoining false to
+the body precondition blocks all three bindings.
 
 \paragraph{Do more proofs mean more verdicts?}
-On 18 batches with repeated timeouts, checkpointing and per-root
-limits prove 15 of 322 VCs in both orders and one more once.
-The control proves none. No batch closes.
-In Full, 23 inputs await only proofs. One accounts for 123 of
-345 open VCs. Holding all else fixed, proving every entailment
-could finish at most six inputs. Adding return goals raises this
-bound to thirteen. Adding partial solver goals raises it to seventeen.
+On 18 timed-out batches, per-root limits and checkpoints prove
+15 of 322 VCs in both orders and one more once. No batch closes.
+In Full, 26 inputs await only proofs. One accounts for 123 of
+400 open VCs. The smallest ten together need 48. Holding other
+goals fixed, proving every heap entailment could finish six inputs.
+Including return goals raises the bound to sixteen, and including
+partial solver goals raises it to twenty.
 
 \paragraph{When does enumeration pay?}
 At 2,048 iterations six of twelve tests pass, four time out and two
 lack entry replay. Retrying only pairs whose arms passed or hit
-64 iterations within $30/32$ seconds finds all six in 35 seconds
-versus 503 for uniform deepening. This raises task coverage to 135.
-Of 70 inputs still open, 44 submit no original VC on any
+64 iterations within $30/32$ seconds finds all six in 41 seconds
+versus 532 for uniform deepening. This raises task coverage to 135.
+Of 66 inputs still open, 37 submit no original VC on any
 unfinished arm.
 
 \paragraph{Projection costs}
-In Shared, all five eligible modules over 4 MiB time out at twenty
-seconds per group. Projection cuts 59.95 MB to 6.17 MB and proves
-351 of 471 VCs in both orders. With longer limits the compiler
-confirms identical bindings and notation for 917,465 retained
-references and for 580,378 in 46 modules in Scalar.
+All five Shared modules over 4 MiB time out. Projection cuts
+59.95 MB to 6.17 MB and proves 351 of 471 VCs in both orders.
+With longer limits the compiler confirms identical bindings
+and notation on 917,465 retained references.
 
 On six modular checks, projecting only zero tests cuts mean
 native time from 48.66 to 3.25 seconds. At six calls we emit 54 VCs
@@ -88,8 +96,10 @@ versus 887 for all 64 paths. Proof takes 24 versus 1,011 seconds. An input with 
 The kernel checks all 23 observations.
 
 \paragraph{End-to-end cost}
-Relative to the preceding version, all 710 common exits agree.
-The eight blocked jobs now take 192 seconds in total, up from 125.
-Across the full run, wall time rises from 1,571 to 1,582 seconds
-and CPU time from 6,400 to 6,509. One modular run times out
-before emitting its VCs. A serial retry still leaves 32 goals open.
+All 710 exits common to Full and its predecessor agree.
+The nine jobs with unbound variables take 235 seconds in total,
+up from 58. The other 536 take 4,581 seconds, down from 4,596.
+Wall time rises from 1,582 to 1,631 seconds and CPU time from
+6,509 to 6,784. Throughput falls from 25.9 to 25.3 verdicts per minute.
+Three previously checked VCs reopen. Serial replay closes all three,
+settling one more input outside the main count.

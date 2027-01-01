@@ -14,7 +14,7 @@ CONFIGS = {
     "Shared": "modules",
     "Scalar": "streams",
     "Adaptive": "observers",
-    "Full": "views",
+    "Full": "bridges",
 }
 DECISIONS = {"PASS", "FAIL"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
@@ -104,7 +104,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=ROOT, type=Path, help="directory for the Full run")
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
+    parser.add_argument("--series", choices=("views", "bridges"), default=CONFIGS["Full"])
     args = parser.parse_args()
+    CONFIGS["Full"] = args.series
     updates = {
         path: render(path, fn, args.data)
         for path, fn in ((PAPER / "effect-counts.tex", results),

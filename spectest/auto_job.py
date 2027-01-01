@@ -203,7 +203,13 @@ def _resolve_predicates(job, output, native, pending, layout):
             ):
                 return native, {}
             return native, pending
-        leaves = missing_leaves(job, audit) if unresolved else {}
+        derived = any(
+            c["id"] in pending and c.get("spec") and c.get("generated_source")
+            and core._find_function_spec(
+                Path(c["generated_source"]).read_text(), native["function"], c["spec"]
+            ).derived_by for c in native["results"]
+        )
+        leaves = missing_leaves(job, audit) if unresolved or derived else {}
         if not leaves and (not audit["aliases"] or not (pending or completed)):
             return native, pending
         folder = Path(tempfile.mkdtemp(prefix="imports-", dir=output))

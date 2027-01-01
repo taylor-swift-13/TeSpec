@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -2392,7 +2392,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 raise JobError(f"run input changed during execution: {path}")
 
     def execute_case(case, case_dir, *, candidate=None, replay_layout=None, replay_owned=None,
-                     replay_vc=None):
+                     replay_vc=None, probe=False, witness=None):
         if candidate is not None:
             check_inputs()
         if case_dir.is_symlink() or (case_dir.exists() and not case_dir.is_dir()):
@@ -2472,6 +2472,12 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                     signature_source=signature_source,
                     argument_bindings=case.arguments,
                 )
+            if witness is not None:
+                from .body_witness import extend
+
+                if not entry_spec or entry_spec == case.spec:
+                    raise JobError("missing private entry for body witnesses")
+                specialized = extend(specialized, function, entry_spec, witness, signature_source)
             specialized = _instantiate_call_types(specialized, function, case.types)
             specialized = _relocate_strategy_includes(specialized, source_path)
             annotation, guard_args = prepared_guard_activation(job, provenance["binary_sha256"])
@@ -2770,12 +2776,28 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             from .native_boundary import finalize_native_boundary
 
             finalize_native_boundary(case_result, function)
-        if (entry_attempts is not None and candidate is None
+        if (entry_attempts is not None and not probe and witness is None and case.spec
+                and case_result.get("reason") in {"inline_unbound_annotation", "modular_unbound_annotation"}
+                and case_result.get("precondition_result") == "SAT" and memory and memory.fixed
+                and replay_owned is None):
+            from .body_witness import replay
+
+            recover = partial(
+                replay, execute=execute_case, folder=case_dir, unit=unit, function=function,
+                signatures=signatures, candidate=(case, generated, memory),
+                replay_layout=replay_layout, replay_vc=replay_vc,
+            )
+            if candidate is None:
+                # Resolve short import names before compiling the body query.
+                entry_attempts[case.case_id] = recover
+            else:
+                case_result = recover(case_result, timeout=config.timeout_seconds)
+        if (entry_attempts is not None and not probe and candidate is None
                 and case_result.get("reason") == "concrete_entry_unavailable"):
             entry_attempts[case.case_id] = (
                 execute_case, case_dir, (case, generated, memory), alternatives,
             )
-        if (owned_attempts is not None and candidate is None
+        if (owned_attempts is not None and not probe and candidate is None
                 and case_result.get("reason") == "residual_vc_requires_proof"
                 and case_result.get("instance", {}).get("predicate_view")
                 and case_result.get("memory_search", {}).get("fixed")):

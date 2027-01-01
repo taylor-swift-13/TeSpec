@@ -957,7 +957,8 @@ Ltac exit_fact P :=
          | exists _ : list _, _ => solve [timeout 3 (unshelve exit_sequence)]
          | exists i : Z, _ => change q; first [exit_closed | exit_fields ltac:(first [solve [exit_closed] | exit_relation])]
          | (exists i : Z, _) \/ _ =>
-            change q; first [solve [exit_closed] | solve [left; exit_finite 48%nat]]
+            (* Prefer a closed certificate to enumerating integer witnesses. *)
+            change q; first [solve [right; exit_closed] | solve [exit_closed] | solve [left; exit_finite 48%nat]]
          | context [forall i, List.In i _ <-> _] => change q; solve [exit_finite 48%nat]
          | context [forall i x, (i < _)%nat -> _] => change q; solve [exit_relation]
          | context [forall i : nat, (0 < i < _)%nat -> _] =>

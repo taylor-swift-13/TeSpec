@@ -123,29 +123,32 @@ class ImportedSpatialRules(unittest.TestCase):
         self.assertEqual(exports, ("Public",))
         self.assertEqual(_module_index(source.replace(b"End M'.", b""))[1], ())
 
-    def test_frozen_law_application(self):
+    def views(self, folder, library):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
         if not compiler or "version 8.20.1" not in subprocess.check_output(
             [compiler, "-v"], text=True
         ):
             self.skipTest("requires the QCP Coq 8.20.1 environment")
+        path = Path(folder) / "Views.v"
+        path.write_bytes(library)
+        return {
+            "files": {"goal": "Goals.v"},
+            "coq_dependencies": [
+                {
+                    "module": "Views",
+                    "source": str(path),
+                    "staged": str(path),
+                    "sha256": sha256(library).hexdigest(),
+                }
+            ],
+            "generated_coq_dependencies": [],
+            "runtime_dependencies": [],
+            "qcip_root": str(bundled_qcip_root()),
+        }
+
+    def test_frozen_law_application(self):
         with TemporaryDirectory() as folder:
-            path = Path(folder) / "Views.v"
-            path.write_bytes(_LIBRARY)
-            manifest = {
-                "files": {"goal": "Goals.v"},
-                "coq_dependencies": [
-                    {
-                        "module": "Views",
-                        "source": str(path),
-                        "staged": str(path),
-                        "sha256": sha256(_LIBRARY).hexdigest(),
-                    }
-                ],
-                "generated_coq_dependencies": [],
-                "runtime_dependencies": [],
-                "qcip_root": str(bundled_qcip_root()),
-            }
+            manifest = self.views(folder, _LIBRARY)
             spatial = ["revealed", "stale", "folded", "denied", "dropped"]
             pure = ["projected", "inconsistent", "missing", "retained"]
             framed = ["framed", "wrong_frame", "duplicated"]
@@ -182,3 +185,113 @@ class ImportedSpatialRules(unittest.TestCase):
             )
             self.assertEqual(_batch_roots(log, roots), ["revealed", "folded", "projected", "framed"])
             _verified_assumptions(log, len(roots))
+
+    def test_state_transition_and_opaque_join_share_the_witness(self):
+        library = _HEADER + """
+Definition slot (p n : Z) := p # Int |-> n.
+Definition block (p n : Z) := slot p n ** slot (p + 4) n.
+Lemma pack_slots : forall p n, slot p n ** slot (p + 4) n |-- block p n.
+Proof. reflexivity. Qed.
+Global Opaque block.
+"""
+        header = _HEADER + """
+Require Import Views MonadLib.StateRelMonad.StateRelMonad.
+Import MonadNotation.
+Local Open Scope monad.
+Definition shift (s : Z * Z) : MONAD (CntOrBrk (Z * Z) Z) :=
+  let '(i, n) := s in
+  choice (test' (0 < i);; return (by_continue (0, n + i)))
+         (test' (i <= 0);; return (by_break n)).
+Definition run i n := repeat_break shift (i, n).
+"""
+        targets = {
+            "advance": ("0 < i", "n + i", "run 0 w", "X", "block p w"),
+            "finish": ("i <= 0", "n", "return w", "X", "block p w"),
+            "bad_guard": ("i < 0", "n + i", "run 0 w", "X", "block p w"),
+            "bad_value": ("0 < i", "n + 1 + i", "run 0 w", "X", "block p w"),
+            "bad_post": ("i <= 0", "n", "return w", "Y", "block p w"),
+            "bad_frame": ("i <= 0", "n", "return w", "X", "block p w ** slot p w"),
+        }
+        source = header + "".join(
+            f"""Definition {name} := forall (X Y : Z -> unit -> Prop) (p i n : Z),
+              {guard} -> safeExec ATrue (run i n) X ->
+              slot p ({v}) ** slot (p + 4) ({v}) |--
+              EX w : Z, “ safeExec ATrue ({step}) {post} ” && ({heap}).
+"""
+            for name, (guard, v, step, post, heap) in targets.items()
+        )
+        hints = {"path": "safeExec{unit,Z}(P,h,X) slot(p,v)", "goal": "EX w safeExec(P,c,X) block(p,w)"}
+        with TemporaryDirectory() as folder:
+            manifest = self.views(folder, library.encode())
+            raw = source.encode()
+            self.assertNotIn("safe_loop_step", imported_tactics(manifest, raw, hints))
+            module = "MonadLib.StateRelMonad.StateRelMonad"
+            src = bundled_qcip_root() / "SeparationLogic" / Path(*module.split(".")).with_suffix(".v")
+            obj = src.with_suffix(".vo")
+            manifest["runtime_dependencies"].append({
+                "module": module, "source": str(src), "sha256": sha256(src.read_bytes()).hexdigest(),
+                "compiled": str(obj), "compiled_sha256": sha256(obj.read_bytes()).hexdigest(),
+            })
+            imported = imported_tactics(manifest, raw, hints)
+            self.assertIn("view_match Views.pack_slots", imported)
+            self.assertIn("safe_loop_step", imported)
+            checked = self.checked_chain(manifest, raw, imported, list(targets))
+            self.assertEqual(checked, ["advance", "finish"])
+
+    def checked_chain(self, manifest, raw, imported, roots):
+        lemmas = [
+            f"Lemma checked_{i} : {name}.\nProof. unfold {name}. imported_chain. Qed.\n"
+            for i, name in enumerate(roots)
+        ]
+        program = _audited_program(_TACTICS + imported, lemmas, len(roots))
+        log = _compile_original(
+            manifest, None, raw, _batch_program(program, roots), time.monotonic() + 30
+        )
+        _verified_assumptions(log, len(roots))
+        return _batch_roots(log, roots)
+
+    def test_projection_retains_the_hidden_index_and_the_frame(self):
+        library = _HEADER + """
+Definition payload (p : Z) (s : Z * Z) :=
+  (p # Int |-> (fst s)) ** ((p + 4) # Int |-> (snd s)).
+Definition link (h p : Z) := h # Ptr |-> p.
+Lemma pack : forall p u v, (p # Int |-> u) ** ((p + 4) # Int |-> v) |-- payload p (u,v).
+Proof. reflexivity. Qed.
+Lemma project : forall h p s, link h p ** payload p s |--
+  EX q : Z, (h # Ptr |-> q) ** payload q s.
+Proof. intros. Exists p. reflexivity. Qed.
+Global Opaque payload link.
+Definition represented (p u : Z) :=
+  EX s : Z * Z, “ exists v, s = (u,v) ” && payload p s.
+"""
+        # The frame includes a second payload which must not be used as
+        # evidence for the abstract state of the newly packed cells.
+        def target(name, fact="(u,v) = (6,8)", value="6", frame="payload 40 (1,2)"):
+            return f"""
+Definition {name} := forall u v : Z, {fact} ->
+  link 4 16 ** (16 # Int |-> u) ** ((16 + 4) # Int |-> v) ** payload 40 (1,2) |--
+  EX p : Z, (4 # Ptr |-> p) ** represented p {value} ** {frame}.
+"""
+
+        source = (
+            _HEADER + "Require Import Views.\n"
+            + target("projected")
+            + target("direct", fact="True", value="u")
+            + target("wrong_index", value="1")
+            + target("unconstrained", fact="True")
+            + target("wrong_frame", frame="payload 40 (1,3)")
+            + target("dropped", frame="emp")
+            + target("duplicate", frame="payload 40 (1,2) ** payload p (6,8)")
+        ).encode()
+        roots = [
+            "projected", "direct", "wrong_index", "unconstrained", "wrong_frame", "dropped", "duplicate"
+        ]
+        hints = {
+            "path": "link(h,p) store(p,u,Int) store(p+4,v,Int) payload(q,s)",
+            "goal": "EX p, store(4,p,PTR) represented(p,u) payload(q,s)",
+        }
+        with TemporaryDirectory() as folder:
+            manifest = self.views(folder, library.encode())
+            imported = imported_tactics(manifest, source, hints)
+            self.assertIn("view_representation", imported.partition("Ltac imported_chain :=")[2])
+            self.assertEqual(self.checked_chain(manifest, source, imported, roots), ["projected", "direct"])

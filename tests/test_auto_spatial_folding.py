@@ -261,6 +261,45 @@ Definition nonempty_base := occupied 16 |-- TT && emp.
         query = {"path": "route(x, k)", "goal": "emp"}
         self.assertEqual(self.checked_roots(roots, source, query), ["forced", "direct"])
 
+    def test_seed_matches_only_a_compatible_index_and_heap(self):
+        from spectest.auto_decide import _TACTICS, _audited_program
+
+        # A neutral itinerary and the closed side of the equation supply
+        # the first two witnesses. The pointer cell alone fixes the third.
+        def target(name, equation="m = Token 9", addr=24, fragment="follow p p s"):
+            return f"""
+Definition {name} :=
+    (64 # Ptr |-> {addr}) ** (24 # Int |-> 9) |--
+    EX s : itinerary, EX m : model, EX p : Z,
+      “ {equation} ” && (64 # Ptr |-> p) ** {fragment} ** holds p m ** route 8 8.
+"""
+
+        source = _SOURCE + (
+            target("seeded")
+            + target("reversed", equation="Token 9 = m")
+            + target("wrong_token", equation="m = Token 7")
+            + target("wrong_pointer", addr=28)
+            + target("occupied_base", fragment="reserve 8 s")
+            + target("aliased", fragment="follow p p s ** holds p m")
+        ).encode()
+        roots = ["seeded", "reversed", "wrong_token", "wrong_pointer", "occupied_base", "aliased"]
+        query = {
+            "path": "store(64, 24, PTR) store(24, 9, Int)",
+            "goal": "EX s m p, m == Token(9) follow(p,p,s) holds(p,m) route(8,8)",
+        }
+        with TemporaryDirectory() as folder:
+            imported = imported_tactics(library(folder), source, query)
+        self.assertIn("seed_model", imported.partition("Ltac expand_target :=")[2])
+        program = _audited_program(
+            _TACTICS + imported,
+            [
+                f"Lemma checked_{i} : {name}.\nProof. unfold {name}. seed_model. Qed.\n"
+                for i, name in enumerate(roots)
+            ],
+            len(roots),
+        )
+        self.assertEqual(self.checked_roots(roots, source, query, program=program), roots[:2])
+
 
 if __name__ == "__main__":
     unittest.main()

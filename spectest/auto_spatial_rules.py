@@ -173,6 +173,56 @@ Ltac imported_resource :=
 """.replace("ACTIONS", choices)
 
 
+_SAFE_STEP = r"""
+(* A spatial join fixes a proposed new abstract state or return value.
+   Unfold one loop iteration in the hypothesis.  Check the selected
+   transition for the same precondition and continuation as the goal. *)
+Module SafeStep := MonadLib.StateRelMonad.safeexec_lib.
+Module StepOp := MonadLib.StateRelMonad.StateRelBasic.
+Ltac check_loop_body fuel :=
+ lazymatch fuel with
+ | S ?k =>
+   lazymatch goal with |- SafeStep.hs_eval ?c _ _ _ =>
+     lazymatch c with
+     | MonadLib.Monad.ret _ => apply SafeStep.highret_eval2
+     | MonadLib.Monad.bind (StepOp.test' _) _ =>
+        SafeStep.abs_test_step; [solve [assumption | reflexivity | lia] | check_loop_body k]
+     | StepOp.choice _ _ =>
+        first [apply SafeStep.hsevalchoice_left_derive; check_loop_body k |
+               apply SafeStep.hsevalchoice_right_derive; check_loop_body k]
+     | match ?x with _ => _ end =>
+        is_var x; destruct x; cbn beta iota zeta; check_loop_body k
+     | _ => let p := eval red in c in
+            progress change c with p; check_loop_body k
+     end
+   end
+ end.
+Ltac safe_loop_step :=
+ let rec expose c n cont :=
+   lazymatch c with
+   | StepOp.repeat_break _ _ => cont c
+   | MonadLib.Monad.ret _ => cont c
+   | _ => lazymatch n with S ?k =>
+      let p := eval red in c in expose p k cont end
+   end in
+ match goal with
+ | H: SafeStep.safeExec ?P ?src ?X |- SafeStep.safeExec ?P ?target ?X =>
+   expose src 4%nat ltac:(fun loop =>
+     lazymatch loop with
+     | StepOp.repeat_break ?body _ =>
+       change (SafeStep.safeExec P loop X) in H;
+       rewrite (MonadLib.StateRelMonad.FixpointLib.repeat_break_unfold _ _) in H;
+       let step x := refine (SafeStep.highstepbind_derive _ _ _ x P _ X H) in
+       expose target 4%nat ltac:(fun t =>
+         lazymatch t with
+         | StepOp.repeat_break body ?s => step uconstr:(MonadLib.Monad.by_continue s)
+         | MonadLib.Monad.ret ?a => step uconstr:(MonadLib.Monad.by_break a)
+         end);
+       check_loop_body 8%nat
+     end)
+ end.
+"""
+
 _CHAIN = r"""
 (* A constructor index can expose a guard on the address of its predicate. *)
 Ltac view_indices :=
@@ -246,13 +296,52 @@ Ltac view_intros :=
   Intros.
 Ltac view_finish :=
   view_intros; align_resources; entailer!;
-  first [eassumption | reflexivity | lia | rewrite <- List.app_assoc; reflexivity |
+  first [eassumption | reflexivity | TRANSITION lia | rewrite <- List.app_assoc; reflexivity |
     match goal with H : ?x = ?y |- context[?y] =>
       progress rewrite <- H; cbn;
       repeat first [reflexivity | solve [normalize_context; reflexivity] | solve [lia]
                    | match goal with |- context [match ?d with _ => _ end] => destruct d end]
     end].
 """
+
+_MODEL = r"""
+(* A projection can expose a representation indexed by s. The target
+   hides that index behind an existential. Keep the equation linking
+   the two descriptions until the projected resource has been matched. *)
+Ltac view_representation :=
+  view_intros; align_resources; sepcon_assoc_change; cancel;
+  lazymatch goal with
+  | |- ?f ?s |-- ?rhs =>
+    let p := eval red in rhs in
+    lazymatch p with
+    | @naive_C_Rules.exp ?T _ =>
+      let U := type of s in unify U T;
+      change (f s |-- p);
+      first [match goal with H: ?l = ?r |- _ =>
+               unify l s; change (f l |-- p); rewrite H; Exists r
+             end | Exists s]
+    end
+  end;
+  entailer!;
+  tryif lazymatch goal with |- _ |-- _ => idtac end then fail else idtac;
+  clear; cbv; intros;
+  repeat match goal with |- context [if ?b then _ else _] => destruct b; subst end;
+  repeat first [
+    solve [congruence | contradiction | reflexivity | exact I] |
+    progress intros | split |
+    match goal with h: ex _ |- _ => destruct h
+                  | h: _ /\ _ |- _ => destruct h
+                  | h: _ \/ _ |- _ => destruct h
+    end | progress subst; cbn in * |
+    lazymatch goal with |- ex _ => eexists | |- _ \/ _ => left end |
+    progress cbn in * ].
+Ltac view_identify :=
+  repeat match goal with
+  | H : (?x >= ?y)%Z |- _ =>
+    is_var x; let E := fresh in assert (E : x = y) by lia; subst x
+  end.
+"""
+
 
 _INITIAL = r"""
 (* At an empty cut, use a known index of the expected type. Check both
@@ -287,7 +376,7 @@ Ltac view_prefix :=
 """
 
 
-def _chains(laws, vc, *, fold):
+def _chains(laws, vc, *, fold, runtime):
     source, target = _symbols(vc, "path"), _symbols(vc, "goal")
     path = vc.get("path", "")
     split = bool(re.search(r"\bapp\s*[{(]", path) and re.search(r"\bcons\s*[{(]", path))
@@ -316,7 +405,13 @@ def _chains(laws, vc, *, fold):
     def saturate(names):
         return f"resource_steps ltac:({choose(names)}); " if names else ""
 
-    actions, support = [], _CHAIN
+    # Only the state relation library has the hs_eval rules used here.
+    # A similarly named assertion in another monad cannot enable them.
+    transition = "MonadLib.StateRelMonad.StateRelMonad" in runtime and all(
+        re.search(r"\bsafeExec\s*[{(]", vc.get(field, "")) for field in ("path", "goal")
+    )
+    actions = []
+    support = _CHAIN.replace("TRANSITION ", "solve [safe_loop_step] | " if transition else "")
     if split and (projects or joins or base):
         support += _PREFIX
         tail = ["lia"]
@@ -333,17 +428,34 @@ def _chains(laws, vc, *, fold):
         if fold:
             support += _INITIAL
     prefix = f"try ({choose(base)}; Intros; normalize_context; try rewrite List.app_nil_r); " if base else ""
+    if projects and intermediate and target - source:
+        # Only pack an intermediate atom that a projection could return.
+        exposed = set().union(*(
+            set(re.findall(r"\b\w+\b", rhs))
+            for name, _, rhs, _, _ in laws if name in projects
+        ))
+        matched = [n for n, _, _, _, q in laws if n in intermediate and q in exposed]
+        if matched:
+            support += _MODEL
+            peel = f"resource_steps ltac:({choose(base)}; Intros; normalize_context); " if base else ""
+            actions.append(
+                f"view_identify; {peel}try view_indices; try {choose(matched)}; "
+                f"{choose(projects, 'view_neutral')}; view_representation"
+            )
     if projects and packs:
         if opens:
             actions.append(f"view_indices; {choose(packs)}; {choose(projects)}; view_finish")
         actions.append(f"{prefix}{choose(packs)}; {choose(projects)}; view_finish")
     if projects or opens:
         actions.append(f"{choose(projects + opens)}; view_finish")
-    if base and joins:
+    if joins and (base or transition):
         actions.append(f"{prefix}{choose(joins)}; view_finish")
     if projects and base:
         neutral = choose(projects, "view_neutral")
         actions.append(f"resource_steps ltac:({choose(base)}; Intros; normalize_context); {neutral}; view_finish")
+    if transition:
+        support = _SAFE_STEP + support
+        actions.append("view_finish")
     if not actions:
         return ""
     attempts = " | ".join(f"solve [normalize_context; {a}]" for a in actions)
@@ -360,11 +472,11 @@ Ltac imported_chain :=
         "PRIMARY", order[0]).replace("SECONDARY", order[1])
 
 
-def spatial_tactics(lemmas, vc, hidden_model, *, align, fold):
+def spatial_tactics(lemmas, vc, hidden_model, *, align, fold, runtime=()):
     """Rank short framed derivations ahead of recursive model exposure."""
     laws = tuple(_laws(lemmas))
     resources = _resources(laws, vc, hidden_model, align=align)
-    chains = _chains(laws, vc, fold=fold)
+    chains = _chains(laws, vc, fold=fold, runtime=runtime)
     support = resources or (_COMMON if chains else "")
     priority = "solve [timeout 2 imported_chain] | " if chains else ""
     if resources:
