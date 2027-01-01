@@ -25,6 +25,12 @@ class PredicateImports(unittest.TestCase):
         source = "From Lib Require Import A B."
         core._coq_required_modules(source).clear()
         self.assertEqual(core._coq_required_modules(source), ["Lib.A", "Lib.B"])
+        module = source + " (* " + "x" * 2048 + " *)"
+        core._coq_required_modules(module).clear()
+        before = core._module_imports.cache_info().hits
+        self.assertEqual(core._coq_required_modules(module), ["Lib.A", "Lib.B"])
+        self.assertEqual(core._module_imports.cache_info().hits, before + 1)
+        self.assertEqual(core._coq_required_modules(module + " Require C."), ["Lib.A", "Lib.B", "C"])
         first = core._coq_load_path_args(self.runtime, self.base, self.source.parent)
         first.clear()
         second = core._coq_load_path_args(self.runtime, self.base)

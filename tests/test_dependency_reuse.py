@@ -70,6 +70,27 @@ class CheckedBuildTests(unittest.TestCase):
         with coq_objects.checked_build(key, self.base, [path], self.deadline) as hit:
             self.assertTrue(hit)
 
+    def test_overlapping_closures_share_storage_but_require_independent_audits(self):
+        from collections import OrderedDict
+
+        a, b = Path("A.vo"), Path("B.vo")
+        groups = OrderedDict()
+        with patch.object(coq_objects, "_MAX_BYTES", 9), patch.object(
+            coq_objects, "_checked_objects", groups
+        ):
+            (self.base / a).write_bytes(b"first")
+            (self.base / b).write_bytes(b"next")
+            for key, paths in [("prefix", [a]), ("full", [a, b])]:
+                with coq_objects.checked_build(key, self.base, paths, self.deadline) as hit:
+                    self.assertFalse(hit)
+            self.assertIs(groups["prefix"][a], groups["full"][a])
+            self.assertFalse(coq_objects.restore("different", self.base))
+            (self.base / b).write_bytes(b"edit")
+            coq_objects.remember("edit", self.base, [b])
+            self.assertFalse(coq_objects.restore("prefix", self.base))
+            self.assertFalse(coq_objects.restore("full", self.base))
+            self.assertTrue(coq_objects.restore("edit", self.base))
+
     def fake_compiler(self, imports=None, stdout=b"ok"):
         from contextlib import ExitStack
 

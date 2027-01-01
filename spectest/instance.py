@@ -425,7 +425,7 @@ def propose(
     # A struct parameter is transported by the address of its private copy.
     # Use the captured fields in pure arithmetic, before choosing With values.
     memory = None
-    fields, aliases, relations = {}, {}, []
+    fields, aliases, relations, lookups = {}, {}, [], []
     if case.memory is not None:
         from .concrete_memory import Memory
         from .record_values import projections
@@ -510,6 +510,12 @@ def propose(
                 return _OPS[type(node.ops[0])](
                     fp_hints[node.left.id], fp_hints[node.comparators[0].id]
                 )
+            if (
+                memory is not None and conjunct and isinstance(node, ast.Compare)
+                and len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq)
+                and any(isinstance(n, (ast.Subscript, ast.Call)) for n in (node.left, *node.comparators))
+            ):
+                lookups.append(node)
             result = term(node)
             if z3.is_bool(result):
                 if (fields and conjunct and isinstance(node, ast.Compare)
@@ -682,14 +688,17 @@ def propose(
         # Join small per-relation tables on shared scalars, subject to the
         # same arithmetic and observations. No product of candidate tuples.
         missing = (set(generated) & names.keys()) - heap.bindings.keys()
-        if missing and relations:
+        if missing and (relations or lookups):
             from .entry_witness import tables
 
             observed = heap.bindings | {
                 k: v for k, v in explicit.items() if k not in generated
             }
             choices = []
-            for rows in tables(_libraries(logic_context), relations, observed, missing, MAX_LIST):
+            for rows in tables(
+                _libraries(logic_context), relations, observed, missing, MAX_LIST,
+                lookups=lookups,
+            ):
                 choices.append(z3.Or([
                     z3.And([names[k] == v for k, v in row.items()]) for row in rows
                 ]))
@@ -715,6 +724,22 @@ def propose(
             if not partial or trace is None:
                 raise
             trace.setdefault("unresolved", []).append(k)
+    # Propose terms only for missing logical inputs read from fixed memory.
+    # Keep supplied values, including signed zero, exactly as provided.
+    if memory is not None:
+        for k in generated:
+            if (
+                k not in info.values
+                or k in explicit
+                or not isinstance(heap.bindings.get(k), list)
+            ):
+                continue
+            elem = _list_element_type(info.values[k])
+            if elem in ("fp32", "fp64"):
+                from .ieee_witness import observed
+
+                if witness := observed(heap, k, elem):
+                    bindings[k] = witness
     if suggested:
         if trace is not None:
             trace["fallback"] = bindings

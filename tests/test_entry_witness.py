@@ -1,5 +1,6 @@
 """Observed entry witnesses are proposals, never evidence for Require."""
 
+import ast
 import subprocess
 import tempfile
 import unittest
@@ -171,6 +172,30 @@ class EntryWitnessTests(unittest.TestCase):
             64,
         )
         self.assertEqual(list(rows), [[{"a": 2, "b": 31}]])
+
+    def test_inverse_observations_retain_choices_and_fixed_coordinates(self):
+        def lookup(expr, **fixed):
+            test = ast.parse(expr, mode="eval").body
+            result = list(
+                tables(
+                    (),
+                    (),
+                    {"xs": [[-5, 3], [], [3, -5, 3]]} | fixed,
+                    {"i", "j"} - fixed.keys(),
+                    64,
+                    lookups=[test],
+                )
+            )
+            return sorted((r.get("i"), r.get("j")) for rows in result for r in rows)
+
+        self.assertEqual(lookup("xs[i][j] == 3"), [(0, 1), (2, 0), (2, 2)])
+        self.assertEqual(lookup("-5 == Znth(j, xs[i], 0)"), [(0, 0), (2, 1)])
+        self.assertEqual(lookup("xs[i][i] == 3"), [(2, None)])
+        self.assertEqual(lookup("Zlength(xs[i]) == 0"), [(1, None)])
+        self.assertEqual(lookup("xs[i][j] == 3", i=0), [(None, 1)])
+        self.assertEqual(lookup("xs[i][j] == 3", i=1), [])
+        self.assertEqual(lookup("xs[i][j] == 11"), [])
+        self.assertEqual(lookup("xs[i][j] == x"), [])
 
     def test_no_cartesian_scan_of_independent_unknowns(self):
         cmd = "Definition large (s : list Z) (i j : Z) : Prop := i < j"

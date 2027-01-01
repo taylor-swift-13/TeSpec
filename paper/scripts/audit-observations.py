@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import io
 import json
 import re
 import sys
@@ -130,6 +131,22 @@ def main_results(data, series, *, repeat=False):
             main[k] = row
         check(not previous, suite)
     check(main.keys() == prior.keys(), "all tasks")
+    layouts = unique(
+        totals.get("native_layouts", []),
+        lambda r: (r["suite"], r["task"], r["input"], r["mode"]),
+    )
+    for (*key, mode), receipt in layouts.items():
+        row = main[tuple(key)]
+        field = mode + "_layout_sha256"
+        check(
+            mode in ("inline", "modular")
+            and row["after_" + mode] == "PASS"
+            and row["after_" + mode + "_reason"] == "qcp_full_auto_passed"
+            and re.fullmatch("[a-f0-9]{64}", row[field])
+            and row["before_" + field] == row[field]
+            == receipt["before_target_layout_sha256"] == receipt["after_target_layout_sha256"],
+            (key, mode, "native target layout"),
+        )
     for kind in ("C", "callback"):
         subset = [
             r for r in main.values() if r["suite"] == "qcp" and r["entry"] == kind
@@ -1396,14 +1413,45 @@ def verify_entry_queries(evidence, series, calls, meta):
     return projection
 
 
+def open_inventory(drivers, details):
+    """One row per unresolved call. Never use a first attempt to explain a retry."""
+    by_key = unique(drivers, lambda r: (r["suite"], r["task"], r["input"]))
+    check(set(details) == {k for k, r in by_key.items() if r["paired_after_schedule"] == "UNKNOWN"},
+          "open driver population")
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(["suite", "task", "input", "function", "stage", "inline", "modular",
+                     "open_submitted", "submitted_by_kind", "open_before_submission",
+                     "before_submission_by_kind"])
+
+    def counts(kinds):
+        if kinds is None:
+            return "", ""
+        return sum(kinds.values()), " ".join(f"{k}={n}" for k, n in sorted(kinds.items()))
+
+    for key, (stage, submitted, waiting) in sorted(details.items()):
+        driver = by_key[key]
+        reasons = [
+            "" if driver["scheduled_limit"] else
+            driver[arm + "_reason"] if driver[arm] == "UNKNOWN" else driver[arm]
+            for arm in study.MODES[:2]
+        ]
+        writer.writerow([*key, driver["function"], stage, *reasons, *counts(submitted), *counts(waiting)])
+    return output.getvalue().encode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
+    parser.add_argument("--open-inputs", type=Path,
+                        help="write or verify the per-input inventory after the scheduled retries")
     parser.add_argument(
         "--series", choices=tuple(PREVIOUS), default="observations"
     )
     args = parser.parse_args()
     data, series = args.data, args.series
+    if args.open_inputs and series not in series_from("segments"):
+        parser.error("this series lacks per-arm submission records")
     totals, calls = main_results(data, series)
     stage = PREVIOUS[series] != "effects"
     base = ROOT / "benchmark/comparison" / PREVIOUS[series]
@@ -1442,11 +1490,13 @@ def main():
         from tools.benchmark.transfer_evidence import verify, verify_controls
 
         evidence = data / "paper/evidence"
+        details = {}
         with (evidence / f"{series}-c-main.csv").open(newline="") as stream:
-            results["after_schedule"] = submission_stages(
-                csv.DictReader(stream), read(evidence / f"{series}-automation.json")["arms"],
-                read(evidence / f"{series}-callbacks.json")["inputs"],
-            )
+            drivers = list(csv.DictReader(stream))
+        results["after_schedule"] = submission_stages(
+            drivers, read(evidence / f"{series}-automation.json")["arms"],
+            read(evidence / f"{series}-callbacks.json")["inputs"], details=details,
+        )
         # Keep the native repeat and the original projection cohort fixed.
         # Recheck both the guarded calls and the shortened columns on this binary.
         first = series == "segments"
@@ -1480,8 +1530,8 @@ def main():
         prefix = read(data / f"paper/evidence/{series}-prefix.json")
         receipts = read(data / f"paper/evidence/{series}-admissions.json")
         check(prefix["manifest_sha256"] == receipts["manifest_sha256"], "prefix cohort")
-        if series == "bridges":
-            from tools.benchmark import body_entries, body_controls
+        if series in series_from("bridges"):
+            from tools.benchmark import body_controls, body_entries
 
             entries = read(data / f"paper/evidence/{series}-body-entries.json")
             controls = read(data / f"paper/evidence/{series}-body-controls.json")
@@ -1559,6 +1609,13 @@ def main():
             results["separate_repeat"] = Counter(
                 subset[k]["result"] + "/" + row["result"] for k, row in retry.items()
             )
+    if args.open_inputs:
+        inventory = open_inventory(drivers, details)
+        if args.open_inputs.exists():
+            check(inventory == args.open_inputs.read_bytes(), "open input inventory")
+        else:
+            with args.open_inputs.open("xb") as stream:
+                stream.write(inventory)
     print(
         json.dumps(
             {

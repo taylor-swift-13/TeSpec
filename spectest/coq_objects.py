@@ -55,17 +55,17 @@ def remember(key, root, paths):
         return
     objects = {path: (root / path).read_bytes() for path in paths}
     with _objects_lock:
-        _checked_objects[key] = objects
-        while (
-            len(_checked_objects) > 64
-            or sum(
-                len(raw)
-                for group in _checked_objects.values()
-                for raw in group.values()
-            )
-            > _MAX_BYTES
-        ):
+        # A prefix and several complete closures often contain the same .vo.
+        # Intern bytes only *after* the caller's audit. A hit still requires
+        # the full context key. No object can satisfy an unseen dependency.
+        shared = {raw: raw for group in _checked_objects.values() for raw in group.values()}
+        _checked_objects[key] = {
+            path: shared.setdefault(raw, raw) for path, raw in objects.items()
+        }
+        _checked_objects.move_to_end(key)
+        while len(_checked_objects) > 64 or sum(map(len, shared)) > _MAX_BYTES:
             _checked_objects.popitem(last=False)
+            shared = {raw for group in _checked_objects.values() for raw in group.values()}
 
 
 def restore(key, root):

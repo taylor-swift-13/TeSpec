@@ -65,11 +65,32 @@ valuation agrees on the support of each guard, which suffices for its
 truth under every completion.
 \end{proof}
 
-The existential selector matters. Two rules may expose identical
-reads and impose different conditions on a value recovered later.
-A fixed search order can run out of choices before selecting the
-right one. The theorem identifies when a witness is recoverable by
-reads, independently of how a search ranks those choices.
+The selector is existential. How should a search try several rules?
+On $(p\points 5)*(q\points 7)$, one alternative might bind $x$ at
+$p$ and fail a later guard. A sibling that binds $x$ at $q$ must
+export $7$ and leave $p\points 5$ in the frame. Restoring just the
+heap can lose the second match. Restoring just $x$ can lose a cell.
+
+\begin{proposition}[One partition per successful branch]
+\label{prop:partition}
+Consider a finite tree of typed reads, permission demands and
+guard tests on a legal heap $H$. Each alternative starts with
+the heap and bindings at its fork. A success exporting coordinates
+$K$ yields one extension $\rho$ of the inputs and one accepted
+path consuming $D$, with $H=D\uplus F$ and export $\rho|_K$.
+\end{proposition}
+\begin{proof}
+Induct on the tree. A read extends the valuation and removes its
+cell. A permission removes a slot without binding a value. Compose
+these splits with the child's split. At a fork take the derivation
+of the successful child. At a leaf require every exported coordinate
+to be assigned. Every completion then agrees on the tuple.
+\end{proof}
+If the tests are sound and each accepted path folds to its assertion,
+an exact check requires $F=\varnothing$. A partial invariant resumes
+with the original heap and bindings. At a call, $\rho|_K$ instantiates
+both clauses. Frame admissibility, existence of an outcome and the
+continuation for every permitted outcome remain separate obligations.
 
 \paragraph{A witness that no cell stores}
 Suppose a contract binds a relation $X$ on results and states.

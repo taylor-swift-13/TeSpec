@@ -42,6 +42,7 @@ PREVIOUS = {
     "segments": "covers",
     "views": "segments",
     "bridges": "views",
+    "discharge": "bridges",
 }
 
 
@@ -189,7 +190,7 @@ def check_policies(before, after):
         )
 
 
-def collect(folder, *, driver_pairing=False, policies=None):
+def collect(folder, *, driver_pairing=False, policies=None, layouts_by_input=None):
     meta = read(folder / "run.json")
     binary = meta["binary_sha256"]
     check(meta["without_hints"] and meta["callback_fallback"], folder)
@@ -251,6 +252,13 @@ def collect(folder, *, driver_pairing=False, policies=None):
             )
             layouts.append(layout.get("layout_sha256", ""))
             arms[mode] = unique(data["results"], lambda x: x["id"])
+            if layouts_by_input is not None:
+                for name, case in arms[mode].items():
+                    raw = (case.get("vc") or {}).get("target_layout")
+                    if raw:
+                        layouts_by_input[(suite, task, name), mode] = (
+                            digest(raw), layout.get("status")
+                        )
         binds = unique(job["binds"], lambda x: x["id"])
         check(
             binds.keys() == points.keys() == cases.keys() == arms["inline"].keys(), work
@@ -317,6 +325,33 @@ def collect(folder, *, driver_pairing=False, policies=None):
             )
             rows[key] = facts, values
     return meta, rows
+
+
+def native_layout_receipts(old, new, before, after):
+    """A native pass can skip the replay that normally records the ABI digest."""
+    receipts = []
+    for key in sorted(old.keys() & new.keys()):
+        facts, _ = old[key]
+        current, outcome = new[key]
+        for mode in MODES[:2]:
+            field = mode + "_layout_sha256"
+            if not facts[field] or current[field]:
+                continue
+            previous, _ = before.get((key, mode), (None, None))
+            actual, status = after.get((key, mode), (None, None))
+            check(
+                status == "not_required"
+                and outcome[mode] == "PASS"
+                and outcome[mode + "_reason"] == "qcp_full_auto_passed"
+                and actual == previous == facts[field],
+                (key, mode, "unconfirmed native target layout"),
+            )
+            current[field] = actual
+            receipts.append({
+                "suite": key[0], "task": key[1], "input": key[2], "mode": mode,
+                "before_target_layout_sha256": previous, "after_target_layout_sha256": actual,
+            })
+    return receipts
 
 
 def historical():
@@ -505,21 +540,27 @@ def main():
     if args.series:
         args.driver_pairing = True
     policies = {"before": {}, "after": {}} if PREVIOUS.get(args.series) in REVERSE_SERIES else {}
+    before, after = {}, {}
     a, old = collect(
-        args.before, driver_pairing=args.driver_pairing, policies=policies.get("before")
+        args.before, driver_pairing=args.driver_pairing,
+        policies=policies.get("before"), layouts_by_input=before,
     )
     b, new = collect(
-        args.after, driver_pairing=args.driver_pairing, policies=policies.get("after")
+        args.after, driver_pairing=args.driver_pairing,
+        policies=policies.get("after"), layouts_by_input=after,
     )
     check(
         sorted(a["manifests"].values()) == sorted(b["manifests"].values()), "manifests"
     )
+    receipts = native_layout_receipts(old, new, before, after) if args.driver_pairing else []
     rows = list(join(old, new, historical(), driver_pairing=args.driver_pairing))
     basename = args.series or ("observations" if args.driver_pairing else "effects")
     report = {
         "binary_sha256": [x["binary_sha256"] for x in (a, b)],
         "timing": [timing(args.before_time), timing(args.after_time)],
     }
+    if receipts:
+        report["native_layouts"] = receipts
     if policies:
         check_policies(**policies)
         check(not any(r["recaptured"] for r in rows), "changed driver capture")

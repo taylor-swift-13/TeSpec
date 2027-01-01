@@ -107,6 +107,16 @@ class AutoRunTests(unittest.TestCase):
                         "call_vc": True, "assertion_vc": True,
                         "include_dirs": [str(repo / "runtime/qcip/QCP_examples/QCP_demos_human"),
                                          str(repo / "arxiv/benchmark-support/selection/qcp-migration/simple")]}}))
+            # Empty prefixes now match directly, even with a nonempty
+            # uninitialized suffix. Keep this path free of proof requests.
+            direct = run_job(job, folder / "direct", backend="native")
+            self.assertEqual([c["status"] for c in direct["results"]], ["PASS"] * 3)
+            self.assertFalse(route_case_ids(direct))
+            # A fresh logical coordinate with no cell must still reach the
+            # parent entailment. Keep all C inputs and address spans fixed.
+            source.write_text(source.read_text().replace(
+                "k <= count@pre &&", "k <= count@pre && (exists i, i >= 0) &&"
+            ))
             native = run_job(job, folder / "native", backend="native")
             original = deepcopy(native)
             selected = route_case_ids(native)

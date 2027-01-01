@@ -19,8 +19,8 @@ graph value or conjunct in the shortest passing traces blocks all
 four verdicts. The kernel refutes the last two guards.
 
 \paragraph{How far does a concrete input go?}
-Full decides 688 of 765 inputs including seven failures. It decides
-every example on 131 tasks. Of 72 open inputs, 28 reach an exit.
+Full decides 695 of 765 inputs including seven failures. It decides
+every example on 132 tasks. Of 65 open inputs, 27 reach an exit.
 One client asks a declaration to update three cells, one at a time,
 to integers strictly between 0 and 100. Inline writes three ones
 and passes the return check. Modular refutes the client's assertion
@@ -34,7 +34,7 @@ that splits a resource at any string and guarantees positive payload
 bytes. A single zero byte yields a contradiction
 (Proposition~\ref{prop:capacity}). Auto leaves those entries open.
 
-On two of eighteen open goals the kernel proves opposite answers
+On two of eighteen probed goals the kernel proves opposite answers
 when a missing function denotes constant zero or constant one.
 
 \paragraph{When a value has two addresses}
@@ -67,21 +67,31 @@ Doing so to the body postcondition preserves all three successes.
 Both changes preserve every return and heap. Conjoining false to
 the body precondition blocks all three bindings.
 
-\paragraph{Do more proofs mean more verdicts?}
-On 18 timed-out batches, per-root limits and checkpoints prove
-15 of 322 VCs in both orders and one more once. No batch closes.
+\paragraph{Where does the proof get stuck?}
+We selected all four earlier inline successes with an open modular
+proof and a local implication in the verifier examples. We crossed
+executor versions with proof search over imported laws, holding
+everything else fixed, and repeated in reverse order. The earlier
+pair closed no input. Changing the executor alone left ten of
+fourteen modular goals open. Changing proof search alone left six
+and closed one input. Together they left four and closed three.
+On two inputs, cancellation under the entry binding preserved an
+unrelated predicate up to loop entry. The imported laws then
+established preservation and return. For each executor, switching
+proof search left the generated goals byte-identical.
+
 In Full, 26 inputs await only proofs. One accounts for 123 of
-400 open VCs. The smallest ten together need 48. Holding other
-goals fixed, proving every heap entailment could finish six inputs.
-Including return goals raises the bound to sixteen, and including
-partial solver goals raises it to twenty.
+447 open VCs. The smallest ten together need 51. Holding other
+goals fixed, proving every heap entailment could finish seven inputs.
+Including return goals raises the bound to seventeen, and including
+either partial solver goals or safety goals raises it to 21.
 
 \paragraph{When does enumeration pay?}
 At 2,048 iterations six of twelve tests pass, four time out and two
 lack entry replay. Retrying only pairs whose arms passed or hit
-64 iterations within $30/32$ seconds finds all six in 41 seconds
-versus 532 for uniform deepening. This raises task coverage to 135.
-Of 66 inputs still open, 37 submit no original VC on any
+64 iterations within $30/32$ seconds finds all six in 42 seconds
+versus 524 for uniform deepening. This raises task coverage to 136.
+Of 59 inputs still open, 31 submit no original VC on any
 unfinished arm.
 
 \paragraph{Projection costs}
@@ -96,10 +106,9 @@ versus 887 for all 64 paths. Proof takes 24 versus 1,011 seconds. An input with 
 The kernel checks all 23 observations.
 
 \paragraph{End-to-end cost}
-All 710 exits common to Full and its predecessor agree.
-The nine jobs with unbound variables take 235 seconds in total,
-up from 58. The other 536 take 4,581 seconds, down from 4,596.
-Wall time rises from 1,582 to 1,631 seconds and CPU time from
-6,509 to 6,784. Throughput falls from 25.9 to 25.3 verdicts per minute.
-Three previously checked VCs reopen. Serial replay closes all three,
-settling one more input outside the main count.
+All 716 exits common to Full and its predecessor agree.
+Full reaches six more exits and adds seven verdicts without losing any.
+Summed job time falls from 2,353 to 2,206 seconds on verifier examples
+and rises from 2,464 to 2,623 on FormalEval. With three workers,
+wall time rises from 1,631 to 1,635 seconds and CPU time from
+6,784 to 6,819. The two runs yield 25.3 and 25.5 verdicts per minute.

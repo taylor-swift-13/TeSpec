@@ -33,9 +33,15 @@ class AutomationEvidenceTests(unittest.TestCase):
         self.assertEqual(first["unsubmitted_vcs"], {"cut": 2})
         self.assertEqual(first["last_without_roots"], {"modular/read/cut": 1})
         both = dict(driver, inline="UNKNOWN", inline_reason=reason)
-        self.assertEqual(submission_stages([both], [stop, proof], [])["inputs"], {"mixed": 1})
+        details = {}
+        stages = submission_stages([both], [stop, proof], [], details=details)
+        self.assertEqual(stages["inputs"], {"mixed": 1})
+        self.assertEqual(details[("s", "job", "main")], ("mixed", {"return": 1}, {"cut": 2}))
         retried = dict(driver, scheduled_limit="128")
-        self.assertEqual(submission_stages([retried], [], [])["inputs"], {"unclassified_retry": 1})
+        details = {}
+        stages = submission_stages([retried], [], [], details=details)
+        self.assertEqual(stages["inputs"], {"unclassified_retry": 1})
+        self.assertEqual(details[("s", "job", "main")], ("unclassified_retry", None, None))
         self.assertFalse(submission_stages([dict(retried, paired_after_schedule="PASS")], [], [])["inputs"])
         with self.assertRaises(ValueError):
             submission_stages([driver], [dict(stop, queries={"cut": 2})], [])

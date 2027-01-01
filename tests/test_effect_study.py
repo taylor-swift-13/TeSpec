@@ -5,7 +5,13 @@ import unittest
 from tools.benchmark.effect_lifetimes import instrument
 from tools.benchmark.effect_limits import selected
 from tools.benchmark.effect_links import undefined
-from tools.benchmark.effect_study import join, measurements, observed, summary
+from tools.benchmark.effect_study import (
+    join,
+    measurements,
+    native_layout_receipts,
+    observed,
+    summary,
+)
 
 
 class EffectStudyTests(unittest.TestCase):
@@ -134,6 +140,36 @@ class EffectStudyTests(unittest.TestCase):
         ):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 compare(*args)
+
+    def test_native_pass_without_replay_needs_both_raw_layouts(self):
+        key = ("suite", "task", "input")
+        facts = {"inline_layout_sha256": "target", "modular_layout_sha256": ""}
+        passed = {"inline": "PASS", "inline_reason": "qcp_full_auto_passed"}
+        target = (key, "inline")
+        prior = {target: ("target", "bound")}
+        native = {target: ("target", "not_required")}
+
+        def recover(before=prior, after=native, **changed):
+            current = dict(facts, inline_layout_sha256="")
+            receipts = native_layout_receipts(
+                {key: (facts, {})}, {key: (current, {**passed, **changed})}, before, after
+            )
+            self.assertEqual(current, facts)
+            self.assertEqual(len(receipts), 1)
+            return receipts[0]
+
+        self.assertEqual(recover()["after_target_layout_sha256"], "target")
+        for changes in (
+            {"before": {}},
+            {"after": {}},
+            {"before": {target: ("other", "bound")}},
+            {"after": {target: ("other", "not_required")}},
+            {"after": {target: ("target", "failed")}},
+            {"inline": "UNKNOWN"},
+            {"inline_reason": "auto_original_obligations_valid"},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                recover(**changes)
 
     def test_outcomes_include_return_and_frame_and_ignore_order(self):
         a, b = [{"address": v, "type": "int", "value": v} for v in (8, 16)]

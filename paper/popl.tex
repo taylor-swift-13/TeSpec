@@ -29,9 +29,9 @@ show when a test can change the grouping of outcomes by precondition
 match. A test that preserves every path can still change what the
 client can guarantee.
 A branch can have a unique answer even when a call admits infinitely
-many returns. We derive a decision procedure for such tests and
-show how to fix the branch while preserving each return value and
-its associated heap.
+many returns. For Boolean combinations of integer equalities with
+bounded quantifiers we decide when a zero test has a fixed answer,
+preserving each return and its associated heap.
 We mechanize the characterization and the justification of conditional
 executions in Rocq. We implement the method over QCP and evaluate it
 on 398 contracts and 147 programming problems.
@@ -72,37 +72,26 @@ recursively defined relation on that sequence, or say that there
 A declaration supplies a logical constraint on results. Making one of
 its results available to a C load takes additional work.
 
-We build on an observation about verification conditions (VCs).
-A VC generator already knows which proof obligation justifies a call,
-what ownership the caller retains, and which information belongs to
-the callee's postcondition. A concrete test can specialize these
-obligations. In the array example we observe a particular prefix $x$
-and propose a particular sequence $y$ for the output. The declaration
-now asks, among other things, for a proof of $\mathit{Permutation}(x,y)$.
-A proof can use the constructors of that relation directly. It need
-never turn a proposition over pairs of sequences into a function
-that computes the second sequence from the first.
+A verification condition (VC) generator already identifies the
+resources that a call consumes, the frame it preserves and the
+obligations it incurs. We specialize those VCs with observations
+from the driver. For the prefix $x$ and a proposed output $y$,
+we must prove $\mathit{Permutation}(x,y)$. Its constructors justify a
+particular rearrangement even when the specification gives no
+algorithm for computing one.
 
-There is a subtlety in letting the client continue before this proof
-is available. If the proposed $y$ violates the declaration, a later
-read can lead to a spurious counterexample. If the declaration itself
-is inconsistent, assuming its postcondition can prove every client
-check. Our method runs the continuation on the concrete candidate
-and maintains the callee's membership obligations separately. A
-failed obligation eliminates a candidate. A refuted client VC counts
-as a counterexample only after the obligations for reaching it have
-been justified.
+We let the client continue on $y$ while retaining the membership
+obligation. If $y$ violates the declaration, a later read can yield a
+spurious counterexample. If the declaration admits no result, assuming
+its postcondition can prove every client assertion. A verdict based on
+this path requires evidence of a legal result.
 
-At a call with several possible outcomes, when can checking
-a finite set of examples replace checking the contract? The answer
-depends on the observations available to the continuation. Our logic
-can describe an exact heap. In that logic a finite test set suffices
-for \emph{every} continuation precisely when it covers every reachable
-return and owned heap up to permutation. A single VC may demand far
-less information. For example, a pure condition on the returned scalar
-ignores the heap entirely. A client that branches on a zero result can
-share a proof that excludes zero across all later paths. It needs
-no choice among the remaining integers.
+When can finitely many examples replace a contract? A logic that
+describes exact heaps can distinguish every pair of outcomes with
+different returns or different owned cells. Covering every continuation
+then requires every outcome up to cell order. One VC can need much
+less. To exclude a branch guarded by a zero test, a client needs
+only a proof that every return is nonzero.
 
 With several precondition matches, preserving paths requires coverage
 of the union of their outcomes. Transferring a guarantee requires a
@@ -124,14 +113,10 @@ used to execute CN specifications.
 \section{An Example with Two Boundaries}
 \label{sec:running}
 
-Figure~\ref{fig:min} is a test with two boundaries. The outer
-boundary is the call of \code{client} by \code{main}. The inner one
-is a call of \code{minimum}, for which we have a declaration. We use
-a simple postcondition so that the reader can check each obligation.
-The mathematical minimum of $x^2$ over the integers is zero. The
-postcondition writes that value and gives a universal lower bound.
-The quantifier ranges over mathematical integers, so enumeration of
-machine integers would miss most of its domain.
+In Figure~\ref{fig:min}, \code{main} calls \code{client}, which
+calls a declaration of \code{minimum}. The declaration writes the
+minimum of $x^2$ and certifies a lower bound over all mathematical
+integers. Enumerating machine integers would miss most of this domain.
 
 \begin{figure}[t]
 \begin{minipage}[t]{.62\linewidth}
@@ -180,76 +165,48 @@ a declared operation. Only the middle element changes, from four to zero.}
 \end{figure}
 
 \paragraph{Selecting the entry}
-Executing the driver up to the outer call gives a pointer $p$ into
-the array. If we interpret all three cells as the resources of
-\code{client}, the exact precondition $p\points 4$ fails. Conversely,
-giving the client access to all allocated cells would justify a read
-of \code{p[1]} forbidden by the contract. We decompose the observed
-heap as
+The pointer $p$ designates the middle cell. Giving \code{client}
+the whole array would falsify its exact precondition $p\points 4$.
+Allowing it to read any allocated cell would justify the forbidden
+access \code{p[1]}. We split the driver's heap as
 \[
    H_{\mathit{main}} =
      \underbrace{\{p\points4\}}_{D}
        \uplus
      \underbrace{\{p-1\points7,\,p+1\points5\}}_{F}.
 \]
-We check the client in $D$ and keep $F$ outside its verification
-state. The driver's final heap is obtained by adjoining $F$ to the
-client's result. This split also explains why an access violation
-can be meaningful for a C program that never dereferences a dangling
-or out-of-bounds pointer.
-
-\paragraph{Giving up information}
-At the inner boundary the callee requires an integer slot without
-inspecting its value. The caller has an initialized slot. A typed
-store entails the corresponding permission, so matching the demand
-can forget the value. The converse entailment fails. Recording the
-actual slot before applying the entailment matters when checking
-the frame. Otherwise an unknown initial value could later be
-mistaken for a known zero, or an alias could be used twice.
+We check the client on $D$ and reattach $F$ on return.
+The inner call needs only write permission. An initialized slot
+entails this permission. We record the original slot before
+forgetting its value so that frame checking accounts for the
+resource the call actually took.
 
 \paragraph{Continuing under a condition}
-The spatial postcondition supplies a candidate write. The client can
-load zero and return, but one pending proposition remains,
-$\forall x\in\mathbb Z.\ 0\leq x^2$. The verifier discharges it
-without hypotheses about the client's return. For this program
-\sys{} reconstructs the full array $[7,0,5]$ and checks both the
-concrete return and the modular continuation.
+The postcondition proposes a write of zero. The client can read
+zero and return while $\forall x\in\mathbb Z.\ 0\leq x^2$ remains
+open. Discharging this obligation justifies the execution that
+returns the array $[7,0,5]$ to the driver.
 
-Changing the client's expected return to one gives a particularly
-useful test of an implementation. The return VC is immediately
-false. It would be easy to stop here and lose the outstanding proof
-of membership. If the bound instead said $\forall x.\ 0<x^2$, the
-two runs would reach the same failing return VC, but the second
-declaration would admit no such call. The order of discovery of
-these two obligations cannot determine the verdict. We ran all four combinations of the two bounds and
-two client assertions on the driver in Figure~\ref{fig:min}. With
-the weak inequality the joint check accepts the expected zero and
-rejects the expected one. With the strict inequality both joint
-checks stay open. In particular, the modular proof of a zero return
-still succeeds, and the concrete arm withholds the unsupported
-execution.
+We ran all four combinations of expected return $0$ or $1$ and
+lower bound $0\leq x^2$ or $0<x^2$. With the weak inequality
+the joint check accepts zero and rejects one. With the strict
+inequality both tests stay open. The proposed execution still
+violates the second client's postcondition, but $x=0$ refutes the
+declaration's guarantee. The failing return is unreachable.
 
 \paragraph{Two uses of the same entry}
-A path through the body tests what the client actually does on this
-entry. A modular check asks how the body behaves when calls obey
-their specifications and loops are cut at their invariants. The
-distinction is visible even in a program with no declarations.
-Consider an implemented helper that always stores $0$, with a contract
-allowing either $0$ or $1$. The concrete read agrees with the expected
-zero. The specification alone cannot justify the read's value.
-Conversely, a caller proof can go through even when the helper's body
-violates its own contract. Each test starts both checks with the same
-arguments, logical input and owned memory.
+Suppose instead that an implemented helper always writes $0$
+under a contract allowing either $0$ or $1$. The concrete read
+confirms zero. The contract cannot justify that conclusion.
+Conversely, a caller proof can succeed even when the helper violates
+its contract. We start both checks with the same arguments, logical
+inputs and owned memory.
 
 \section{What a Test Establishes}
 \label{sec:semantics}
 
-We fix a program point and reason about the boundary as seen by a
-client. The interpretation of all relation symbols is fixed throughout.
-In particular the VC may use an inductively defined mathematical
-relation even when there is no procedure to decide all its instances.
-We separate the choice of a precondition match, the outcomes of the
-call, and the choice of witnesses in the client's assertion.
+Fix the program point and interpretation of each relation symbol,
+including inductive relations with no general decision procedure.
 
 \subsection{Call relations and the order of choices}
 
@@ -326,27 +283,19 @@ operates on typed Gallina terms directly.
 \section{Constructing Outcomes from a VC Generator}
 \label{sec:algorithm}
 
-We now give an algorithm for finding members of $\res_w$ and using
-them in a test. It takes an annotated function, a C driver, and a
-choice of contract when several contracts are declared. The algorithm
-obtains evidence at three times. At the entry it captures C values.
-At a call it uses the precondition match and frame computed by the
-VC generator. At a check it uses the formula in its original logical
-context. Conflating the three can turn a plausible simplification into
-an invalid proof.
+Given a driver, a function and a selected contract, we search for
+members of $\res_w$. We combine C values captured at entry with the
+VC generator's precondition match and check each obligation in its
+original logical context.
 
 \subsection{From the driver to an owned heap}
 
-We compile the driver for a 32-bit target and run its initialization
-code in WebAssembly. An interception at the selected call records the
-evaluated arguments and the registered objects. This run ends before
-the body of the function under test. Pointer relocation uses a single
-map from objects to address intervals. An interior pointer is
-represented by the image of the base plus its original byte offset.
-Two aliases therefore continue to name the same slot. We preserve the
-difference between an uninitialized object and an object containing
-zero. A driver that requires an unavailable function pointer target
-cannot be recovered from its recorded numeric address alone.
+We run the driver's initialization in 32-bit WebAssembly and
+intercept the selected call before its body starts. We record
+arguments and registered objects. Relocation maps each object to
+one address interval and preserves interior offsets, hence aliases.
+We distinguish uninitialized storage from zero. A numeric address
+alone cannot recover a missing function pointer target.
 
 Each typed cell can supply a scalar, a sequence element or a further
 address. Repeated occurrences impose equalities. We collect the cells
@@ -512,6 +461,10 @@ and invokes the strategy engine again. This is the read order
 of Theorem~\ref{thm:recovery}. The original entailment retains the
 pure constraints and the predicate interpretation. Local existential
 witnesses remain scoped to that entailment.
+If matching stalls on a single demand, we search a tree of observed
+cells (Proposition~\ref{prop:partition}). Each failed branch rolls back
+its bindings and heap. The search visits at most 256 nodes at depths
+zero through 63.
 
 \paragraph{Propose}
 When the last unknown $y$ is a direct argument of a demand atom,
@@ -637,9 +590,10 @@ Indeed, evaluating a specialized assertion at a residual valuation
 amounts to overriding that valuation with $\sigma$. Induction
 preserves the same split at a star and the same fresh witness at
 an existential. The overrides range over exactly the extensions
-of $\sigma$. A local implication uses the same snapshot on both sides.
-Opening just its premise could turn $x>0\Rightarrow x=7$ at $x=7$
-into the false claim $7>0\Rightarrow\forall x.\,x=7$.
+of $\sigma$. We first cancel identical resources, then retry under
+this common substitution. This order matters when a local implication
+already names the concrete argument. Opening an unrelated predicate
+in the frame can discard a guard needed to fold it at the loop head.
 
 \paragraph{Two contracts on one call}
 For an explicit refinement edge, let $P$ describe the selected
@@ -678,14 +632,15 @@ Nested search checks coverage separately at each quantifier
 (Theorem~\ref{thm:alternating}). It checks the inner width limit
 of 128 points while the outer index is still symbolic.
 
-For $H\vdash\exists w.\,A(w)\land B(w)\land R(w)$ we share
-one assignment across all three demands. We open the outer spatial
-definitions and match typed fields at equal addresses. A payload
-can bind another address. For a closed sequence $s=u\mathbin{+\!+}v$
-we try each cut, checking both pieces against the same residual heap.
-A second use of a matched address still needs its own resource.
-For inductive relations, a premise $p\geq b$ suggests $p=b$.
-We share the choice across premises and try constructors to depth five.
+We share existential assignments across conjuncts.
+For $s[i][j]=v$ we enumerate observed paths, joining on repeated
+indices and fixed coordinates. A default outside the observed range
+may also satisfy the equation, so an empty table cannot refute it.
+For a closed sequence $s=u\mathbin{+\!+}v$ we try each cut on the
+same residual heap (Proposition~\ref{prop:partition}). For inductive
+relations, a premise $p\geq b$ suggests $p=b$. We try constructors
+to depth five. An imported fixed-point law can expose a step under
+a bind. We cancel continuations by proving pointwise equality.
 
 For $\forall y.\, \mathit{Permutation}(y,x)\Rightarrow P(y)$
 with concrete $x$, insert the head at every split of each permutation
@@ -851,7 +806,8 @@ proof identities.
 
 We cache syntax by content and resolve names at import. One thread
 builds a closure for fixed paths, compiler, runtime and transitive
-sources. Others wait within their deadlines. Only SMT serializes.
+sources. Others wait within their deadlines. Independently checked
+closures can share storage for identical objects.
 
 Two arms can share successful compilations of identical tasks,
 ordered roots, layout premises, objects and source, including the
@@ -929,7 +885,8 @@ onto proof roots. Adaptive adds branch exclusions, graph queries,
 nested matching and shared entry proofs. Full adds least images,
 inductive entry proofs, typed subregions, relational zero tests,
 mixed updates, shared compilations, local transfer, entry
-exclusion and invocation witnesses. We report a refuted precondition separately.
+exclusion and joint recovery of bindings and frames.
+We count refuted preconditions separately.
 
 After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval

@@ -31,16 +31,18 @@ Matching C & Fulminate & 47 & 160 & 2 & --- & --- & 209 \\
 \end{table}
 
 On matching C, \sys{} decides 204 of 209 calls
-(Table~\ref{tab:shared}) and agrees on 46 of Fulminate's 47 verdicts.
-The last takes 1,101 iterations. Deepening gives agreement on all 47
-and 205 verdicts overall. Of the 158 additional initial verdicts,
-25 involve three missing allocation helpers across eleven tasks.
-All 82 supplementary link failures name functions on the QCP path.
-Both arms pass on all 82, including all seventeen whose linker reports a missing sort.
+(Table~\ref{tab:shared}). Among the 116 on which Base stopped at
+an external call, \sys{} decides all 116, Fulminate none and
+supplementary Fulminate 46. All 25 native link failures in this
+subset name missing allocation helpers. All 82 supplementary link
+failures on matching C name functions on the QCP path, including
+seventeen missing a sort.
 
-Both native runs agree on all 273 originals and 273 controls.
-On 49 matching launches the repeat takes 25.4 seconds including
-14.8 for execution. The corresponding 20 jobs take 178 seconds
+Restricting attention to the 49 native launches changes the comparison.
+\sys{} decides 48, Fulminate 47. All 46 common verdicts agree.
+Deepening the loop bound on a call taking 1,101 iterations gives
+agreement on all 47. Fulminate takes 25.4 seconds on the repeat,
+including 14.8 for execution. The corresponding 20 jobs take 178 seconds
 in \sys{} including both checks and proofs.
 
 Supplementary Fulminate and \sys{} agree on 106 of 110 common

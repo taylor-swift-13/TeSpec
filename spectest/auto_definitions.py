@@ -597,15 +597,13 @@ def definitions_for(case):
             register(name, {})
         else:
             source = raw.decode("utf-8")
-            with_layout = (
-                "GeneratedLayout" in exports
-                and "GeneratedLayout" in _coq_required_modules(source)
-            )
+            imports = _coq_required_modules(source)
+            with_layout = "GeneratedLayout" in exports and "GeneratedLayout" in imports
             if with_layout and re.search(r"\b(?:addr|NULL)\b", source):
                 root = Path(vc["qcip_root"]) / "SeparationLogic/SeparationLogic"
                 for file, sha in _QCP_ADDRESS_PRELUDE.items():
                     frozen_bytes(root / file, sha)
-            for imported in _coq_required_modules(source):
+            for imported in imports:
                 if with_layout and imported == "compcert.lib.Integers":
                     continue
                 load_runtime(imported)

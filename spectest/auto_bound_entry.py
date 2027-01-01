@@ -268,7 +268,7 @@ Ltac match_entry m mem :=
              naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p in
          change (cells |-- q);
          repeat match goal with K : (sizeof_front_end_type _ = _) |- _ => progress rewrite K end;
-         try rewrite !sizeof_char; try rewrite !sizeof_uchar; try rewrite !sizeof_int; try rewrite !sizeof_ptr;
+         try rewrite !sizeof_char; try rewrite !sizeof_uchar; try rewrite !sizeof_int; try rewrite !sizeof_ptr;FP_WIDTHS
          cbv beta iota zeta delta [Z.add Z.mul Z.sub Z.opp Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ];
          first [reflexivity
                | solve [cancel_ordered]
@@ -520,9 +520,18 @@ def _witness_attempt(witnesses):
     return f"solve [exists {terms}; match_entry m mem] |" if terms else ""
 
 
-def _matcher(values=(), *, witnesses=()):
+def _matcher(values=(), *, witnesses=(), floating=False):
+    stores = _store_symbols()
+    widths = ""
+    if floating:
+        stores += (
+            " naive_C_Rules.store_float naive_C_Rules.undef_store_float"
+            " naive_C_Rules.store_double naive_C_Rules.undef_store_double"
+        )
+        widths = " try rewrite !sizeof_float; try rewrite !sizeof_double;"
     return (
-        _MATCH.replace("STORES", _store_symbols())
+        _MATCH.replace("STORES", stores)
+        .replace("FP_WIDTHS", widths)
         .replace("ELEMENTS", " :: ".join([*values, "nil"]))
         .replace("LOCAL_WITNESSES", _witness_attempt(witnesses))
     )
@@ -704,7 +713,7 @@ def _finite_data(value):
     return type(value) in (int, bool)
 
 
-def _cell_assertion(address, ctype, value):
+def _cell_assertion(address, ctype, value, *, checks=None):
     """Preserve exact floating storage, including the sign bit of zero."""
     width = {"float": 32, "double": 64}.get(ctype)
     require(width or ctype in _STORES, f"unsupported_entry_cell:{ctype}")
@@ -717,7 +726,18 @@ def _cell_assertion(address, ctype, value):
             and re.fullmatch(rf"fp{width}:0x[0-9a-f]{{{width // 4}}}", value),
             "invalid_floating_cell",
         )
-        value = f"fp{width}_of_bits {int(value.split(':')[1], 16)}"
+        word = int(value.split(":")[1], 16)
+        value = f"fp{width}_of_bits {word}"
+        if checks is not None:
+            from .ieee_witness import finite_term
+
+            if term := finite_term(width, word):
+                value = term
+                check = (
+                    f"Goal SimpleC.SL.FloatLib.bits_of_fp{width} {value} = {word}. "
+                    "Proof. vm_compute; reflexivity. Qed.\n"
+                )
+                checks[check] = None
     else:
         require(type(value) is int, "non_integer_cell")
     return f"(naive_C_Rules.{store} ({address}) ({value}))"
@@ -791,6 +811,7 @@ def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=Fals
              bound_witnesses=()):
     (root,) = roots
     cells = []
+    checks = {}
     # A table of addresses usually precedes the resources reached through
     # those addresses. This orders proof search only, never the C memory.
     for address, (ctype, value) in sorted(
@@ -798,7 +819,7 @@ def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=Fals
     ):
         require(type(address) is int, "non_integer_cell")
         address = (addresses or {}).get(address, address)
-        cells.append(_cell_assertion(address, ctype, value))
+        cells.append(_cell_assertion(address, ctype, value, checks=checks))
     # Array predicates unfold to a right-associated chain.
     heap = (
         "("
@@ -827,7 +848,9 @@ def _program(roots, memory, sizes, *, addresses=None, finite=True, extended=Fals
         for _, (ty, value) in sorted(memory.cells.items())
         if ty == "int" and value is not None
     ]
-    tactics = _TACTICS + _matcher(values, witnesses=memory.local_witnesses)
+    tactics = _TACTICS + "".join(checks) + _matcher(
+        values, witnesses=memory.local_witnesses, floating=bool(checks)
+    )
     if not finite:
         return _audited_program(tactics, [lemma], 1)
     from .auto_entry_decide import GROUND_REFUTATION

@@ -81,7 +81,22 @@ Definition image_return := forall (ys : list Z),
   TT && emp |-- “ reordered ys ” && emp.
 """
 
-_CHECKS = r"""Goal choices (-3).
+_CHECKS = r"""
+(* A disjunct can determine a witness, but its siblings must still hold
+   for that same witness and index. Both positions and branches matter. *)
+Definition observations (k : nat) := exists v i : nat,
+   (i < 3)%nat /\ (v = i \/ v = S i) /\ v = k /\ (i < v)%nat.
+Goal observations 3.
+Proof. solve [unshelve exit_nat_witness (observations 3)]. Qed.
+Goal observations 4.
+Proof. Fail solve [unshelve exit_nat_witness (observations 4)]. Abort.
+Goal observations 0.
+Proof. Fail solve [unshelve exit_nat_witness (observations 0)]. Abort.
+Goal emp |-- EX x : Z, “ 5 <= x ” && “ x <= 5 ” && emp.
+Proof. solve [guided_return]. Qed.
+Goal emp |-- EX x : Z, “ 5 <= x ” && “ x <= 4 ” && emp.
+Proof. Fail solve [guided_return]. Abort.
+Goal choices (-3).
 Proof. unfold choices. solve [exit_reflect_bounded]. Qed.
 Goal choices 8 <-> false = true.
 Proof. unfold choices. solve [exit_reflect_bounded]. Qed.

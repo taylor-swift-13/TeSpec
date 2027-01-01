@@ -6,6 +6,7 @@ Unsupported guards and sampled universals are filters only. No row discharges
 a proof obligation or changes the original Require.
 """
 
+import ast
 import re
 
 from .auto_definitions import ID, split_operator, unparen
@@ -91,8 +92,87 @@ class _Projection(Folds):
                 yield row
 
 
-def tables(libraries, calls, observed, missing, limit):
+def _lookup_rows(test, observed, missing, limit):
+    """Invert a ground read by following the observed paths, including ragged
+    ones. Repeated names denote the same coordinate even at different depths.
+    Omit out-of-bounds positions, since this is only a source of proposals.
+    """
+
+    def bind(node, value, row):
+        if isinstance(node, ast.Name):
+            name = node.id
+            if name in missing and name not in row:
+                return row | {name: value}
+            fixed = row.get(name, observed.get(name))
+        elif isinstance(node, ast.Constant):
+            fixed = node.value
+        elif (
+            isinstance(node, ast.UnaryOp)
+            and isinstance(node.op, ast.USub)
+            and isinstance(node.operand, ast.Constant)
+            and type(node.operand.value) is int
+        ):
+            fixed = -node.operand.value
+        else:
+            return None
+        return row if type(fixed) is int and fixed == value else None
+
+    def application(n, fn, arity):
+        return (
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name)
+            and n.func.id == fn
+            and len(n.args) == arity
+            and not n.keywords
+        )
+
+    left, right = test.left, test.comparators[0]
+    for source, target in ((left, right), (right, left)):
+        length = application(source, "Zlength", 1)
+        if length:
+            source = source.args[0]
+        indices = []
+        while True:
+            if isinstance(source, ast.Subscript):
+                indices.append(source.slice)
+                source = source.value
+            elif application(source, "Znth", 3):
+                indices.append(source.args[0])
+                source = source.args[1]
+            else:
+                break
+        if not indices or not isinstance(source, ast.Name):
+            continue
+        todo = [(observed.get(source.id), len(indices), {})]
+        rows = []
+        for _ in range(limit):
+            if not todo:
+                break
+            values, depth, row = todo.pop()
+            if not depth:
+                if length:
+                    if not isinstance(values, list):
+                        continue
+                    values = len(values)
+                if type(values) is int:
+                    result = bind(target, values, row)
+                    if result:
+                        rows.append(result)
+            elif isinstance(values, list):
+                if len(values) + len(todo) > limit:
+                    return
+                for i, item in enumerate(values):
+                    extended = bind(indices[depth - 1], i, row)
+                    if extended is not None:
+                        todo.append((item, depth - 1, extended))
+        if rows and not todo:
+            yield rows
+
+
+def tables(libraries, calls, observed, missing, limit, *, lookups=()):
     """Load transparent definitions only for predicates joining observations to gaps."""
+    for test in lookups:
+        yield from _lookup_rows(test, observed, missing, limit * limit)
     sequences = {k for k, v in observed.items() if isinstance(v, list)}
     candidates = [
         (name, args)

@@ -11,7 +11,9 @@ Contracts, headers and machine arithmetic may differ.
 \paragraph{Can the input reach a verdict?}
 Of 273 calls on 110 tasks, 209 on 82 tasks have matching code.
 Both native runs agree on all calls and controls. All 80 successes
-detect a contradictory postcondition.
+detect a contradictory postcondition. We retain build failures and
+stops in the denominator. The 94 calls without CN specifications
+account for 22 of the 24 open FormalEval inputs.
 Two calls stop at instrumentation, 149 at compilation and 36 at
 linking. Six terminate abnormally. Supplying inferable integer
 ghost arguments and repairing generated files gives 143 successes
@@ -28,31 +30,28 @@ $2^{32}$ in CN restores agreement. Of the 23 safety diagnostics,
 failure on exactly these calls. The other six pass CN checks.
 
 \paragraph{Removing the selection on execution}
-The 1,505 pairs use 1,493 distinct QCP invocations. Native CN stops
-on 1,126 pairs at instrumentation and seven at linking. Porting the
-annotations to the installed CN checker yields 1,093 successes
-and 412 failures. All 1,476 contract verdicts from \sys{} agree
-with the port. The other 29 span seven CN successes and 22 failures.
+Among 1,505 pairs (1,493 distinct QCP calls), native CN stops
+1,126 at instrumentation and seven at linking. Porting the annotations
+yields 1,093 successes and 412 failures. All 1,476 verdicts from
+\sys{} agree. The other 29 span seven CN successes and 22 failures.
 Replaying their 27 distinct uninstrumented drivers with the
 undefined-behavior sanitizer reveals nine signed overflows and
 one null dereference. Clang's static analyzer identifies an
 uninitialized read in one driver used three times.
-The other sixteen start with fourteen reads
-and two writes. Each targets a live cell in the driver's frame.
-The callee owns the empty heap. A typed store must cover its first
-byte, so disjointness rules out this access. Restoring the parent
-precondition exposes a postcondition failure in all sixteen.
-Restoring both clauses makes all sixteen pass.
+The other sixteen first access a cell in the driver's frame
+(fourteen reads, two writes). The callee owns no bytes.
+Restoring the parent precondition exposes sixteen postcondition
+failures. Restoring both clauses makes all sixteen pass.
 
-On 1,033 matching-code pairs we see 614 successes, 390 failures
-and all 29 diagnostics. Of 44 groups with eligible pairs, 37
-receive a verdict on every input.
+On 1,033 matching pairs we see 614 successes, 390 failures and all
+29 diagnostics. Requiring verdicts on every matching call gives
+\sys{} 29 of 36 CN groups, native CN 12 and the port 36. On FormalEval
+\sys{} covers 80 of 82 such tasks, native Fulminate 19 and supplementary
+Fulminate 39.
 
 \paragraph{What does a proposition-valued contract buy?}
-Two clients need sorting, one to find the second distinct integer,
-the other to sort pointers into borrowed strings. In the latter the
-declaration relates two existential sequences. On all six inputs
-native CN stops at compilation and the supplementary build at linking.
-Both QCP checks pass using the declarations. A search client needs
-only the nullness of a pointer. With its library, supplementary
-Fulminate checks the same four inputs as \sys{}.
+One client sorts to find the second distinct integer. Another sorts
+pointers into borrowed strings using two existential sequences.
+On all six inputs native CN stops at compilation and supplementary CN
+at linking. Both QCP checks pass. A search client tests only nullness.
+With its library, supplementary CN and \sys{} check all four calls.

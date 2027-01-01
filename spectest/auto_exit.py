@@ -945,8 +945,45 @@ Ltac exit_pivot :=
     let values := eval vm_compute in xs in choose A (@nil A) values
   end.
 
+(* Keep choices open until all sibling constraints have closed. A bound
+   with a known endpoint proposes finite positions, while an equation can
+   determine a different witness at each position. *)
+Ltac exit_positions x n :=
+  is_evar x; is_ground n;
+  let size := eval vm_compute in n in
+  let ok := eval vm_compute in (Nat.leb size 128) in constr_eq ok true;
+  let rec propose z fuel :=
+    lazymatch fuel with
+    | S ?rest => unify x z + propose (S z) rest
+    end in propose O size.
+Ltac exit_naturals :=
+  lazymatch goal with
+  | |- exists _ : nat, _ => eexists; exit_naturals
+  | |- _ /\ _ => split; exit_naturals
+  | |- _ \/ _ => (left + right); exit_naturals
+  | |- (?x < ?hi)%nat =>
+      tryif is_evar x then (exit_positions x hi; vm_compute; lia)
+      else (vm_compute; lia)
+  | |- @eq _ _ _ => reflexivity
+  | |- List.Forall _ _ => relation_closure
+  | |- forall i : nat, _ => relation_closure
+  | |- _ -> _ => intros; vm_compute in *; lia
+  | _ => solve [lia] + (progress hnf; exit_naturals)
+  end.
+Ltac exit_nat_witness P :=
+  let rec find t fuel :=
+    lazymatch fuel with S ?k =>
+      let body := eval hnf in t in
+      lazymatch body with
+      | exists _ : nat, _ => idtac
+      | ?a /\ ?b => first [find a k | find b k]
+      end
+    end in
+  find P 6%nat; exit_naturals.
+
 Ltac exit_fact P :=
   first [is_ground P; solve [exit_proposal P]
+        | is_ground P; solve [timeout 2 (unshelve exit_nat_witness P)]
         | is_ground P; solve [exit_pivot]
         | is_ground P; solve [exit_quantified]
         | is_ground P; solve [timeout 1 exit_generated]
@@ -1102,6 +1139,9 @@ Ltac exit_ranges :=
          | context [(x < ?hi)%Z] =>
             is_ground hi; small_width lo hi;
             try_numbers lo (hi - 1)%Z ltac:(fun k => unify x k; exit_ranges)
+         | context [(x <= ?hi)%Z] =>
+            is_ground hi; small_width lo (hi + 1)%Z;
+            try_numbers lo hi ltac:(fun k => unify x k; exit_ranges)
          end
       end
     else

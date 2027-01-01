@@ -190,11 +190,13 @@ def proof_frontier(requirements):
     return frontier
 
 
-def submission_stages(drivers, rows, callbacks):
+def submission_stages(drivers, rows, callbacks, *, details=None):
     """Group unresolved inputs by work left on the *unresolved* arms.
 
     Only count a scheduled recovery when its paired result is available.
     Do not substitute work from the independent, uniform depth experiment.
+    When requested, retain the same classification and both VC inventories
+    per input. Missing inventories differ from observed empty ones.
     """
     evidence = unique(rows, lambda r: (r["suite"], r["task"], r["input"], r["arm"]))
     restored = unique(callbacks, lambda r: (*r["task"].split("/"), r["input"]))
@@ -204,11 +206,15 @@ def submission_stages(drivers, rows, callbacks):
         if driver["paired_after_schedule"] != "UNKNOWN":
             continue
         key = tuple(driver[k] for k in ("suite", "task", "input"))
+        if details is not None:
+            check(key not in details, (key, "duplicate open input"))
         if driver["scheduled_limit"]:
             # The first attempt cannot explain the outcome of a retry.
             groups["unclassified_retry"] += 1
+            if details is not None:
+                details[key] = ("unclassified_retry", None, None)
             continue
-        stages, kinds = set(), Counter()
+        stages, kinds, submitted = set(), Counter(), Counter()
         for arm in ARMS:
             if driver[arm] == "PASS":
                 continue
@@ -222,6 +228,7 @@ def submission_stages(drivers, rows, callbacks):
             n = item["attempted"]
             check(type(n) is int and n >= 0 and (n or not item["queries"]), (key, arm))
             check(item["cause"] == driver[arm + "_reason"], (key, arm))
+            submitted.update(item["queries"])
             if item["cause"] == "residual_vc_requires_proof":
                 stages.add("proof_only" if item["queries"] else "unclassified")
             else:
@@ -233,7 +240,14 @@ def submission_stages(drivers, rows, callbacks):
                     stops[(arm, driver[arm + "_reason"], last["last"])] += 1
         check(stages, key)
         group = next(iter(stages)) if len(stages) == 1 else "mixed"
-        groups["unclassified" if "unclassified" in stages else group] += 1
+        if "unclassified" in stages:
+            group = "unclassified"
+        groups[group] += 1
+        if details is not None:
+            if driver["driver"] == "callback_main":
+                details[key] = (group, None, None)
+            else:
+                details[key] = (group, submitted, kinds)
         if stages == {"not_started"} and kinds:
             raw.update(kinds)
             with_raw += 1

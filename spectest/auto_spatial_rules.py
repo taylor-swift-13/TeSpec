@@ -223,6 +223,57 @@ Ltac safe_loop_step :=
  end.
 """
 
+_EQUATION = r"""
+(* A continuation can name the execution graph itself. *)
+Ltac view_graph :=
+  lazymatch goal with
+  | |- SafeStep.safeExec _ _ _ =>
+    exists tt; split; [exact I | intros a b K; exact K]
+  end.
+(* A checked fixed-point equation f == body f permits one unfolding below
+   bind. Prove that the two continuations compose to the identity pointwise
+   before cancelling them, including at symbolic results. *)
+Ltac view_equation law :=
+  lazymatch type of law with
+  | ?rel ?f (?body ?g) =>
+    constr_eq f g;
+    let rec expose c n :=
+      lazymatch n with S ?k =>
+        lazymatch c with
+        | f _ => constr:(c)
+        | MonadLib.Monad.bind ?m ?a =>
+          let t := expose m k in constr:(MonadLib.Monad.bind t a)
+        | _ => let t := eval red in c in expose t k
+        end
+      end in
+    match goal with
+    | H : SafeStep.safeExec ?P ?src ?X |- SafeStep.safeExec ?P ?dst ?X =>
+      let s := expose src 4%nat in
+      change (SafeStep.safeExec P s X) in H;
+      rewrite (SafeStep.program_para_equiv law) in H;
+      cbv beta iota zeta delta [body] in H;
+      try rewrite StepOp.bind_ret_left in H;
+      first [exact H |
+        solve [rewrite StepOp.bind_assoc in H;
+          refine (SafeStep.safeExec_proequiv _ _ _ _ _ H);
+          etransitivity; [ |apply StepOp.bind_ret_right];
+          apply StepOp.bind_equiv; [reflexivity|];
+          let x := fresh in intro x;
+          let close u :=
+            lazymatch goal with
+            | |- ?equiv (MonadLib.Monad.bind ?a ?b) _ =>
+              let v := eval red in a in change a with v;
+              rewrite StepOp.bind_ret_left; reflexivity
+            end in
+          first [close true | destruct x; close true]] |
+        let t := expose dst 4%nat in
+        change (SafeStep.safeExec P t X);
+        rewrite (SafeStep.program_para_equiv law);
+        exact H]
+    end
+  end.
+"""
+
 _CHAIN = r"""
 (* A constructor index can expose a guard on the address of its predicate. *)
 Ltac view_indices :=
@@ -296,7 +347,9 @@ Ltac view_intros :=
   Intros.
 Ltac view_finish :=
   view_intros; align_resources; entailer!;
-  first [eassumption | reflexivity | TRANSITION lia | rewrite <- List.app_assoc; reflexivity |
+  first [eassumption | reflexivity | TRANSITION lia |
+    rewrite <- List.app_assoc; first [reflexivity | assumption] |
+    match goal with H : ?l ++ ?r = _ |- context [?l ++ ?r] => rewrite H; reflexivity end |
     match goal with H : ?x = ?y |- context[?y] =>
       progress rewrite <- H; cbn;
       repeat first [reflexivity | solve [normalize_context; reflexivity] | solve [lia]
@@ -376,10 +429,11 @@ Ltac view_prefix :=
 """
 
 
-def _chains(laws, vc, *, fold, runtime):
+def _chains(laws, vc, *, fold, runtime, lemmas):
     source, target = _symbols(vc, "path"), _symbols(vc, "goal")
     path = vc.get("path", "")
-    split = bool(re.search(r"\bapp\s*[{(]", path) and re.search(r"\bcons\s*[{(]", path))
+    cons = re.search(r"\bcons\s*[{(]", path)
+    split = cons and re.search(r"\bapp\s*[{(]", path)
     packs, joins, base, projects, opens = [], [], [], [], []
     intermediate, combine = [], []
     for name, lhs, rhs, p, q in laws:
@@ -407,11 +461,30 @@ def _chains(laws, vc, *, fold, runtime):
 
     # Only the state relation library has the hs_eval rules used here.
     # A similarly named assertion in another monad cannot enable them.
-    transition = "MonadLib.StateRelMonad.StateRelMonad" in runtime and all(
-        re.search(r"\bsafeExec\s*[{(]", vc.get(field, "")) for field in ("path", "goal")
-    )
+    safe = r"\bsafeExec\s*[{(]"
+    state = "MonadLib.StateRelMonad.StateRelMonad" in runtime and re.search(safe, vc.get("goal", ""))
+    transition = state and re.search(safe, path)
+    equations = [name for name, text in lemmas if "==" in text][:6] if state else []
     actions = []
-    support = _CHAIN.replace("TRANSITION ", "solve [safe_loop_step] | " if transition else "")
+    prefix = f"try ({choose(base)}; Intros; normalize_context; try rewrite List.app_nil_r); " if base else ""
+    finish = "solve [safe_loop_step] | " if transition else ""
+    if equations:
+        finish += "solve [view_graph] | "
+        finish += "".join(f"solve [view_equation {law}] | " for law in equations)
+        if base:
+            actions.append(prefix + "view_finish")
+    support = (_EQUATION if equations else "") + _CHAIN.replace("TRANSITION ", finish)
+    # First try the unchanged symbolic prefix. A base view can discharge an
+    # impossible branch, or leave one pack and two consecutive joins.
+    bridge = split and base and intermediate and combine and joins
+    if base and cons:
+        actions.append(f"{choose(base)}; Intros; congruence")
+    if bridge:
+        actions.append(f"{prefix}{choose(intermediate)}; {choose(combine)}; {choose(joins)}; view_finish")
+    if joins and packs:
+        actions.append(f"{choose(packs)}; {choose(joins)}; view_finish")
+        if fold:
+            support += _INITIAL
     if split and (projects or joins or base):
         support += _PREFIX
         tail = ["lia"]
@@ -423,11 +496,6 @@ def _chains(laws, vc, *, fold, runtime):
     propose_cut = "EX " in vc.get("goal", "") and re.search(r"\bapp\s*[{(]", vc["goal"])
     if propose_cut and laws:
         actions.append("align_resources; local_cut ltac:(entailer!; cbn; entailer!)")
-    if joins and packs:
-        actions.append(f"{choose(packs)}; {choose(joins)}; view_finish")
-        if fold:
-            support += _INITIAL
-    prefix = f"try ({choose(base)}; Intros; normalize_context; try rewrite List.app_nil_r); " if base else ""
     if projects and intermediate and target - source:
         # Only pack an intermediate atom that a projection could return.
         exposed = set().union(*(
@@ -453,14 +521,15 @@ def _chains(laws, vc, *, fold, runtime):
     if projects and base:
         neutral = choose(projects, "view_neutral")
         actions.append(f"resource_steps ltac:({choose(base)}; Intros; normalize_context); {neutral}; view_finish")
-    if transition:
+    if transition or equations:
         support = _SAFE_STEP + support
         actions.append("view_finish")
     if not actions:
         return ""
     attempts = " | ".join(f"solve [normalize_context; {a}]" for a in actions)
     initial = "solve [left; intros; view_initial] | " if _INITIAL in support else ""
-    order = ("left", "right") if propose_cut and not split else ("right", "left")
+    prefer_full = bridge or (propose_cut and not split)
+    order = ("left", "right") if prefer_full else ("right", "left")
     return support + r"""
 Ltac imported_chain :=
   let step dummy := intros; first [ACTIONS] in
@@ -476,7 +545,7 @@ def spatial_tactics(lemmas, vc, hidden_model, *, align, fold, runtime=()):
     """Rank short framed derivations ahead of recursive model exposure."""
     laws = tuple(_laws(lemmas))
     resources = _resources(laws, vc, hidden_model, align=align)
-    chains = _chains(laws, vc, fold=fold, runtime=runtime)
+    chains = _chains(laws, vc, fold=fold, runtime=runtime, lemmas=lemmas)
     support = resources or (_COMMON if chains else "")
     priority = "solve [timeout 2 imported_chain] | " if chains else ""
     if resources:

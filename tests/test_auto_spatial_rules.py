@@ -186,6 +186,15 @@ class ImportedSpatialRules(unittest.TestCase):
             self.assertEqual(_batch_roots(log, roots), ["revealed", "folded", "projected", "framed"])
             _verified_assumptions(log, len(roots))
 
+    def add_state_library(self, manifest):
+        module = "MonadLib.StateRelMonad.StateRelMonad"
+        src = bundled_qcip_root() / "SeparationLogic" / Path(*module.split(".")).with_suffix(".v")
+        obj = src.with_suffix(".vo")
+        manifest["runtime_dependencies"].append({
+            "module": module, "source": str(src), "sha256": sha256(src.read_bytes()).hexdigest(),
+            "compiled": str(obj), "compiled_sha256": sha256(obj.read_bytes()).hexdigest(),
+        })
+
     def test_state_transition_and_opaque_join_share_the_witness(self):
         library = _HEADER + """
 Definition slot (p n : Z) := p # Int |-> n.
@@ -225,13 +234,7 @@ Definition run i n := repeat_break shift (i, n).
             manifest = self.views(folder, library.encode())
             raw = source.encode()
             self.assertNotIn("safe_loop_step", imported_tactics(manifest, raw, hints))
-            module = "MonadLib.StateRelMonad.StateRelMonad"
-            src = bundled_qcip_root() / "SeparationLogic" / Path(*module.split(".")).with_suffix(".v")
-            obj = src.with_suffix(".vo")
-            manifest["runtime_dependencies"].append({
-                "module": module, "source": str(src), "sha256": sha256(src.read_bytes()).hexdigest(),
-                "compiled": str(obj), "compiled_sha256": sha256(obj.read_bytes()).hexdigest(),
-            })
+            self.add_state_library(manifest)
             imported = imported_tactics(manifest, raw, hints)
             self.assertIn("view_match Views.pack_slots", imported)
             self.assertIn("safe_loop_step", imported)
@@ -295,3 +298,86 @@ Definition {name} := forall u v : Z, {fact} ->
             imported = imported_tactics(manifest, source, hints)
             self.assertIn("view_representation", imported.partition("Ltac imported_chain :=")[2])
             self.assertEqual(self.checked_chain(manifest, source, imported, roots), ["projected", "direct"])
+
+    def test_equational_step_checks_composite_continuations(self):
+        library = _HEADER + """
+Require Import MonadLib.StateRelMonad.StateRelMonad SetsClass.SetsClass.
+Import SetsNotation MonadNotation.
+Local Open Scope sets.
+Local Open Scope monad.
+Definition toggle (b : bool) : MONAD bool := return (negb b).
+Definition keep (b : bool) : MONAD bool := return b.
+Definition step (f : bool -> MONAD bool) (b : bool) : MONAD bool :=
+  if b then Monad.bind (f false) toggle else return true.
+Definition machine (b : bool) : MONAD bool :=
+  if b then Monad.bind (return true) toggle else return true.
+Lemma unroll : machine == step machine.
+Proof. intros b. destruct b; reflexivity. Qed.
+Global Opaque machine.
+"""
+        targets = {
+            "cancel_pair": ("Monad.bind (run true) toggle", "run false", "X"),
+            "base_case": ("run false", "return true", "X"),
+            "bad_composition": ("Monad.bind (run true) keep", "run false", "X"),
+            "bad_value": ("run false", "return false", "X"),
+            "bad_post": ("Monad.bind (run true) toggle", "run false", "Y"),
+        }
+        source = _HEADER + """
+Require Import Views MonadLib.StateRelMonad.StateRelMonad.
+Import MonadNotation.
+Local Open Scope monad.
+Definition run b := machine b.
+Definition graph := TT && emp |--
+  “ safeExec ATrue (run true) (fun x s => run true tt x s) ” && emp.
+Definition bad_graph := TT && emp |--
+  “ safeExec ATrue (run true) (fun x s => False) ” && emp.
+""" + "".join(
+            f"""Definition {name} := forall X Y : bool -> unit -> Prop,
+              safeExec ATrue ({src}) X ->
+              TT && emp |-- “ safeExec ATrue ({dst}) {post} ” && emp.
+"""
+            for name, (src, dst, post) in targets.items()
+        )
+        hints = {"path": "safeExec(P,machine(b),X)", "goal": "safeExec(P,machine(a),X)"}
+        with TemporaryDirectory() as folder:
+            manifest = self.views(folder, library.encode())
+            raw = source.encode()
+            self.add_state_library(manifest)
+            imported = imported_tactics(manifest, raw, hints)
+            self.assertIn("view_equation Views.unroll", imported)
+            roots = [*targets, "graph", "bad_graph"]
+            checked = self.checked_chain(manifest, raw, imported, roots)
+            self.assertEqual(checked, ["cancel_pair", "base_case", "graph"])
+
+    def test_symbolic_prefix_keeps_the_original_equation(self):
+        library = _HEADER + """
+Definition anchor (xs : list Z) := “ xs = nil ” && emp.
+Lemma empty : forall xs, anchor xs |-- “ xs = nil ” && emp.
+Proof. reflexivity. Qed.
+Definition part (k : Z) (xs : list Z) : Assertion := emp.
+Lemma join : forall k xs ys, part k xs ** part (k + 1) ys |-- part k (xs ++ ys).
+Proof. intros. unfold part. entailer!. Qed.
+Global Opaque anchor part.
+"""
+        source = _HEADER + """
+Require Import Views.
+Definition impossible := anchor (3::nil) |-- (8 # Int |-> 5).
+Definition possible := anchor nil |-- (8 # Int |-> 5).
+""" + "".join(
+            f"""Definition {name} := forall (xs ys : list Z) (v : Z),
+              xs ++ (v :: ys) = 3 :: 4 :: nil ->
+              anchor nil ** part 2 xs ** part (2 + 1) (v :: nil)
+              |-- EX t : list Z, “ t ++ ys = 3 :: {w} :: nil ” && part 2 t.
+"""
+            for name, w in [("aligned", 4), ("wrong", 5)]
+        )
+        hints = {
+            "path": "anchor(nil) part(k,xs) part(k,cons(v,nil)) app(xs,cons(v,ys))",
+            "goal": "EX t part(k,t)",
+        }
+        roots = ["impossible", "possible", "aligned", "wrong"]
+        with TemporaryDirectory() as folder:
+            manifest = self.views(folder, library.encode())
+            imported = imported_tactics(manifest, source.encode(), hints)
+            checked = self.checked_chain(manifest, source.encode(), imported, roots)
+            self.assertEqual(checked, ["impossible", "aligned"])

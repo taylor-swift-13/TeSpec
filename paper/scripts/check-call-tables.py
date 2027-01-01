@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -14,7 +15,7 @@ CONFIGS = {
     "Shared": "modules",
     "Scalar": "streams",
     "Adaptive": "observers",
-    "Full": "bridges",
+    "Full": "discharge",
 }
 DECISIONS = {"PASS", "FAIL"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
@@ -86,8 +87,19 @@ def render(table, rows, current):
     if rows is compare:
         values["Fulminate"] = native(current, "cn")
         values["Fulminate, supplementary"] = native(current, "diagnostic")
+    text = table.read_text()
+    if rows is compare:
+        panel = current / "benchmark/comparison" / CONFIGS["Full"] / "formaleval.json"
+        seconds = json.loads(panel.read_bytes())["costs"]["latest"]["launched_job_seconds"]
+        text, replacements = re.subn(
+            r"corresponding 20 jobs take [0-9]+ seconds",
+            f"corresponding 20 jobs take {seconds:.0f} seconds",
+            text,
+        )
+        if replacements != 1:
+            raise ValueError("missing matched launch time")
     lines = []
-    for line in table.read_text().splitlines():
+    for line in text.splitlines():
         fields = [s.strip() for s in line.split("&")]
         if len(fields) > 1:
             label = fields[1].removeprefix(r"\sys{}, ")
@@ -104,7 +116,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=ROOT, type=Path, help="directory for the Full run")
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
-    parser.add_argument("--series", choices=("views", "bridges"), default=CONFIGS["Full"])
+    parser.add_argument("--series", choices=("views", "bridges", "discharge"), default=CONFIGS["Full"])
     args = parser.parse_args()
     CONFIGS["Full"] = args.series
     updates = {

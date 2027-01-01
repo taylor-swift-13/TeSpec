@@ -1775,10 +1775,13 @@ def _coq_dependency_code(source: str) -> str:
 
 def _coq_required_modules(source: str) -> list[str]:
     """Extract Coq source dependencies for case-local recursive staging."""
-    # Individual Require commands recur across libraries and proof attempts.
-    # Keep whole files out of the command cache and return a fresh list.
-    parse = _cached_imports if len(source) <= 1024 else _parse_imports
-    return list(parse(source))
+    # Keep the command hot set independent of module-sized queries. Only
+    # immutable syntax is shared. Resolution always uses the current paths.
+    if len(source) <= 1024:
+        return list(_cached_imports(source))
+    if len(source) <= 64 * 1024:
+        return list(_module_imports(source))
+    return list(_parse_imports(source))
 
 
 def _parse_imports(source: str) -> tuple[str, ...]:
@@ -1791,6 +1794,7 @@ def _parse_imports(source: str) -> tuple[str, ...]:
 
 
 _cached_imports = lru_cache(maxsize=512)(_parse_imports)
+_module_imports = lru_cache(maxsize=64)(_parse_imports)
 
 
 def _resolve_source_coq_module(
