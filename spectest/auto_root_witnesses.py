@@ -197,7 +197,27 @@ def _propose(lhs, rhs, aliases):
 
     observations = tuple(dict.fromkeys(v for v in cells.values() if v is not None))
     trials = _solutions(equations, names, {}, [512], observations)
-    yield from sorted(islice(trials, 32), key=priority)
+    proposed = sorted(islice(trials, 32), key=priority)
+    if proposed:
+        yield from proposed
+        return
+    # An existential used only in a pure relation need not be the contents
+    # of any of the available cells. Require a spatial demand for the word
+    # before trying either printer traversal. Run even these guesses through
+    # the same equations, including observed lengths and point projections.
+    if len(names) == 1 and positions and 0 < len(cells) <= 8:
+        name, = names
+        base = positions[name]
+        if unparen(aliases.get(base, base)) not in cells:
+            return
+        contents = list(cells.values())
+        if None in contents:
+            return
+        choices = [contents[::-1]]
+        if contents != choices[0]:
+            choices.append(contents)
+        for word in choices:
+            yield from _solutions(equations, names, {name: word}, [512], observations)
 
 
 def root_bodies(raw, roots):
@@ -244,34 +264,6 @@ def _alternatives(text, operator):
         yield "right", unparen(parts[1])
 
 
-def _from_cells(lhs, rhs, aliases):
-    """Read one closed list from initialized slots, preserving their multiplicity.
-
-    The printer may visit the spatial atoms in either direction. Only the
-    subsequent proof of the entire implication justifies a proposed order.
-    """
-    if not rhs.startswith("EX "):
-        return
-    binders, rest = split_operator(rhs[3:], ",")
-    items = _application_parts(binders)
-    if len(items) != 1:
-        return
-    name, ty = unparen(items[0]).split(":")
-    if typ(ty) != "list Z" or not re.search(rf"\b{re.escape(name.strip())}\b", rest):
-        return
-    cells = []
-    for key, value in _resources(lhs, aliases):
-        if len(key) == 4 and key[1] == "#" and key[3] == "|->":
-            v = _integer(unparen(value))
-            if v is None:
-                return
-            cells.append(v)
-    if 0 < len(cells) <= 8:
-        yield (cells[::-1],)
-        if cells != cells[::-1]:
-            yield (cells,)
-
-
 def propose_bodies(bodies):
     """Preserve binder counts, aliases and branch choices per QCP disjunct."""
     output = {}
@@ -293,8 +285,6 @@ def propose_bodies(bodies):
             for step, branch in branches:
                 try:
                     choices = list(islice(_propose(heap, branch, aliases), 8))
-                    if not choices:
-                        choices = list(_from_cells(heap, branch, aliases))
                     if choices:
                         output.setdefault(name, []).append((arm, count, step, choices))
                 except errors:

@@ -46,13 +46,22 @@ class IntervalViews(unittest.TestCase):
     def test_branch_local_aliases_repeated_slots_and_unusable_arm(self):
         arm = """forall (v : Z) (E : (v = 4)),
           ((32) # Int |-> v) ** ((36) # Int |-> 4) ** ((40) # Int |-> 7) |--
-          (EX (x : (@list Z)), “ (ok x) ” && emp) || (EX (y : (@list Z)), “ (ok y) ” && emp)"""
+          (EX (x : (@list Z)), “ (ok x) ” && (region 32 x)) ||
+          (EX (y : (@list Z)), “ (ok y) ” && (region 32 y))"""
         stem = "Definition t := (False) " + r"\/" + " ("
         raw = (stem + arm + ").").encode()
         choices = [([7, 4, 4],), ([4, 4, 7],)]
         self.assertEqual(proposals(raw, ["t"]), {"t": [
             ("right", 2, "left", choices), ("right", 2, "right", choices)]})
         self.assertEqual(proposals(raw.replace(b"(v = 4)", b"(v = v)"), ["t"]), {})
+
+    def test_unrelated_cells_cannot_suggest_a_logical_output(self):
+        src = """Definition t := ((40) # Int |-> 5) ** ((44) # Int |-> 9) |--
+            EX (w : (@list Z)), “ (2 = ((@Zlength Z) (w))) ” && (block 40 w)."""
+        self.assertEqual(proposals(src.encode(), ["t"])["t"][0][-1], [([9, 5],), ([5, 9],)])
+        for variant in (src.replace("(2 =", "(1 ="), src.replace("40 w", "40 input"),
+                        src.replace("40 w", "80 w")):
+            self.assertEqual(proposals(variant.encode(), ["t"]), {})
 
     def test_symbolic_cut_and_join(self):
         coqc = shutil.which(os.environ.get("COQC", "coqc"))
