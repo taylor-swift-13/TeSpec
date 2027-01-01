@@ -28,7 +28,7 @@ from spectest.core import (
 )
 from tools.benchmark.effects_comparison import check, qcp_data, read, sha, unique
 
-PANEL = ROOT / "benchmark/comparison/joins/legacy.csv"
+PANEL = ROOT / "benchmark/comparison/covers/legacy.csv"
 ARMS = ("inline", "modular")
 MISSING = {"missing_read_permission", "missing_write_permission"}
 

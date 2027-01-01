@@ -27,6 +27,21 @@ DEFAULT_ROCQ_TIMEOUT_MS = 20000
 _solver_lock = threading.Lock()
 
 
+@contextmanager
+def _positive_proof():
+    """Let the other arm use Z3 while Rocq checks a batch of original goals.
+
+    Entered only within _auto_case under _solver_lock. Keep the whole batch
+    (including waits on checked dependencies and paired compilation) outside
+    the lock. Counterexample search and all SMT work require it again.
+    """
+    _solver_lock.release()
+    try:
+        yield
+    finally:
+        _solver_lock.acquire()
+
+
 def validate_timeouts(timeout_ms, rocq_timeout_ms):
     if type(timeout_ms) is not int or not 1 <= timeout_ms <= 60000:
         raise JobError("invalid Auto solver timeout")
@@ -472,7 +487,7 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
 
     refined = _refine_records(
         original, case["target_layout"], output, timeout_ms, solve, info,
-        discharge=residuals.discharge,
+        discharge=lambda: residuals.discharge(proving=_positive_proof),
     )
     case["vc_results"] = refined
     resolved_entries = entry_roots if entry == "SAT" else set()

@@ -294,7 +294,13 @@ def imported_tactics(manifest, raw, vc):
     )
     steps, hidden_model, inductive = _suggestions(manifest, direct, names)
     fold = ""
-    if hidden_model and re.search(r"\bstore\(\s*\(?\s*-?\d+\b", vc.get("path", "")):
+    path = vc.get("path", "")
+    # A hidden model can be opened from an abstract source even when
+    # there is no literal address to drive cell-by-cell folding.
+    source = re.split(r"\bSEP\s*\[", path)[-1]
+    symbols = set(re.findall(r"\b([a-zA-Z_]\w*)\s*\(", source))
+    align = hidden_model and bool(symbols - {"store", "has_permission"})
+    if align or (hidden_model and re.search(r"\bstore\(\s*\(?\s*-?\d+\b", path)):
         from .auto_spatial_folding import fold_tactics
 
         fold = fold_tactics()
@@ -305,17 +311,17 @@ def imported_tactics(manifest, raw, vc):
 
         rules += BASE_TACTICS
         search = "solve [timeout 1 empty_model] | " + search
-    resource = resource_tactics(steps, vc, hidden_model)
+    resource = resource_tactics(steps, vc, hidden_model, align=align)
     if resource:
         rules += resource
-        search = "solve [timeout 2 imported_resource] | " + search
+    priority = "solve [timeout 2 imported_resource] | " if resource else ""
     if steps and "EX " in vc.get("goal", ""):
         rules += _SHARED
         search = "solve [timeout 1 (unshelve close_aligned)] | " + search
     if inductive:
         rules += _CONSTRUCTORS
         search += "solve [timeout 1 constructor_image] | "
-    return rules + fold + (
-        "Ltac expand_target := first [solve [timeout 1 (unshelve pure_tail)] | "
+    return fold + rules + (
+        f"Ltac expand_target := first [{priority}solve [timeout 1 (unshelve pure_tail)] | "
         f"{search}solve [timeout 2 induction_step] | expand_simple].\n"
     )

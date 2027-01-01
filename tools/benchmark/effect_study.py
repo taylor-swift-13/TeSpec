@@ -38,6 +38,7 @@ PREVIOUS = {
     "joint": "sharing",
     "cuts": "joint",
     "joins": "cuts",
+    "covers": "joins",
 }
 
 

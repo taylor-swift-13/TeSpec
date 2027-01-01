@@ -8,19 +8,34 @@ Ltac cut_target xs :=
   | @nil _ => idtac
   | @cons _ _ ?tl => cut_target tl
   end.
-Ltac prove_list_cut finish :=
-  let rec choose A prefix rest :=
-    first [solve [exists prefix, rest; split; [reflexivity | finish]]
+(* Enumerate each split once. The caller must close the whole goal with
+   the same two pieces, including any spatial uses of the witnesses. *)
+Ltac checked_splits A xs finish :=
+  let rec choose prefix rest :=
+    first [solve [finish prefix rest]
           | lazymatch rest with
             | @cons _ ?head ?tail =>
-              let next := (eval cbv [app] in (app prefix (@cons A head (@nil A)))) in
-              choose A next tail
+              let next := eval cbv [app] in (app prefix (@cons A head (@nil A))) in
+              choose next tail
             end] in
+  let l := eval cbn [app List.rev] in xs in
+  cut_target l; choose (@nil A) l.
+Ltac prove_list_cut finish :=
+  let use prefix rest := exists prefix, rest; split; [reflexivity | finish] in
   lazymatch goal with
-  | |- exists l r, @app ?A l r = ?xs /\ _ =>
-    cut_target xs; choose A (@nil A) xs
-  | |- exists l r, ?xs = @app ?A l r /\ _ =>
-    cut_target xs; choose A (@nil A) xs
+  | |- exists l r, @app ?A l r = ?xs /\ _ => checked_splits A xs use
+  | |- exists l r, ?xs = @app ?A l r /\ _ => checked_splits A xs use
+  end.
+Ltac local_cut finish :=
+  let split_at A xs u v :=
+    is_evar u; is_ground xs;
+    checked_splits A xs ltac:(fun l r => unify u l; unify v r; finish) in
+  lazymatch goal with
+  | |- ?entails _ ?rhs =>
+    match rhs with
+    | context [@app ?A ?u ?v = ?xs] => split_at A xs u v
+    | context [?xs = @app ?A ?u ?v] => split_at A xs u v
+    end
   end.
 Ltac refute_list_cut claim finish :=
   let rec exclude left right rest eqn prop :=

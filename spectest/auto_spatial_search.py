@@ -107,24 +107,6 @@ Ltac local_bind :=
     end
   end.
 
-(* A cut need not be the outermost existential pair. Unification also
-   checks partially determined operands such as a constructor suffix. *)
-Ltac local_cut finish :=
-  let rec choose A u v prefix rest :=
-    first [solve [unify u prefix; unify v rest; finish]
-          | lazymatch rest with
-            | @cons _ ?head ?tail =>
-              let next := eval cbv [app] in (app prefix (@cons A head (@nil A))) in
-              choose A u v next tail
-            end] in
-  lazymatch goal with
-  | |- _ |-- ?rhs =>
-    lazymatch rhs with
-    | context [@app ?A ?u ?v = ?xs] => is_evar u; cut_target xs; choose A u v (@nil A) xs
-    | context [?xs = @app ?A ?u ?v] => is_evar u; cut_target xs; choose A u v (@nil A) xs
-    end
-  end.
-
 Ltac local_finish :=
   let m := fresh "state" in let h := fresh "cells" in intros m h; local_check m h.
 

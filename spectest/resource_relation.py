@@ -6,6 +6,7 @@ proof of the original assertion can justify using a candidate.
 """
 
 from collections import Counter
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from time import monotonic
 
@@ -101,14 +102,15 @@ class Residuals:
         self.pending.append((record, proposal))
         return proposal
 
-    def discharge(self):
+    def discharge(self, *, proving=nullcontext):
         if not self.pending:
             return
         from .auto_decide_negative import refute_original_decide
 
         records = [r for r, _ in self.pending]
         diagnostics = [{} for _ in records]
-        proofs = _prove_with_slack(self.case, records, self.timeout_ms, diagnostics)
+        with proving():
+            proofs = _prove_with_slack(self.case, records, self.timeout_ms, diagnostics)
         for (record, prior), checked, positive in zip(
             self.pending, proofs, diagnostics, strict=True
         ):

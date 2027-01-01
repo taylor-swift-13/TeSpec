@@ -11,7 +11,7 @@ from unittest.mock import patch
 from spectest.c_driver import capture
 from spectest.core import JobError, _extern_logic_signatures, run_job
 from spectest.effect_words import _scalar_terms
-from spectest.instance import check_observation
+from spectest.instance import _effect_guards, check_observation
 from spectest.itp_schedule import admitted_instance, bind_proof_roots
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -137,6 +137,13 @@ int target(int x, int *p) { /* c(x); */ return a(x) + b(*p); }
         self.assertFalse(verdict["instance"]["complete"])
         self.assertEqual(verdict["status"], "UNKNOWN")
 
+    def test_empty_footprint_requires_the_binding_vc(self):
+        call = {"consumed": 0, "returned": 0, "created": 0, "validation": "require", "guard_vc": 0}
+        root = {"kind": "partial_solve", "status": "UNKNOWN"}
+        with self.assertRaisesRegex(JobError, "unbound external call"):
+            _effect_guards([call], [root])
+        self.assertEqual(_effect_guards([call], [dict(root, binding_guard=True)]), [0])
+
     def test_binding_counts_and_trace_roots_must_match(self):
         for count in (None, 0, 2, -1, True):
             with self.subTest(count=count), self.assertRaisesRegex(JobError, "binding proposal"):
@@ -175,6 +182,97 @@ class ProjectionIntegration(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+
+    def test_caller_atoms_must_share_one_guarded_witness(self):
+        for mode in ("modular", "inline"):
+            with self.subTest(mode=mode):
+                self.check_caller_atoms(mode)
+
+    def check_caller_atoms(self, mode):
+        main = self.root / "main.c"
+        main.write_text("int target(void); int main(void){ return target(); }")
+        config = {
+            "execution": mode,
+            "memory_scope": "caller",
+            "include_dirs": ["QCP_examples/QCP_demos_human", str(self.root)],
+            "qcip_root": str(ROOT / "runtime/qcip"),
+        }
+        if mode == "inline":
+            config["call_vc"] = True
+        if binary := os.getenv("TESPEC_TEST_EXECUTOR"):
+            config["binary"] = binary
+        source = self.root / "target.c"
+        job = self.root / "job.json"
+        # Several facts mention the same hidden value. The caller supplies
+        # two candidates for picked. Only one also occurs in relates.
+        cases = [
+            ("unique", "picked(8) && picked(7) && relates(4,7)", 7, 1, "PASS"),
+            ("bad", "relates(4,7) && picked(7) && picked(8)", 8, 1, "UNKNOWN"),
+            ("conflict", "relates(4,7) && picked(8)", 7, 0, "UNKNOWN"),
+            ("ambiguous", "relates(4,7) && relates(4,8) && picked(7) && picked(8)", 7, 0, "UNKNOWN"),
+        ]
+        if mode == "inline":
+            cases.append(("bad_exit", "relates(4,7) && picked(7) && picked(8)", 7, 1, "UNKNOWN"))
+        for variant, facts, required, proposed, expected in cases:
+            with self.subTest(variant=variant):
+                picked = "x < 8" if variant == "bad_exit" else "0 <= x"
+                (self.root / "Copies.v").write_text(f"""From Coq Require Import ZArith.
+Local Open Scope Z_scope.
+Definition relates (x y : Z) : Prop := x <= y.
+Definition picked (x : Z) : Prop := {picked}.
+Definition extra (x : Z) : Prop := x = {required}.
+""")
+                source.write_text(f"""#include "verification_stdlib.h"
+/*@ Extern Coq (relates: Z -> Z -> Prop) (picked extra: Z -> Prop) */
+/*@ Import Coq Require Import Copies */
+int expose(void)
+  /*@ Require emp Ensure __return == 0 && {facts} && emp */;
+int consume(void)
+  /*@ With (hint : Z)
+      Require relates(4,hint) && picked(hint) && extra(hint) && emp
+      Ensure __return == hint && emp */;
+int target(void)
+  /*@ Require emp Ensure __return == 7 && emp */
+{{ expose(); return consume(); }}
+""")
+                job.write_text(json.dumps({
+                    "source": source.name, "function": "target",
+                    "binds": [capture(source, "target", main)], "qcp": config,
+                }))
+                [row] = run_job(job, self.root / mode / variant)["results"]
+                self.assertEqual(row["status"], expected, row["reason"])
+                self.assertEqual(row["instance"].get("binding_proposals", 0), proposed)
+                guards = [v for v in row["vc_results"] if v.get("binding_guard")]
+                self.assertEqual(len(guards), proposed)
+                if not proposed:
+                    self.assertEqual(row["reason"], "unresolved_call_permission"
+                                     if mode == "modular" else "incomplete_concrete_execution")
+                    continue
+                if mode == "inline":
+                    prior, current = row["instance"]["external_calls"]
+                    self.assertEqual((prior["validation"], current["validation"]), ("post", "require"))
+                    self.assertNotEqual(prior["guard_vc"], current["guard_vc"])
+                    post = row["vc_results"][prior["guard_vc"]]
+                    if variant == "bad_exit":
+                        # The client and next precondition hold, but the selected
+                        # exit of the first call violates one of its other facts.
+                        self.assertEqual(guards[0]["status"], "VALID")
+                        self.assertEqual(post["status"], "UNKNOWN")
+                        self.assertIn(prior["guard_vc"], row["instance"]["pending_effect_vcs"])
+                        self.assertFalse(row["instance"]["complete"])
+                        continue
+                    self.assertEqual(post["status"], "VALID")
+                    self.assertEqual(row["vc_results"][current["guard_vc"]], guards[0])
+                    self.assertNotIn("relates", guards[0]["path"])
+                [guard] = guards
+                for atom in ("relates(4, 7)", "picked(7)", "extra(7)"):
+                    self.assertIn(atom, guard["goal"])
+                if expected == "PASS":
+                    self.assertEqual(guard["status"], "VALID")
+                    self.assertEqual(guard["auto_decision"]["certificate"], "KERNEL_CHECKED")
+                else:
+                    self.assertEqual(guard["status"], "UNKNOWN")
+                    self.assertIn(row["vc_results"].index(guard), row["instance"]["pending_effect_vcs"])
 
     def test_repeated_observation_is_a_candidate_not_an_injectivity_axiom(self):
         main = self.root / "main.c"

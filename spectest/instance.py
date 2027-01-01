@@ -735,7 +735,6 @@ def _effect_guards(calls, records):
             kind not in ("local", "borrow", "require", "post", "borrow+post", "require+post")
             or ("guard_vc" in call) != (kind != "local")
             or ("post_guard_vc" in call) != dual
-            or (kind in ("require", "require+post") and not counts[0])
             or (kind in ("borrow", "borrow+post") and
                 (not counts[0] or counts[0] != counts[1] or counts[2]))
         ):
@@ -750,6 +749,11 @@ def _effect_guards(calls, records):
                 or i in used
                 or records[i].get("kind") != "partial_solve"
             ):
+                raise JobError("unbound external call obligation")
+            # A pure call consumes no cells. Its deferred Require must
+            # be the binding proposal VC, never an unrelated pure root.
+            if (field == "guard_vc" and kind in ("require", "require+post")
+                    and not counts[0] and records[i].get("binding_guard") is not True):
                 raise JobError("unbound external call obligation")
             used.add(i)
             if records[i]["status"] != "VALID":

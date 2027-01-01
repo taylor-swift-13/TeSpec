@@ -53,6 +53,13 @@ Definition route (x stop: Z) : Assertion := EX s: itinerary, follow stop x s.
 Definition reserve (x: Z) (s: itinerary) : Assertion :=
   match s with Halt => x # Int |-> 1 | Visit _ => “ False ” && emp end.
 Definition occupied (x: Z) : Assertion := EX s: itinerary, reserve x s.
+
+Definition shard (a: Z) (xs: list Z) : Assertion := IntArray.full a (Zlength xs) xs.
+Global Opaque shard.
+Definition mirror (p: Z) (data: list Z) : Assertion :=
+  EX a b: Z, EX xs ys: list Z,
+    “ data = (xs ++ ys)%list ” &&
+    p # Ptr |-> a ** (p + 4) # Ptr |-> b ** shard a (rev xs) ** shard b (rev ys).
 """.encode()
 )
 _SOURCE = (
@@ -151,6 +158,51 @@ Definition mixed := forall xs : list Z, Permutation (3 :: 4 :: nil)%list xs ->
     def test_whole_heap_and_scalar_obligations_survive_narrowing(self):
         roots = ["valid", "missing", "extra", "changed"]
         self.assertEqual(self.checked_roots(roots, _SOURCE, _QUERY), ["valid"])
+
+    def test_symbolic_fields_and_list_cuts_share_one_spatial_assignment(self):
+        from spectest.auto_decide import _TACTICS, _audited_program
+
+        # The data expression is built at 3 + 1. The two opaque regions
+        # require a 2 + 2 cut and occur in the opposite order in the heap.
+        def assemble(name, offset=4, item=1):
+            return f"""
+Definition {name} := forall p a b : Z,
+    shard b (8 :: 7 :: nil) ** (p + {offset}) # Ptr |-> b **
+    shard a (2 :: {item} :: nil) ** p # Ptr |-> a
+  |-- mirror p (rev (7 :: 2 :: 1 :: nil) ++ 8 :: nil)%list.
+"""
+
+        source = _SOURCE + (
+            assemble("assembled")
+            + assemble("shifted", offset=8)
+            + assemble("changed_item", item=0)
+            + """
+Definition exposed := forall p data, mirror p data |--
+  EX b a: Z, EX ys xs: list Z,
+    shard b ys ** (p + 4) # Ptr |-> b ** shard a xs ** p # Ptr |-> a.
+Definition reordered := forall p data, mirror p data |--
+  EX b a: Z, EX ys xs: list Z,
+    “ data = (xs ++ ys)%list ” &&
+    shard b (rev ys) ** (p + 4) # Ptr |-> b ** shard a (rev xs) ** p # Ptr |-> a.
+Definition reused := forall p data, mirror p data |--
+  EX b a: Z, EX ys xs: list Z,
+    shard b ys ** (p + 4) # Ptr |-> b ** shard a xs ** p # Ptr |-> a ** shard a xs.
+"""
+        ).encode()
+        roots = ["assembled", "exposed", "reordered", "shifted", "changed_item", "reused"]
+        query = {"path": "shard(a,xs) store(p,a,PTR)", "goal": "mirror(p,data)"}
+        with TemporaryDirectory() as folder:
+            imported = imported_tactics(library(folder), source, query)
+        # Isolate the resource rule from the rest of the proof search.
+        program = _audited_program(
+            _TACTICS + imported,
+            [
+                f"Lemma checked_{i} : {root}.\nProof. unfold {root}. imported_resource. Qed.\n"
+                for i, root in enumerate(roots)
+            ],
+            len(roots),
+        )
+        self.assertEqual(self.checked_roots(roots, source, query, program=program), roots[:3])
 
     def test_partial_observation_still_requires_disjoint_ownership_and_values(self):
         source = _SOURCE + b"""

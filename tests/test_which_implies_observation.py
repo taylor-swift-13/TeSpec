@@ -1,11 +1,11 @@
-"""Inline which-implies checks observe the current state without replacing it."""
+"""Check which-implies binding and inline observation of the current state."""
 from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from spectest.core import run_job
 
@@ -55,6 +55,51 @@ class WhichImpliesObservationTests(unittest.TestCase):
         self.assertEqual(case["precondition_result"], "SAT", case)
         self.assertTrue(case["execution_completed"], case)
         self.assertEqual(case["status"], "FAIL", case)
+
+    def implication_body(self, case):
+        # Auto can simplify a copy even when QCP emitted an unbound original.
+        # Check the actual proof root in isolation from the entry existential.
+        record, = (v for v in case["vc_results"] if v["kind"] == "which_implies")
+        root, = record["proof_roots"]
+        goal = Path(case["vc"]["files"]["goal"]).read_text()
+        return goal.split(f"Definition {root} :=", 1)[1].split(".\n", 1)[0]
+
+    def test_entry_with_is_instantiated_on_both_sides_of_implication(self):
+        source = (
+            "int sample(int n) /*@ With (k : Z) Require n == k && emp "
+            "Ensure __return == k && emp */ { "
+            "/*@ k > 0 && emp which implies k == 7 && emp */ return n; }\n"
+        )
+        for strategy in ("inline", "modular"):
+            for n, invalid in ((7, []), (8, ["which_implies"]), (0, ["entailment"])):
+                with self.subTest(strategy=strategy, n=n):
+                    case = self.run_source(source, args={"n": n}, strategy=strategy)
+                    self.assertEqual(case["precondition_result"], "SAT")
+                    self.assertTrue(case["execution_completed"])
+                    self.assertEqual(case["status"], "FAIL" if invalid else "PASS")
+                    self.assertEqual(
+                        [v["kind"] for v in case["vc_results"] if v["status"] == "INVALID"],
+                        invalid,
+                    )
+                    body = self.implication_body(case)
+                    self.assertIn(f"({n} > 0)", body)
+                    self.assertIn(f"({n} = 7)", body)
+                    self.assertNotRegex(body, r"\bk\b")
+
+    def test_post_existential_shadows_entry_with(self):
+        source = (
+            "int sample(int n) /*@ With (k : Z) Require n == k && emp "
+            "Ensure __return == k && emp */ { "
+            "/*@ k > 0 && emp which implies exists k, k == 8 && emp */ return n; }\n"
+        )
+        for strategy in ("inline", "modular"):
+            with self.subTest(strategy=strategy):
+                case = self.run_source(source, args={"n": 7}, strategy=strategy)
+                self.assert_pass(case)
+                body = self.implication_body(case)
+                self.assertIn("(7 > 0)", body)
+                # The printer may freshen the existential's name.
+                self.assertRegex(body, r"(?s)EX\s+\((\w+)\s*:\s*Z\).*\(\1\s*=\s*8\)")
 
     def test_helper_logical_value_is_instantiated_before_implication(self):
         source = (
