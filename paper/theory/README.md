@@ -401,6 +401,16 @@ mask local quantifier binders. `forgotten_input` shows what goes wrong
 when a fixed parameter is quantified without its binding. The generator
 is responsible for correct support, binder identity and entry evidence.
 
+The same file treats a finite disjunction of universally quantified
+goals. `uniform_exact` lifts a decision from observations preserving a
+failure of each alternative whenever one exists. `shared_counterstate`
+characterizes when the choice can move below quantification for every
+subfamily. A single state must falsify all alternatives that can fail.
+`distinct_counterstates` shows why covering a Boolean domain by testing
+both values separately can give a false positive for the outer choice.
+All claims use a fixed interpretation and a Boolean decision for each
+alternative at each state. Unknowns do not supply Boolean decisions.
+
 ## Cutting a resource at a symbolic index
 
 [IntervalTransport.v](IntervalTransport.v) models a word by a map from

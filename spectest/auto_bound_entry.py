@@ -573,7 +573,7 @@ Ltac bound_post :=
 
     # The left-hand heap of a local entailment is also a source of
     # witnesses. Its own cells may differ from both ends of the trace.
-    bodies = root_bodies(raw, roots) if b"EX " in raw or b"naive_C_Rules.truep" in raw or guided else {}
+    bodies = root_bodies(raw, roots) if b"TT" in raw or b"EX " in raw or b"naive_C_Rules.truep" in raw or guided else {}
     finite_tactics, finite = finite_views(raw, roots, bodies)
     tactics += finite_tactics
     local = {
@@ -676,6 +676,7 @@ Ltac entry_resource ::=
             search = f"first [solve [timeout 1 original] | {search}]"
         if root in local and not guided:
             search = f"first [solve [timeout 4 guided_return] | {search}]"
+        direct = None
         for selection, count, branch, choices in reversed(candidates.get(root, ())):
             steps = " ".join(_witness_attempt(ws) for ws in choices).rstrip(" |")
             if 0 < len(steps) <= 32768:
@@ -683,9 +684,15 @@ Ltac entry_resource ::=
                 if count:
                     arm += f"do {count} intro; normalize_context; "
                 select = f"{branch}; " if branch else ""
-                attempt = (f"{arm}let m := fresh in let mem := fresh in "
-                           f"intros m mem; {select}first [{steps}]")
+                enter = (f"{arm}let m := fresh in let mem := fresh in "
+                         f"intros m mem; {select}")
+                attempt = f"{enter}first [{steps}]"
                 search = f"first [solve [timeout 4 ({attempt})] | {search}]"
+                # Inversion already ranked these assignments using this
+                # branch's equations and slots. Spend one attempt on the
+                # leading tuple before asking the fold to rediscover it.
+                if root in folds and (terms := _witness_terms(choices[0])):
+                    direct = f"{enter}exists {terms}; unshelve (local_check m mem)"
         if root in folds:
             search = f"first [solve [timeout 2 (unshelve local_entailment)] | {search}]"
         if root in finite:
@@ -708,7 +715,9 @@ Ltac entry_resource ::=
             search = f"first [solve [{observations[root]}] | {search}]"
         if root in interval_roots:
             search = f"first [solve [timeout 2 interval_views] | {search}]"
-        search = fair_search(search, roots, batch_seconds)
+        if direct:
+            search = f"first [solve [timeout 1 ({direct})] | {search}]"
+        search = fair_search(search, roots, batch_seconds, body=bodies.get(root, ""))
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
 

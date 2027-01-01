@@ -10,7 +10,7 @@ from pathlib import Path
 from . import goal_module, paired_entry
 from .auto_definitions import frozen_bytes, require
 from .auto_list_cuts import LIST_CUT_TACTICS
-from .auto_original_arm import _compile_original
+from .auto_original_arm import _arm_term, _compile_original
 from .certificates import (
     ASSUMPTION_IDENTITIES,
     IDENT,
@@ -296,8 +296,18 @@ def proof_search(
     return "first [" + " | ".join(calls) + "]"
 
 
-def fair_search(search, roots, batch_seconds):
+def fair_search(search, roots, batch_seconds, *, body=""):
     """Limit *all* alternatives of a root together, reserving one audit share."""
+    # A cancelled disjunct has a cheap candidate proof. Check the term
+    # inside this root's ordinary kernel and assumption audit, with the
+    # same dependency cache and deadline as every other alternative.
+    if "emp" in body and "TT" in body:
+        try:
+            term = _arm_term(body)
+        except (ValueError, TypeError, IndexError, RecursionError, JobError):
+            term = None
+        if term:
+            search = f"first [solve [timeout 1 (exact {term})] | {search}]"
     share = _root_seconds(roots, batch_seconds)
     if share is None:
         return search
@@ -315,14 +325,14 @@ def _proof_program(roots, *, structural=False, imported="", raw=b"", batch_secon
     )
     extra, finite = finite_views(raw, roots) if structural else ("", set())
     frames = frame_rules(raw) if structural else ""
-    bodies = root_bodies(raw, roots) if frames else {}
+    bodies = root_bodies(raw, roots) if frames or b"TT" in raw else {}
     lemmas = []
     for index, root in enumerate(roots):
         search = try_finite(proof) if root in finite else proof
         search = with_frame(search, bodies.get(root, ""), imported)
         lemmas.append(
             f"Lemma checked_{index} : {root}.\nProof. unfold {root}. "
-            f"{fair_search(search, roots, batch_seconds)}. Qed.\n"
+            f"{fair_search(search, roots, batch_seconds, body=bodies.get(root, ''))}. Qed.\n"
         )
     return _audited_program(tactics + extra + frames, lemmas, len(roots))
 

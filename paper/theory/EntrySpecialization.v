@@ -154,4 +154,84 @@ Proof.
   - intro H. assert (A : forall x : nat, false = true -> false = true) by auto.
     specialize (H (fun _ => false) tt A I). discriminate.
 Qed.
+
+(* Disjunction outside an entailment chooses a branch before the state
+   is known. A disjunction in its consequent can choose afresh. The
+   state includes any still-universally-quantified values and the heap.
+   A case may itself quantify over local existential witnesses. *)
+Section Alternatives.
+Variables (arm state : Type) (valid : arm -> state -> bool).
+Variable sample : list state.
+Definition uniform (rs : list arm) : bool :=
+  existsb (fun a => forallb (valid a) sample) rs.
+Definition per_state (rs : list arm) : bool :=
+  forallb (fun s => existsb (fun a => valid a s) rs) sample.
+
+(* A finite quotient can depend on the arm. It suffices to preserve a
+   failure when one exists. No assumption on how witnesses are found. *)
+Theorem uniform_exact rs (P : arm -> state -> Prop) :
+  (forall a s, valid a s = true <-> P a s) ->
+  (forall a, In a rs -> forall s, exists t, In t sample /\ (P a t -> P a s)) ->
+  (uniform rs = true <-> exists a, In a rs /\ forall s, P a s).
+Proof.
+  intros Correct Cover. unfold uniform. rewrite existsb_exists. split.
+  - intros [a [A H]]. exists a. split; [exact A|]. intro s.
+    destruct (Cover a A s) as [t [T Step]]. apply Step, Correct.
+    apply forallb_forall with (x := t) in H; assumption.
+  - intros [a [A H]]. exists a. split; [exact A|].
+    apply forallb_forall. intros t _. apply Correct, H.
+Qed.
+
+Lemma failed_sample {A : Type} (f : A -> bool) xs :
+  forallb f xs = false <-> exists x, In x xs /\ f x = false.
+Proof.
+  induction xs as [|x xs IH].
+  - split; [discriminate | intros [z [[] _]]].
+  - cbn. rewrite Bool.andb_false_iff, IH. split.
+    + intros [F|[z [I F]]]; [exists x|exists z]; auto.
+    + intros [z [[E|I] F]]; [subst; auto|right; now exists z].
+Qed.
+
+(* When suppressing arbitrary alternatives, one shared counterstate
+   suffices exactly when one row covers every refutable column. *)
+Theorem shared_counterstate rs :
+  (forall kept, incl kept rs -> uniform kept = per_state kept) <->
+  exists s, In s sample /\
+    forall a, In a rs -> forallb (valid a) sample = false -> valid a s = false.
+Proof.
+  split.
+  - intros Same.
+    pose (bad := filter (fun a => negb (forallb (valid a) sample)) rs).
+    assert (Sub : incl bad rs).
+    { intros a I. apply filter_In in I. tauto. }
+    assert (F : uniform bad = false).
+    { destruct (uniform bad) eqn:E; [|reflexivity].
+      unfold uniform in E. apply existsb_exists in E as [a [B V]].
+      apply filter_In in B as [_ B]. rewrite V in B. discriminate. }
+    rewrite (Same bad Sub) in F. unfold per_state in F.
+    apply failed_sample in F as [s [S H]]. exists s. split; [exact S|].
+    intros a A E. destruct (valid a s) eqn:V; [|reflexivity].
+    assert (B : In a bad) by (apply filter_In; split; [exact A|now rewrite E]).
+    assert (K : existsb (fun b => valid b s) bad = true)
+      by (apply existsb_exists; now exists a).
+    congruence.
+  - intros [s [S All]] kept Sub.
+    destruct (uniform kept) eqn:E.
+    + unfold uniform in E. apply existsb_exists in E as [a [A H]].
+      symmetry. apply forallb_forall. intros t T. apply existsb_exists.
+      exists a. split; [exact A|]. apply forallb_forall with (x := t) in H; assumption.
+    + destruct (per_state kept) eqn:H; [|reflexivity].
+      unfold per_state in H. apply forallb_forall with (x := s) in H; [|exact S].
+      apply existsb_exists in H as [a [A V]].
+      destruct (forallb (valid a) sample) eqn:W.
+      * assert (K : uniform kept = true) by (apply existsb_exists; now exists a).
+        congruence.
+      * rewrite (All a (Sub a A) W) in V. discriminate.
+Qed.
+End Alternatives.
+
+Example distinct_counterstates :
+  uniform bool bool Bool.eqb [false; true] [true; false] = false /\
+  per_state bool bool Bool.eqb [false; true] [true; false] = true.
+Proof. split; reflexivity. Qed.
 End EntryVC.

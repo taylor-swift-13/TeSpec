@@ -22,6 +22,49 @@ from organize_tespec_routes import (
 )
 from regress_auto_guards import batches
 
+LEGACY_TERM_REASON = "original_pure_arm_kernel_checked"
+
+
+def kernel_evidence(case, item, evidence, roots, artifact_sha256):
+    """Bind a positive replay to its own roots. A batch can include open siblings."""
+    i = item["vc_index"]
+    if (not roots or len(set(roots)) != len(roots)
+            or evidence.get("proof_roots") != roots
+            or evidence.get("goal_sha256") != case["vc"]["immutable_sha256"]["goal"]
+            or evidence.get("status") != "VALID" or evidence.get("certificate") != "KERNEL_CHECKED"
+            or any(item.get(k) != evidence.get(k) for k in ("status", "certificate", "reason", "vc_index"))
+            or item.get("sha256", artifact_sha256) != artifact_sha256):
+        raise ValueError("kernel receipt differs from original VC or artifact")
+    if item["reason"] == LEGACY_TERM_REASON:
+        # Historical writers stored one term per root, sometimes before
+        # per-artifact checksums were introduced.
+        terms = evidence.get("proof_terms")
+        if (not isinstance(terms, dict) or terms.keys() != set(roots)
+                or any(not isinstance(t, str) or not t.strip() for t in terms.values())
+                or "proof_program" in evidence or "proof_program_sha256" in evidence):
+            raise ValueError("invalid historical proof terms")
+        return {"proof_terms": {
+            name: {"coq": term, "sha256": hashlib.sha256(term.encode()).hexdigest()}
+            for name, term in terms.items()
+        }}
+
+    from spectest.run_certificates import _checked_kernel_refinement
+
+    if ("proof_terms" in evidence or item.get("sha256") != artifact_sha256
+            or item.get("decision_backend") != "auto-decide"
+            or item["reason"] != "original_decide_kernel_checked"):
+        raise ValueError("unsupported kernel receipt")
+    stdout = Path(case["stdout"]).read_bytes()
+    native = json.loads(stdout)["spec_test"]["vc_results"]
+    if (case["auto_route"]["executor_sha256"] != hashlib.sha256(stdout).hexdigest()
+            or not 0 <= i < len(native) or native[i]["status"] != "UNKNOWN"
+            or case["vc_results"][i].get("auto_decision") != item
+            or not _checked_kernel_refinement(case, evidence, native, i)):
+        raise ValueError("invalid original proof program receipt")
+    return {"proof_program_sha256": evidence["proof_program_sha256"],
+            "compiler_sha256": evidence["compiler"]["sha256"],
+            "assumptions": evidence["assumptions"]}
+
 
 def matched(case, expected):
     return case["status"] == expected["expected"] and (
@@ -172,11 +215,15 @@ def replay(job, out, publish):
                     "target comparison requires the same original goal and an individual measurement"
                 )
             selected = {x["vc_index"]: x for x in c["auto_route"]["results"]}
+            if len(selected) != len(c["auto_route"]["results"]):
+                raise ValueError("ambiguous Auto decision index")
             roots = []
             for missing in old["diagnostics"]:
                 idx = missing["vc_index"]
                 vc = selected[idx]
-                evidence = read(Path(vc["artifact"]))
+                raw = Path(vc["artifact"]).read_bytes()
+                artifact_sha256 = hashlib.sha256(raw).hexdigest()
+                evidence = json.loads(raw)
                 if c["vc_results"][idx]["proof_roots"] != missing["roots"]:
                     raise ValueError("original VC roots changed")
                 roots.append(
@@ -186,26 +233,13 @@ def replay(job, out, publish):
                         "reason": vc["reason"],
                         "status": vc["status"],
                         "certificate": vc["certificate"],
-                        "artifact_sha256": fingerprint(vc["artifact"]),
+                        "artifact_sha256": artifact_sha256,
                     }
                 )
                 if vc["certificate"] == "KERNEL_CHECKED":
-                    terms = evidence["proof_terms"]
-                    if (
-                        evidence["goal_sha256"] != old["goal"]
-                        or terms.keys() != set(missing["roots"])
-                        or evidence["proof_roots"] != missing["roots"]
-                    ):
-                        raise ValueError(
-                            "kernel evidence is for a different original root"
-                        )
-                    roots[-1]["proof_terms"] = {
-                        name: {
-                            "coq": term,
-                            "sha256": hashlib.sha256(term.encode()).hexdigest(),
-                        }
-                        for name, term in terms.items()
-                    }
+                    roots[-1].update(kernel_evidence(
+                        c, vc, evidence, missing["roots"], artifact_sha256
+                    ))
             targets.append(
                 {
                     "variant": key[0],
@@ -263,7 +297,7 @@ def main():
     parser.add_argument(
         "--refresh-certificates",
         action="store_true",
-        help="Re-run batches whose proof-certificate metadata changed after a writer-only fix",
+        help="Historical term receipts only. Replay the original two-file writer correction.",
     )
     args = parser.parse_args()
     marker = args.output / "implementation.json"
@@ -290,12 +324,14 @@ def main():
             group, batch = job[:2]
             report = args.output / group / batch / "auto/report.json"
             if report.is_file() and any(
-                v.get("reason") == "original_pure_arm_kernel_checked"
+                v.get("reason") == LEGACY_TERM_REASON
                 for case in read(report)["results"]
                 for v in case.get("auto_route", {}).get("results", [])
             ):
                 replay(job, refresh, False)
                 changed.append([group, batch])
+        if not changed:
+            raise ValueError("no historical term batches to refresh")
         if implementation_hash() != before:
             raise ValueError("implementation changed during certificate refresh")
         save(

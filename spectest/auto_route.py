@@ -306,14 +306,12 @@ def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=N
         # The diagnostic LOCAL table erases scope. Only the bound original
         # propositions can justify writing a positive result back here.
         from .auto_resource_match import prove_original_resources
-        from .auto_original_arm import prove_original_arm
 
         scoped = prove_original_resources(case, record, budget, allow_disjunction=True)
         if scoped is not None:
             return scoped
-        decided = prove_original_arm(case, record, budget)
-        if decided is not None:
-            return decided
+        # An uncancelled parent, including any pure alternatives, joins
+        # the same audited proof group as the other original obligations.
     if decision.get("reason") == "unbound_computational_field_notation" and decision["status"] == "UNKNOWN":
         from .auto_resource_match import prove_original_resources
         matched = prove_original_resources(case, record, budget)

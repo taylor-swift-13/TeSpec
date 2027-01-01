@@ -22,13 +22,13 @@ that the sum is below 255. The kernel checks the witness $(57,99,99)$.
 
 Four examples supply \code{\&\&} where $\req$ requires \code{and}.
 A fifth supplies negative integers. The word check excludes all five.
-Eight further entries depend on an axiom allowing a resource to
-split at any string while guaranteeing positive payload bytes.
-The split at a zero byte rules out every heap for that resource
-(Proposition~\ref{prop:capacity}). We also checked all five transfer
-laws and the eight failed entries under the empty interpretation.
-The laws hold and none of the entries does. We count neither
-diagnostic as a verdict.
+For nine open entries even the identity proof at the premise uses
+untrusted assumptions. One imports two axioms from Rocq's real
+number library. Eight use global string resources. Their laws allow a split at any string
+but require positive payload bytes. Splitting at a zero byte rules
+out every heap (Proposition~\ref{prop:capacity}). The empty resource
+interpretation satisfies all five laws and none of the entries.
+We grant no verdict from this diagnostic.
 On two of eighteen open goals, interpreting a missing function as
 constant zero or constant one gives opposite kernel-checked answers.
 
@@ -53,23 +53,14 @@ Three pass. Conjoining false to the selected postcondition refutes
 all three. Changing the body postcondition preserves all three.
 Changing the body precondition blocks the bindings.
 
-\paragraph{Cost of matching}
-We replayed twelve inputs in both orders, varying only the executor.
-All reached 64 iterations. Twenty arms gave identical reports
-(4,302 VCs) and mean CPU time fell from 36.25 to 19.46 seconds.
-We exclude four arms where realizing twelve allocations changed
-path conditions on all 796 goals.
-
-\paragraph{Projection costs}
-All five Shared modules over 4 MiB time out. Projection cuts
-59.95 MB to 6.17 MB and proves 351 of 471 VCs in both orders.
-With longer limits the compiler confirms identical bindings
-and notation on 917,465 retained references.
-
-Projecting zero tests on six modular checks cuts mean native time
-from 48.66 to 3.25 seconds. With six calls we emit 54 VCs instead
-of 887 for 64 paths. Proof takes 24 versus 1,011 seconds. With
-one path we spend one extra VC. The kernel checks all 23 observations.
+\paragraph{Where does projection save time?}
+All five Shared modules over 4 MiB time out. Projection cuts 59.95 MB
+to 6.17 MB and proves 351 of 471 VCs in both orders. With longer
+limits the compiler confirms identical bindings and notation on
+917,465 retained references. Projecting zero tests on six modular
+checks cuts mean native time from 48.66 to 3.25 seconds. With six
+calls we emit 54 VCs against 887 for 64 paths. The kernel checks
+all 23 observations.
 
 \paragraph{How stable are the gains?}
 Full took 7,620 CPU seconds with competing compilations on the host.
@@ -99,13 +90,16 @@ timed out either way. All seven neighboring proofs survived.
 \paragraph{Which witnesses should we offer?}
 Trying every observed cell sequence gained one verdict and lost
 three. One search offered four cells for an output of length three.
-Requiring a matching resource base and checking the equations
-restored all three. Scoped decided 710 calls in 5,671 CPU seconds.
-All 728 common exits agreed with the preceding run.
+Matching the resource base and checking equations restored all
+three. Checking the leading tuple first and grouping proofs kept
+all 710 verdicts and 728 exits (5,587 versus 5,671 CPU seconds).
+Of 258 open VCs on fourteen example calls awaiting only proofs,
+239 mention existential variables in spatial assertions. None of
+the 276 roots admits both a proposed tuple and the recursive fold.
 
 \paragraph{How far should a loop run?}
 Twelve calls reached the bound of 64. After charging the first
 attempt, six fit a $32\times$ extrapolation of time on the limited
 arms. We reran both checks from the same binding at 2,048 iterations
-and used the new pair in full. All six passed in 29 additional seconds,
+and used the new pair in full. All six passed in 31 additional seconds,
 raising coverage from 133 to 137 tasks and from 710 to 716 calls.

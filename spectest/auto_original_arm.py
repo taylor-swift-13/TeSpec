@@ -1,4 +1,4 @@
-"""Build and kernel-check a proof term for a pure arm of an original spatial VC."""
+"""Construct pure alternatives and compile original VC groups in their pinned context."""
 
 import hashlib
 import os
@@ -15,14 +15,13 @@ from .auto_definitions import (
     ID,
     PRELUDE,
     QCP_INTEGER_PRELUDE,
-    definitions_for,
     frozen_bytes,
     require,
     split_operator,
     unparen,
 )
 from .auto_guard_recheck import alignment_proof_source
-from .certificates import QUALIFIED, check_dependency_namespace, digest, strip_comments
+from .certificates import QUALIFIED, check_dependency_namespace, digest
 from .core import (
     _consume_balanced,
     _coq_dependency_code,
@@ -32,7 +31,6 @@ from .core import (
     _runtime_sibling,
 )
 from .heap_encoding import Unsupported
-from .layout_job import auto_compiler
 
 _RUNTIME_PRELUDE = "SimpleC.Verification.VCPrelude"
 # Each Coq object pins the digests of its imports. Both builds use the
@@ -226,7 +224,6 @@ def _compile_original(
     suffix,
     deadline,
     *,
-    legacy_timeout=None,
     compiler_evidence=None,
     dependency_output=None,
     namespace_probe=False,
@@ -238,10 +235,10 @@ def _compile_original(
     started = time.monotonic()
     source_name = Path(manifest["files"]["goal"]).name
     require(re.fullmatch(ID + r"\.v", source_name), "invalid_goal_module")
-    strict = deadline is not None
+    if deadline is None:
+        raise Unsupported("missing_proof_deadline")
     qcip = Path(manifest["qcip_root"]).resolve()
-    if strict:
-        _fixed_load_paths(raw.decode())
+    _fixed_load_paths(raw.decode())
     pending = {}
     for dep in [*manifest["coq_dependencies"], *manifest["generated_coq_dependencies"]]:
         name = dep["module"]
@@ -251,11 +248,9 @@ def _compile_original(
             and name + ".v" != source_name,
             "ambiguous_local_module",
         )
-        if strict:
-            check_dependency_namespace(name, qcip / "SeparationLogic")
+        check_dependency_namespace(name, qcip / "SeparationLogic")
         data = frozen_bytes(dep["staged"], dep["sha256"])
-        if strict:
-            _fixed_load_paths(data.decode())
+        _fixed_load_paths(data.decode())
         if name == "input_def" and receipt:
             version = receipt["generated"][name]
             require(
@@ -281,35 +276,33 @@ def _compile_original(
             projection = project(raw, budget.roots, pending.values())
 
     def check_runtime():
-        prelude = _check_runtime_prelude(qcip) if strict else None
+        prelude = _check_runtime_prelude(qcip)
         sources = {}
         seen = set()
         for dep in manifest["runtime_dependencies"]:
             name = dep["module"]
             require(re.fullmatch(QUALIFIED, name) and name not in seen, "ambiguous_runtime_module")
             seen.add(name)
-            if strict:
-                _remaining(deadline)
-                source = _runtime_coq_module(name, qcip)
-                require(
-                    source is not None
-                    and source == Path(dep["source"]).resolve(),
-                    "wrong_runtime_dependency_path",
-                )
+            _remaining(deadline)
+            source = _runtime_coq_module(name, qcip)
+            require(
+                source is not None
+                and source == Path(dep["source"]).resolve(),
+                "wrong_runtime_dependency_path",
+            )
             data = frozen_bytes(dep["source"], dep["sha256"])
             if dep["compiled"] is None:
                 # Some QCP libraries ship as source only. Compile their exact
                 # bytes under the manifest name, with the same import audit and
                 # deadline as staged libraries. Never replace a pinned object.
-                require(strict and dep["compiled_sha256"] is None
+                require(dep["compiled_sha256"] is None
                         and name not in PRELUDE and not source.with_suffix(".vo").exists(),
                         "missing_runtime_object")
                 _fixed_load_paths(data.decode())
                 sources[name] = data
                 continue
-            if strict:
-                require(source.with_suffix(".vo") == Path(dep["compiled"]).resolve(),
-                        "wrong_runtime_dependency_path")
+            require(source.with_suffix(".vo") == Path(dep["compiled"]).resolve(),
+                    "wrong_runtime_dependency_path")
             frozen_bytes(dep["compiled"], dep["compiled_sha256"])
 
         return prelude, sources
@@ -317,41 +310,32 @@ def _compile_original(
     prelude, runtime_sources = check_runtime()
     require(not pending.keys() & runtime_sources.keys(), "ambiguous_runtime_module")
     pending.update(runtime_sources)
-    if strict:
-        trusted_modules = set(pending) | {
-            dep["module"] for dep in manifest["runtime_dependencies"]
-        }
+    trusted_modules = set(pending) | {
+        dep["module"] for dep in manifest["runtime_dependencies"]
+    }
     with TemporaryDirectory(prefix="tespec-auto-original-") as tmp:
         wd = Path(tmp)
-        env = None
-        if strict:
-            # Prevent implicit Coq path overrides from changing the interpretation
-            # of the same source on this machine.
-            env = {
-                k: v
-                for k, v in os.environ.items()
-                if k
-                not in {"COQPATH", "ROCQPATH", "COQLIB", "COQCORELIB", "ROCQCORELIB"}
-            }
-            identity = _decision_compiler(deadline, wd, env)
-            compiler = [identity["path"]]
-        else:
-            compiler = auto_compiler()
+        # Prevent implicit Coq path overrides from changing the interpretation
+        # of the same source on this machine.
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k
+            not in {"COQPATH", "ROCQPATH", "COQLIB", "COQCORELIB", "ROCQCORELIB"}
+        }
+        identity = _decision_compiler(deadline, wd, env)
+        compiler = [identity["path"]]
         args = [
             *compiler,
             "-q",
             *_coq_load_path_args(qcip / "SeparationLogic", wd),
         ]
 
-        def compile_source(name, data, *, dependency=False, load_path=(), support_imports=None):
+        def compile_source(name, data, *, load_path=(), support_imports=None):
             path = wd / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-            seconds = (
-                _remaining(deadline)
-                if strict
-                else (60 if dependency else legacy_timeout)
-            )
+            seconds = _remaining(deadline)
             result = subprocess.run(
                 [*args, *load_path, str(path)],
                 cwd=wd,
@@ -360,25 +344,24 @@ def _compile_original(
                 timeout=seconds,
                 check=True,
             )
-            if strict:
-                require(path.with_suffix(".vo").is_file(), "missing_checked_object")
-                # coqc records the resolved logical libraries in the .glob.
-                # Reject implicit third-party libraries absent from the manifest,
-                # including ones made available by a system-wide user-contrib.
-                resolved = re.findall(
-                    r"(?m)^R\d+:\d+ (\S+) <> <> lib$",
-                    path.with_suffix(".glob").read_text(),
-                )
-                for module in set(resolved):
-                    # Shared proof tools must depend only on Coq and their
-                    # checked predecessors, never on this goal's namespace.
-                    if module.startswith("Coq."):
-                        continue
-                    if support_imports is not None:
-                        require(module in support_imports, "undeclared_proof_library")
-                    else:
-                        require(module in trusted_modules or module in PRELUDE,
-                                "undeclared_compiled_library")
+            require(path.with_suffix(".vo").is_file(), "missing_checked_object")
+            # coqc records the resolved logical libraries in the .glob.
+            # Reject implicit third-party libraries absent from the manifest,
+            # including ones made available by a system-wide user-contrib.
+            resolved = re.findall(
+                r"(?m)^R\d+:\d+ (\S+) <> <> lib$",
+                path.with_suffix(".glob").read_text(),
+            )
+            for module in set(resolved):
+                # Shared proof tools must depend only on Coq and their
+                # checked predecessors, never on this goal's namespace.
+                if module.startswith("Coq."):
+                    continue
+                if support_imports is not None:
+                    require(module in support_imports, "undeclared_proof_library")
+                else:
+                    require(module in trusted_modules or module in PRELUDE,
+                            "undeclared_compiled_library")
             return result.stdout
 
         def build_dependencies():
@@ -402,7 +385,7 @@ def _compile_original(
             def compile_dependency(name):
                 compile_source(
                     Path(*name.split(".")).with_suffix(".v"), pending[name],
-                    dependency=True, load_path=load_paths.get(name, ()),
+                    load_path=load_paths.get(name, ()),
                 )
 
             # An ordered prefix sees only the already compiled objects, the
@@ -424,7 +407,7 @@ def _compile_original(
                             # The current namespace also names future modules.
                             # They cannot authorize imports in a shared prefix.
                             compile_source(
-                                path.with_suffix(".v"), pending[name], dependency=True,
+                                path.with_suffix(".v"), pending[name],
                                 support_imports=(trusted_modules - pending.keys()) | PRELUDE,
                             )
                             audit_build()
@@ -448,7 +431,7 @@ def _compile_original(
                         future.result()
                         del pending[running.pop(future)]
 
-        reuse = strict and coq_objects.enabled.get()
+        reuse = coq_objects.enabled.get()
         cache = reuse and bool(pending)
         if reuse:
             # The compiler sees a scrubbed environment. Keep its fingerprint
@@ -475,7 +458,7 @@ def _compile_original(
         if goal_module is not None:
             from .goal_module import WRAPPER
 
-            require(strict and not namespace_probe and dependency_output is None
+            require(not namespace_probe and dependency_output is None
                     and goal_module.name == source_name[:-2]
                     and not {goal_module.name, WRAPPER} & trusted_modules,
                     "ambiguous_goal_module")
@@ -498,44 +481,43 @@ def _compile_original(
                 finished = time.monotonic()
                 require(finished < deadline, "original_proof_timeout")
                 deadline += budget.share(finished - started)
-        if strict:
-            # Stage proof tools only after compiling the frozen dependencies.
-            # Preserve the original namespace and audit every resolved import.
-            support = _ground_support(suffix)
-            if support:
-                require(
-                    not support.keys() & trusted_modules
-                    and source_name[:-2] not in support
-                    and not support.keys() & set(_coq_required_modules(raw.decode())),
-                    "ambiguous_proof_dependency",
-                )
-                # Store each object under the digest of its entire prefix.
-                # Extending a proof library never recompiles an unchanged prefix.
-                prefix = {}
-                for name, data in support.items():
-                    path = Path(f"{name}.vo")
-                    key = None
-                    if reuse:
-                        key = ("tespec.proofs", name, coq_objects.dependency_key(
-                            qcip, prelude, context, {**prefix, name: data}, {}, (),
-                        ))
-                    with coq_objects.checked_build(key, wd, [path], deadline) as found:
-                        if not found:
-                            compile_source(f"{name}.v", data, dependency=True,
-                                           support_imports=prefix)
-                            if reuse:
-                                audit_build()
-                    prefix[name] = data
-                    paths.append(path)
-                trusted_modules.update(support)
-                if compiler_evidence is not None:
-                    compiler_evidence["proof_dependencies"] = {
-                        mod: hashlib.sha256(data).hexdigest() for mod, data in support.items()
-                    }
-            # Loading this object *after* the proof leaves the proof's imports and
-            # scopes intact. Coq rejects any inconsistent, previously loaded version
-            # of one of its core libraries, including in older generated goal headers.
-            suffix += f"\nRequire {_RUNTIME_PRELUDE}.\n"
+        # Stage proof tools only after compiling the frozen dependencies.
+        # Preserve the original namespace and audit every resolved import.
+        support = _ground_support(suffix)
+        if support:
+            require(
+                not support.keys() & trusted_modules
+                and source_name[:-2] not in support
+                and not support.keys() & set(_coq_required_modules(raw.decode())),
+                "ambiguous_proof_dependency",
+            )
+            # Store each object under the digest of its entire prefix.
+            # Extending a proof library never recompiles an unchanged prefix.
+            prefix = {}
+            for name, data in support.items():
+                path = Path(f"{name}.vo")
+                key = None
+                if reuse:
+                    key = ("tespec.proofs", name, coq_objects.dependency_key(
+                        qcip, prelude, context, {**prefix, name: data}, {}, (),
+                    ))
+                with coq_objects.checked_build(key, wd, [path], deadline) as found:
+                    if not found:
+                        compile_source(f"{name}.v", data,
+                                       support_imports=prefix)
+                        if reuse:
+                            audit_build()
+                prefix[name] = data
+                paths.append(path)
+            trusted_modules.update(support)
+            if compiler_evidence is not None:
+                compiler_evidence["proof_dependencies"] = {
+                    mod: hashlib.sha256(data).hexdigest() for mod, data in support.items()
+                }
+        # Loading this object *after* the proof leaves the proof's imports and
+        # scopes intact. Coq rejects any inconsistent, previously loaded version
+        # of one of its core libraries, including in older generated goal headers.
+        suffix += f"\nRequire {_RUNTIME_PRELUDE}.\n"
         # Only the two synthetic declaration probes have no goal, proof,
         # receipt or caller-visible output. A paired request may share
         # the other arm's exact coqc invocation within this job.
@@ -641,7 +623,7 @@ def _compile_original(
                 )
         else:
             log = compile_source(source_name, program)
-        if strict and compiler_evidence is not None and support and goal_module is None:
+        if compiler_evidence is not None and support and goal_module is None:
             # Inspect references inside the original VC only. A proof tactic
             # using another module cannot resolve a name in the declaration.
             if references is None:
@@ -662,78 +644,16 @@ def _compile_original(
                 (dependency_output / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(wd / path, dependency_output / path)
     require(check_runtime() == (prelude, runtime_sources), "runtime_dependency_changed")
-    if strict:
-        require(
-            digest(Path(identity["path"])) == identity["sha256"], "qcp_compiler_changed"
-        )
-        _remaining(deadline)
-        if compiler_evidence is not None:
-            compiler_evidence.update(identity)
-            compiler_evidence["dependency_cache_hit"] = bool(cache and hit)
-            compiler_evidence["qcp_prelude_object_sha256"] = prelude
-            if runtime_sources:
-                compiler_evidence["compiled_runtime_sources"] = {
-                    name: hashlib.sha256(data).hexdigest() for name, data in runtime_sources.items()
-                }
+    require(
+        digest(Path(identity["path"])) == identity["sha256"], "qcp_compiler_changed"
+    )
+    _remaining(deadline)
+    if compiler_evidence is not None:
+        compiler_evidence.update(identity)
+        compiler_evidence["dependency_cache_hit"] = bool(cache and hit)
+        compiler_evidence["qcp_prelude_object_sha256"] = prelude
+        if runtime_sources:
+            compiler_evidence["compiled_runtime_sources"] = {
+                name: hashlib.sha256(data).hexdigest() for name, data in runtime_sources.items()
+            }
     return log.decode()
-
-
-def _check_terms(manifest, receipt, raw, terms, timeout_ms):
-    suffix = "".join(
-        f"\nDefinition TeSpecAutoArm_{name} : {name} := {term}.\n"
-        for name, term in terms.items()
-    )
-    _compile_original(
-        manifest, receipt, raw, suffix, None, legacy_timeout=timeout_ms / 1000
-    )
-
-
-def prove_original_arm(case, record, timeout_ms):
-    """Return positive evidence only when the kernel accepts every bound root."""
-    try:
-        roots = record["vc"]["proof_roots"]
-        require(
-            record.get("check_mode") == "exact"
-            and isinstance(roots, list)
-            and 0 < len(roots) <= 8
-            and len(set(roots)) == len(roots),
-            "unmapped_original_arm",
-        )
-        manifest = case["vc"]
-        sha = manifest["immutable_sha256"]["goal"]
-        raw = frozen_bytes(manifest["files"]["goal"], sha)
-        source = strip_comments(raw.decode())
-        terms = {}
-        for root in roots:
-            require(re.fullmatch(ID, root), "invalid_original_root")
-            (hit,) = re.finditer(
-                r"^Definition " + re.escape(root) + r"\s*:=\s*(.*?)\.(?=\s|$)",
-                source,
-                re.MULTILINE | re.DOTALL,
-            )
-            term = _arm_term(hit[1])
-            if not term:
-                return None
-            terms[root] = term
-        _, layout, _ = definitions_for(case)
-        require(layout == record["layout"], "wrong_layout")
-        _check_terms(manifest, case.get("auto_guard_recheck"), raw, terms, timeout_ms)
-        return {
-            "status": "VALID",
-            "reason": "original_pure_arm_kernel_checked",
-            "supported": True,
-            "certificate": "KERNEL_CHECKED",
-            "proof_roots": roots,
-            "goal_sha256": sha,
-            "proof_terms": terms,
-        }
-    except (
-        OSError,
-        RecursionError,
-        ValueError,
-        KeyError,
-        TypeError,
-        Unsupported,
-        subprocess.SubprocessError,
-    ):
-        return None

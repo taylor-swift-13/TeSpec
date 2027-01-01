@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/schemes.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/unified.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -106,6 +106,54 @@ python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --ve
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
 ```
 
+## Joint checking of original alternatives
+
+The last row of each table uses the first pass of the
+[new C driver study](evidence/unified-resumed-c-main.csv). The same table
+records both arms after the charged loop continuation. The
+[CN pairing](../benchmark/comparison/unified/legacy.csv) reruns the QCP side
+on every driver and holds the native and ported CN observations fixed.
+The [paired comparison](evidence/unified-paired-availability.json) checks
+the capture hashes, distinguishes launches from builds and counts a complete
+task only when every input has a contract verdict.
+
+```sh
+e=paper/evidence
+b=tools/benchmark
+python3 "$b/next_study.py" "$e/unified.json" --audit --table "$e/unified-c-main.csv"
+python3 "$b/continuation_study.py" "$e/unified-resumed.json" --first "$e/unified.json" --audit --table "$e/unified-resumed-c-main.csv"
+python3 "$b/entry_dependencies.py" "$e/entry-dependencies.json" --audit
+python3 "$b/safety_witnesses.py" --series unified
+python3 paper/scripts/paired-availability.py --series unified --check
+python3 paper/scripts/check-call-tables.py
+```
+
+Two diagnostics use only earlier archives. The [entry check](evidence/entry-dependencies.json)
+compiles the identity at each unresolved precondition in the scoped run.
+The [first-choice check](evidence/unified-choices.json) takes every open VC
+on the original CN panel, removes all fallback tactics and rechecks the
+original proposition and its assumptions. Each proposed tactic has one
+second inside a twenty-second compilation. Neither diagnostic changes a verdict.
+The [residual queries](evidence/unified-demand.csv) count a spatial occurrence
+when an existential variable occurs in the spatial part of the same disjunct.
+The tuple and fold columns count original propositions that pass the respective
+syntactic screens. They give no credit for an attempted proof.
+
+For raw verification, `scoped` is the fixed-budget directory described below,
+`fresh` the new `final` directory, `old_cn` the original CN coverage archive
+and `new_cn` the new one. Both driver studies require sibling `callbacks`
+directories and `final.log` files. The retry output lives beside `fresh`.
+
+```sh
+python3 "$b/entry_dependencies.py" "$e/entry-dependencies.json" --source "$scoped" --verify
+python3 "$b/first_choice.py" "$old_cn" "$e/unified-choices.json"
+python3 "$b/next_study.py" "$e/unified.json" --previous "$scoped" --current "$fresh" --verify --table "$e/unified-c-main.csv"
+python3 "$b/proof_demand.py" "$fresh" "$e/unified.json" "$e/unified-demand.csv"
+python3 paper/scripts/check-call-tables.py --drivers "$fresh"
+python3 "$b/continuation_study.py" "$e/unified-resumed.json" --first "$e/unified.json" --current "$fresh" --retries "$fresh/../retries" --verify --table "$e/unified-resumed-c-main.csv"
+python3 "$b/safety_witnesses.py" --series unified --coverage "$new_cn"
+```
+
 ## Entry scope and interval proofs
 
 The [fixed-budget table](evidence/snapshot-c-main.csv) keeps the result
@@ -175,6 +223,7 @@ without the alternative tactics.
 
 | Claim | Rocq sources and results |
 |---|---|
+| Choice of a disjunct before or after a state | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.uniform_exact`, `shared_counterstate` and `distinct_counterstates` |
 | Scope of immutable inputs at an assertion cut | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.snapshot_entailment`, `encoded_remainder` and `forgotten_input` |
 | Preserving observations and pointwise facts across a prefix update | [IntervalTransport.v](theory/IntervalTransport.v), `IntervalVC.signed_cut`, `across_checked`, `cut_rejoin` and `update_prefix` |
 | First witness and disjoint choices under rollback of bindings and type equations | [PatternRollback.v](theory/PatternRollback.v), `failed_frame`, `rollback_first`, `rollback_legal` |

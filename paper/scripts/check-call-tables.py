@@ -3,8 +3,10 @@
 import argparse
 import csv
 import json
+import math
 import re
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 
 PAPER = Path(__file__).resolve().parents[1]
@@ -82,7 +84,7 @@ def compare(root, series):
 
 def scoped(output):
     """Use only fixed-budget first passes, checking both C-driver hashes on the CN join."""
-    with (PAPER / "evidence/continuation-c-main.csv").open(newline="") as f:
+    with (PAPER / "evidence/unified-resumed-c-main.csv").open(newline="") as f:
         drivers = list(csv.DictReader(f))
     if len(drivers) != 765 or len({(d["suite"], d["task"], d["input"]) for d in drivers}) != 765:
         raise ValueError("missing or duplicate driver")
@@ -114,7 +116,53 @@ def scoped(output):
                    counts["UNKNOWN"], len(cohort)]
 
 
-def render(table, rows, current):
+def launched_seconds(archive=None, *, write=False):
+    """Sum paired runner times only for whole jobs covered by native CN launches."""
+    panel = ROOT / "benchmark/comparison/trails/formaleval.json"
+    launches = json.loads(panel.read_bytes())["costs"]["matching_c_launches"]
+    keys = {(r["task"], r["id"]) for r in launches}
+    with (PAPER / "evidence/unified-resumed-c-main.csv").open(newline="") as stream:
+        points = {(r["task"], r["input"]): r for r in csv.DictReader(stream) if r["suite"] == "fe"}
+    tasks = sorted({task for task, _ in keys})
+    if len(keys) != len(launches) or keys != {k for k in points if k[0] in tasks}:
+        raise ValueError("partial job in launch comparison")
+    evidence = PAPER / "evidence/unified-launches.json"
+    manifest = json.loads((PAPER / "evidence/unified.json").read_bytes())["run"]["manifest_sha256"]
+    if archive is not None:
+        raw = (archive / "manifest.json").read_bytes()
+        if sha256(raw).hexdigest() != manifest:
+            raise ValueError("wrong launch archive")
+        records = {r["task"]: r for r in json.loads(raw)}
+        jobs = {}
+        for t in tasks:
+            rec = records["fe/" + t]
+            report = (archive / "fe" / t / "report.json").read_bytes()
+            data = json.loads(report)
+            expected = {i for task, i in keys if t == task}
+            for rows in (rec["inputs"], data["results"]):
+                if len(rows) != len(expected) or {r["id"] for r in rows} != expected:
+                    raise ValueError("changed launch cohort")
+            for r in rec["inputs"]:
+                if any(r[f] != points[t, r["id"]][f] for f in ("main_sha256", "entry_sha256")):
+                    raise ValueError("changed driver or capture")
+            if any(r["status"] != points[t, r["id"]]["first_paired"] for r in data["results"]):
+                raise ValueError("changed job outcomes")
+            jobs[t] = dict(report_sha256=sha256(report).hexdigest(),
+                           seconds=data["summary"]["duration_seconds"])
+        result = dict(manifest_sha256=manifest, jobs=jobs)
+        if write:
+            evidence.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        elif result != json.loads(evidence.read_bytes()):
+            raise ValueError("changed job timings")
+    saved = json.loads(evidence.read_bytes())
+    if (saved["manifest_sha256"] != manifest or sorted(saved["jobs"]) != tasks or
+            any(not (0 < job["seconds"] < math.inf and re.fullmatch("[0-9a-f]{64}", job["report_sha256"]))
+                for job in saved["jobs"].values())):
+        raise ValueError("incomplete matched timing ledger")
+    return sum(job["seconds"] for job in saved["jobs"].values())
+
+
+def render(table, rows, current, seconds_scoped):
     values = {
         k: iter(rows(current if k == "Full" else ROOT, series)) for k, series in CONFIGS.items()
     }
@@ -128,8 +176,8 @@ def render(table, rows, current):
         panel = current / "benchmark/comparison" / CONFIGS["Full"] / "formaleval.json"
         seconds = json.loads(panel.read_bytes())["costs"]["latest"]["launched_job_seconds"]
         text, replacements = re.subn(
-            r"corresponding 20 jobs take [0-9]+ seconds",
-            f"corresponding 20 jobs take {seconds:.0f} seconds",
+            r"corresponding 20 jobs take [0-9]+ seconds in Full and [0-9]+ in Scoped",
+            f"corresponding 20 jobs take {seconds:.0f} seconds in Full and {seconds_scoped:.0f} in Scoped",
             text,
         )
         if replacements != 1:
@@ -152,11 +200,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=ROOT, type=Path, help="directory for the Full run")
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
+    parser.add_argument("--drivers", type=Path, help="verify the final study's matched job timings")
     parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
     args = parser.parse_args()
     CONFIGS["Full"] = args.series
+    seconds_scoped = launched_seconds(args.drivers, write=args.write)
     updates = {
-        path: render(path, fn, args.data)
+        path: render(path, fn, args.data, seconds_scoped)
         for path, fn in ((PAPER / "effect-counts.tex", results),
                          (PAPER / "effect-cross-table.tex", compare))
     }

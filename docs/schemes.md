@@ -1,6 +1,6 @@
 # 怎样让一次 C 调用得到自动判定
 
-[固定限额逐项表](../paper/evidence/snapshot-c-main.csv) · [计入续跑的逐项表](../paper/evidence/continuation-c-main.csv) · [上一轮](credits.md) · [复核方法](../paper/README.md#entry-scope-and-interval-proofs)
+[最新复跑](unified.md) · [固定限额逐项表](../paper/evidence/snapshot-c-main.csv) · [计入续跑的逐项表](../paper/evidence/continuation-c-main.csv) · [上一轮](credits.md) · [复核方法](../paper/README.md#entry-scope-and-interval-proofs)
 
 **双路 Auto 在固定限额下判定 710 / 765 次。用首轮剩余预算加深循环后，判定 716 次（93.59%），其中 709 次通过、7 次失败。另有 5 次被前件排除，44 次未决。** 398 条 QCP 规约各提供一次调用，FormalEval 的 147 道题共提供 367 次。最初被外部声明阻断的 71 道题、169 次调用，上一轮和本轮均全部通过。
 

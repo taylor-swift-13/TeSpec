@@ -58,6 +58,24 @@ class NextStudyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             credit.changed_observations(ref, dict(now, fixed=dict(ref["fixed"], binary_sha256="x")), "repeat")
 
+    def test_updated_executor_baseline_and_original_cn_anchor(self):
+        from tools.benchmark import continuation_study
+
+        key = sha(study.SNAPSHOT)
+        panel, prior, _ = study.published(key)
+        data = dict(unchanged(prior), baseline_sha256=key)
+        data["summary"] = study.summarize(data)
+        self.assertEqual(data["summary"]["versus_previous"]["all"]["primary"],
+                         prior["summary"]["versus_previous"]["all"]["repeat"])
+        with patch.object(continuation_study, "read", return_value=data):
+            resumed = continuation_study.baseline(Path("repeat.json"))
+        self.assertEqual(resumed["fixed"], panel["fixed"])
+        self.assertEqual(resumed["inputs"], panel["inputs"])
+        self.assertNotEqual(resumed["fixed"]["binary_sha256"], self.panel["fixed"]["binary_sha256"])
+        for bad in (None, "0" * 64, sha(study.BASELINE)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                study.summarize(dict(data, baseline_sha256=bad))
+
     def test_reject_duplicate_extra_or_unmodified_observations(self):
         row = self.panel["inputs"][0]
         item = dict(zip(pair.panel.KEY, pair.key(row)), result=row["repeat"])

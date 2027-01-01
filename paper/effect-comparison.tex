@@ -9,8 +9,8 @@ after removing annotations, whitespace and preprocessing directives.
 Contracts, headers and machine arithmetic may differ.
 
 Of 273 calls on 110 tasks, 209 on 82 tasks have matching code.
-Native runs agree on every call and control. All 80 successes detect
-a contradictory postcondition. The other calls stop during instrumentation
+The two native runs agree on every call and control. All 80 successes
+detect a contradictory postcondition. Other calls stop at instrumentation
 (2), compilation (149), linking (36) or execution (6). Supplying inferable
 integer ghosts and repairing generated files gives 143 successes and
 seven failures. Of 23 open calls in Scoped, 21 lack CN specifications.
@@ -26,27 +26,29 @@ for missing permissions and passes the other six.
 
 Of the 1,505 pairs (1,493 distinct QCP calls), 1,126 stop at
 instrumentation and seven at linking. Porting the annotations gives
-1,093 successes and 412 failures. All 1,473 verdicts from Full agree.
-Three calls with different C bodies remain open. The 29 diagnostics
-correspond to seven successes and 22 failures under the port.
+1,093 successes and 412 failures. All 1,476 verdicts from Scoped
+agree. The 29 diagnostics correspond to seven successes and 22
+failures under the port.
 
-Sixteen callees access a driver cell without ownership. Restoring the
-parent precondition yields sixteen failures. Restoring the full contract
-makes all sixteen pass. One read targets null and three calls permit
-an uninitialized first byte. For nine calls Rocq refutes the first failing
-safety VC on both arms. We construct a heap for each legal layout of
-locals and captured cells and check one placement. Across 27 drivers,
-Clang's sanitizer confirms nine signed overflows and the null read.
-Its analyzer flags the uninitialized read in a driver used three times.
+On three calls left open by Full, the first proposal solved all
+six VCs (four tuples, two outer disjuncts). The previous checker
+also passed those calls in isolation.
 
-Full reports 614 successes, 390 failures and all 29 diagnostics on 1,033
-matching pairs. Full, native CN and the port decide every matching call
+Sixteen calls lack ownership of a driver cell. Restoring the parent
+precondition gives sixteen failures and restoring the full contract
+gives sixteen successes. Rocq refutes nine safety VCs on both arms
+for every legal layout. On 27 drivers Clang's sanitizer confirms
+nine signed overflows and a null read. Its analyzer flags an
+uninitialized byte on one driver used three times.
+
+Scoped reports 614 successes, 390 failures and all 29 diagnostics on 1,033
+matching pairs. Scoped, native CN and the port decide every matching call
 in 29, 12 and 36 of 36 groups. Scoped covers 80 of 82 matching FormalEval
 tasks, 81 on retry. Native and supplementary Fulminate cover 19 and 39.
 
 \paragraph{What does a proposition-valued contract buy?}
-One client sorts to find the second distinct integer. Another sorts
-pointers into borrowed strings using two existential sequences.
-On all six inputs native CN stops at compilation and supplementary CN
-at linking. Both QCP checks pass. A search client tests only nullness.
-With its library, supplementary CN and \sys{} check all four calls.
+One client sorts to find the second distinct integer. Another uses
+two existential sequences to sort pointers to borrowed strings.
+Both QCP checks pass on six inputs. Native CN stops at compilation
+and supplementary CN at linking. With its library a client testing
+only nullness passes all four tests in supplementary CN and \sys{}.

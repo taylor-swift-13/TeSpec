@@ -39,7 +39,7 @@ def baseline(path):
 
         return snapshot_study.panel_after(delta)
     check(delta["summary"] == next_study.summarize(delta), "first study")
-    panel, _, _ = next_study.published()
+    panel, _, _ = next_study.published(delta["baseline_sha256"])
     return dict(panel, repeat=delta["run"], inputs=credit.apply_changes(panel["inputs"], delta["changes"]))
 
 

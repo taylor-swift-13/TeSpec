@@ -19,6 +19,7 @@ BASELINE = credit.EVIDENCE / "schemes.json"
 
 def published():
     prior = read(BASELINE)
+    check(prior["baseline_sha256"] == sha(prev.BASELINE), "unexpected interval baseline")
     check(prior["summary"] == prev.summarize(prior), "previous totals")
     panel, _, _ = prev.published()
     return dict(panel, repeat=prior["run"],
