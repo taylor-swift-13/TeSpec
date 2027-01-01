@@ -14,7 +14,7 @@ CONFIGS = {
     "Shared": "modules",
     "Scalar": "streams",
     "Adaptive": "observers",
-    "Full": "joint",
+    "Full": "cuts",
 }
 DECISIONS = {"PASS", "FAIL"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}

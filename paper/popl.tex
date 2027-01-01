@@ -459,16 +459,10 @@ gives the construction for a single precondition match. An unresolved
 spatial condition can leave a useful symbolic state for the modular
 check even when there is no result for the concrete path.
 
-Logical arguments use the caller's current activation. Suppose a
-recursive call exchanges two arguments, with simultaneous assignment
-$(a,b)\gets(b,a)$. Starting from $(3,8)$, the call to a subtraction
-routine inside the recursive body must use $(8,3)$. Looking up the
-two names at the root would reverse the operands. We resolve each
-source occurrence using the current frame before installing the
-callee's bindings. The frame can lack a value if the call selects
-a different declaration. In that case the nested call retains a
-binding obligation, even when an ancestor has a value for the same
-source identifier.
+The activation matters. A recursive call swaps $(3,8)$ to $(8,3)$
+before calling a subtraction routine. Resolving its arguments at the
+root would reverse the operands. We read each occurrence in the
+current frame before installing the callee's bindings.
 
 \begin{figure}[t]
 \small
@@ -502,16 +496,13 @@ the unresolved logical conditions of a proposed successor.}
 \end{figure}
 
 \paragraph{Consume}
-A slot key comprises an address and a resolved storage type. We
-normalize a pointer expression to a base and a byte offset when the
-layout permits it. The same construction works for a local object
-identified by its stack slot. Matching consumes one distinct cell,
-even if the same value occurs at several addresses. A demand for a
-known integer checks that value or binds its still-open logical
-coordinate. A permission-only demand accepts either initialization
-state. Finally, we compare the remainder to QCP's frame. Checking
-just that all the requested cells occurred would allow a proposal to
-silently discard unrelated ownership.
+A slot key pairs an address with its storage type. For element width
+$w$, slot $j$ of a view starting at $p+iw$ has address $p+(i+j)w$.
+Normalizing after both shifts lets a write use an uninitialized cell
+before a strategy introduces a value witness. An interval splits
+only if it supplies a cell. Each match consumes one distinct slot.
+A read binds its value or checks a known one. Comparing the remainder
+to QCP's frame detects the loss of unrelated ownership.
 
 For a recursive demand, QCP can expose a group of cells together
 with another predicate whose arguments refer to their values.
@@ -756,6 +747,14 @@ a node and bound the depth by 32. Fields of a constructor share
 variables with recursive calls. A change in the value stored at
 one address can invalidate the entire candidate.
 
+Sometimes a boundary fixes one index of a recursive relation
+$R(i,m)$ and hides the model $m$. We generalize the remaining
+indices $i$ and try the first nullary constructor $b$.
+Suppose every witness on heap $h$ either gives $R(i,b)$ on $h$
+or exposes a smaller witness $R(j,m')$ on a subheap where the
+step guard excludes $R(j,b)$. Induction rules out the step.
+The base assertion must still entail the requested heap.
+
 \paragraph{Sharing exclusions}
 We group VCs by kind and heap matching policy. In each batch we
 look for a relation on a result tested against a literal and rewrite
@@ -945,7 +944,7 @@ C functions whose callees may have only declarations.
 
 All six configurations withhold archived logical values and types
 and retain six supplied external bodies. For comparable timings we use 761 C drivers and four
-numeric callbacks throughout. Full reports verdicts for all 765 C
+numeric callbacks throughout. Full reports outcomes for all 765 C
 drivers. The four callbacks stay open in both representations.
 Three lack a contract and one a logical interpretation.
 

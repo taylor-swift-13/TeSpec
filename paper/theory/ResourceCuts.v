@@ -113,4 +113,26 @@ Proof.
   unfold owns in *. subst. apply Permutation_length in E. discriminate.
 Qed.
 
+(* Invert a hidden model at a fixed boundary. Induction ranges over every
+   other index. A step gives a smaller witness whose base case is excluded
+   by the step guard. Nothing is assumed about the shape of those indices. *)
+Section ForcedBase.
+  Context {M I : Type} (sub : M -> M -> Prop) (wf : well_founded sub).
+  Variable base : M.
+  Variable R : I -> M -> view.
+  Hypothesis step : forall i m h, R i m h ->
+    R i base h \/ exists j child k, sub child m /\ R j child k /\ ~ R j base k.
+
+  Theorem hidden_base i h :
+    (exists m, R i m h) <-> R i base h.
+  Proof.
+    split; [|intro H; now exists base].
+    intros [m H]. revert i h H.
+    induction m as [m IH] using (well_founded_induction wf).
+    intros i h H. destruct (step H) as [B|(j & child & k & S & C & N)].
+    - exact B.
+    - exfalso. apply N. exact (IH child S j k C).
+  Qed.
+End ForcedBase.
+
 End SpatialCuts.

@@ -225,6 +225,7 @@ def joint_blockers(calls, rows, callbacks, *, ledger=None):
             "inputs_by_vc_kinds": partition(proof_kinds.values()),
             "tasks_by_vc_kinds": partition(task_kinds.values()),
             "inputs_with_one_vc": sum(n == 1 for n in proof_counts.values()),
+            "inputs_by_open_vc_count": Counter(proof_counts.values()),
             "vcs_on_fully_mapped_inputs": sum(proof_counts.values()),
             "external_by_vc_kinds": partition(
                 v for k, v in proof_kinds.items() if calls[k]["external_cohort"]

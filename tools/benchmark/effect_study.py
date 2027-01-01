@@ -36,6 +36,7 @@ PREVIOUS = {
     "closure": "branches",
     "sharing": "closure",
     "joint": "sharing",
+    "cuts": "joint",
 }
 
 
@@ -108,6 +109,9 @@ def measurements(report, left, right):
         check(arm["status"] == report[mode].get("auto_status", "NOT_RUN"), report["id"])
         row[mode] = arm["status"]
         row[mode + "_reason"] = arm["reason"]
+        # A guarded path can stop at a permission check before it has a
+        # validated trace. Keep the native cause distinct from the verdict.
+        row[mode + "_fault"] = (arm.get("executor_error") or {}).get("fault_code")
         row[mode + "_detail"] = unresolved(arm)
         row[mode + "_kernel_vcs"] = sum(
             d.get("certificate") == "KERNEL_CHECKED"

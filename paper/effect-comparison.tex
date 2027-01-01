@@ -42,17 +42,24 @@ with the port. The other 29 span seven CN successes and 22 failures.
 Replaying their 27 distinct uninstrumented drivers with the
 undefined-behavior sanitizer reveals nine signed overflows and
 one null dereference. Clang's static analyzer identifies an
-uninitialized read in one driver used three times. The remaining
-sixteen use valid addresses without the corresponding permissions.
+uninitialized read in one driver used three times.
+The other sixteen start with fourteen reads
+and two writes. Each targets a live cell in the driver's frame.
+The callee owns the empty heap. A typed store must cover its first
+byte, so disjointness rules out this access. Restoring the parent
+precondition exposes a postcondition failure in all sixteen.
+Restoring both clauses makes all sixteen pass.
 
 On 1,033 matching-code pairs we see 614 successes, 390 failures
 and all 29 diagnostics. Of 44 groups with eligible pairs, 37
 receive a verdict on every input.
 
 \paragraph{What does a proposition-valued contract buy?}
-A client needs a sorted permutation. Native CN generates C that
-fails to compile. Repair exposes a missing operation at link time.
-QCP checks the relation on all three inputs. A search client needs
+Finding the second-smallest distinct integer uses a sorted
+permutation. On three inputs native CN stops at compilation,
+the supplementary build cannot link the sort and both QCP checks
+pass. The separate string sort still lacks a heap proof.
+A search client needs
 only a null test. The contract preserves a string and allows any
 representable nonzero pointer on a hit. Trying null and pointers
 into the footprint suffices. Both arms pass on all four calls.

@@ -38,6 +38,17 @@ Fixpoint holds (p: Z) (m: model) : Assertion :=
   end.
 Definition covered (p: Z) : Assertion := EX m: model, holds p m.
 Definition indirect (p: Z) : Assertion := covered p.
+
+Inductive itinerary := Halt | Visit (tail : itinerary).
+Fixpoint follow (stop x: Z) (s: itinerary) : Assertion :=
+  match s with
+  | Halt => “ x = stop ” && emp
+  | Visit suffix => EX y: Z, “ y <> 8 ” && x # Ptr |-> y ** follow stop y suffix
+  end.
+Definition route (x stop: Z) : Assertion := EX s: itinerary, follow stop x s.
+Definition reserve (x: Z) (s: itinerary) : Assertion :=
+  match s with Halt => x # Int |-> 1 | Visit _ => “ False ” && emp end.
+Definition occupied (x: Z) : Assertion := EX s: itinerary, reserve x s.
 """.encode()
 )
 _SOURCE = (
@@ -87,29 +98,46 @@ class SpatialFoldingTests(unittest.TestCase):
                 program = imported_tactics(manifest, _SOURCE, query)
                 self.assertEqual("Ltac fold_views" in program, expected)
 
-    def test_whole_heap_and_scalar_obligations_survive_narrowing(self):
+    def checked_roots(self, roots, source, query):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
         if not compiler or "version 8.20.1" not in subprocess.check_output(
             [compiler, "-v"], text=True
         ):
             self.skipTest("requires the QCP Coq 8.20.1 environment")
-        roots = ["valid", "missing", "extra", "changed"]
         with TemporaryDirectory() as folder:
             manifest = library(folder)
             program = _proof_program(
                 roots,
                 structural=True,
-                imported=imported_tactics(manifest, _SOURCE, _QUERY),
+                imported=imported_tactics(manifest, source, query),
             )
             log = _compile_original(
                 manifest,
                 None,
-                _SOURCE,
+                source,
                 _batch_program(program, roots),
                 time.monotonic() + 30,
             )
-        self.assertEqual(_batch_roots(log, roots), ["valid"])
         _verified_assumptions(log, len(roots))
+        return _batch_roots(log, roots)
+
+    def test_whole_heap_and_scalar_obligations_survive_narrowing(self):
+        roots = ["valid", "missing", "extra", "changed"]
+        self.assertEqual(self.checked_roots(roots, _SOURCE, _QUERY), ["valid"])
+
+    def test_emptiness_requires_a_forced_base_and_an_empty_base_heap(self):
+        source = _SOURCE + rb"""
+Definition forced := False \/ (forall k : Z, k = 8 -> route k k |-- TT && emp).
+Definition direct := route 8 8 |-- emp.
+Definition open_route := route 12 12 |-- TT && emp.
+Definition framed := route 8 8 ** (24 # Int |-> 0) |-- TT && emp.
+Definition nonempty_base := occupied 16 |-- TT && emp.
+"""
+        # Fixing the first parameter of follow to 8 contradicts every Visit.
+        # At 12 even the one-step itinerary Visit Halt is possible.
+        roots = ["forced", "direct", "open_route", "framed", "nonempty_base"]
+        query = {"path": "route(x, k)", "goal": "emp"}
+        self.assertEqual(self.checked_roots(roots, source, query), ["forced", "direct"])
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/joint.md) · [comparison with Fulminate](../docs/joint.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/cuts.md) · [comparison with Fulminate](../docs/cuts.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -18,10 +18,12 @@ for scalar proposals. Use `python3 paper/scripts/audit-observations.py --series 
 for Adaptive and its guard interventions. Run
 `python3 paper/scripts/audit-observations.py --series branches` for zero tests and index specialization. Use
 `python3 paper/scripts/audit-observations.py --series closure` for proof scheduling
-and `python3 paper/scripts/audit-observations.py --series sharing` for the previous release.
-Use `python3 paper/scripts/audit-observations.py --series joint` for Full. It checks the
+and `python3 paper/scripts/audit-observations.py --series sharing` for dependency reuse.
+Use `--series joint` for the previous release and
+`python3 paper/scripts/audit-observations.py --series cuts` for Full. It checks the
 driver captures, VC transitions, entry and call receipts, negative binding replays,
-retry selection and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
+retry selection, the inventory of native faults, the reconstructed pure candidate
+and control scripts, and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
 to compare the manuscript's two main tables against all six configurations. `--pdf-only` typesets the manuscript.
 
 | Claim | Rocq sources and results |
@@ -48,7 +50,9 @@ to compare the manuscript's two main tables against all six configurations. `--p
 | Fixing a zero test while retaining every allowed value and heap | [BranchProjection.v](theory/BranchProjection.v), `NullObservation.guard_exact`, `continuation_exact`, `proposal_exact` and `undecided_exact` |
 | Quantification over arbitrary payloads at a known length | [GuardReflection.v](theory/GuardReflection.v), `spine_exact`, `grid_exact`, `finite_view_sound` and `finite_view_complete` |
 | Nested guard coverage and branch selection at permitted returns | [GuardReflection.v](theory/GuardReflection.v), `coverage_iff_uniform`, `negative_witnesses`, `uniform_branch` and `permitted_returns_exact` |
-| Frame-preserving spatial composition | [ResourceCuts.v](theory/ResourceCuts.v), `cuts_sound`, `frame_plan`, `compose_cuts` and `no_copy` |
+| Frame-preserving spatial composition | [ResourceCuts.v](theory/ResourceCuts.v), `cuts_sound`, `frame_plan`, `compose_cuts`, `no_copy` and `hidden_base` |
+| Address shifts and permissions at a foreign cell | [FramedAccess.v](theory/FramedAccess.v), `shift_interval`, `foreign_access_denied` and `separating_probe_refutes` |
+| Whole-row permutations with a functional key | [JoinedColumns.v](theory/JoinedColumns.v), `joint_permutation_iff`, `nonfunctional_counterexample` and `finite_table_iff` |
 | Preservation and minimality for ordered, transparent declarations | [DependencySlice.v](theory/DependencySlice.v), `project_preserves`, `project_admissible`, `project_minimal` and `replay_roots` |
 | Substitution and branch exclusion for proofs and reachability | [DependencySlice.v](theory/DependencySlice.v), `all_observers`, `some_observers`, `witness_local` and `projected_calls` |
 | Repeated exclusions and residual proof obligations | `shared_contradictions`, `coverage_exact`, `minimum_schedule` and `projected_trace` |
@@ -67,22 +71,29 @@ postcondition. The identity continuation realizes the least such relation.
 `exact_return` applies this rule to one fixed return and exit predicate.
 The relation can be empty, so safety alone gives no termination guarantee.
 
-Full has [one row per C entry](evidence/joint-c-main.csv), including four
-[callback drivers](evidence/joint-callbacks.json). The [fixed comparison](evidence/joint.json)
-retains numeric captures for those four inputs. The [binding receipts](evidence/joint-bindings.json)
-associate inferred higher-order values with checked entry scripts. They identify the
-original proof roots for proposed arguments at a call. [Negative replays](evidence/joint-rejections.json)
-separate a refuted substitution from a proof excluding all compatible
-bindings. The [model controls](evidence/joint-extern-sensitivity.json)
-test the remaining goals under opposite interpretations of missing functions. [Uniform](evidence/joint-depth.json)
-and [scheduled](evidence/joint-scheduled.json) retries preserve both first-run verdicts.
-See the [experimental protocol](../docs/joint.md) and [remaining obligations](evidence/joint-automation.json).
+Two diagnostics preserve the reported verdicts. The [projection records](evidence/cuts-projection.json)
+contain typed plans for regenerating the candidates, the selected conjunction and the
+perturbed goals. Only the recorded pure conjuncts were checked. The [first-access
+controls](../benchmark/comparison/cuts/access.json) distinguish a pointer into the
+caller's frame from a cell in the callee's footprint. To run the compiler or repeat
+these executions, follow the [protocol](../docs/cuts.md#复核与重跑) with the original inputs.
 
-[Compilation receipts](evidence/joint-requests.json) match proof and quotation
+Full has [one row per C entry](evidence/cuts-c-main.csv), including four
+[callback drivers](evidence/cuts-callbacks.json). The [fixed comparison](evidence/cuts.json)
+retains numeric captures for those four inputs. The [binding receipts](evidence/cuts-bindings.json)
+associate inferred higher-order values with checked entry scripts. They identify the
+original proof roots for proposed arguments at a call. [Negative replays](evidence/cuts-rejections.json)
+separate a refuted substitution from a proof excluding all compatible
+bindings. The [model controls](evidence/cuts-extern-sensitivity.json)
+test the remaining goals under opposite interpretations of missing functions. [Uniform](evidence/cuts-depth.json)
+and [scheduled](evidence/cuts-scheduled.json) retries preserve both first-run verdicts.
+See the [experimental protocol](../docs/cuts.md) and [remaining obligations](evidence/cuts-automation.json).
+
+[Compilation receipts](evidence/cuts-requests.json) match proof and quotation
 requests to their original owners. The [permission experiment](evidence/sharing-permission-cost.json)
 compares native replay at the same binding and verifies that its goal file,
-return value and final heap are unchanged. The [counterbalanced experiment](evidence/joint-cost.json)
-varies only sharing after entry. The [CLI replay](evidence/joint-cli.json)
+return value and final heap are unchanged. The [counterbalanced experiment](evidence/cuts-cost.json)
+varies only sharing after entry. The [CLI replay](evidence/cuts-cli.json)
 recaptures each previously limited C call through the public command and
 checks the entire pair at the selected bound. The previous [proof replay](evidence/sharing-replay.json)
 compiles previous scripts for reopened targets in the new contexts. It checks

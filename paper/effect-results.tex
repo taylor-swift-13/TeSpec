@@ -25,8 +25,8 @@ The kernel refutes the last two guards. Changing one sequence
 element leaves six other tests open.
 
 \paragraph{How far does a concrete input go?}
-Full decides 669 of 765 inputs including seven failures. It decides
-every example on 130 tasks. Of 91 open inputs, 38 reach an exit.
+Full decides 671 of 765 inputs including seven failures. It decides
+every example on 130 tasks. Of 89 open inputs, 36 reach an exit.
 On twelve examples a least image supplies a missing relation.
 Three also need a continuation. All twelve reach an exit.
 
@@ -38,32 +38,38 @@ that splits a resource at any string and guarantees positive payload
 bytes. A single zero byte yields a contradiction
 (Proposition~\ref{prop:capacity}). Auto leaves those entries open.
 
-Of 28 goals over missing function symbols, universal introduction
-discharges ten. Two others change truth value when the functions
-change from constant zero to constant one. The kernel checks both
-interpretations of each original goal.
+Of 28 goals with missing functions, ten hold by universal
+introduction. For two others the kernel proves opposite answers
+under the constant zero and constant one interpretations.
 
-\paragraph{When does matching dominate?}
-One prior execution timed out after a proved entry. We run the old
-and new matchers in both orders. Cancelling equal typed write
-permissions before search takes 6.6 and 6.8 seconds. Both controls
-time out at 30 seconds. With a longer limit the control takes
-47 seconds and produces identical VCs, return and 1,026 final cells.
+\paragraph{Reconstructing witnesses}
+Three stalled calls relate columns by a pointwise predicate $R$.
+We join keys to entry rows and permute rows. Each swap carries
+a key's payload with it. For functional $R$ this covers every
+related output permutation. With two payloads for one key, even
+the identity permutation can miss an output. In searches over
+1, 2 and 24 candidates, the kernel verifies candidates 1, 1 and 12
+against three entry and five exit conjuncts. It refutes nine
+perturbations. All three heap obligations remain open.
 
-\paragraph{Can a timeout hide easy proofs?}
-We replay eighteen batches with multiple timeouts twice in opposite
-orders, with twenty seconds each, one worker, cold caches and no
-pooling. Adding per-root limits and checkpoints proves fifteen of
-322 VCs in seven batches both times and one more once. The control
-proves none. Mean time falls from 361 to 331 seconds. No batch closes.
-In Full, pooling unused time proves 17 VCs on seven inputs.
+\paragraph{Where does proof time go?}
+We replay 18 batches with multiple timeouts twice in opposite
+orders, with cold caches, one worker and twenty seconds each.
+Per-root limits and checkpoints prove 15 of 322 VCs both times
+and one more once. The control proves none. Mean time falls from
+361 to 331 seconds. No batch closes.
+
+In Full, 27 tests await only proofs. One accounts for 123 of
+425 open VCs. Eight others need 28 in total. Among the 27, every
+test with a timeout or an unstarted VC also has a goal that
+search attempted and left open.
 
 \paragraph{When is more unfolding worth its cost?}
 At 2,048 iterations six of twelve tests pass, four time out
 and two cannot replay their entry. Retrying pairs where
 each arm passed or hit 64 iterations in at most $30/32$ seconds
-selects exactly the six successes. Retry times sum to 43 seconds
-versus 522 for uniform deepening. The retry decides all examples
+selects exactly the six successes. Retry times sum to 51 seconds
+versus 531 for uniform deepening. The retry decides all examples
 on 134 tasks. Table~\ref{tab:results} counts initial checks.
 
 \paragraph{Do symbolic elements require enumeration?}
@@ -88,7 +94,8 @@ The treatment emits 47, 54 and 71 VCs. With six calls, the proof
 takes 24 seconds versus 1,011 for all 64 paths. An input with only
 one path costs an extra VC. The kernel checks all 23 observations.
 
-Against the preceding run, Full adds five verdicts and preserves
-all 706 shared returns and final heaps. Elapsed time falls from
-2,097 to 1,859 seconds and CPU time from 6,581 to 5,943 seconds
-including child processes. Other experiments ran concurrently.
+Relative to the prior run, Full gains three verdicts and loses one.
+A serial repeat recovers the five missing proofs. We count the first run.
+All 707 shared returns and final heaps agree. Elapsed time rises
+from 1,859 to 1,916 seconds and CPU time from 5,943 to 6,095
+seconds including child processes. Other experiments ran concurrently.

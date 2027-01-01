@@ -565,7 +565,7 @@ def verify_c_drivers(evidence, folder, calls, binary, depth, series="streams"):
         open_tasks = {key[1] for key, row in panel.items()
                       if key[0] == "fe" and row["paired"] not in ("PASS", "FAIL")}
         stats["fe_tasks"] = {"all_decided": len(tasks - open_tasks), "total": len(tasks)}
-        if series == "joint":
+        if series in series_from("joint"):
             unclassified = {k[1] for k, row in panel.items()
                             if k[0] == "fe" and row["paired"] not in ("PASS", "FAIL", "INVALID")}
             stats["fe_tasks"]["all_classified"] = len(tasks - unclassified)
@@ -1024,7 +1024,44 @@ def verify_sharing(data, calls, binary):
     }
 
 
-def verify_joint(data, calls, binary):
+def verify_interpretations(evidence, calls, binary, series):
+    """Rebuild the two model queries for each recorded original root."""
+    from tools.benchmark.extern_sensitivity import program
+
+    path = evidence / f"{series}-reverse.csv"
+    data = read(evidence / f"{series}-extern-sensitivity.json")
+    groups = {}
+    with path.open() as f:
+        for row in csv.DictReader(f):
+            key = tuple(row[k] for k in ("suite", "task", "input", "arm"))
+            groups.setdefault(key, []).append(row)
+    check(data["schema"] == "tespec-extern-sensitivity/v1"
+          and data["ledger_sha256"] == sha(path) and data["binary_sha256"] == binary
+          and data["open_queries"] == sum(map(len, groups.values())), "model ledger")
+    counts = Counter(probed_queries=0, probed_roots=0, sensitive_roots=0)
+    for b in data["batches"]:
+        key = (*b["task"].split("/"), b["input"], b["arm"])
+        case = calls[key[:3]]
+        rows = sorted(groups.pop(key), key=lambda r: int(r["index"]))
+        queries = [{"index": int(r["index"]), "kind": r["kind"],
+                    "identity": r["before_identity"], "roots": r["roots"].split()}
+                   for r in rows]
+        roots = list(dict.fromkeys(root for q in queries for root in q["roots"]))
+        script, _ = program(roots)
+        check(b["queries"] == queries and b["assumptions"] == []
+              and all(b[k] == case[k] for k in ("main_sha256", "entry_sha256"))
+              and all(r["original_goal_sha256"] == b["goal_sha256"] for r in rows)
+              and b["proof_program_sha256"] == sha256(script.encode()).hexdigest()
+              and all(root in roots and {v["holds"], v["refuted"]} == {0, 1}
+                      for root, v in b["witnesses"].items()), (key, "model query"))
+        counts.update(probed_queries=len(rows), probed_roots=len(roots),
+                      sensitive_roots=len(b["witnesses"]))
+    check(len(groups) == sum(data["excluded_input_arms"].values())
+          and all(data[k] == n for k, n in counts.items()), "model counts")
+    return counts
+
+
+def verify_joint(data, calls, binary, series):
     """Compare full concrete observations, independently of the VC verdicts."""
     exits = Counter()
     for key, row in calls.items():
@@ -1044,10 +1081,10 @@ def verify_joint(data, calls, binary):
             exits["lost"] += 1
     evidence = data / "paper/evidence"
     return {
-        "requests": verify_requests(data, calls, binary, "joint"),
+        "requests": verify_requests(data, calls, binary, series),
         "exits": exits,
-        "request_cost": verify_request_cost(evidence / "joint-cost.json", calls, binary),
-        "cli": verify_cli(evidence / "joint-cli.json", evidence / "joint-depth.json", binary),
+        "request_cost": verify_request_cost(evidence / f"{series}-cost.json", calls, binary),
+        "cli": verify_cli(evidence / f"{series}-cli.json", evidence / f"{series}-depth.json", binary),
     }
 
 
@@ -1145,7 +1182,7 @@ def verify_schedule(evidence, binary, calls, depth, series):
     }
 
 
-def verify_input_exclusion(case, row, old, bind):
+def verify_input_exclusion(case, row, old, bind, *, retained):
     """Rebuild the observed-word proof request from the public example.
 
     The previous receipt rejects one instantiation. The new proof must
@@ -1158,22 +1195,28 @@ def verify_input_exclusion(case, row, old, bind):
     from spectest.concrete_memory import _WIDTH
 
     key = row["task"], row["input"]
-    check(case["entry"] == "C" and case["before_paired"] == "UNKNOWN"
+    earlier = "INVALID" if retained else "UNKNOWN"
+    earlier_reason = "input_violates_require" if retained else "concrete_entry_unavailable"
+    check(case["entry"] == "C" and case["before_paired"] == earlier
           and not case["before_complete"] and case["after_paired"] == "INVALID"
           and case["after_reason"] == "inline_input_violates_require"
           and not any(case["after_" + f] for f in (
               "complete", "same_entry", "effects", "pending", "candidate_return",
               "guarded_return_conflicts", "frame", "validation", "outcome_sha256"))
           and set(row["admission_reasons"]) == set(study.MODES[:2])
-          and all(case["before_" + m] == "UNKNOWN"
-                  and case[f"before_{m}_reason"] == "concrete_entry_unavailable"
+          and all(case["before_" + m] == earlier
+                  and case[f"before_{m}_reason"] == earlier_reason
                   and case["after_" + m] == "INVALID"
                   and case[f"after_{m}_reason"] == "input_violates_require"
                   and not case[f"after_{m}_detail"]
                   and not case[f"after_{m}_kernel_vcs"]
                   and row["admission_reasons"][m] in {"compiler_rejected", "timeout"}
                   for m in study.MODES[:2]), (key, "input exclusion verdict"))
-    check(old["decision"] == "BINDING_UNSAT" and old["root"] == row["root"]
+    if retained:
+        stable = ("decision", "observation", "proof_program_sha256", "support_sha256")
+        check(all(old[k] == row[k] for k in stable), (key, "different exclusion"))
+    check(old["decision"] == ("INPUT_UNSAT" if retained else "BINDING_UNSAT")
+          and old["root"] == row["root"]
           and re.fullmatch(r"[A-Za-z_]\w*", row["root"])
           and old["certificate"] == row["certificate"] == "KERNEL_CHECKED"
           and all(row[k + "_sha256"] == old[k + "_sha256"] for k in (
@@ -1208,7 +1251,8 @@ def verify_input_exclusion(case, row, old, bind):
                                   len(args), len(slots), [row["root"]])
     support = {name: sha256(code).hexdigest() for name, code in _ground_support(program).items()}
     check("ObservedWords" in support and study.digest(support) == row["support_sha256"]
-          and old["proof_program_sha256"] != row["proof_program_sha256"]
+          and (retained or old["proof_program_sha256"] != row["proof_program_sha256"])
+          and row["proof_program_sha256"]
           == sha256(program.encode()).hexdigest(), (key, "quantified input proof"))
 
 
@@ -1221,7 +1265,7 @@ def verify_rejections(evidence, binary, calls, series):
         row[f"after_{arm}_reason"] == "concrete_entry_unavailable" for arm in study.MODES[:2]
     )}
     exclusions = set()
-    if series == "joint":
+    if series in series_from("joint"):
         exclusions = {k for k, row in calls.items() if (
             any(row["after_" + m] == "INVALID" for m in study.MODES)
             or row["after_reason"].endswith("input_violates_require")
@@ -1235,12 +1279,17 @@ def verify_rejections(evidence, binary, calls, series):
             baseline = PREVIOUS[series]
             previous = read(base / f"{baseline}-rejections.json")
             prior = unique(previous["inputs"], lambda r: ("fe", r["task"], r["input"]))
-            check(previous["schema"] == "tespec-ground-rejections/v1"
+            retained = baseline in series_from("joint")
+            version = "v2" if retained else "v1"
+            reasons = {"concrete_entry_unavailable"}
+            if retained:
+                reasons.add("input_violates_require")
+            check(previous["schema"] == f"tespec-ground-rejections/{version}"
                   and previous["binary_sha256"] == read(base / f"{baseline}.json")["binary_sha256"][1]
                   and previous["drivers"] == data["drivers"]
                   and previous["counts"] == Counter(r["decision"] for r in prior.values())
                   and prior.keys() == {k for k, row in population.items() if any(
-                      row[f"before_{m}_reason"] == "concrete_entry_unavailable"
+                      row[f"before_{m}_reason"] in reasons
                       for m in study.MODES[:2]
                   )}, "prior binding refutations")
             with (ROOT / study.SUITES["fe"] / "results.jsonl").open() as source:
@@ -1257,7 +1306,7 @@ def verify_rejections(evidence, binary, calls, series):
               for p in ("binding", "context", "generated_source", "goal")), k)
         if k in exclusions:
             check(r["decision"] == "INPUT_UNSAT" and k in prior and k in points, k)
-            verify_input_exclusion(case, r, prior[k], points[k]["point"]["bind"])
+            verify_input_exclusion(case, r, prior[k], points[k]["point"]["bind"], retained=retained)
             continue
         check(case["after_paired"] == "UNKNOWN" and "observation" not in r, k)
         if r["decision"] == "BINDING_UNSAT":
@@ -1320,10 +1369,19 @@ def main():
         results.update(verify_closure(data, totals))
     if series == "sharing":
         results.update(verify_sharing(data, calls, binary))
-    if series == "joint":
-        results.update(verify_joint(data, calls, binary))
+    if series in series_from("joint"):
+        results.update(verify_joint(data, calls, binary, series))
     if series in series_from("branches"):
         results["original_safety"] = verify_safety(folder)
+    if series in series_from("cuts"):
+        from tools.benchmark.access_audit import verify_panel
+        from tools.benchmark.closed_projection import verify_projection
+
+        results["first_access"] = verify_panel(folder)
+        results["interpretations"] = verify_interpretations(
+            data / "paper/evidence", calls, binary, series)
+        results["projected_calls"] = verify_projection(
+            read(data / f"paper/evidence/{series}-projection.json"), calls, binary)
     if series in REVERSE_SERIES:
         results.update(verify_replays(data, base, folder, calls, binary, series))
     if series in series_from("streams"):

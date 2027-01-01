@@ -214,6 +214,11 @@ def imported_tactics(manifest, raw, vc):
         fold = fold_tactics()
     rules = _TACTICS.replace("INDUCTION_RULES", induction_tactics(steps, names))
     search = "solve [timeout 2 fold_views] | " if fold else ""
+    if hidden_model and re.search(rb"\|--\s*(?:TT\s*&&\s*)?emp\b", raw):
+        from .auto_spatial_base import BASE_TACTICS
+
+        rules += BASE_TACTICS
+        search = "solve [timeout 1 empty_model] | " + search
     resource = resource_tactics(steps, vc, hidden_model)
     if resource:
         rules += resource

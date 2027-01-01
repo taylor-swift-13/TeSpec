@@ -31,6 +31,24 @@ Definition indirect (last : Z) := forall p q : Z,
 
 Definition readback := Eval cbv beta delta [indirect] in (indirect 6).
 
+Definition directory (p n : Z) (rows : list (list Z)) : Assertion :=
+  EX ps : list Z, “ Zlength ps = n /\ Zlength rows = n ” &&
+  PtrArray.full p n ps ** runs ps rows.
+
+(* Only the second occurrence of true satisfies both guards. *)
+Definition terminal (x : bool) :=
+  exists l r, (true :: false :: true :: nil)%list = List.app l (x :: r) /\
+              l <> nil /\ r = nil.
+Definition selected (out : bool) := exists x, terminal x /\ Some out = Some x.
+
+Definition composite (v : Z) := forall p : Z,
+  48 # Int |-> 11 ** (p + 4) # Int |-> 9 ** 24 # Ptr |-> 48 **
+  ((p + 1 * sizeof(INT)) + 4) # Int |-> 3 ** p # Int |-> 1
+  |-- EX ys : list Z, “ List.rev ys = (3 :: 9 :: 1 :: nil)%list ” &&
+      “ selected true ” && IntArray.full p 3 ys **
+      directory 24 1 ((v :: nil) :: nil).
+Definition nested := Eval cbv beta delta [composite] in (composite 11).
+
 Definition region := 20 # Int |->_ ** 16 # Int |->_ ** 12 # Int |-> 9
   |-- EX p : Z, “ p = 8 + 4 ” &&
       p # Int |-> 9 ** IntArray.undef_seg p 1 3.
@@ -58,7 +76,23 @@ Definition relations := emp |--
      (3 :: 1 :: nil) (5 :: 2 :: nil) ” && emp.
 """
 
-_NEGATIVES = r"""
+_CHECKS = r"""
+Goal selected true.
+Proof. solve [exit_pivot]. Qed.
+Goal selected false.
+Proof. Fail solve [exit_pivot]. Abort.
+Goal composite 12.
+Proof. unfold composite. Fail solve [guided_return]. Abort.
+Goal 24 # Ptr |-> 48 ** 48 # Int |-> 11
+  |-- directory 24 1 ((11 :: nil) :: nil).
+Proof. progress exit_nested_view; exit_reduce; exit_reduce; exit_permute. Qed.
+(* runs stops at the shorter list. Only the length guard rules out the extra row. *)
+Goal 24 # Ptr |-> 48 ** 48 # Int |-> 11
+  |-- directory 24 1 ((11 :: nil) :: (22 :: nil) :: nil).
+Proof. Fail solve [guided_return]. Abort.
+Goal 24 # Ptr |-> 48 ** 48 # Int |-> 11 ** 56 # Int |-> 0
+  |-- directory 24 1 ((11 :: nil) :: nil).
+Proof. Fail solve [guided_return]. Abort.
 Goal indirect 4.
 Proof. unfold indirect. Fail solve [guided_return]. Abort.
 Goal 16 # Int |-> 2 ** 4 # Char |-> 6
@@ -87,9 +121,9 @@ class ReadbackProofTests(unittest.TestCase):
             [compiler, "-v"], text=True
         ):
             self.skipTest("requires the QCP Coq 8.20.1 environment")
-        roots = ["readback", "region", "branches", "collection", "relations"]
+        roots = ["readback", "nested", "region", "branches", "collection", "relations"]
         program = bound_post_program(roots, [], {}, {}, guided=True)
-        program = program.replace("Lemma checked_0 :", _NEGATIVES + "Lemma checked_0 :")
+        program = program.replace("Lemma checked_0 :", _CHECKS + "Lemma checked_0 :")
         manifest = {
             "files": {"goal": "Readback.v"},
             "coq_dependencies": [],

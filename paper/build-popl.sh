@@ -4,19 +4,20 @@ cd -- "$(dirname -- "$0")"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 if [[ "${1:-}" != "--pdf-only" ]]; then
-    modules=(CallEffects ResourceCuts ObservationFrames ObservationBasis MatchFamilies GuardedChoices ObservedCells ObservedWords EntryObservations ResourceDomain RecordReadback
+    dependencies=(AffineDecision DecisionCore QCPSpatial)
+    modules=(JoinedColumns FramedAccess CallEffects ResourceCuts ObservationFrames ObservationBasis MatchFamilies GuardedChoices ObservedCells ObservedWords EntryObservations ResourceDomain RecordReadback
              LocalWitnesses FootprintReplay BranchProjection GroundIntervals GuardReflection DependencySlice AdaptiveCalls
              ExactImages)
-    for module in "${modules[@]}"; do
+    for module in "${dependencies[@]}" "${modules[@]}"; do
         cp "theory/$module.v" "$tmp/"
     done
     (
         cd "$tmp"
-        for module in "${modules[@]}"; do coqc -q "$module.v"; done
+        for module in "${dependencies[@]}" "${modules[@]}"; do coqc -q "$module.v"; done
         coqchk -silent "${modules[@]}"
         {
             echo "Require Import ${modules[*]}."
-            echo "Import SpatialCuts Checks TraceChecks GuardChecks LocalInversion Replay NullObservation."
+            echo "Import JoinedRows SpatialCuts Checks TraceChecks GuardChecks LocalInversion Replay NullObservation."
             for module in "${modules[@]}"; do
                 awk '$1 ~ /^(Lemma|Theorem|Corollary|Example)$/ {print "Print Assumptions " $2 "."}' "$module.v"
             done

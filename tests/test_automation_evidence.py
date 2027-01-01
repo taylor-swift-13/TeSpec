@@ -176,6 +176,7 @@ class AutomationEvidenceTests(unittest.TestCase):
             proof["tasks_by_vc_kinds"], {"call + return": 1, "unmapped": 1}
         )
         self.assertEqual(proof["inputs_with_one_vc"], 1)
+        self.assertEqual(proof["inputs_by_open_vc_count"], {1: 1, 10: 1})
         self.assertEqual(proof["vcs_on_fully_mapped_inputs"], 11)
         ledger = {
             ("s", r["task"], r["input"], r["arm"], i): {

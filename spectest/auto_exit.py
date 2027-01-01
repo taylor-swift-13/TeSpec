@@ -204,6 +204,18 @@ Ltac exit_equation u v :=
   first [is_evar u; tryif has_evar v then fail else unify u v
         |is_evar v; tryif has_evar u then fail else unify v u].
 
+(* A caller can index a pointer that was already advanced by a callee.
+   Collect just the offsets in store addresses before reading a run. *)
+Ltac exit_offsets :=
+  repeat match goal with
+  | |- ?cells |-- _ =>
+    match cells with
+    | context [?put ((?p + ?i) + ?j)%Z ?v] =>
+      let t := type of (put (p + i + j) v) in unify t Assertion;
+      rewrite <- (Z.add_assoc p i j)
+    end
+  end.
+
 Ltac exit_binding :=
   match goal with |- ?heap |-- ?rhs =>
     match rhs with
@@ -298,6 +310,43 @@ Ltac exit_reduce :=
 Ltac exit_match :=
   first [reflexivity | solve [exit_descending]
         | solve [apply tespec_suffix; consume_cells]].
+
+(* A view under a separating conjunction can hide its own sequence.
+   Use an array in the body to propose its contents, then prove the
+   whole instantiated body against the original heap in one permutation.
+   In particular, the array and the resources it indexes cannot spend
+   the same cell twice. *)
+Ltac exit_nested cells :=
+  lazymatch goal with
+  | |- _ |-- _ ** _ => eapply derivable1_sepcon_mono; exit_nested cells
+  | |- _ |-- ?atom =>
+    first [let rhs := eval red in atom in
+           lazymatch rhs with
+           | @naive_C_Rules.exp (list Z) ?k =>
+             let v := open_constr:(_ : list Z) in
+             let body := eval cbv beta in (k v) in
+             match body with
+             | context [?arr ?base ?size v] =>
+                exit_list cells arr base 0%Z v;
+                apply naive_C_Rules.exp_exp_right; exists v; apply derivable1_refl
+             end
+           end
+          | apply derivable1_refl]
+  end.
+
+Ltac exit_nested_view :=
+  lazymatch goal with
+  | |- ?cells |-- ?target =>
+    (* Avoid building an identity derivation for an ordinary cell stream. *)
+    match target with
+    | context [?f ?p ?n ?values] =>
+      let T := type of values in lazymatch T with list _ => idtac end;
+      let view := eval red in (f p n values) in
+      lazymatch view with @naive_C_Rules.exp (list Z) _ => idtac end
+    end;
+    eapply derivable1_trans; [ | exit_nested cells]
+  end.
+
 Ltac exit_cells :=
   exit_reduce; exit_reduce; try rewrite !Z.add_0_r;
   first [solve [progress cbv beta iota zeta delta [$segments];
@@ -874,8 +923,31 @@ Ltac exit_generated :=
    same range repeatedly. Try it briefly before using the explicit cover.
    Retain the original unrestricted tactic if the cover cannot be used. *)
 Ltac exit_proposal P := fail.
+
+(* Invert the output equation first. A second relation can certify that
+   element by splitting a closed sequence around its occurrence. Different
+   occurrences of the same value may have different prefix/suffix guards. *)
+Ltac exit_pivot :=
+  let rec choose A prefix rest :=
+    lazymatch rest with
+    | @cons _ ?h ?t =>
+      first [solve [exists prefix, t; split; [reflexivity | exit_finite 48%nat]]
+            |let next := eval cbv [app] in (app prefix (@cons A h (@nil A))) in
+             choose A next t]
+    end in
+  hnf;
+  lazymatch goal with
+  | |- exists _, _ /\ _ = _ => eexists; split; [hnf | reflexivity]
+  end;
+  lazymatch goal with
+  | |- exists l r, ?xs = @app ?A l (?x :: r) /\ _ =>
+    is_ground x; is_ground xs;
+    let values := eval vm_compute in xs in choose A (@nil A) values
+  end.
+
 Ltac exit_fact P :=
   first [is_ground P; solve [exit_proposal P]
+        | is_ground P; solve [exit_pivot]
         | is_ground P; solve [exit_quantified]
         | is_ground P; solve [timeout 1 exit_generated]
         | is_ground P;
@@ -996,7 +1068,11 @@ Ltac exit_check m h :=
               | lazymatch p with
                | naive_C_Rules.andp _ q => exact (proj2 h)
                end
-              | assert (H : p |-- q) by (clear; exit_cells); exact (H m h)]
+              | assert (H : p |-- q) by
+                  (clear; first [solve [progress exit_nested_view; exit_reduce; exit_reduce;
+                                        try rewrite !Z.add_0_r; exit_permute]
+                               | exit_cells]);
+                exact (H m h)]
       end
   end.
 
@@ -1186,6 +1262,7 @@ Ltac guided_return :=
       repeat lazymatch goal with
       | |- _ |-- @naive_C_Rules.exp _ _ => apply naive_C_Rules.exp_exp_right; eexists
       end;
+      try lazymatch goal with |- _ |-- ?rhs => has_evar rhs; exit_offsets end;
       first [solve [exit_read_block;
                     repeat lazymatch goal with
                     | |- _ |-- ?rhs => has_evar rhs; exit_binding
