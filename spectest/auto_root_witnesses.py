@@ -235,35 +235,68 @@ def proposals(raw, roots):
     return propose_bodies(root_bodies(raw, roots))
 
 
+def _alternatives(text, operator):
+    parts = split_operator(text, operator, stop_at_binder=operator == "||")
+    if not parts:
+        yield "", text
+    else:
+        yield "left", unparen(parts[0])
+        yield "right", unparen(parts[1])
+
+
+def _from_cells(lhs, rhs, aliases):
+    """Read one closed list from initialized slots, preserving their multiplicity.
+
+    The printer may visit the spatial atoms in either direction. Only the
+    subsequent proof of the entire implication justifies a proposed order.
+    """
+    if not rhs.startswith("EX "):
+        return
+    binders, rest = split_operator(rhs[3:], ",")
+    items = _application_parts(binders)
+    if len(items) != 1:
+        return
+    name, ty = unparen(items[0]).split(":")
+    if typ(ty) != "list Z" or not re.search(rf"\b{re.escape(name.strip())}\b", rest):
+        return
+    cells = []
+    for key, value in _resources(lhs, aliases):
+        if len(key) == 4 and key[1] == "#" and key[3] == "|->":
+            v = _integer(unparen(value))
+            if v is None:
+                return
+            cells.append(v)
+    if 0 < len(cells) <= 8:
+        yield (cells[::-1],)
+        if cells != cells[::-1]:
+            yield (cells,)
+
+
 def propose_bodies(bodies):
-    """Use the first complete QCP arm only. Unsupported syntax leaves search unchanged."""
+    """Preserve binder counts, aliases and branch choices per QCP disjunct."""
     output = {}
+    errors = (Unsupported, JobError, ValueError, TypeError, IndexError, RecursionError)
     for name, body in bodies.items():
         if "EX " not in body or "list Z" not in body or len(body) > 16384:
             continue
         try:
-            parts = split_operator(body, r"\/")
-            arm = unparen(parts[0]) if parts else body
-            lhs, rhs = split_operator(arm, "|--")
-            count, lhs, aliases = _header(lhs)
-            branches = split_operator(rhs, "||", stop_at_binder=True)
-            for step, branch in zip(("left", "right"), branches or (rhs,)):
-                choices = list(islice(_propose(lhs, unparen(branch), aliases), 8))
-                if choices:
-                    output[name] = (
-                        bool(parts),
-                        count,
-                        step if branches else "",
-                        choices,
-                    )
-                    break
-        except (
-            Unsupported,
-            JobError,
-            ValueError,
-            TypeError,
-            IndexError,
-            RecursionError,
-        ):
+            arms = list(_alternatives(body, r"\/"))
+        except errors:
             continue
+        for arm, clause in arms:
+            try:
+                lhs, rhs = split_operator(clause, "|--")
+                count, heap, aliases = _header(lhs)
+                branches = list(_alternatives(rhs, "||"))
+            except errors:
+                continue
+            for step, branch in branches:
+                try:
+                    choices = list(islice(_propose(heap, branch, aliases), 8))
+                    if not choices:
+                        choices = list(_from_cells(heap, branch, aliases))
+                    if choices:
+                        output.setdefault(name, []).append((arm, count, step, choices))
+                except errors:
+                    continue
     return output

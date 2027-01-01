@@ -199,8 +199,9 @@ Ltac step_premises :=
  rewrite_lengths;
  try solve [match goal with |- ?n <= Zlength _ => is_evar n; apply Z.le_refl end];
  try solve [eassumption]; try solve [apply Z.le_refl]; simple_step.
+Ltac apply_visible discharge := LEMMAS.
 Ltac imported_step :=
- first [simple_step | LEMMAS | fail].
+ first [simple_step | apply_visible step_premises | fail].
 FORWARD_RULES
 Ltac import_bound :=
  match goal with
@@ -285,7 +286,7 @@ def induction_tactics(lemmas, names):
             if "nil" in statement and "NULL" in statement:
                 null.append(f"sep_apply ({name} 0 xs eq_refl)")
         else:
-            pure.append(f"solve [eapply {name}; step_premises]")
+            pure.append(f"solve [eapply {name}; discharge]")
 
     def choices(arms):
         return "first [" + " | ".join([*arms[:28], "fail"]) + "]"

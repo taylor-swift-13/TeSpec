@@ -11,6 +11,7 @@ from .auto_definitions import _REQUIRE, PRELUDE, _modules, frozen_bytes
 from .auto_induction import induction_tactics
 from .auto_spatial_rules import spatial_tactics
 from .certificates import strip_comments
+from .lemma_index import applied_symbols, ranked
 from .predicate_imports import _normalized_commands
 
 _CONSTRUCTORS = r"""
@@ -410,9 +411,9 @@ def _suggestions(manifest, direct, names, arguments=()):
     relevant = names | (definitions.keys() & arguments)
     frontier = relevant & definitions.keys()
     while frontier:
-        linked = set().union(*(definitions[n] for n in frontier)) & definitions.keys()
-        frontier = linked - relevant
-        relevant.update(frontier)
+        linked = set().union(*(definitions[n] for n in frontier))
+        frontier = (linked & definitions.keys()) - relevant
+        relevant.update(frontier | (linked & relations))
     candidates = [(n, text, refs) for n, text, refs in lemmas if refs & relevant]
     candidates.sort(key=lambda item: not bool(item[2] & names))
     # A definition may hide an existential model of another assertion.
@@ -454,9 +455,10 @@ def imported_tactics(manifest, raw, vc):
     if not direct:
         return ""
     terms = vc.get("path", "") + " " + vc.get("goal", "")
-    names = set(re.findall(r"\b([a-zA-Z_]\w*)\s*\(", terms))
+    names = applied_symbols(terms)
     arguments = re.findall(r"(?<=[(,])\s*([a-zA-Z_]\w*)\s*(?=[,)])", terms)
     steps, hidden_model, inductive, aligned, folds = _suggestions(manifest, direct, names, arguments)
+    steps = ranked(steps, vc.get("goal", ""), vc.get("path", ""))
     fold = ""
     path = vc.get("path", "")
     # A hidden model can be opened from an abstract source even when

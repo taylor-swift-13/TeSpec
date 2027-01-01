@@ -59,7 +59,7 @@ class RootWitnessTests(unittest.TestCase):
     && “ (rel k ys) ” && ((36) # Int |-> -7).
 """
         self.assertEqual(
-            proposals(src.encode(), ["local"])["local"][-1],
+            proposals(src.encode(), ["local"])["local"][0][-1],
             [(-7, [5], [-7, 11])],
         )
         for altered in (
@@ -81,8 +81,8 @@ Definition no_content :=
         self.assertEqual(
             found,
             {
-                "local_cut": (False, 0, "", [([-7, 5], [], 11)]),
-                "via_alias": (False, 4, "right", [([5, -7, 11],)]),
+                "local_cut": [("", 0, "", [([-7, 5], [], 11)])],
+                "via_alias": [("", 4, "right", [([5, -7, 11],)])],
             },
         )
 
@@ -95,7 +95,7 @@ Definition no_content :=
     && (rel 5 z) ** ((36) # Int |-> k).
 """
         self.assertEqual(
-            proposals(src.encode(), ["local"])["local"][-1],
+            proposals(src.encode(), ["local"])["local"][0][-1],
             [([5, -7, 11], [5], -7, [11])],
         )
         self.assertFalse(

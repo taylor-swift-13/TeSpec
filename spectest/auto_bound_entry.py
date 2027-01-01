@@ -635,6 +635,14 @@ Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked
         roots=roots, batch_seconds=batch_seconds,
     )
     candidates = propose_bodies(bodies)
+    from .auto_interval_views import intervals, OBSERVED_FACTS
+
+    interval_rules, interval_roots = intervals(bodies)
+    if interval_rules and "Ltac imported_step " not in imported:
+        tactics += "\nLtac imported_step := fail.\n"
+    tactics += interval_rules
+    if candidates and "Ltac apply_visible " in imported:
+        tactics += OBSERVED_FACTS
     if candidates and not guided:
         tactics += r"""
 (* Preserve matching opaque resources across a swap before expanding definitions. *)
@@ -668,11 +676,10 @@ Ltac entry_resource ::=
             search = f"first [solve [timeout 1 original] | {search}]"
         if root in local and not guided:
             search = f"first [solve [timeout 4 guided_return] | {search}]"
-        if root in candidates:
-            disjunction, count, branch, choices = candidates[root]
+        for selection, count, branch, choices in reversed(candidates.get(root, ())):
             steps = " ".join(_witness_attempt(ws) for ws in choices).rstrip(" |")
             if 0 < len(steps) <= 32768:
-                arm = "left; " if disjunction else ""
+                arm = f"{selection}; " if selection else ""
                 if count:
                     arm += f"do {count} intro; normalize_context; "
                 select = f"{branch}; " if branch else ""
@@ -699,6 +706,8 @@ Ltac entry_resource ::=
                       + search + "]")
         if root in observations:
             search = f"first [solve [{observations[root]}] | {search}]"
+        if root in interval_roots:
+            search = f"first [solve [timeout 2 interval_views] | {search}]"
         search = fair_search(search, roots, batch_seconds)
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
