@@ -2216,6 +2216,11 @@ def _supports_result_projections(binary: Path, binary_sha256: str) -> bool:
 
 
 @lru_cache(maxsize=8)
+def _supports_effect_columns(binary: Path, binary_sha256: str) -> bool:
+    return b"guarded-columns/v1" in binary.read_bytes()
+
+
+@lru_cache(maxsize=8)
 def _supports_effect_queries(binary: Path, binary_sha256: str) -> bool:
     return os.name == "posix" and b"--effect-query-fd" in binary.read_bytes()
 
@@ -2557,13 +2562,10 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                                            expected_strategy=config.execution_strategy,
                                            expected_vcs=(config.call_vc, config.assertion_vc, config.invariant_vc))
                 attempts.append((rss, cpu))
-                if (entry_attempts is None or config.execution_strategy != "inline"
-                        or not config.call_vc or len(attempts) >= 5
+                if (entry_attempts is None or not config.call_vc or len(attempts) >= 5
                         or verdict.get("status") != "UNKNOWN"
-                        or verdict.get("reason") not in {"symbolic_external_call", "unresolved_call_permission"}
-                        or "TESPEC_WORD " not in completed.stderr):
+                        or verdict.get("reason") not in {"symbolic_external_call", "unresolved_call_permission"}):
                     break
-                from .effect_words import propose
 
                 # A symbolic continuation can stop before emitting any VC.
                 # Its already checked entry has the same logical imports.
@@ -2572,8 +2574,21 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                     break
                 query_started = time.monotonic()
                 try:
-                    proposals = propose(context, completed.stderr, values, deadline)
-                except (JobError, ValueError, OSError, subprocess.SubprocessError) as error:
+                    inline = config.execution_strategy == "inline"
+                    proposals = {}
+                    if inline and "TESPEC_WORD " in completed.stderr:
+                        from .effect_words import propose
+                        proposals = propose(context, completed.stderr, values, deadline)
+                    if (not proposals and replay_vc and verdict["reason"] == "unresolved_call_permission"
+                            and _supports_effect_columns(config.binary, provenance["binary_sha256"])
+                            and not any(k.startswith("I:") for k in values)):
+                        from .effect_columns import hints
+                        proposals = hints(
+                            replay_vc, signature_source, function, case,
+                            verdict.get("executor_error") or {}, deadline, inline=inline,
+                        )
+                        context = replay_vc
+                except (JobError, ValueError, OSError, KeyError, RecursionError, subprocess.SubprocessError) as error:
                     case_result["effect_query_error"] = str(error)
                     break
                 if not proposals or proposals.keys() & values.keys() or time.monotonic() >= deadline:

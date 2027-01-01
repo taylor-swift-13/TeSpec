@@ -5,14 +5,14 @@ import json
 import unittest
 from hashlib import sha256
 
-from tools.benchmark import closed_projection as audit
-from tools.benchmark.relation_candidates import (
+from spectest.relation_candidates import (
     Unsupported,
     candidates,
     joined_columns,
     plans,
     render,
 )
+from tools.benchmark import closed_projection as audit
 
 _SOURCE = r"""
 /*@ Extern Coq (pairs : list Z -> list (list Z) -> list Z -> list (list Z) -> Prop)
@@ -277,3 +277,68 @@ class ProjectionReceipts(unittest.TestCase):
         row["candidate"]["exists"]["after"] = (99, 99)
         with self.assertRaises(Unsupported):
             self.check_report()
+
+
+class ColumnBindings(unittest.TestCase):
+    def setUp(self):
+        from types import SimpleNamespace
+
+        self.source = (
+            _SOURCE.replace("With tags", "With (anchor : Z) tags")
+            .replace("region(p, keys)", "domain(anchor, tags) * region(p, keys)")
+            .replace("region(p, after)", "domain(anchor, tags) * region(p, after)")
+        )
+        self.source += """
+/*@ Extern Coq (domain : Z -> list Z -> Assertion) */
+int client(int base, int other)
+/*@ With src vals
+    Require domain(base, src)
+    Ensure domain(base, src) */
+{ return 0; }
+"""
+        self.case = SimpleNamespace(
+            arguments={"base": 1234},
+            spec=None,
+            values={"src": [10, 20], "vals": [[9], [3, -1]]},
+        )
+
+    def test_modular_binds_only_incoming_slots_without_an_exit_permutation(self):
+        from unittest.mock import patch
+
+        from spectest.effect_columns import hints
+
+        with patch("spectest.relation_candidates._orders", side_effect=AssertionError):
+            columns = hints(
+                None, self.source, "client", self.case, error([20, 10]), 0, inline=False
+            )
+        self.assertEqual(
+            columns,
+            {
+                "I:anchor": "1234",
+                "I:tags": "[10,20]",
+                "I:data": "[[9],[3,-1]]",
+                "I:keys": "[20,10]",
+                "I:vals": "[[3,-1],[9]]",
+            },
+        )
+
+    def test_inline_keeps_input_and_output_scopes_distinct(self):
+        from spectest.effect_columns import hints
+
+        columns = hints(
+            None, self.source, "client", self.case, error([20]), 0, inline=True
+        )
+        self.assertEqual(columns["O:output"], "[[3,-1]]")
+        self.assertEqual(columns["O:after"], "[20]")
+        self.assertEqual(columns["I:anchor"], "1234")
+
+    def test_disagreeing_resources_do_not_select_the_first_anchor(self):
+        from spectest.effect_columns import hints
+
+        self.case.arguments["other"] = 5678
+        source = self.source.replace(
+            "Require domain(base, src)",
+            "Require domain(base, src) * domain(other, src)",
+        )
+        with self.assertRaisesRegex(Unsupported, "ambiguous_anchor"):
+            hints(None, source, "client", self.case, error([20]), 0, inline=False)

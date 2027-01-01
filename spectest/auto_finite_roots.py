@@ -159,10 +159,7 @@ def finite_roots(case, seconds=12, *, groups=None, evidence=None):
     program = [_QUOTE, _ROOT]
     for i, name in enumerate(names):
         require(re.fullmatch(ID, name), "invalid_root")
-        program.append(
-            f'Goal {name}. Proof. unfold {name}. idtac "ROOT_{i}". '
-            f'tsp_root. idtac "END_{i}". Abort.\n'
-        )
+        program.append(Projection.command(i, name))
     log = _compile_original(
         vc,
         case.get("auto_guard_recheck"),

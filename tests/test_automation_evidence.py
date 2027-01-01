@@ -12,6 +12,7 @@ from tools.benchmark.automation import (
     checked_timeout,
     joint_blockers,
     reopened_targets,
+    submission_stages,
     summarize,
     timeout_targets,
 )
@@ -19,6 +20,26 @@ from tools.benchmark.effect_study import sha
 
 
 class AutomationEvidenceTests(unittest.TestCase):
+    def test_submission_counts_only_unresolved_arms_and_no_unrelated_retry(self):
+        point = dict(suite="s", task="job", input="main")
+        reason = "residual_vc_requires_proof"
+        driver = dict(point, driver="main", scheduled_limit="", inline="PASS",
+                      modular="UNKNOWN", modular_reason="read", paired_after_schedule="UNKNOWN")
+        stop = dict(point, arm="modular", cause="read", queries={}, attempted=0,
+                    unfinished=dict(kinds={"cut": 2}, last="cut", at_stop=True, roots=[]))
+        proof = dict(point, arm="inline", cause=reason, queries={"return": 1}, attempted=1)
+        first = submission_stages([driver], [stop], [])
+        self.assertEqual(first["inputs"], {"not_started": 1})
+        self.assertEqual(first["unsubmitted_vcs"], {"cut": 2})
+        self.assertEqual(first["last_without_roots"], {"modular/read/cut": 1})
+        both = dict(driver, inline="UNKNOWN", inline_reason=reason)
+        self.assertEqual(submission_stages([both], [stop, proof], [])["inputs"], {"mixed": 1})
+        retried = dict(driver, scheduled_limit="128")
+        self.assertEqual(submission_stages([retried], [], [])["inputs"], {"unclassified_retry": 1})
+        self.assertFalse(submission_stages([dict(retried, paired_after_schedule="PASS")], [], [])["inputs"])
+        with self.assertRaises(ValueError):
+            submission_stages([driver], [dict(stop, queries={"cut": 2})], [])
+
     def test_replay_reconstructs_exact_roots_and_size_premises(self):
         script = "Lemma checked_0 : goal.\nPrint Assumptions checked_0.\n"
         proof = {

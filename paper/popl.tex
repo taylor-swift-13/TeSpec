@@ -568,14 +568,12 @@ Each returned slot must either agree in type and location with an
 unspent consumed slot or belong to an independently fresh region.
 The check rejects partial overlaps and repeated ownership. Dropping
 a slot and returning a slot with unknown data have different effects
-on the next write. For an opaque predicate with identical spatial
-arguments on both sides, the reuse argument in
-Section~\ref{sec:call-effects} gives a third option. We retain the
-same subheap and require a proof of the original split. If the views
+on the next write. For a mixed call, we match
+the typed slots first. Entry addresses suggest which remaining
+resources to borrow. We propose the rest as the frame and submit
+the entire split of Proposition~\ref{prop:mixed}. When the views
 differ we subtract the exact frame and match the returned predicate
-against the entire remainder by Theorem~\ref{thm:complement}. Matching
-a prefix would permit the call to discard ownership silently.
-
+against the entire remainder by Theorem~\ref{thm:complement}.
 
 \paragraph{Authorize}
 For effects checked entirely by reduction, the record identifies the
@@ -940,7 +938,7 @@ Scalar proposes checked scalar values and projects dependencies
 onto proof roots. Adaptive adds branch exclusions, graph queries,
 nested matching and shared entry proofs. Full adds least images,
 inductive entry proofs, witnesses from typed subregions, relational
-zero tests, spatial composition, shared compilations and entry
+zero tests, mixed updates, shared compilations and entry
 exclusion. The last reports an invalid test input separately from
 a client failure.
 
@@ -973,11 +971,11 @@ can still be open. We measure Auto before interactive fallback.
 \input{effect-related}
 
 \section{Conclusion}
-One witness per call can justify a path. A modular guarantee
-also depends on the other outcomes a continuation can distinguish.
-A heap assertion can force full coverage, while a branch may need
-only one bit. Computing that bit first lets a test run the client
-and then check reachability against the original obligations.
+A test fixes a heap and arguments. A declaration can still leave
+many possible responses. For a path we exhibit one response per call.
+For a modular guarantee we retain every distinction the continuation
+can observe. The same client can need an entire region to justify a load
+and a single bit to decide a branch.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{effect-related}

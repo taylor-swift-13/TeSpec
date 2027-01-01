@@ -568,7 +568,16 @@ def _compile_original(
             )
 
             def compile_checked():
-                output = compile_source(source_name, program)
+                try:
+                    output = compile_source(source_name, program)
+                except subprocess.CalledProcessError as error:
+                    if not isinstance(request, paired_entry.Projection):
+                        raise
+                    refusal = request.refusal(error, wd / source_name, program, len(raw))
+                    if refusal is None:
+                        raise
+                    audit_build()
+                    return refusal
                 refs = (wd / source_name).with_suffix(".glob").read_text() if support else None
                 if request is None:
                     _verified_assumptions(output.decode(), 1)
@@ -586,7 +595,12 @@ def _compile_original(
                 audit_build()
                 return output, refs
 
-            (log, references), owner = group.prove(arm, key, deadline, compile_checked)
+            result, owner = group.prove(arm, key, deadline, compile_checked)
+            if isinstance(result, paired_entry.Refusal):
+                if owner != arm:
+                    audit_build()
+                raise paired_entry.Unquotable(result)
+            log, references = result
             compiler_evidence[label] = {
                 "owner": owner, "shared": owner != arm,
                 "request_sha256": hashlib.sha256(repr(key).encode()).hexdigest(),

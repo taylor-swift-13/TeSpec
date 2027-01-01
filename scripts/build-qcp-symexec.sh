@@ -111,6 +111,7 @@ metadata.update({
     "inline_concrete_declaration_policy": "checked-effects/v2",
     "entry_cell_hints": "address-type-value/v1",
     "effect_value_hints": "guarded-integer-words/v1",
+    "mixed_call_hints": ("guarded-columns/v1" if b"guarded-columns/v1" in binary.read_bytes() else None),
     "concrete_return_kinds": ["void", "scalar", "struct"],
     "independent_effect_guards": ["guard_vc", "post_guard_vc"],
     "sampling_policy": "none",

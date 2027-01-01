@@ -21,6 +21,7 @@ from spectest.coq_objects import entry_dependency_cache
 from spectest.core import JobError
 from spectest.heap_encoding import Unsupported, encode
 from spectest.itp_schedule import bind_proof_roots
+from spectest.paired_entry import Unquotable
 from spectest.native_obligations import _obligation_artifacts
 from spectest.qcp_import import import_record
 
@@ -231,6 +232,11 @@ def _prepare(case, info, seconds):
                 terms = finite_roots(case, seconds, groups=spatial, evidence=compiler)
                 if "paired_projection" in compiler:
                     info["paired_projection"] = compiler["paired_projection"]
+        except Unquotable as exc:
+            (refusal,) = exc.args
+            reason = ("unsupported_binder_type" if "Unable to unify" in refusal.detail
+                      else "unsupported_rocq_term")
+            return reject("UNSUPPORTED", reason, refusal.detail, names[refusal.index])
         except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
             status, reason, root, detail = _projection_error(exc, names)
             return reject(status, reason, detail, root)

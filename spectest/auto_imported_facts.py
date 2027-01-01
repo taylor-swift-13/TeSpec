@@ -119,6 +119,83 @@ Ltac close_aligned :=
    progress open_witnesses; shared_conditions].
 """
 
+_TRANSPORT = r"""
+(* Matching an unchanged typed slot proposes its value. A consequent
+   may mention that value in a relation with a second unknown column.
+   Reuse the entire relation as a hypothesis instead of reconstructing
+   either column or assuming that one determines the other. *)
+Ltac bind_resource_slot :=
+ lazymatch goal with
+ | |- ?source |-- ?target =>
+   match target with
+   | context[?f ?v] =>
+     is_evar v; let t := type of (f v) in unify t Assertion;
+     match source with context[f ?w] => unify v w end
+   end
+ end.
+Ltac bind_relation_pair :=
+ lazymatch goal with
+ | |- _ |-- ?target =>
+   match target with
+   | context[naive_C_Rules.coq_prop ?P] =>
+     has_evar P;
+     let p := eval hnf in P in
+     lazymatch p with
+     | @List.Forall2 _ _ _ _ _ => match goal with H : ?Q |- _ => unify P Q end
+     end
+   end
+ end.
+(* A client may observe rows through a transparent map while its
+   callee relates the original rows. Check the map and both endpoints
+   by conversion, including any computation on a closed endpoint. *)
+Ltac transfer_permutation xs :=
+ let rec project term fuel :=
+   lazymatch term with
+   | @List.map _ _ ?f ?s =>
+      match goal with H : ?Q |- _ =>
+        let q := eval hnf in Q in
+        lazymatch q with
+        | @Coq.Sorting.Permutation.Permutation _ _ _ =>
+            first [exact (Coq.Sorting.Permutation.Permutation_map f H) |
+                   exact (Coq.Sorting.Permutation.Permutation_map f (Coq.Sorting.Permutation.Permutation_sym H))]
+        end
+      end
+   | _ =>
+      lazymatch fuel with S ?k =>
+       let g := get_head term in
+       let body := eval unfold g in term in project body k
+      end
+   end in project xs 8%nat.
+Ltac from_relations :=
+ first [assumption | reflexivity |
+   lazymatch goal with |- ?P =>
+      let p := eval hnf in P in
+      lazymatch p with
+      | _ /\ _ => split; from_relations
+      | @Coq.Sorting.Permutation.Permutation _ ?xs ?ys =>
+         first [apply Coq.Sorting.Permutation.Permutation_sym; assumption |
+                transfer_permutation xs | transfer_permutation ys]
+      | _ => lia
+      end
+   end].
+
+(* Every pure fact and the entire residual heap use the same witnesses.
+   Exact cancellation may rearrange disjoint atoms but cannot drop any. *)
+Ltac prove_parts :=
+ lazymatch goal with
+ | |- _ |-- naive_C_Rules.andp _ _ => simple apply _derivable1_andp_intros; prove_parts
+ | |- _ |-- naive_C_Rules.coq_prop ?P => apply (derivable1s_coq_prop_r P); from_relations
+ | |- _ |-- _ => solve [reflexivity|sepcon_assoc_change; cancel]
+ end.
+Ltac close_recombined :=
+ try lazymatch goal with |- _ \/ _ => left end;
+ intros; normalize_context;
+ open_witnesses;
+ repeat bind_resource_slot;
+ repeat bind_relation_pair;
+ prove_parts.
+"""
+
 _TACTICS = r"""
 Lemma tespec_empty_interval {A: Type} (l: list A) i j :
  (j <= i)%Z -> sublist i j l = nil.
@@ -266,9 +343,11 @@ def _suggestions(manifest, direct, names):
     hidden_model = any(
         "EX" in definitions[n] and (definitions[n] - {n}) & scope for n in scope
     )
-    return [(n, statement) for n, statement, _ in candidates], hidden_model, bool(
-        relevant & relations
-    )
+    # A lookup only enables proof search. Rocq must still unify a real
+    # assumption and discharge every branch of the original obligation.
+    aligned = any("Forall2" in definitions[n] for n in scope)
+    return ([(n, statement) for n, statement, _ in candidates],
+            hidden_model, bool(relevant & relations), aligned)
 
 
 def imported_tactics(manifest, raw, vc):
@@ -292,7 +371,7 @@ def imported_tactics(manifest, raw, vc):
             r"\b([a-zA-Z_]\w*)\s*[(]", vc.get("path", "") + " " + vc.get("goal", "")
         )
     )
-    steps, hidden_model, inductive = _suggestions(manifest, direct, names)
+    steps, hidden_model, inductive, aligned = _suggestions(manifest, direct, names)
     fold = ""
     path = vc.get("path", "")
     # A hidden model can be opened from an abstract source even when
@@ -318,6 +397,9 @@ def imported_tactics(manifest, raw, vc):
     if steps and "EX " in vc.get("goal", ""):
         rules += _SHARED
         search = "solve [timeout 1 (unshelve close_aligned)] | " + search
+    if aligned and "EX " in vc.get("goal", ""):
+        rules += _TRANSPORT
+        search = "solve [timeout 1 (unshelve close_recombined)] | " + search
     if inductive:
         rules += _CONSTRUCTORS
         search += "solve [timeout 1 constructor_image] | "

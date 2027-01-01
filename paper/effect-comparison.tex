@@ -2,8 +2,7 @@
 \label{sec:cn}
 
 Fulminate instruments C with runtime checks for CN
-specifications~\cite{fulminate,cnworkflow}. We compare each
-configuration with the same native runs, matching input values,
+specifications~\cite{fulminate,cnworkflow}. We repeat the native runs and match input values,
 object extents and pointer relationships. Matching code further
 requires identical C tokens for signatures, bodies and local
 helpers after stripping annotations, whitespace and preprocessing
@@ -15,7 +14,7 @@ Of these, 82 tasks (209 calls) have matching code.
 All 80 successful native calls detect a contradictory postcondition
 when we repeat them with that change at the target. Two calls stop
 at instrumentation, 149 at compilation and 36 at linking. These
-failures leave runtime decidability untested. Four calls terminate
+failures precede any runtime check. Four calls terminate
 by signal and two exit abnormally. Supplying inferable integer ghost
 arguments and repairing selected generated files gives 143 checked
 successes and seven failures.
@@ -52,12 +51,10 @@ and all 29 diagnostics. Of 44 groups with eligible pairs, 37
 receive a verdict on every input.
 
 \paragraph{What does a proposition-valued contract buy?}
-Finding the second-smallest distinct integer uses a sorted
-permutation. On three inputs native CN stops at compilation,
-the supplementary build cannot link the sort and both QCP checks
-pass. The separate string sort still lacks a heap proof.
-A search client needs
-only a null test. The contract preserves a string and allows any
-representable nonzero pointer on a hit. Trying null and pointers
-into the footprint suffices. Both arms pass on all four calls.
-With the library, supplementary Fulminate checks all four.
+Two clients need sorting, one to find the second distinct integer,
+the other to sort pointers into borrowed strings. In the latter the
+declaration relates two existential sequences. On all six inputs
+native CN stops at compilation and the supplementary build at linking.
+Both QCP checks pass using the declarations. A search client needs
+only the nullness of a pointer. With its library, supplementary
+Fulminate checks the same four inputs as \sys{}.

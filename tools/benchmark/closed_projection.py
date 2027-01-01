@@ -23,20 +23,9 @@ from spectest.core import source_with_local_includes
 from spectest.heap_encoding import Unsupported
 from tools.benchmark.effect_study import digest
 from tools.benchmark.effects_comparison import check_prepared_source
-from tools.benchmark.relation_candidates import Projection, plans, propose
+from spectest.relation_candidates import Projection, plans, propose
 
-TACTIC = Path(__file__).with_name("Projection.v").read_text()
-
-
-def claim(row):
-    terms = row["pre"] + row["post"]
-    require(
-        row["pre"]
-        and row["post"]
-        and all(re.fullmatch(r"[A-Za-z0-9_@%()= .-]+", term) for term in terms),
-        "unsafe_projection",
-    )
-    return "(" + r" /\ ".join(terms) + ")"
+from spectest.effect_columns import TACTIC, alternatives, claim, program
 
 
 def permutations_to_test(before, after):
@@ -72,19 +61,6 @@ def refutations(plan, selected):
                 f"Print Assumptions check_{name}.\n"
             ),
         )
-
-
-def program(prop, tactic):
-    return (
-        f"\n{TACTIC}\nLemma checked_projection : {prop}.\n"
-        f"Proof. {tactic}. Qed.\nPrint Assumptions checked_projection.\n"
-    )
-
-
-def alternatives(choices):
-    prop = r" \/ ".join([*map(claim, choices), "False"])
-    require(len(prop) <= 1_048_576, "projection_budget")
-    return prop
 
 
 def control_script(probes):

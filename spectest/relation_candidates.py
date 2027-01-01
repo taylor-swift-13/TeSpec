@@ -59,7 +59,7 @@ def _orders(rows, tick):
     yield from visit(tuple(range(len(rows))), ())
 
 
-def _join(reference, sorts, filled, tick):
+def _join(reference, sorts, filled, tick, *, exits=True):
     if (
         not filled
         or not 0 < len(sorts) <= len(reference) <= MAX_COLUMNS
@@ -94,6 +94,9 @@ def _join(reference, sorts, filled, tick):
                 continue
             seen.add(rows)
             before = tuple(tuple(row[j] for row in rows) for j in range(len(sorts)))
+            if not exits:
+                yield before, (), ()
+                continue
             for order in _orders(rows, tick):
                 after = tuple(tuple(xs[i] for i in order) for xs in before)
                 yield before, after, order
@@ -420,7 +423,7 @@ def candidates(
     )
 
 
-def propose(transitions, bindings, max_candidates=256, max_attempts=4096):
+def propose(transitions, bindings, max_candidates=256, max_attempts=4096, *, exits=True):
 
     def search(tick):
         for plan in transitions:
@@ -429,11 +432,11 @@ def propose(transitions, bindings, max_candidates=256, max_attempts=4096):
             sorts = tuple(sig[i] for i in plan.moves)
             for anchors in _anchors(plan, bindings, tick):
                 reference = [(sig[i], anchors[old[i]]) for i in plan.fixed]
-                for before, after, order in _join(reference, sorts, plan.filled, tick):
+                for before, after, order in _join(reference, sorts, plan.filled, tick, exits=exits):
                     inputs = anchors | {old[i]: v for i, v in zip(plan.moves, before)}
                     outputs = {new[i]: v for i, v in zip(plan.moves, after)}
                     yield {
-                        **plan.render(inputs, outputs),
+                        **(plan.render(inputs, outputs) if exits else {}),
                         "with": inputs,
                         "exists": outputs,
                         "order": order,

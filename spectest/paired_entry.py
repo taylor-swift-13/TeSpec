@@ -1,10 +1,12 @@
 """Compile identical Rocq requests once within a pair of executions.
 
 A request denotes a complete Rocq compilation after staging and auditing the
-inputs. No verdict, unsuccessful attempt, or proof from another job is used.
+inputs. Only a complete result or a located refusal of a read-only quotation
+can be shared. A failed build, audit or proof always remains retryable.
 """
 
 import os
+import re
 import time
 from concurrent.futures import Future, TimeoutError
 from contextlib import contextmanager
@@ -33,9 +35,57 @@ class Original:
 
 @dataclass(frozen=True)
 class Projection:
-    """Only the quoted source is shared. Each consumer decodes fresh terms."""
+    """Share an audited transcript or a located diagnostic, never a solver term."""
 
     groups: tuple
+
+    @staticmethod
+    def command(i, name):
+        return (f'Goal {name}. Proof. unfold {name}. idtac "ROOT_{i}". '
+                f'tsp_root. idtac "END_{i}". Abort.\n')
+
+    def refusal(self, failure, path, program, boundary):
+        """Recognize a located refusal from the generated Abort-only probe.
+
+        No partial projection is returned. All other compiler errors, missing
+        markers, resource failures and unsupported diagnostics stay private.
+        """
+        if (failure.returncode != 1 or not isinstance(failure.stdout, bytes)
+                or not isinstance(failure.stderr, bytes)):
+            return
+        where = re.fullmatch(
+            rb'File "' + re.escape(os.fsencode(path))
+            + rb'", line (\d{1,7}), characters (\d{1,5})-(\d{1,5}):\nError: '
+              rb'(No applicable tactic\.|Unable to unify "[^"\n]+" with "Z"\.)\n+',
+            failure.stderr,
+        )
+        if not where:
+            return
+        line, start, end = map(int, where.groups()[:3])
+        tags = re.findall(rb"(?m)^(ROOT|END)_(\d+)$", failure.stdout)
+        names = [n for g in self.groups for n in g]
+        i = len(tags) // 2
+        if i >= len(names) or tags != [
+            (tag, str(j).encode()) for j in range(i) for tag in (b"ROOT", b"END")
+        ] + [(b"ROOT", str(i).encode())]:
+            return
+        cmd = self.command(i, names[i]).encode()
+        pos = program.find(cmd, boundary)
+        detail = " ".join(where[4].decode(errors="replace").split())
+        if (pos > 0 and program[pos - 1] == 10
+                and line == 1 + program.count(b"\n", 0, pos)
+                and cmd[start:end] == b"tsp_root" and len(detail) <= 300):
+            return Refusal(i, detail)
+
+
+@dataclass(frozen=True)
+class Refusal:
+    index: int
+    detail: str
+
+
+class Unquotable(Exception):
+    """Diagnostic only. No quotation transcript is available."""
 
 
 def current(request=None):

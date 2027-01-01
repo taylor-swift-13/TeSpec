@@ -65,6 +65,18 @@ class EffectReuseTests(unittest.TestCase):
         wrong[2]["goal_compile_multiset"] = {program + "/1": 1}
         with self.assertRaisesRegex(ValueError, "unexplained change"):
             reuse.request_cost(wrong)
+        refusals = deepcopy(rows)
+        for row in refusals:
+            calls = row["goal_compile_multiset"]
+            calls[program + "/1"] = calls.pop(program + "/0")
+            for item in row["requests"]:
+                item["kind"] = "refusal"
+                marker = item["marker"]
+                marker["diagnostic_sha256"] = marker.pop("log_sha256")
+        self.assertEqual(reuse.request_cost(refusals)["times"], costs)
+        refusals[1]["requests"][1]["marker"]["diagnostic_sha256"] = "c" * 64
+        with self.assertRaisesRegex(ValueError, "missing matching"):
+            reuse.request_cost(refusals)
         rows[1]["pid"] = rows[0]["pid"]
         with self.assertRaisesRegex(ValueError, "fresh workers"):
             reuse.request_cost(rows)

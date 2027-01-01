@@ -1399,6 +1399,23 @@ def main():
             data / "paper/evidence", calls, binary, series)
         results["projected_calls"] = verify_projection(
             read(data / f"paper/evidence/{series}-projection.json"), calls, binary)
+    if series == "segments":
+        from tools.benchmark.automation import submission_stages
+        from tools.benchmark.repeat_native import verify as native_repeat
+        from tools.benchmark.transfer_evidence import verify, verify_controls
+
+        evidence = data / "paper/evidence"
+        with (evidence / "segments-c-main.csv").open(newline="") as stream:
+            results["after_schedule"] = submission_stages(
+                csv.DictReader(stream), read(evidence / "segments-automation.json")["arms"],
+                read(evidence / "segments-callbacks.json")["inputs"],
+            )
+        results["native_repeat"] = native_repeat(data / "paper/evidence/segments-native.json")
+        pairs = read(data / "paper/evidence/segments-transfers.json")
+        archive = read(ROOT / "paper/evidence/covers-projection.json")
+        results["mixed_calls"] = verify(pairs, archive, calls, binary)
+        results["refuted_columns"] = verify_controls(
+            pairs, read(data / "paper/evidence/segments-controls.json"))
     if series in series_from("joins"):
         from tools.benchmark.prefix_replay import audit
 

@@ -258,6 +258,27 @@ def arm(enabled, groups, folder, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS, paired_entry=
     folder.mkdir()
     meter = Meter()
     current = paired.current
+    prove = paired.Admissions.prove
+    refusals = []
+
+    def observe(group, mode, key, deadline, compile_checked):
+        value, owner = prove(group, mode, key, deadline, compile_checked)
+        if isinstance(value, paired.Refusal):
+            label, request, _, _, _, _, program, _, _ = key
+            if label != "paired_projection" or not isinstance(request, paired.Projection):
+                raise ValueError("only a read-only quotation can share a refusal")
+            # A refusal has no proof artifact. Identify the exact failed
+            # compiler invocation at both consumers of this job's request.
+            refusals.append({
+                "task": task, "kind": "refusal", "arm": mode,
+                "marker": {
+                    "owner": owner, "shared": owner != mode,
+                    "request_sha256": sha256(repr(key).encode()).hexdigest(),
+                    "program_sha256": program.hex(),
+                    "diagnostic_sha256": digest([value.index, value.detail]),
+                },
+            })
+        return value, owner
 
     def select(request=None):
         if request is None:
@@ -269,11 +290,15 @@ def arm(enabled, groups, folder, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS, paired_entry=
         # Vary one feature only. Dependency reuse stays at its production
         # setting when measuring the two arms' shared Require.
         patch.object(paired, "current", select),
+        patch.object(paired.Admissions, "prove", observe) if paired_requests else nullcontext(),
         nullcontext() if paired_entry or paired_requests else patch.object(coq_objects, "enabled", Switch(enabled)),
         patch.object(study, "run_job", partial(study.run_job, rocq_timeout_ms=proof_ms)),
         patch.object(subprocess, "run", meter),
     ):
-        trials = [study.trial(group, out=folder) for group in groups]
+        trials = []
+        for group in groups:
+            task = group[0]
+            trials.append(study.trial(group, out=folder))
     metrics = {
         "enabled": enabled,
         "wall_seconds": round(monotonic() - started, 6),
@@ -288,7 +313,7 @@ def arm(enabled, groups, folder, proof_ms=DEFAULT_ROCQ_TIMEOUT_MS, paired_entry=
     if paired_entry:
         metrics.update(pid=os.getpid(), entries=receipts)
     if paired_requests:
-        metrics.update(pid=os.getpid(), requests=requests(trials))
+        metrics.update(pid=os.getpid(), requests=requests(trials) + refusals)
     study.save(folder / "metrics.json", dict(metrics, **evidence))
     return metrics, evidence
 
@@ -315,7 +340,7 @@ def requests(trials):
 
 
 def request_cost(samples):
-    """Account for every removed successful compiler invocation, by source bytes."""
+    """Reconcile each saved invocation by source bytes and compiler exit code."""
     if len(samples) != 4 or len({m["pid"] for m in samples}) != 4:
         raise ValueError("need four fresh workers")
     summary = timed_series(samples)
@@ -329,7 +354,10 @@ def request_cost(samples):
             marker = row["marker"]
             if marker["shared"] != (row["arm"] != marker["owner"]):
                 raise ValueError("wrong request owner")
-            script = marker["program_sha256"] + "/0"
+            refused = row["kind"] == "refusal"
+            if refused != ("diagnostic_sha256" in marker):
+                raise ValueError("wrong compiler outcome")
+            script = marker["program_sha256"] + ("/1" if refused else "/0")
             if marker["shared"]:
                 used[script] += 1
             else:

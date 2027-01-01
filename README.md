@@ -12,11 +12,11 @@
 [![Automation](https://img.shields.io/badge/Automation-QCP%20%2B%20SMT-0E7490)](#结果解释)
 [![Core](https://img.shields.io/badge/Core-model--free-334155)](#结果解释)
 
-[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/covers.md) · [`测试一道新题`](#测试一道新题) ·
+[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/segments.md) · [`测试一道新题`](#测试一道新题) ·
 [`命令行接口`](#命令行接口) ·
 [`Binds`](#binds-输入) ·
 [`完整参考`](docs/usage-reference.md) ·
-[`与 Fulminate 对照`](docs/covers.md#与-fulminate-对照)
+[`与 Fulminate 对照`](docs/segments.md#与-fulminate-对照)
 
 </div>
 
@@ -60,7 +60,7 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 | inline | 展开函数体，核对调用前后条件 | 忽略 | 在实际访问点检查，包括被调函数内部 |
 | modular | 检查调用前提，按规约允许的结果继续推演 | 检查 | 检查初始化、保持和出口 |
 
-`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。双路 Auto 默认从 64 轮开始，若只有循环深度受限且预计耗时允许，可在同一入口加深一次。指定 `--loop-unroll-limit` 会固定上限。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/covers.md)。
+`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。双路 Auto 默认从 64 轮开始，若只有循环深度受限且预计耗时允许，可在同一入口加深一次。指定 `--loop-unroll-limit` 会固定上限。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/segments.md)。
 
 外部函数只有声明时，可直接从规约尝试构造调用结果。这个[例子](examples/call-effects/client.c)中，`main` 传入数组中间的单元，外部函数只要求写权限。Auto 核验全称后置条件，恢复返回值 0 和终态 `[7, 0, 5]`。两边的单元仍归调用者。详见[外部调用的证据](docs/auto.md#只有声明的外部调用)。
 
@@ -429,7 +429,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 ## 基准与回归
 
-[765 个具体 C 入口](paper/evidence/covers-c-main.csv)覆盖 398 条 QCP 规约和 FormalEval 的 147 道题。固定预算下，Auto 联合判定 675 个（88.24%），其中 668 个通过、7 个失败。另有 5 个输入不满足前件，85 个未决。按成本选择循环加深后可判定 681 个（89.02%），79 个未决。原先被外部声明阻断的 169 个输入均达到具体出口并通过双路检查。见[逐项结果、耗时及 Fulminate 对照](docs/covers.md)。
+[765 个具体 C 入口](paper/evidence/segments-c-main.csv)覆盖 398 条 QCP 规约和 FormalEval 的 147 道题。固定预算下，Auto 联合判定 678 个（88.63%），其中 671 个通过、7 个失败。另有 5 个输入不满足前件，82 个未决。按成本选择循环加深后可判定 684 个（89.41%），76 个未决。原先被外部声明阻断的 169 个输入均达到具体出口并通过双路检查。见[逐项结果、耗时及 Fulminate 对照](docs/segments.md)。
 
 [固定答案的唯一性检查](benchmark/formaleval/uniqueness/README.md)无需实现即可检查同一输入是否有别的合法返回值。FormalEval 的 171 个答案中，160 个确定唯一的 C 整数，另 11 个允许同一布尔值的多种整数编码。
 

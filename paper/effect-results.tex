@@ -25,8 +25,8 @@ The kernel refutes the last two guards. Changing one sequence
 element leaves six other tests open.
 
 \paragraph{How far does a concrete input go?}
-Full decides 675 of 765 inputs including seven failures. It decides
-every example on 130 tasks. Of 85 open inputs, 32 reach an exit.
+Full decides 678 of 765 inputs including seven failures. It decides
+every example on 131 tasks. Of 82 open inputs, 32 reach an exit.
 On twelve examples a least image supplies a missing relation.
 Three also need a continuation. All twelve reach an exit.
 
@@ -38,19 +38,22 @@ that splits a resource at any string and guarantees positive payload
 bytes. A single zero byte yields a contradiction
 (Proposition~\ref{prop:capacity}). Auto leaves those entries open.
 
-Of 28 goals with missing functions, ten hold by universal
-introduction. For two others the kernel proves opposite answers
-under the constant zero and constant one interpretations.
+We vary missing functions on eighteen open goals. On two,
+the kernel proves opposite answers under the constant zero and
+constant one interpretations.
 
-\paragraph{Reconstructing witnesses}
-Three stalled calls relate columns by a pointwise predicate $R$.
-We join keys to entry rows and permute rows. Each swap carries
-a key's payload with it. For functional $R$ this covers every
-related output permutation. With two payloads for one key, even
-the identity permutation can miss an output. In searches over
-1, 2 and 24 candidates, the kernel verifies candidates 1, 1 and 12
-against three entry and five exit conjuncts. It refutes nine
-perturbations. All three heap obligations remain open.
+\paragraph{When a value has two addresses}
+Three inputs require a sorted array of pointers into borrowed
+strings. We join addresses with strings and permute pairs.
+Of 1, 2 and 24 candidate orders, inline takes the first, first
+and twelfth. If two addresses hold equal strings,
+permuting pairs can miss a legal output that repeats an address.
+Modular keeps both columns symbolic. It transports the permutation
+of strings through the client's map and uses the promised pairing
+directly. Both checks pass on all three inputs.
+We then drop the last row of each proposed string sequence.
+The return, final heap and 75 other VCs stay fixed. Only the
+three call postconditions block acceptance. Rocq refutes each.
 
 \paragraph{Where does proof time go?}
 We replay 18 batches with multiple timeouts twice in opposite
@@ -59,17 +62,19 @@ Per-root limits and checkpoints prove 15 of 322 VCs both times
 and one more once. The control proves none. Mean time falls from
 361 to 331 seconds. No batch closes.
 
-In Full, 22 inputs await only proofs. One accounts for 123 of
-355 open VCs. Five others need 22 in total. Proving all entailments
-could finish at most two inputs. Adding return goals raises this bound
-to nine, and adding partial solver obligations raises it to sixteen.
-Proving all 114 timed-out or unstarted VCs alone would finish none.
+In Full, 23 inputs await only proofs. One accounts for 123 of
+413 open VCs. The five smallest sets total 22. Proving all entailments
+could finish at most three inputs. Adding return goals raises this
+bound to ten and adding partial solver obligations to seventeen.
+Proving all 148 timed-out or unstarted VCs alone could finish one.
 
 \paragraph{When does enumeration pay?}
 At 2,048 iterations six of twelve tests pass, four time out and two
 lack entry replay. Retrying only pairs whose arms passed or hit
-64 iterations within $30/32$ seconds finds all six in 48 seconds
-versus 530 for uniform deepening. This raises task coverage to 134.
+64 iterations within $30/32$ seconds finds all six in 43 seconds
+versus 528 for uniform deepening. This raises task coverage to 135.
+Of 76 inputs still open, 51 submit no original VC on any
+unfinished arm. Twenty of these already have 80 unanswered VCs.
 On thirteen batches, specializing indices proves 30 of 58 VCs
 across three sorting clients. The control proves none. Both orders
 agree with cold caches. Mean time falls from 174 to 103 seconds.
@@ -91,12 +96,7 @@ takes 24 seconds versus 1,011 for all 64 paths. An input with only
 one path costs an extra VC. The kernel checks all 23 observations.
 
 \paragraph{Which changes finish a test?}
-Full gains two decisions over the preceding 673 and loses none.
-One also passed a serial replay on the earlier version.
-For both open local implications we cross the two executors and
-search procedures in both orders. On one input, the executor
-resolves applicability and search proves the implication and return.
-Only the combination finishes the test. The other retains seven open
-VCs. All 706 common exits agree. Wall time falls from 2,106 to 1,637
-seconds and CPU time including children rises from 6,528 to 6,555.
-Other experiments ran concurrently.
+The three new decisions require both the spatial split and a
+proof about symbolic outputs. All 707 common exits agree.
+Wall time falls from 1,637 to 1,571 seconds and CPU time
+from 6,555 to 6,400 seconds across the two full runs.

@@ -27,21 +27,21 @@ Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
 Reuse saves 45.0\% and 64.4\% of elapsed time (Table~\ref{tab:reuse}).
 Verdicts agree throughout. All 33 scripts agree on five calls.
 Four more fit the budget on eleven. In Full, caching 32 environments
-cuts 1,387 parses to 175 across 1,475 requests, saving 0.20 seconds.
+cuts 1,399 parses to 176 across 1,481 requests, saving 0.25 seconds.
 Sharing serves 796 entry requests with 398 compilations and removes
-113 of 860 subsequent proofs and 71 of 326 quotations.
+113 of 867 subsequent proofs and 71 of 326 successful quotations.
 
 We isolate the latter effect on the first three passing jobs per
 corpus in hash order with one checked VC per arm per input. On eleven
-calls both orders save six proofs and four quotations with identical
-compiler inputs and outcomes up to duplication. Median CPU seconds
-fall from 106.54 to 98.61 while wall seconds rise from 79.98 to 86.80.
+calls both orders save six proofs, four successful quotations
+and two rejected ones. We reuse the last two only for identical
+read-only queries with the same failure location. Goal compilations
+fall from 48 to 36. Median CPU time falls from 105.62 to 90.08
+seconds and wall time from 76.20 to 70.96 seconds.
 Grouping dependency lists by first module, we take four distinct lists
 in hash order from each of the two largest groups. Prefix reuse cuts
-30 compilations to 22 and median wall seconds from 15.90 to 12.55.
+30 compilations to 22 and median wall seconds from 14.85 to 11.39.
 
-In a separate trial on the preceding version, proofs run alongside
-the other arm's solver. Five tasks sampled in hash order by proof
-count yield eight calls. Both orders preserve all 65 VCs and scripts.
-Median wall seconds fall from 53.55 to 38.28 while CPU seconds
-rise from 54.15 to 54.90.
+Over eight calls, overlapping one arm's compilation with the other's
+solver preserves all 65 VCs and scripts in both orders. Median wall
+time falls from 53.55 to 38.28 seconds, CPU time rises from 54.15 to 54.90.

@@ -55,23 +55,33 @@ overlap a returned cell or the frame.
 Search tries candidates before inspecting the client check. Exhausting
 a finite list rules out exactly its members.
 
-\paragraph{Returning an opaque resource}
-Suppose a call borrows a resource $R_\beta$ under a fixed logical
-binding $\beta$. Let $A$ describe the caller, $E$ the pure precondition
-and $T$ the frame assertion. QCP generates the obligation
+\paragraph{Borrowing and writing in the same call}
+Consider a library that reads records through an index and reorders
+the index in place. A predicate $R_\beta$ describes the records.
+The caller exposes the slots $W$ of the index. With $A$ the caller
+assertion, $E$ the pure demand and $T$ the frame, QCP must prove
 \[
-                    A\vdash E\land (R_\beta * T).
+                  A\vdash E\land(W * R_\beta * T).
 \]
-If the spatial postcondition is the same $R_\beta$, the original
-split gives a candidate without unfolding $R$. Indeed, for any
-$H\models A$, a proof of this obligation supplies $H=D\uplus F$
-with $D\models R_\beta$ and $F\models T$. Take $P_b=D$. Every slot
-of $D$ agrees with itself and is disjoint from every other slot,
-so $D\sim D$ and $H_b=H$. The argument works for each possible
-split, even if $R_\beta$ describes several subheaps of $H$.
-Once the pure postcondition holds, this establishes the legality of
-returning the very same cells. The contract may also permit writes
-that preserve $R_\beta$.
+Here a slot assertion may leave the data unspecified. The proof must
+supply all three regions in one split.
+
+\begin{proposition}[Mixed update]
+\label{prop:mixed}
+Suppose the spatial promise accepts $W' * R_\beta$. A successful
+ground update of $W$ to $W'$ and a proof of the pure promise give
+a permitted response for this split.
+\end{proposition}
+\begin{proof}
+Write $H=W\uplus U\uplus F$ for the supplied split, with $U\models
+R_\beta$. By Theorem~\ref{thm:ground-effect}, removing $W$ leaves
+exactly $U\uplus F$. The update gives $W'\uplus U\uplus F$.
+Compatibility lifts from $W,W'$ to $W\uplus U,W'\uplus U$ by
+separation on both sides. The unchanged $U$ witnesses the promise.
+\end{proof}
+Taking $W=W'=\varnothing$ gives a pure borrow. Even when $R_\beta$
+admits writes, this construction witnesses one permitted response.
+A modular client must also handle every other permitted response.
 
 \input{footprint-replay}
 

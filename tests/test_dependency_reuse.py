@@ -214,6 +214,60 @@ class CheckedBuildTests(unittest.TestCase):
             self.assertNotIn("paired_original", run("modular", None))
             self.assertEqual(len(calls), 7)
 
+    def test_projector_refusal_requires_the_exact_generated_command(self):
+        quote = paired_entry.Projection((("first", "second"),))
+        path = self.base / "Query.v"
+        cmd = quote.command(1, "second").encode()
+        start = cmd.index(b"tsp_root")
+        tags = b"ROOT_0\nEND_0\nROOT_1\n"
+
+        def parse(code=1, output=tags, offset=start, line=2, boundary=1,
+                  source=b"\n" + cmd, detail="No applicable tactic."):
+            msg = (f'File "{path}", line {line}, characters {offset}-{offset + 8}:\n'
+                   f'Error: {detail}\n\n')
+            error = subprocess.CalledProcessError(code, [], output, msg.encode())
+            return quote.refusal(error, path, source, boundary)
+
+        for detail in ("No applicable tactic.", 'Unable to unify "T" with "Z".'):
+            self.assertEqual(parse(detail=detail), paired_entry.Refusal(1, detail))
+        for mismatch in (
+            dict(code=-9), dict(output=b"ROOT_1\n"), dict(output=tags + b"END_1\n"),
+            dict(offset=start + 1), dict(line=1), dict(boundary=2),
+            dict(source=b"\n" + cmd.replace(b"Abort.", b"Qed.")),
+            dict(detail="Timeout!"), dict(detail="No applicable tactic.\nWarning."),
+        ):
+            self.assertIsNone(parse(**mismatch))
+
+    def test_read_only_refusal_is_not_a_failed_proof_cache(self):
+        manifest, _ = self.fake_compiler()
+        manifest["target_layout"] = {"bits": 32}
+        pair = paired_entry.Admissions()
+        quote = paired_entry.Projection((("root",),))
+        suffix = quote.command(0, "root")
+        start = suffix.index("tsp_root")
+
+        def refuse(args, **kwargs):
+            msg = (f'File "{args[-1]}", line 2, characters {start}-{start + 8}:\n'
+                   'Error: No applicable tactic.\n\n')
+            raise subprocess.CalledProcessError(1, args, b"ROOT_0\n", msg.encode())
+
+        def run(arm, request, expected):
+            with pair.arm(arm), self.assertRaises(expected):
+                self.arm._compile_original(
+                    manifest, None, b"Goal.\n", suffix, self.deadline,
+                    compiler_evidence={}, request=request,
+                )
+
+        with patch.object(subprocess, "run", side_effect=refuse) as compiler:
+            for arm in ("inline", "modular"):
+                run(arm, quote, paired_entry.Unquotable)
+            self.assertEqual(compiler.call_count, 1)
+            with patch.dict(os.environ, {"TESPEC_TEST_CHANGED": "yes"}):
+                run("modular", quote, paired_entry.Unquotable)
+            for arm in ("inline", "modular"):
+                run(arm, paired_entry.Original(("root",), ()), subprocess.CalledProcessError)
+            self.assertEqual(compiler.call_count, 4)
+
     def test_incomplete_projection_is_never_published(self):
         manifest, calls = self.fake_compiler(stdout=b"ROOT_0\n")
         manifest["target_layout"] = {"bits": 32}

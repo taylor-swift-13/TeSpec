@@ -21,6 +21,7 @@ from tools.benchmark.effect_study import (
     REVERSE_SERIES,
     SUITES,
     check,
+    digest,
     read,
     rows_at,
     series_from,
@@ -87,7 +88,23 @@ def extract(folder, calls, *, reverse=None):
             "arm": arm,
             "cause": case["reason"],
             "queries": Counter(),
+            "attempted": case.get("auto_route", {}).get("attempted", 0),
         }
+        # Execution can stop before the printer assigns a proof root.
+        # Distinguish this from an unsuccessful attempt on an emitted VC.
+        observed = case.get("vc_results", [])
+        unproved = [v for v in observed if v["status"] == "UNKNOWN"]
+        if unproved:
+            last = unproved[-1]
+            rows[key]["unfinished"] = {
+                "kinds": Counter(v["kind"] for v in unproved),
+                "last": last["kind"],
+                "at_stop": last is observed[-1],
+                "roots": last.get("proof_roots", []),
+                "line": last.get("line"),
+                "stop_line": (case.get("executor_error") or {}).get("line"),
+                "sha256": digest(last),
+            }
         if proof := checked_timeout(case):
             rows[key]["timeout_after_proof"] = proof
     check(not missing, "missing Auto reports")
@@ -171,6 +188,61 @@ def proof_frontier(requirements):
                 "choices": [list(choice) for choice, n in scores.items() if n == best],
             })
     return frontier
+
+
+def submission_stages(drivers, rows, callbacks):
+    """Group unresolved inputs by work left on the *unresolved* arms.
+
+    Only count a scheduled recovery when its paired result is available.
+    Do not substitute work from the independent, uniform depth experiment.
+    """
+    evidence = unique(rows, lambda r: (r["suite"], r["task"], r["input"], r["arm"]))
+    restored = unique(callbacks, lambda r: (*r["task"].split("/"), r["input"]))
+    groups, raw, stops = Counter(), Counter(), Counter()
+    with_raw = 0
+    for driver in drivers:
+        if driver["paired_after_schedule"] != "UNKNOWN":
+            continue
+        key = tuple(driver[k] for k in ("suite", "task", "input"))
+        if driver["scheduled_limit"]:
+            # The first attempt cannot explain the outcome of a retry.
+            groups["unclassified_retry"] += 1
+            continue
+        stages, kinds = set(), Counter()
+        for arm in ARMS:
+            if driver[arm] == "PASS":
+                continue
+            check(driver[arm] == "UNKNOWN", (key, arm))
+            if driver["driver"] == "callback_main":
+                # These captures have a VC inventory but no request ledger.
+                count = restored[key][arm]["original_vcs"]
+                stages.add("not_started" if count == 0 else "unclassified")
+                continue
+            item = evidence[(*key, arm)]
+            n = item["attempted"]
+            check(type(n) is int and n >= 0 and (n or not item["queries"]), (key, arm))
+            check(item["cause"] == driver[arm + "_reason"], (key, arm))
+            if item["cause"] == "residual_vc_requires_proof":
+                stages.add("proof_only" if item["queries"] else "unclassified")
+            else:
+                stages.add("mixed" if n else "not_started")
+            if not n and (last := item.get("unfinished")):
+                check(last["kinds"].get(last["last"], 0) > 0, (key, arm, "last VC"))
+                kinds.update(last["kinds"])
+                if last["at_stop"] and not last["roots"]:
+                    stops[(arm, driver[arm + "_reason"], last["last"])] += 1
+        check(stages, key)
+        group = next(iter(stages)) if len(stages) == 1 else "mixed"
+        groups["unclassified" if "unclassified" in stages else group] += 1
+        if stages == {"not_started"} and kinds:
+            raw.update(kinds)
+            with_raw += 1
+    return {
+        "inputs": groups,
+        "not_started_with_vcs": with_raw,
+        "unsubmitted_vcs": raw,
+        "last_without_roots": {"/".join(k): v for k, v in stops.items()},
+    }
 
 
 def joint_blockers(calls, rows, callbacks, *, ledger=None):
