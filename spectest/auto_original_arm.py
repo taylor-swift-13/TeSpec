@@ -377,6 +377,32 @@ def _compile_original(
                     dependency=True, load_path=load_paths.get(name, ()),
                 )
 
+            # An ordered prefix sees only the already compiled objects, the
+            # fixed runtime and Coq. Share it across different final closures.
+            # Concurrent runtime builds have no such deterministic frontier.
+            if cache and not runtime_sources and len(pending) > 1:
+                base = coq_objects.dependency_key(
+                    qcip, prelude, context, {}, (), manifest["runtime_dependencies"]
+                )
+                built = []
+                while len(pending) > 1:
+                    name = next((n for n in pending if not prerequisites[n] & pending.keys()), None)
+                    require(name is not None, "cyclic_original_dependencies")
+                    path = Path(*name.split(".")).with_suffix(".vo")
+                    source = hashlib.sha256(pending[name]).digest()
+                    key = ("dependency_prefix", base, tuple(built), name, source)
+                    with coq_objects.checked_build(key, wd, [path], deadline) as found:
+                        if not found:
+                            # The current namespace also names future modules.
+                            # They cannot authorize imports in a shared prefix.
+                            compile_source(
+                                path.with_suffix(".v"), pending[name], dependency=True,
+                                support_imports=(trusted_modules - pending.keys()) | PRELUDE,
+                            )
+                            audit_build()
+                    built.append((name, source, digest(wd / path)))
+                    del pending[name]
+
             # Independent libraries can build concurrently within one deadline.
             workers = 3 if runtime_sources else 1
             with ThreadPoolExecutor(max_workers=workers) as pool:

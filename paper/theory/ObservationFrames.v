@@ -142,6 +142,57 @@ Proof.
     apply K. intros T x v E. unfold observed_fill. now rewrite E.
 Qed.
 
+(* Only a partial observation can hide the remainder. No successor sees it.
+   The chosen footprint can depend on both the valuation and the heap. *)
+Definition observed_any {G} : observed_formula G :=
+  ObservedAtom (fun (_ : unit) (_ : heap) => True) (ObservedLit tt).
+
+Definition observed_local {G} (q : observed_formula G) :=
+  ObservedStar observed_any q.
+
+Theorem observed_local_exact n {G} (s : observed_snapshot G)
+    (p q : observed_formula G) :
+    (forall r h, observed_holds n (observed_project p s) r h ->
+       observed_holds n (observed_local (observed_project q s)) r h)
+    <->
+    (forall r h, observed_agrees s r -> observed_holds n p r h ->
+       legal n h /\ exists d f, split_heap d h = Some f /\ observed_holds n q r d).
+Proof.
+  change (observed_local (observed_project q s))
+    with (ObservedStar (observed_project observed_any s) (observed_project q s)).
+  rewrite observed_entailment_exact.
+  split; intros K r h A P; specialize (K r h A P).
+  - destruct K as [L [f [d [E [_ Q]]]]]. split; [exact L|].
+    destruct (@split_complete d h f (Permutation_trans E (Permutation_app_comm f d)))
+      as [g [S _]]. now exists d, g.
+  - destruct K as [L [d [f [S Q]]]]. split; [exact L|].
+    exists f, d. split; [|now split].
+    eapply Permutation_trans; [eapply split_sound; exact S|apply Permutation_app_comm].
+Qed.
+
+(* Once the view is witnessed, additional disjoint cells cannot falsify
+   this observation, even when the view itself tests for an exact heap. *)
+Lemma observed_local_extends n {G} (q : observed_formula G) r h k extra :
+    legal n k -> Permutation k (h ++ extra) ->
+    observed_holds n (observed_local q) r h ->
+    observed_holds n (observed_local q) r k.
+Proof.
+  intros L E [_ [f [d [H [_ Q]]]]]. split; [exact L|].
+  exists (extra ++ f), d. split; [|now split].
+  rewrite <- app_assoc. eapply Permutation_trans; [exact E|].
+  eapply Permutation_trans; [apply Permutation_app_comm|].
+  now apply Permutation_app_head.
+Qed.
+
+Theorem observed_local_separates n {G} (p q : observed_formula G) r h c d :
+    (forall u, observed_holds n p r u -> In c u) ->
+    (forall v, observed_holds n q r v -> In d v) ->
+    observed_holds n (observed_local (ObservedStar p q)) r h -> apart c d.
+Proof.
+  intros P Q [_ [f [k [_ [_ [L [u [v [H [U V]]]]]]]]]].
+  exact (@legal_parts n u v (legal_perm n H L) c d (P u U) (Q v V)).
+Qed.
+
 (* A scalar frame describes one actual slot. None denotes uninitialized
    storage. A hidden driver allocation cannot be appended to the owned heap. *)
 Definition observed_scalar {G} (a : observed_term G slot)

@@ -639,10 +639,18 @@ For example, $c=f$ becomes $f=f$ when $\sigma(c)=f$. We annotate
 the input and state of a synthesized identity continuation so
 that either occurrence elaborates on its own.
 
-For a scalar slot disjointness fixes its current value
-and the remaining cells up to permutation. We therefore take the
-address of a global from the entry and read its value at the
-observation. A pointer slot contributes no ownership of its target.
+For a global we take its address from the entry and its value
+from the current state. A pointer slot gives no ownership of its target.
+
+For a partial invariant the remainder may depend on the current
+witness. For example, a segment can grow by one cell per iteration
+beside an untouched array. We check $P\sigma\vdash\top * Q\sigma$.
+By the equivalence above, each legal source heap must admit a
+subheap satisfying $Q$ under the same valuation. Subtracting that
+subheap yields the remainder, unique up to permutation for this
+choice. Extra disjoint cells preserve the observation. Two demands
+inside $Q$ still require disjoint witnesses. We discard the split
+after the check. A full invariant retains its exact footprint.
 
 The modular check uses the same entry, applies contracts at calls
 and checks assertions, loop initiation, preservation and exit.
@@ -653,41 +661,30 @@ can diagnose a problem while the other remains open.
 
 \subsection{Closing the remaining propositions}
 
-The first attempt uses QCP's native solvers. Auto receives the
-remaining original goals, the VC indices, and an association between
-generated proof roots and their parent checks. It can simplify a
-ground expression, split a finite quantified interval, match typed
-stores, or produce a Rocq proof of an original goal. The interval
-procedure justifies both endpoints before inspecting the finitely
-many values in between. A bound depending on an outer binder is
-computed in the scope of that binder. For a guard $l\leq i\land e(i)<u$ we propose $[l,u-e(0))$ and
-prove that the guard implies membership. For example,
-$i+3\leq 9$ gives the exclusive bound $7$. A proposed bound for
-$1-i\leq 9$ can omit arbitrarily large witnesses and fails this
-proof. Theorem~\ref{thm:alternating} explains why the inner
-search needs its own coverage check even if the outer interval is
-exact. For a fixed existential formula the outer interval need only
-contain its possible witnesses. We limit this search to 128 points
-per interval. The nested procedure requires the inner width check
-to reduce with the outer index still symbolic.
-A constructor may hide an integer index $p$ absent from its
-conclusion. A premise $p\geq b$ suggests trying $p=b$.
-We share that witness across the other premises, recursively trying
-constructors to depth five. For example, deriving an interval
-relation at $[l,b]$ may require a property at $p$ and the same
-relation at $[l,p-1]$. A failed choice leaves the goal open.
+Auto receives each goal left by QCP's solvers with its parent VC.
+For $l\leq i\land e(i)<u$ it tries $[l,u-e(0))$ and proves that
+the guard implies membership. Thus $i+3\leq9$ gives the exclusive
+bound $7$, while $1-i\leq9$ defeats any finite upper bound.
+Nested search checks coverage separately at each quantifier
+(Theorem~\ref{thm:alternating}). It checks the inner width limit
+of 128 points while the outer index is still symbolic.
 
-To prove a guard $\forall y.\, \mathit{Permutation}(y,x)\Rightarrow P(y)$
-on a concrete $x$, we cover the possible positions of the head.
-For every permutation of the tail, insert the head at every split
-and prove $P$ on the result. Removing one occurrence of the head
-from any permutation of $x$ gives a permutation of the tail.
-Conversely, insertion preserves the permutation relation. Induction
-therefore gives an equivalence, including for repeated values. Taking
-$P(y)=R(y)\Rightarrow C(y)$ checks a continuation on exactly those
-permutations allowed by an additional constraint $R$. We implement
-the rule for closed guards up to length five. It costs at most 120 leaves and
-does not require an equality decision on the elements.
+Witnesses often occur in several conjuncts. For
+$H\vdash\exists w.\,A(w)\land B(w)\land R(w)$ we can first
+unify $R(w)$ with the entire spatial assertion $H$. We prove
+$A(w)$ and use it when proving $B(w)$ on the same heap.
+For example, a permutation of a constant sequence fixes every
+in-bounds element. A strict comparison between two such elements
+then rules out a branch, provided we prove both bounds.
+For inductive relations, a premise $p\geq b$ suggests $p=b$.
+We share the choice across premises and try constructors to depth five.
+
+For $\forall y.\, \mathit{Permutation}(y,x)\Rightarrow P(y)$
+with concrete $x$, insert the head at every split of each permutation
+of the tail. Insertion preserves the relation. Conversely, removing
+one occurrence of the head from any permutation yields a permutation
+of the tail, even with duplicates. We need no equality test on
+elements. For closed guards we stop at length five (120 leaves).
 
 \paragraph{Computing an observation before opening the next call}
 Consider a postcondition containing $r=f(a)$, where $r$ is the
@@ -933,14 +930,11 @@ kernel carry individual proof certificates.
 \label{sec:evaluation}
 
 \subsection{Experimental design}
-The first corpus contains 398 function contracts from C verifier
-examples, 224 from one collection and 174 from a second. Named
-contracts on one function are distinct tests. We take one fixed input
-per contract. The second corpus consists of 147 programming tasks from
-FormalEval~\cite{formaleval}, with 367 driver calls extracted from task
-examples. The examples determine inputs. The expected answers play
-no role in proving the postconditions. Both corpora include complete
-C functions whose callees may have only declarations.
+We fix one input per contract for 398 C verifier examples from
+two collections (224 and 174). Named contracts for a function
+count separately. We also extract 367 calls from 147 FormalEval
+tasks~\cite{formaleval}. We use their inputs and withhold expected
+answers. In both corpora a function can call a declaration.
 
 All six configurations withhold archived logical values and types
 and retain six supplied external bodies. For comparable timings we use 761 C drivers and four
@@ -963,15 +957,14 @@ After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval
 inputs where Base stopped at a symbolic external result.
 
-Each input keeps its limits across versions. Auto allows two
-seconds per SMT query and twenty per proof group. Preparation must
-fit the first deadline. We amortize it over all groups. We checkpoint
-at 16 roots. In a block of $k>1$ roots each gets $1/(k+1)$ of the
-remaining time. Of $m$ alternative strategies the first $m-1$ each
-get at most $1/m$ of that share. Both allocations round down to
-seconds with a minimum of one. All outer deadlines still apply.
-If a single group remains open with partial success and no interrupted
-attempts, we retry its open VCs once with up to twenty unused seconds.
+We fix budgets across versions. Auto allows two seconds per SMT
+query and twenty per proof group, charging preparation to the first.
+We checkpoint every 16 roots. Each of $k>1$ roots gets $1/(k+1)$
+of the remaining time. The first $m-1$ of $m$ strategies each get
+at most $1/m$ of that share. We round down to seconds with a floor
+of one, subject to outer deadlines. A sole unfinished group with
+some successes and no interruptions gets one retry of its open VCs
+with up to twenty unused seconds.
 For FormalEval the unfolding and call-depth bounds are 64, with
 30 seconds for native execution. The verifier examples use depth
 16 and an unfolding bound of 16, raised to 128 in four cases.

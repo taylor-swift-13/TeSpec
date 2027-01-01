@@ -302,7 +302,7 @@ Ltac exit_descending :=
 Ltac exit_reduce :=
   cbv beta iota zeta delta
     -[$segments Z.add naive_C_Rules.derivable1 naive_C_Rules.sepcon naive_C_Rules.emp
-      naive_C_Rules.andp naive_C_Rules.orp naive_C_Rules.exp naive_C_Rules.coq_prop $stores];
+      naive_C_Rules.andp naive_C_Rules.orp naive_C_Rules.truep naive_C_Rules.exp naive_C_Rules.coq_prop $stores];
   cbn [Z.add Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ Pos.pred_double].
 (* Preserve unchanged allocation tails as atoms. First try the common
    reverse-write order, then allow arbitrary permutations. Expand a tail

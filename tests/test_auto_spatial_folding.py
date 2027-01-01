@@ -27,6 +27,10 @@ Local Open Scope Z_scope.
 _LIBRARY = (
     _PRELUDE
     + """
+Definition ready (xs : list Z) := 0 < Zlength xs.
+Lemma ready_intro : forall xs : list Z, 0 < Zlength xs -> ready xs.
+Proof. intros; assumption. Qed.
+
 Inductive model := Empty | Token (v: Z) | Join (l r: model).
 Fixpoint holds (p: Z) (m: model) : Assertion :=
   match m with
@@ -98,7 +102,7 @@ class SpatialFoldingTests(unittest.TestCase):
                 program = imported_tactics(manifest, _SOURCE, query)
                 self.assertEqual("Ltac fold_views" in program, expected)
 
-    def checked_roots(self, roots, source, query):
+    def checked_roots(self, roots, source, query, *, program=None):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
         if not compiler or "version 8.20.1" not in subprocess.check_output(
             [compiler, "-v"], text=True
@@ -106,10 +110,11 @@ class SpatialFoldingTests(unittest.TestCase):
             self.skipTest("requires the QCP Coq 8.20.1 environment")
         with TemporaryDirectory() as folder:
             manifest = library(folder)
-            program = _proof_program(
+            program = program or _proof_program(
                 roots,
                 structural=True,
                 imported=imported_tactics(manifest, source, query),
+                raw=source,
             )
             log = _compile_original(
                 manifest,
@@ -121,9 +126,74 @@ class SpatialFoldingTests(unittest.TestCase):
         _verified_assumptions(log, len(roots))
         return _batch_roots(log, roots)
 
+    def test_shared_conditions_preserve_cells_values_and_read_bounds(self):
+        source = _SOURCE + """
+From Coq Require Import Sorting.Permutation.
+Definition aligned := forall xs : list Z, 0 < Zlength xs ->
+    IntArray.seg 16 0 2 xs |-- EX base : Z, EX ys : list Z,
+    “ ready ys ” && “ 0 < Zlength ys ” && “ base = 16 ” && IntArray.seg base 0 2 ys.
+Definition shifted := forall xs : list Z, 0 < Zlength xs ->
+    IntArray.seg 16 0 2 xs |-- EX ys : list Z,
+    “ ready ys ” && IntArray.seg 20 0 2 ys.
+Definition blocked := forall xs : list Z,
+    IntArray.seg 16 0 2 xs |-- EX ys : list Z, “ False ” && IntArray.seg 16 0 2 ys.
+Definition uniform := forall xs : list Z, Permutation (4 :: 4 :: nil)%list xs ->
+    Znth 0 xs 0 < Znth 1 xs 0 -> False.
+Definition outside := forall xs : list Z, Permutation (4 :: 4 :: nil)%list xs ->
+    Znth 2 xs 0 < Znth 0 xs 0 -> False.
+Definition mixed := forall xs : list Z, Permutation (3 :: 4 :: nil)%list xs ->
+    Znth 0 xs 0 < Znth 1 xs 0 -> False.
+""".encode()
+        roots = ["aligned", "shifted", "blocked", "uniform", "outside", "mixed"]
+        query = {"path": "", "goal": "EX ys, ready(ys)"}
+        self.assertEqual(self.checked_roots(roots, source, query), ["aligned", "uniform"])
+
     def test_whole_heap_and_scalar_obligations_survive_narrowing(self):
         roots = ["valid", "missing", "extra", "changed"]
         self.assertEqual(self.checked_roots(roots, _SOURCE, _QUERY), ["valid"])
+
+    def test_partial_observation_still_requires_disjoint_ownership_and_values(self):
+        source = _SOURCE + b"""
+Definition partial := branch ** (128 # Int |-> 3) |-- TT ** covered 80.
+Definition exact := branch |-- TT ** covered 80.
+Definition reused := branch |-- TT ** covered 80 ** (44 # Int |-> -7).
+Definition incomplete := (80 # Ptr |-> 44) ** (84 # Ptr |-> 0) |-- TT ** covered 80.
+Definition wrong := branch |-- TT ** covered 44 ** (96 # Int |-> 7).
+"""
+        roots = ["partial", "exact", "reused", "incomplete", "wrong"]
+        self.assertEqual(self.checked_roots(roots, source, _QUERY), roots[:2])
+
+    def test_frame_strengthening_is_covariant_and_preserves_witness_scope(self):
+        from spectest.auto_decide import _COMMON_TACTICS, _audited_program
+        from spectest.auto_spatial_folding import frame_rules
+
+        source = _SOURCE + r"""
+Definition framed_choice := False \/ (forall v : Z, (44 # Int |-> v) |--
+  (EX w : Z, “ w = v ” && (naive_C_Rules.truep ** (44 # Int |-> w))) ||
+  (naive_C_Rules.truep ** (44 # Int |-> 0))).
+Definition negative := naive_C_Rules.truep ** branch |-- branch.
+Definition mismatch := branch |-- naive_C_Rules.truep ** (44 # Int |-> 9).
+""".encode()
+        # Require a nontrivial strengthening and replay the result as a
+        # closed proof. Neither a negative occurrence nor a changed payload
+        # can be justified by stripping a frame.
+        roots = ["framed_choice", "negative", "mismatch"]
+        program = _audited_program(
+            _COMMON_TACTICS + frame_rules(source),
+            [
+                f"Lemma checked_{i} : {name}.\nProof. unfold {name}. "
+                f"progress exact_footprint. {check}. Qed.\n"
+                for i, (name, check) in enumerate(zip(roots, [
+                    "right; intros v m H; left; exists v; split; [reflexivity|exact H]",
+                    "reflexivity",
+                    "reflexivity",
+                ]))
+            ],
+            len(roots),
+        )
+        self.assertEqual(
+            self.checked_roots(roots, source, {}, program=program), ["framed_choice"]
+        )
 
     def test_emptiness_requires_a_forced_base_and_an_empty_base_heap(self):
         source = _SOURCE + rb"""

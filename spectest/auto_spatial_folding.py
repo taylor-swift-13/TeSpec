@@ -67,7 +67,7 @@ Ltac narrow_heap_models fuel :=
          first [CONSTRUCTORS]
        end]
      | normalize_slot_addresses;
-       entailer!; try solve [discriminate | reflexivity | subst; lia]]
+       entailer!; try solve [apply derivable1_truep_intros | discriminate | reflexivity | subst; lia]]
    end
  end.
 Ltac fold_views :=
@@ -77,7 +77,7 @@ Ltac fold_views :=
    normalize_context; normalize_slot_addresses;
    cbv beta iota zeta delta
     -[Z.add Z.mul Z.sub Z.opp naive_C_Rules.derivable1 naive_C_Rules.sepcon
-      naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.exp naive_C_Rules.coq_prop STORES];
+      naive_C_Rules.truep naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.exp naive_C_Rules.coq_prop STORES];
    unshelve (narrow_heap_models 32%nat)
  | |- forall _, _ => intro; fold_views
  end.
@@ -89,4 +89,66 @@ def fold_tactics():
 
     return _FOLD.replace("STORES", _store_symbols()).replace(
         "CONSTRUCTORS", _CONSTRUCTORS
+    )
+
+
+# Choosing the empty remainder is a strengthening. Prove that it suffices
+# under each positive connective before trying the exact matcher. A change
+# to the antecedent or an unsupported context fails the lifting proof.
+_EMPTY_FRAME = r"""
+Lemma add_frame (P : Assertion) : P |-- TT ** P.
+Proof.
+  eapply derivable1_trans; [apply derivable1_sepcon_emp_r|].
+  eapply derivable1_trans; [apply derivable1_sepcon_comm|].
+  apply derivable1_sepcon_mono; [apply derivable1_truep_intros|reflexivity].
+Qed.
+Lemma lift_exists {A} (P Q : A -> Assertion) :
+    (forall x, P x |-- Q x) -> (EX x : A, P x) |-- EX x : A, Q x.
+Proof. intros H m [x p]. exists x. exact (H x m p). Qed.
+Lemma lift_choice (P Q R S : Assertion) :
+    P |-- R -> Q |-- S -> P || Q |-- R || S.
+Proof. intros H K m [p|q]; [left; apply H|right; apply K]; assumption. Qed.
+Ltac lift_local :=
+  lazymatch goal with
+  | |- ?p |-- ?p => reflexivity
+  | |- ?p |-- TT ** ?p => apply add_frame
+  | |- _ ** _ |-- _ ** _ => simple apply derivable1_sepcon_mono; lift_local
+  | |- _ && _ |-- _ && _ => simple apply derivable1_andp_mono; lift_local
+  | |- _ || _ |-- _ || _ => simple apply lift_choice; lift_local
+  | |- @naive_C_Rules.exp _ _ |-- @naive_C_Rules.exp _ _ =>
+     apply lift_exists; intro; cbv beta; lift_local
+  end.
+Ltac lift_entailment H :=
+  let t := type of H in
+  lazymatch goal with
+  | |- t => exact H
+  | |- _ |-- _ => eapply derivable1_trans; [exact H|lift_local]
+  | |- _ \/ _ =>
+    let a := fresh in let b := fresh in
+    destruct H as [a|b]; [left; lift_entailment a|right; lift_entailment b]
+  | |- forall _,_ => let x := fresh in intro x; lift_entailment constr:(H x)
+  end.
+Ltac exact_footprint :=
+  repeat match goal with
+  | |- context C [naive_C_Rules.sepcon naive_C_Rules.truep] =>
+    let x := context C [(fun q : Assertion => q)] in
+    let y := eval cbv beta in x in let H := fresh in
+    cut y; [intro H; lift_entailment H|]
+  end.
+"""
+
+
+def frame_rules(raw):
+    return _EMPTY_FRAME if b"naive_C_Rules.truep" in raw else ""
+
+
+def with_frame(search, body, imported):
+    if "naive_C_Rules.truep" not in body:
+        return search
+    # A fold can discover a nonempty complement. Try it before committing
+    # resources to an exact match. Both attempts share the root deadline.
+    fold = "solve [timeout 2 fold_views] | " if "Ltac fold_views" in imported else ""
+    return (
+        f"let check := ltac:({search}) in "
+        f"first [{fold}solve [progress exact_footprint; check] | check]"
     )

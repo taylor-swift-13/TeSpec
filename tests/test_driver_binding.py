@@ -43,6 +43,52 @@ class DriverBindingTests(unittest.TestCase):
         and importlib.util.find_spec("wasmtime"),
         "requires the driver extra",
     )
+    def test_only_partial_loop_observations_can_hide_a_frame(self):
+        from spectest.c_driver import capture
+        from spectest.core import run_job
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, main, job = (root / name for name in ("input.c", "main.c", "job.json"))
+            main.write_text("int main(void) { int x=2, y=3; sample(&x, &y); return 0; }")
+            for label, annotation in (("partial", "Inv"), ("full", "Inv Assert")):
+                with self.subTest(annotation=annotation):
+                    source.write_text("""
+/*@ Extern Coq (portion: Z -> Assertion) */
+int sample(int *p, int *r)
+/*@ Require data_at(p, int, 2) * data_at(r, int, 3)
+    Ensure __return == 5 && data_at(p, int, 2) * data_at(r, int, 3) */ {
+    int i = 0;
+    /*@ ANNOTATION portion(p) */
+    while (i < 1) { i++; }
+    return *p + *r;
+}
+""".replace("ANNOTATION", annotation))
+                    entry = capture(source, "sample", main)
+                    job.write_text(json.dumps({
+                        "source": str(source), "function": "sample",
+                        "qcp": {"execution": "inline", "memory_scope": "caller"},
+                        "binds": [{k: entry[k] for k in ("args", "memory")}],
+                    }))
+                    (case,) = run_job(job, root / label, backend="native")["results"]
+                    # Opaque assertions require proof on both visits. Neither
+                    # observation can consume a cell read after the loop.
+                    self.assertEqual(case["status"], "UNKNOWN")
+                    self.assertEqual(case["instance"]["return_value"], 5)
+                    self.assertEqual(case["abstraction_events"], [
+                        {"kind": "loop-invariant", "function": "sample", "count": 2}
+                    ])
+                    goals = [vc["goal"] for vc in case["vc_results"] if vc["kind"] == "entailment"]
+                    self.assertTrue(goals)
+                    for goal in goals:
+                        self.assertIn("portion", goal)
+                        self.assertEqual("naive_C_Rules.truep" in goal, label == "partial")
+
+    @unittest.skipUnless(
+        (shutil.which("zig") or importlib.util.find_spec("ziglang"))
+        and importlib.util.find_spec("wasmtime"),
+        "requires the driver extra",
+    )
     def test_same_file_target_after_main(self):
         from spectest.c_driver import capture
 

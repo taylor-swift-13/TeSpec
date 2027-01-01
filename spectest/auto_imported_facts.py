@@ -35,6 +35,90 @@ Ltac constructor_image :=
   end.
 """
 
+_SHARED = r"""
+(* An imported model may imply a permutation of a uniform sequence.
+   Its payload is then fixed. Project the fact without destructing the
+   model, and prove both index bounds before excluding a strict order. *)
+Ltac extract_uniform H ys :=
+ let rec focus p fuel :=
+ let t := type of p in
+ lazymatch t with
+ | Coq.Sorting.Permutation.Permutation (?x :: ?tail) ys =>
+   let xs := constr:((x::tail)%list) in
+   let n := eval vm_compute in (List.length xs) in
+   is_ground n;
+   let E := fresh in assert (E : ys = repeat x n) by
+      (apply Coq.Sorting.Permutation.Permutation_repeat; symmetry; exact p);
+   subst ys
+ | _ =>
+    lazymatch fuel with S ?n =>
+    let u := eval hnf in t in
+    lazymatch u with
+    | _ /\ _ => first [focus constr:(proj1 p) n | focus constr:(proj2 p) n]
+    end
+    end
+ end in focus H 16%nat.
+Ltac collapse_uniform :=
+ match goal with
+ | B : (Znth ?i ?xs ?def < Znth ?j ?xs ?def)%Z |- _ =>
+   is_var xs;
+   match goal with
+   | H : ?P |- _ =>
+      lazymatch P with context [xs] => idtac end;
+      extract_uniform H xs
+   end;
+   rewrite !Znth_repeat_lt in B by (cbn;lia); lia
+ end.
+(* Instantiate all the witnesses by unifying the entire spatial tail
+   with the source. Do this before attempting any of the guards.
+   Prove pure conjuncts left to right so later ones can reuse a derived
+   relation. The original implication is rebuilt on the same memory. *)
+Ltac shared_pure :=
+ first [assumption | reflexivity | solve [lia] |
+  solve [first [apply Z.quot_pos | apply Z.quot_le_upper_bound | apply Z.quot_lt_upper_bound]; lia] |
+  solve [imported_step] | solve [open_conjunctions; assumption] |
+  solve [vm_compute; easy]].
+Ltac shared_conditions :=
+ lazymatch goal with |- ?lhs |-- ?rhs =>
+   let rec same_tail x :=
+     lazymatch x with
+     | naive_C_Rules.andp _ ?rest => same_tail rest
+     | _ => unify x lhs
+     end in same_tail rhs
+ end;
+ let rec cache q :=
+   lazymatch q with
+   | naive_C_Rules.andp ?a ?b => cache a; cache b
+   | naive_C_Rules.coq_prop ?P =>
+      first [match goal with H : P |- _ => idtac end |
+        let H := fresh in assert (H : P) by shared_pure]
+   | _ => idtac
+   end in
+ lazymatch goal with |- _ |-- ?target => cache target end;
+ let s := fresh in let m := fresh in intros s m;
+ let rec check :=
+   lazymatch goal with
+   | |- naive_C_Rules.andp _ _ s => split;check
+   | |- naive_C_Rules.coq_prop ?P s => change P; first [assumption | reflexivity]
+   | |- ?r s => exact m
+   end in check.
+Ltac close_aligned :=
+ (* A ground path needs no reasoning about symbolic data. Test the
+    outer binder before normalizing a potentially large closed heap. *)
+ try lazymatch goal with |- _ \/ _ => left end;
+ lazymatch goal with
+ | |- forall _ : ?T, _ =>
+   let sort := type of T in tryif constr_eq sort Prop then fail else idtac
+ end;
+ intros; normalize_context; list_context; repeat fixed_integer;
+ repeat rewrite Z.sub_0_r in *;
+ try lazymatch goal with |- _ |-- naive_C_Rules.orp _ _ =>
+   eapply derivable1_trans;[ |apply derivable1_orp_intros1]
+ end;
+ first [solve [collapse_uniform] |
+   progress open_witnesses; shared_conditions].
+"""
+
 _TACTICS = r"""
 Lemma tespec_empty_interval {A: Type} (l: list A) i j :
  (j <= i)%Z -> sublist i j l = nil.
@@ -75,14 +159,16 @@ Ltac check_pure_tail m h :=
           | solve [imported_step] | progress (repeat fixed_integer); imported_step]
   | |- emp m => exact (proj2 h)
   end.
+Ltac open_witnesses :=
+  repeat lazymatch goal with
+  | |- _ |-- @naive_C_Rules.exp _ _ => apply naive_C_Rules.exp_exp_right; eexists
+  end.
 Ltac pure_tail :=
   try lazymatch goal with |- _ \/ _ => right end;
   intros;
   lazymatch goal with
   | |- TT && emp |-- _ =>
-    repeat lazymatch goal with
-    | |- _ |-- @naive_C_Rules.exp _ _ => apply naive_C_Rules.exp_exp_right; eexists
-    end;
+    open_witnesses;
     let m := fresh in let h := fresh in intros m h; check_pure_tail m h
   end.
 Ltac finish_leaf :=
@@ -223,6 +309,9 @@ def imported_tactics(manifest, raw, vc):
     if resource:
         rules += resource
         search = "solve [timeout 2 imported_resource] | " + search
+    if steps and "EX " in vc.get("goal", ""):
+        rules += _SHARED
+        search = "solve [timeout 1 (unshelve close_aligned)] | " + search
     if inductive:
         rules += _CONSTRUCTORS
         search += "solve [timeout 1 constructor_image] | "

@@ -75,6 +75,7 @@ Ltac local_spatial :=
     simple apply tespec_require; [idtac | local_spatial]; local_fact
   | |- _ |-- (@naive_C_Rules.exp _ _) ** _ =>
     simple eapply tespec_exists; cbv beta; local_spatial
+  | |- _ |-- TT ** _ => simple apply tespec_guard; [apply derivable1_truep_intros | local_spatial]
   | |- _ |-- emp ** _ => simple apply tespec_guard; [reflexivity | local_spatial]
   | |- _ |-- _ ** _ => simple eapply tespec_take; [local_take | local_spatial]
   | _ => reflexivity

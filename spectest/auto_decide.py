@@ -306,18 +306,25 @@ def fair_search(search, roots, batch_seconds):
 
 def _proof_program(roots, *, structural=False, imported="", raw=b"", batch_seconds=None):
     from .auto_finite_views import finite_views, try_finite
+    from .auto_root_witnesses import root_bodies
+    from .auto_spatial_folding import frame_rules, with_frame
 
     tactics = (_TACTICS if structural else _COMMON_TACTICS + _ORIGINAL) + imported
     proof = proof_search(
         structural=structural, imported=imported, roots=roots, batch_seconds=batch_seconds
     )
     extra, finite = finite_views(raw, roots) if structural else ("", set())
-    lemmas = [
-        f"Lemma checked_{index} : {root}.\nProof. unfold {root}. "
-        f"{fair_search(try_finite(proof) if root in finite else proof, roots, batch_seconds)}. Qed.\n"
-        for index, root in enumerate(roots)
-    ]
-    return _audited_program(tactics + extra, lemmas, len(roots))
+    frames = frame_rules(raw) if structural else ""
+    bodies = root_bodies(raw, roots) if frames else {}
+    lemmas = []
+    for index, root in enumerate(roots):
+        search = try_finite(proof) if root in finite else proof
+        search = with_frame(search, bodies.get(root, ""), imported)
+        lemmas.append(
+            f"Lemma checked_{index} : {root}.\nProof. unfold {root}. "
+            f"{fair_search(search, roots, batch_seconds)}. Qed.\n"
+        )
+    return _audited_program(tactics + extra + frames, lemmas, len(roots))
 
 
 def _verified_assumptions(log, count, *, sizes=None):

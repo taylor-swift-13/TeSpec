@@ -11,6 +11,7 @@ import json
 import sys
 from collections import Counter
 from hashlib import sha256
+from itertools import combinations
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -149,6 +150,29 @@ def summarize(calls, rows):
     return counts
 
 
+def proof_frontier(requirements):
+    """Which VC kinds would clear the most complete inputs if proved?
+
+    A row joins both arms. Hold every other VC fixed. This counts potential
+    successes only, since one refutation can suffice for a failing verdict.
+    """
+    groups = Counter(frozenset(kinds) for kinds in requirements if kinds and "unmapped" not in kinds)
+    kinds = sorted(set().union(*groups))
+    frontier = []
+    for width in range(1, min(3, len(kinds)) + 1):
+        scores = {
+            choice: sum(n for needs, n in groups.items() if needs.issubset(choice))
+            for choice in combinations(kinds, width)
+        }
+        best = max(scores.values())
+        if best > (frontier[-1]["inputs"] if frontier else 0):
+            frontier.append({
+                "inputs": best,
+                "choices": [list(choice) for choice, n in scores.items() if n == best],
+            })
+    return frontier
+
+
 def joint_blockers(calls, rows, callbacks, *, ledger=None):
     """Count each open C input once, even if it stops twice or has many VCs.
 
@@ -217,11 +241,16 @@ def joint_blockers(calls, rows, callbacks, *, ledger=None):
         reasons = {
             "inputs_by_reasons": partition(per_input.values()),
             "vcs_by_reason": sum(per_input.values(), Counter()),
+            "only_interrupted": sum(
+                bool(xs) and xs.keys() <= {"group_budget_exhausted_before_start", "timeout"}
+                for xs in per_input.values()
+            ),
         }
     return {
         "open_arms": Counter(open_arms.values()),
         "proof_only": {
             **reasons,
+            "frontier": proof_frontier(proof_kinds.values()),
             "inputs_by_vc_kinds": partition(proof_kinds.values()),
             "tasks_by_vc_kinds": partition(task_kinds.values()),
             "inputs_with_one_vc": sum(n == 1 for n in proof_counts.values()),

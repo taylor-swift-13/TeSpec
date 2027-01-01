@@ -327,7 +327,7 @@ Qed.
 """ + slot_tactics(_STORES.values()) + r"""
 Ltac reduced_view p :=
   eval cbv beta iota zeta delta
-    -[naive_C_Rules.sepcon naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.orp
+    -[naive_C_Rules.sepcon naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.orp naive_C_Rules.truep
       naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p.
 Ltac reduce_view :=
   lazymatch goal with
@@ -430,6 +430,7 @@ Ltac consume_cells :=
       first [solve [sequence_witness cells k finish] | finish (@nil Z)]
   | |- _ |-- (naive_C_Rules.andp (naive_C_Rules.coq_prop _) _) ** _ => apply tespec_require; [entry_fact | consume_cells]
   | |- _ |-- (naive_C_Rules.andp _ _) ** _ => apply tespec_guard; [let m := fresh in let e := fresh in intros m e; empty_view m e | consume_cells]
+  | |- _ |-- TT ** _ => apply tespec_guard; [apply derivable1_truep_intros | consume_cells]
   | |- _ |-- emp ** _ => apply tespec_guard; [reflexivity | consume_cells]
   | |- ?x ** _ |-- ?x ** _ => apply derivable1_sepcon_mono; [reflexivity | consume_cells]
   | |- _ |-- _ ** _ => eapply tespec_take; [take_cell | consume_cells]
@@ -535,6 +536,7 @@ def bound_post_program(
     from .auto_finite_views import finite_views, try_finite
     from .auto_post_views import size_checks, witness_tactic
     from .auto_root_witnesses import propose_bodies, pure_projection, root_bodies
+    from .auto_spatial_folding import frame_rules, with_frame
 
     facts = "".join(f"pose proof {identity}. " for identity, _, _ in sizes.values())
     tactics = (
@@ -557,12 +559,12 @@ Ltac bound_post :=
     from .auto_symbolic import SYMBOLIC
 
     tactics += observed_tactics(final, bindings, returned, _store_symbols())
-    tactics += SYMBOLIC + imported
+    tactics += SYMBOLIC + imported + frame_rules(raw)
     from .auto_decide import fair_search, proof_search
 
     # The left-hand heap of a local entailment is also a source of
     # witnesses. Its own cells may differ from both ends of the trace.
-    bodies = root_bodies(raw, roots) if b"EX " in raw or guided else {}
+    bodies = root_bodies(raw, roots) if b"EX " in raw or b"naive_C_Rules.truep" in raw or guided else {}
     finite_tactics, finite = finite_views(raw, roots, bodies)
     tactics += finite_tactics
     local = {
@@ -652,6 +654,7 @@ Ltac entry_resource ::=
             search = try_finite(search)
         if root in cuts:
             search = f"first [solve [{cuts[root]}] | {search}]"
+        search = with_frame(search, bodies.get(root, ""), imported)
         search = fair_search(search, roots, batch_seconds)
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)

@@ -25,8 +25,8 @@ The kernel refutes the last two guards. Changing one sequence
 element leaves six other tests open.
 
 \paragraph{How far does a concrete input go?}
-Full decides 671 of 765 inputs including seven failures. It decides
-every example on 130 tasks. Of 89 open inputs, 36 reach an exit.
+Full decides 673 of 765 inputs including seven failures. It decides
+every example on 130 tasks. Of 87 open inputs, 33 reach an exit.
 On twelve examples a least image supplies a missing relation.
 Three also need a continuation. All twelve reach an exit.
 
@@ -59,17 +59,18 @@ Per-root limits and checkpoints prove 15 of 322 VCs both times
 and one more once. The control proves none. Mean time falls from
 361 to 331 seconds. No batch closes.
 
-In Full, 27 tests await only proofs. One accounts for 123 of
-425 open VCs. Eight others need 28 in total. Among the 27, every
-test with a timeout or an unstarted VC also has a goal that
-search attempted and left open.
+In Full, 24 inputs await only proofs. One accounts for 123 of
+362 open VCs. Six others need 21 in total. Proving all heap entailments
+could finish at most three inputs. Adding return goals raises this bound
+to ten, and adding partial solver obligations raises it to seventeen.
+Proving all 129 timed-out or unstarted VCs alone would finish none.
 
 \paragraph{When is more unfolding worth its cost?}
 At 2,048 iterations six of twelve tests pass, four time out
 and two cannot replay their entry. Retrying pairs where
 each arm passed or hit 64 iterations in at most $30/32$ seconds
-selects exactly the six successes. Retry times sum to 51 seconds
-versus 531 for uniform deepening. The retry decides all examples
+selects exactly the six successes. Retry times sum to 57 seconds
+versus 543 for uniform deepening. The retry decides all examples
 on 134 tasks. Table~\ref{tab:results} counts initial checks.
 
 \paragraph{Do symbolic elements require enumeration?}
@@ -94,8 +95,8 @@ The treatment emits 47, 54 and 71 VCs. With six calls, the proof
 takes 24 seconds versus 1,011 for all 64 paths. An input with only
 one path costs an extra VC. The kernel checks all 23 observations.
 
-Relative to the prior run, Full gains three verdicts and loses one.
-A serial repeat recovers the five missing proofs. We count the first run.
-All 707 shared returns and final heaps agree. Elapsed time rises
-from 1,859 to 1,916 seconds and CPU time from 5,943 to 6,095
-seconds including child processes. Other experiments ran concurrently.
+Against the preceding revision (671 decisions), Full gains three and loses one.
+A serial replay recovers six proofs on three inputs. We count the first run.
+One exit loses confirmation. All 706 shared returns and heaps agree.
+Elapsed time rises from 1,916 to 2,106 seconds and CPU time including
+children from 6,095 to 6,528. Other experiments ran concurrently.

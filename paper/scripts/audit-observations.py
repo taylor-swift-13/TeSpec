@@ -1382,6 +1382,18 @@ def main():
             data / "paper/evidence", calls, binary, series)
         results["projected_calls"] = verify_projection(
             read(data / f"paper/evidence/{series}-projection.json"), calls, binary)
+    if series in series_from("joins"):
+        from tools.benchmark.prefix_replay import audit
+
+        prefix = read(data / f"paper/evidence/{series}-prefix.json")
+        receipts = read(data / f"paper/evidence/{series}-admissions.json")
+        check(prefix["manifest_sha256"] == receipts["manifest_sha256"], "prefix cohort")
+        results["dependency_prefixes"] = audit(prefix, binary)
+        for row in prefix["candidates"]:
+            key = (*row["task"].split("/"), row["input"])
+            check(key in calls and calls[key]["entry"] == "C" and all(
+                row[k] == calls[key][k] for k in ("entry_sha256", "main_sha256")
+            ), ("prefix input", key))
     if series in REVERSE_SERIES:
         results.update(verify_replays(data, base, folder, calls, binary, series))
     if series in series_from("streams"):

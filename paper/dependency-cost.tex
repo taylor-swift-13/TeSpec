@@ -30,16 +30,19 @@ saves 45.0\% and 64.4\% of elapsed time (Table~\ref{tab:reuse}).
 On 1,474 requests a 32-entry cache cuts parser calls from 1,386
 to 175, saving 0.20 seconds with identical environments and refusals.
 
-In Adaptive we hold dependencies fixed. Sharing halves the ten entry
+With dependencies fixed in Adaptive, sharing halves ten entry
 compilations on five calls. The other 23 scripts and outcomes agree.
-Median CPU time falls from 64.5 to 57.1 seconds and elapsed time
-from 60.7 to 60.4. In Full, 398 compilations serve 796 successful
-entry requests. Among requests with complete records after entry,
-the two checks share 113 of 855 proofs and 71 of 326 quotations.
+Median CPU time falls from 64.5 to 57.1 seconds and wall time
+from 60.7 to 60.4. In Full, 398 compilations serve 796 entry requests.
+After entry, the checks share 113 of 852 proofs and 71 of 326 quotations
+with complete records.
 
-In a separate experiment we isolate sharing after entry on jobs
-with one checked VC per arm on every input. We take the first three passing jobs
-per corpus in hash order. On eleven calls, two runs per setting in
-opposite orders save six proof and four quotation compilations each
-time. Reinstating the ten duplicates recovers all 48 compiler inputs
-and outcomes. Median elapsed time falls from 89.28 to 76.22 seconds.
+To isolate sharing after entry we take the first three passing jobs
+per corpus in hash order with one checked VC per arm on each input.
+On eleven calls both orders save six proofs and four quotations.
+Restoring these duplicates recovers all 48 compiler inputs and outcomes.
+Median elapsed time falls from 111.89 to 89.14 seconds.
+Grouping distinct dependency lists by first module, we take four
+entries in hash order from each of the two largest groups.
+Prefix reuse cuts compiler calls from 30 to 22 in both orders
+and median elapsed time from 16.36 to 12.83 seconds.

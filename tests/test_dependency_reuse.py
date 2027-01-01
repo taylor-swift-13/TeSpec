@@ -271,6 +271,49 @@ class CheckedBuildTests(unittest.TestCase):
                 calls, ["LocalHelper.v", "ProofTool.v", "ProofTool.v", "Query.v"]
             )
 
+    def test_cold_closures_share_only_the_same_compiled_prefix(self):
+        manifest, calls = self.fake_compiler()
+
+        def run(a=b"v1", b=b"v1", c=b"v1"):
+            deps = []
+            for name, data in zip(("A", "B", "C"), (a, b, c)):
+                path = self.base / (name + ".v")
+                path.write_bytes(data)
+                deps.append({"module": name, "sha256": self.arm.digest(path), "staged": str(path)})
+            # Staged order disagrees with topological order.
+            manifest["coq_dependencies"] = list(reversed(deps))
+            calls.clear()
+            self.arm._compile_original(manifest, None, b"", "", self.deadline)
+            return list(calls)
+
+        def chain(a=b"v1", b=b"v1", c=b"v1"):
+            return run(a, b"Require A. " + b, b"Require B. " + c)
+
+        all_units = ["A.v", "B.v", "C.v", "Query.v"]
+        self.assertEqual(chain(), all_units)
+        self.assertEqual(chain(), ["Query.v"])
+        self.assertEqual(chain(c=b"v2"), ["C.v", "Query.v"])
+        self.assertEqual(chain(b=b"v2"), ["B.v", "C.v", "Query.v"])
+        # The mock compiler emits identical objects even for different inputs.
+        self.assertEqual(chain(a=b"v2"), all_units)
+        with patch.dict(os.environ, {"TESPEC_TEST_CHANGED": "1"}):
+            self.assertEqual(chain(), all_units)
+
+    def test_a_shared_prefix_cannot_import_a_module_in_the_unbuilt_suffix(self):
+        imports = {"A.v": b"R0:1 B <> <> lib\n"}
+        manifest, calls = self.fake_compiler(imports)
+        for name in ("A", "B"):
+            path = self.base / (name + ".v")
+            path.write_bytes(b"v1")
+            manifest["coq_dependencies"].append(
+                {"module": name, "sha256": self.arm.digest(path), "staged": str(path)}
+            )
+        with self.assertRaisesRegex(self.arm.Unsupported, "undeclared_proof_library"):
+            self.arm._compile_original(manifest, None, b"", "", self.deadline)
+        imports.clear()
+        self.arm._compile_original(manifest, None, b"", "", self.deadline)
+        self.assertEqual(calls, ["A.v", "A.v", "B.v", "Query.v"])
+
     def test_support_prefix_changes_invalidate_each_dependent_suffix(self):
         manifest, calls = self.fake_compiler()
         support = {"First": b"v1"}
