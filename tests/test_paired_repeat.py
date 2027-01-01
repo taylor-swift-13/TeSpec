@@ -96,6 +96,16 @@ class RepeatStudy(TestCase):
         self.assertEqual((launches["calls"], launches["repeat"]["decided"]), (2, 0))
         with self.assertRaises(ValueError):
             repeat.breakdown(rows, peer[:1])
+        later = deepcopy(rows)
+        later[0]["primary"] = later[0]["repeat"]
+        with self.assertRaises(ValueError):
+            repeat.breakdown(later, peer)
+        revised = repeat.breakdown(later, peer, published=rows)
+        self.assertEqual(revised["first_open_by_stage"], {"proof": {"UNKNOWN": 1}})
+        self.assertEqual(revised["matching_c"]["primary"]["decided"], 2)
+        later[0]["entry_sha256"] = "other"
+        with self.assertRaises(ValueError):
+            repeat.breakdown(later, peer, published=rows)
         peer[0]["entry_sha256"] = "changed"
         with self.assertRaises(ValueError):
             repeat.breakdown(rows, peer)

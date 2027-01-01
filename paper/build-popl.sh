@@ -7,7 +7,7 @@ if [[ "${1:-}" != "--pdf-only" ]]; then
     dependencies=(AffineDecision DecisionCore QCPSpatial)
     modules=(JoinedColumns FramedAccess CallEffects MixedTransfer ResourceCuts ObservationFrames LocalImplication BodyWitness CallObservations ObservationBasis MatchFamilies GuardedChoices ObservedCells ObservedPartition ObservedWords EntryObservations ResourceDomain RecordReadback
              LocalWitnesses FootprintReplay BranchProjection GroundIntervals GuardReflection DependencySlice AdaptiveCalls
-             ExactImages ContextReuse WordSpecialization OpaqueResource PatternRollback)
+             ExactImages ContextReuse WordSpecialization OpaqueResource PatternRollback ProofCredits)
     for module in "${dependencies[@]}" "${modules[@]}"; do
         cp "theory/$module.v" "$tmp/"
     done

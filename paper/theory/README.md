@@ -389,3 +389,20 @@ deriving an entry for every model of these laws whenever the entry demands
 the whole resource on some subheap. A particular interpretation may still
 admit that input. Refuting entry in every interpretation needs a separate
 argument, such as a required split with an impossible payload.
+
+## Spending time saved on checked obligations
+
+[ProofCredits.v](ProofCredits.v) considers one arm of a job. A bill records
+the allowance and elapsed ticks of an admission or a positive proof batch.
+The latter includes all of its local retries. A bill can forfeit unused time.
+`credit_conservation` accounts for spent time, forfeited time and the
+remaining signed balance. Rounding charges up only decreases this balance.
+`credit_admission` characterizes when all groups of a call can reserve at
+least one time quantum. `credit_within_authorization` bounds elapsed time
+by the sum of the original allowances when each attempt meets its limit.
+An overrun incurs a debit. The runner supplies clocks and bill identities.
+
+For fixed prices, `credit_maximum_count` proves that a prefix of the
+sorted list pays for as many calls as any affordable subsequence. The
+dynamic scheduler can give a call more than the minimum and return
+unspent time. The theorem concerns affordability at fixed prices only.

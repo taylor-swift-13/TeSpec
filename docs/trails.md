@@ -1,5 +1,7 @@
 # 按一次完整调用衡量规约检查的自动化
 
+本文保存 Full 的首轮和独立复测。[最新实验](credits.md)使用相同的 C 输入和限额，另列证明时间调度、区间切分以及命令行自动加深的结果。
+
 [765 个 C 入口](../paper/evidence/trails-c-main.csv) · [QCP 逐条结果](../regression/qcp-398/trails.csv) · [FormalEval 逐例结果](../benchmark/formaleval/trails.csv) · [剩余义务](../paper/evidence/trails-remaining.csv) · [上版对照](conditions.md)
 
 **同一构建、相同限额下，首轮判定 685 / 765（89.54%），[独立复测](../paper/evidence/trails-repeat.json)判定 708 / 765（92.55%）。** 上版判定 701 个。QCP 两轮均比上版多判定 5 个。FormalEval 首轮比上版少判定 21 个，复测比上版多判定 2 个。两轮都未解决的 52 个输入最值得分析。下文单列首轮之后追加预算的效果。

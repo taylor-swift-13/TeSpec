@@ -18,23 +18,19 @@
 
 \begin{document}
 \begin{abstract}
-A C test can fix every argument and every byte of the input and still
-leave a call unresolved. An external declaration can admit several
-changes of ownership, quantify over mathematical values, and hide the
-relation between the two. We study how much of this relation a test
-must realize. A test of one path needs a legal outcome at each call.
-A client proof needs coverage of the outcomes allowed by the contract.
-We characterize the observations needed by a separation logic and
-show when a test can change the grouping of outcomes by precondition
-match. A test that preserves every path can still change what the
-client can guarantee.
-A branch can have a unique answer even when a call admits infinitely
-many returns. For Boolean combinations of integer equalities with
-bounded quantifiers we decide when a zero test has a fixed answer,
-preserving each return and its associated heap.
-We mechanize the characterization and the justification of conditional
-executions in Rocq. We implement the method over QCP and evaluate it
-on 398 contracts and 147 programming problems.
+A C test can fix every input byte and still leave a call unresolved.
+An external declaration may permit several changes of ownership
+and relate the new heap to a return value by a quantified formula.
+To test one path we need a legal outcome at each call. To check a
+client against the declaration we must cover the outcomes it permits.
+We characterize both requirements in separation logic. Preserving
+every path can change what a client can guarantee because the guarantee
+depends on how precondition matches group outcomes.
+Even infinitely many returns can force one branch. For Boolean
+combinations of integer equalities with bounded quantifiers we decide
+when a zero test has a fixed answer, retaining the heap associated
+with each return. We mechanize the results in Rocq and specialize
+QCP verification conditions on 398 contracts and 147 programming tasks.
 \input{effect-abstract}
 \end{abstract}
 \keywords{separation logic, specification testing, contract-based execution,
@@ -52,12 +48,10 @@ allocation. A test harness that fills the suffix with zeros gives both
 clients perfectly definite answers. Which of those answers can the
 programmer rely on?
 
-There are three pieces of evidence to collect. The library must have
-permission to access the array. The particular contents read by the
-test must be possible under the declaration. Finally, a client that
-depends only on the declaration must tolerate every permitted suffix.
-An ordinary C driver supplies none of these facts. The distinction
-matters even for a library operation that returns \code{void}.
+The library must have permission to access the array. The contents
+read by the test must be possible under the declaration. A client
+that relies only on the declaration must tolerate every permitted
+suffix. These questions arise even when the library returns \code{void}.
 
 The problem arises in testing separation-logic specifications.
 Fulminate compiles CN specifications into checks that run with C
@@ -701,9 +695,11 @@ unique partition, so failure at a guarded source refutes the VC.
 \end{proof}
 
 We expand up to four elements for loops and five for closed guards.
-Matching a heap predicate by address and extent suggests a word.
-We propagate lengths through concatenations and check the original
-entailment, which can stay open if a cut or residual test is unknown.
+If a demand names $[0,i)$ and the heap supplies $[0,n)$, proving
+$0\le i\le n$ lets us split the resource. Both pieces retain their
+contents. Matching by address and extent now supplies words at the
+requested cuts. An identity permutation is a candidate. The original
+entailment still checks the order, the suffix and the frame.
 
 \paragraph{Computing an observation before opening the next call}
 Consider a postcondition containing $r=f(a)$, where $r$ is the
@@ -859,6 +855,16 @@ local references and proof targets at their original locations.
 Unknown dependencies force retention of the entire module.
 The evaluation also checks omitted declarations.
 
+\paragraph{Which call gets another attempt?}
+Within one arm of a job, checked entries and fully proved batches
+return unused time. We debit overruns. After the first pass we
+revisit interrupted calls in increasing order of unfinished group
+count $k$. Each reserves $k\min(M,\lfloor B/k\rfloor)$ milliseconds
+from a positive balance $B$ at group limit $M$, provided each group
+gets at least one second. The retry must prove the same roots.
+In Rocq we show that charges, forfeited time and the final signed
+balance sum to the initial grants, even if a compiler overruns.
+
 \paragraph{Scope of the mechanization}
 The Rocq proofs assume resolved slots, interpreted operators, a call
 relation and a continuation. A path requires inclusion of realized
@@ -896,11 +902,10 @@ After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval
 inputs where Base stopped at a symbolic external result.
 
-We allow two seconds per SMT query and twenty per proof group,
-including preparation. Full can checkpoint after sixteen roots.
-If every unfinished group made progress without interruption,
-we divide the unused budget among them for one retry of at most
-twenty seconds per group.
+We allow two seconds per SMT query and twenty per proof group
+including preparation. Full checkpoints after sixteen roots when
+possible. Productive groups can split the unused time for one local
+retry. We evaluate sharing time across inputs separately.
 For FormalEval the unfolding and call-depth bounds are 64, with
 30 seconds for native execution. The verifier examples use depth
 16 and an unfolding bound of 16, raised to 128 in four cases.

@@ -217,29 +217,35 @@ def audit(data, repo, series):
     check(data["summary"] == summarize(data), "summary")
 
 
-def breakdown(rows, comparison):
-    """Stratify by the first stop and fixed CN eligibility, never by success on replay."""
+def open_stages(rows, reference, observation):
+    """Group unresolved calls by their failing arms at one point in time."""
     stops = {}
     for r in rows:
-        first = r["primary"]
+        first = r[reference]
         if first["paired"] == "UNKNOWN":
             reasons = sorted({first[a + "_reason"] for a in ARMS if first[a] == "UNKNOWN"})
             stop = " + ".join(reasons) if reasons else first["reason"]
-            stops.setdefault(stop, Counter())[r["repeat"]["paired"]] += 1
+            stops.setdefault(stop, Counter())[r[observation]["paired"]] += 1
+    return stops
 
+
+def breakdown(rows, comparison, *, published=None):
+    """Check CN membership against the published run, even for two later runs."""
     tasks = {(r["task"], r["input"]): r for r in rows if r["suite"] == "fe"}
+    originals = unique(rows if published is None else published, key)
     peer = unique(comparison, itemgetter("task", "id"))
     check(peer.keys() == tasks.keys(), "FormalEval coverage")
     matching, launched = [], []
     for k, r in tasks.items():
         ref = peer[k]
-        check(all(r[f] == ref[f] for f in ("main_sha256", "entry_sha256"))
-              and r["primary"]["paired"] == ref["latest_paired"], k)
+        original = originals[key(r)]
+        check(all(original[f] == r[f] == ref[f] for f in ("main_sha256", "entry_sha256"))
+              and original["primary"]["paired"] == ref["latest_paired"], k)
         if ref["same_code"] == "True":
             matching.append(r)
             if ref["cn"] in DECIDED | {"signal", "abnormal_exit"}:
                 launched.append(r)
-    return dict(first_open_by_stage=stops, matching_c=group(matching),
+    return dict(first_open_by_stage=open_stages(rows, "primary", "repeat"), matching_c=group(matching),
                 matching_c_native_launched=group(launched))
 
 

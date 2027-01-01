@@ -2,18 +2,12 @@
 \input{effect-counts}
 
 \paragraph{Can a client run without its libraries?}
-Of 169 inputs blocked at a declaration in Base, Full proposes
+On 169 inputs blocked at a declaration in Base, Full proposes
 168 returns, confirms 165 and proves both checks on 154
 (Table~\ref{tab:results}). Of 433 calls, 320 close locally, 43
-borrow an unchanged resource and three need an entry proof.
-The other 67 need a postcondition guard, including 16 that also
-borrow and six that need an entry proof. All 165 confirmed exits
-agree with the preceding version.
-
-Of sixteen modular checks that timed out, early proposals in
-Scalar brought eleven to VC checking. Seven passed. Adaptive
-passed the five that still timed out. Perturbing the four shortest
-passing traces blocked all four checks.
+borrow a resource and three need an entry proof. The remaining
+67 require a postcondition guard. Of these, 16 also borrow and
+six need an entry proof.
 
 \paragraph{How far does a concrete input go?}
 Full decides 685 of 765 inputs including seven failures. It covers
@@ -66,44 +60,52 @@ seconds. The other four arms realized twelve allocation effects
 previously left symbolic. This changed the path conditions on all
 796 goals. We exclude those arms from the timing contrast.
 
-\paragraph{When does enumeration pay?}
-At 2,048 iterations seven of twelve tests pass in 606 seconds.
-Retrying pairs whose arms passed or hit 64 iterations within
-$30/32$ seconds finds six in 38 seconds. The four changed paths
-above now reach a return. One passes both checks. Three still
-need return proofs.
-
-\paragraph{Do timeouts predict a useful retry?}
-We rerun whole jobs once from the same drivers at unchanged limits.
-A timeout after entry or a single remaining VC opposite a passing
-arm selects three inputs. All pass in 29 seconds. In a separate
-experiment we select calls whose outstanding arms submitted every
-open goal and stopped only at time limits. We exclude jobs selected
-by either earlier policy. Eleven of twelve calls now pass. Rocq
-checks 79 of the 81 original obligations. Including sibling inputs,
-the experiment costs 338 seconds for 25 calls. These three policies
-together give 705 verdicts. The comparisons use first attempts.
-
 \paragraph{Projection costs}
 All five Shared modules over 4 MiB time out. Projection cuts
 59.95 MB to 6.17 MB and proves 351 of 471 VCs in both orders.
 With longer limits the compiler confirms identical bindings
 and notation on 917,465 retained references.
 
-On six modular checks, projecting only zero tests cuts mean
-native time from 48.66 to 3.25 seconds. At six calls we emit 54 VCs
-versus 887 for all 64 paths. Proof takes 24 versus 1,011 seconds. An input with one path costs an extra VC.
-The kernel checks all 23 observations.
+Projecting zero tests on six modular checks cuts mean native time
+from 48.66 to 3.25 seconds. With six calls we emit 54 VCs instead
+of 887 for 64 paths. Proof takes 24 versus 1,011 seconds. With
+one path we spend one extra VC. The kernel checks all 23 observations.
 
-\paragraph{Cost and repeatability}
-Relative to the preceding version, median elapsed time per job
-fell from 5.37 to 4.01 seconds and total CPU time from 8,587 to
-7,620 seconds. All 719 common exits agree. Six inputs gained
-verdicts and 22 lost them. Of 100 reopened goals, 99 passed on
-serial replay. One execution timed out before generating the goal.
+\paragraph{How stable are the verdicts?}
+Full took 7,620 CPU seconds with concurrent compilations on the
+host. Repeating all 545 jobs with identical inputs, binaries and
+limits took 5,511 CPU seconds. All 685 verdicts and all 722 exits
+agreed. Another 23 FormalEval calls passed, including 20 awaiting
+only proofs. The same obstacles persisted on 52 inputs.
 
-The host ran concurrent compilations. We repeated all 545 jobs
-with identical inputs, binaries and limits. In 5,511 CPU seconds
-Full reproduced all 685 verdicts and all 722 exits. Another 23
-FormalEval calls passed, including 20 awaiting only proofs.
-The 52 calls open in both runs stopped for the same reasons.
+\paragraph{Can an unfinished call be recovered?}
+A third run adds interval cuts and shares unused proof time
+within each arm. It takes 5,532 CPU seconds, reproduces the
+708 verdicts and 728 exits of the second run and proves one
+additional contract. Of 277 previously open VCs, eight
+triggered the sequence tactic, all on this contract. We retained
+five proved goals in their batches and varied only the tactic.
+In both orders the old tactic proved five goals and the new one
+proved all thirteen. Three goals reopened on two other calls
+that remained unresolved. Four arms spent 62 seconds retrying
+interrupted proofs without gaining a verdict. Of 51 calls still
+open, 17 await proofs alone and 12 hit the loop bound.
+
+We separated interruption from proof difficulty on three jobs
+selected in hash order from 29 multi-input jobs whose external
+calls passed twice with one kernel VC per arm. We cut the first
+proof deadline on each arm to one millisecond. With time sharing
+disabled, all three interrupted calls stayed open. With sharing,
+all three passed. Reversing the order reproduced both results.
+The other nine calls passed throughout. Total elapsed time across
+orders rose from 80 to 85 seconds.
+
+\paragraph{How far should a loop run?}
+At 2,048 iterations seven of twelve previously limited tests
+pass in 606 seconds. We reran the twelve drivers at 64 iterations
+and charged the first execution against the 30-second native
+limit. Extrapolating the cost of each limited arm by a factor of
+32 selected six calls. All six passed, including the only open
+call on matching FormalEval code. The experiment took 56 seconds
+including both attempts and proofs. We keep the fixed limits
+for all comparisons.

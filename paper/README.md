@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [comparison with Fulminate](../docs/trails.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/credits.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -63,6 +63,49 @@ python3 tools/benchmark/budget_replay.py "$primary" "$budget" --run \
 python3 tools/benchmark/budget_replay.py "$primary" "$budget" --verify
 ```
 
+### Scheduling proof work
+
+The [third run](evidence/credits.json) records differences from the independent
+repetition, a signed time account for each arm, and the disposition of each
+previously open VC. The [call table](evidence/credit-c-main.csv) gives all three
+paired results in order. The [interruption control](evidence/credit-interruption.json)
+and [CLI replay](evidence/credit-cli.json) use separate jobs. Neither changes the
+call table. The [word experiment](evidence/credit-words.json) takes the
+previous run's open goals and preserves their batch neighbors. It uses
+two orders with fresh worker processes. The [loader comparison](evidence/credit-definitions.json)
+times the definition loader alone. To check the published evidence, run the following commands.
+
+```sh
+python3 tools/benchmark/credit_study.py paper/evidence/credits.json --audit --table paper/evidence/credit-c-main.csv
+python3 tools/benchmark/credit_interruption.py paper/evidence/credit-interruption.json --audit
+python3 tools/benchmark/word_replay.py paper/evidence/credit-words.json --credits paper/evidence/credits.json --audit
+python3 tools/benchmark/cli_depth.py --audit paper/evidence/trails-depth.json paper/evidence/credit-cli.json
+```
+
+For fresh data, follow the [C driver protocol](../docs/trails.md#复核与重跑)
+for Full (`cbd1fce5ac`) and for scheduling and word cuts (`ba94a10cb1`).
+Keep the same executables, runtime, worker count and limits. Each input
+directory is named `final` with `callbacks` and `final.log` as siblings.
+Compare the two runs directly with
+`python3 tools/benchmark/paired_repeat.py "$out/fresh.json" --primary "$full" --repeat "$current"`.
+
+The commands below are for the **archived** experiment. The first two
+directories must reproduce the published baseline including its timestamps.
+Use an empty output directory. Run the two controls serially after the
+timed study. Repeating each extraction with `--verify` checks the raw reports.
+
+```sh
+python3 tools/benchmark/credit_study.py "$out/credits.json" --primary "$primary" --previous "$repeat" --current "$current"
+python3 tools/benchmark/credit_interruption.py "$out/interruption" --primary "$primary" \
+  --qcp "$QCP" --fe "$FE" --binary "$EXE" --runtime "$RUNTIME"
+python3 tools/benchmark/cli_depth.py "$current" paper/evidence/trails-depth.json "$out/cli"
+python3 tools/benchmark/credit_interruption.py "$out/interruption" --primary "$primary" --verify
+python3 tools/benchmark/cli_depth.py --verify "$current" paper/evidence/trails-depth.json "$out/cli"
+python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --run --credits "$out/credits.json"
+python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --verify --credits "$out/credits.json"
+python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
+```
+
 The [context experiment](evidence/conditions-context/README.md) holds the
 individual tactics fixed and varies the hypotheses in scope. Run
 `python3 paper/scripts/check-context-ablation.py` for both orders.
@@ -76,6 +119,7 @@ without the alternative tactics.
 |---|---|
 | First witness and disjoint choices under rollback of bindings and type equations | [PatternRollback.v](theory/PatternRollback.v), `failed_frame`, `rollback_first`, `rollback_legal` |
 | Transfer rules and the existence of an entry heap | [OpaqueResource.v](theory/OpaqueResource.v), `empty_transfers`, `transfers_do_not_admit` |
+| Reusing time across calls in one arm | [ProofCredits.v](theory/ProofCredits.v), `credit_conservation`, `credit_within_authorization`, `credit_maximum_count` |
 | Source coverage, unique target decoding and a counterexample for a failed sequence test | [WordSpecialization.v](theory/WordSpecialization.v), `sources_exact`, `decode_exact`, `specialization_exact`, `witness_exact` |
 | Reading shared cells at equal length or up to a delimiter | [ObservedWords.v](theory/ObservedWords.v), `common_readback`, `same_count_readback` and `delimited_readback` |
 | From legal subheaps to input exclusion and exact recovery | [EntryObservations.v](theory/EntryObservations.v), `spatial_readback`, `exclude_all`, `fixed_word_exact` and `terminated_word_exact` |
