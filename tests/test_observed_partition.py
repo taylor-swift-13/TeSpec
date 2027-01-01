@@ -51,6 +51,21 @@ LOOP = """int target(void)
     return *(int*)4100;
 }
 """
+SNAPSHOT = """/*@ Extern Coq (Key :: *) */
+/*@ Extern Coq (pack : Z -> Key) (opened : Key -> Prop) (rank : Key -> Z) */
+int inspect(int *p)
+  /*@ With (requested:Key) Require opened(requested) && data_at(p,int,7)
+      Ensure __return == 7 && data_at(p,int,7) */
+{ return *p; }
+int target(void)
+  /*@ With (saved:Key)
+      Require saved == pack(9) && data_at(4096,int,7) * data_at(4100,int,21)
+      Ensure __return == 28 && data_at(4096,int,7) * data_at(4100,int,21) */
+{ return inspect((int*)4096) + *(int*)4100; }
+"""
+# The inequality does not determine a unique key. The caller's saved
+# value witnesses it by reflexivity, without any laws about rank.
+RANKED_SNAPSHOT = SNAPSHOT.replace("opened(requested)", "rank(requested) <= rank(pack(9))")
 
 
 class ObservedPartitionTests(unittest.TestCase):
@@ -92,6 +107,75 @@ class ObservedPartitionTests(unittest.TestCase):
                 self.assertTrue(post["proof_roots"])
                 self.assertEqual(post["path"].count("store(4100, 21,"), 1)
                 self.assertNotIn("store(4096,", post["path"])
+
+    def test_typed_snapshot_closes_the_call_and_preserves_the_frame(self):
+        for inline in (True, False):
+            with self.subTest(inline=inline):
+                case = self.execute(RANKED_SNAPSHOT, inline=inline)
+                self.assertEqual(case["overall"], "PASS")
+                self.assertFalse(case["instance"].get("binding_proposals"))
+                post, = [v for v in case["vc_results"] if v["kind"] == "return"]
+                self.assertTrue(post["proof_roots"])
+                self.assertEqual(post["status"], "VALID")
+                self.assertEqual(post["path"].count("store(4100, 21,"), 1)
+                if inline:
+                    instance = case["instance"]
+                    self.assertEqual(instance["return_value"], "28")
+                    self.assertCountEqual(instance["initial_memory"], instance["final_memory"])
+                    boundary, = [v for v in case["vc_results"] if v["kind"] == "entailment"]
+                    self.assertEqual(boundary["status"], "VALID")
+                    self.assertTrue(boundary["proof_roots"])
+                else:
+                    transfer, = case["resource_transfers"]
+                    self.assertEqual((transfer["inferred"], transfer["required"], transfer["frame"]),
+                                     (1, 1, 1))
+
+    def test_nested_call_uses_only_the_immediate_caller_snapshot(self):
+        relay = """int relay(int *p)
+  /*@ With (local_key:Key) Require local_key == pack(6) && data_at(p,int,7)
+      Ensure __return == 7 && data_at(p,int,7) */
+{ return inspect(p); }
+"""
+        source = RANKED_SNAPSHOT.replace("int target", relay + "int target").replace(
+            "inspect((int*)4096)", "relay((int*)4096)"
+        )
+        case = self.execute(source.replace("rank(pack(9))", "rank(pack(6))"), inline=True)
+        self.assertEqual(case["overall"], "PASS")
+        self.assertCountEqual([e["function"] for e in case["abstraction_events"]
+                               if e["kind"] == "contract-check"], ["relay", "inspect"])
+
+        # Pulling pack(9) from target through relay would silently prove this.
+        blocked = self.execute(source, inline=True)
+        self.assertEqual(blocked["overall"], "UNKNOWN")
+        guard, = [v for v in blocked["vc_results"] if v.get("binding_guard")]
+        self.assertIn("rank(pack(6)) <= rank(pack(9))", guard["goal"])
+        self.assertTrue(guard["proof_roots"])
+
+    def test_typed_call_proposal_rechecks_the_whole_footprint(self):
+        for inline in (True, False):
+            for premise in ("opened(requested)", "requested != pack(9)"):
+                with self.subTest(inline=inline, premise=premise):
+                    source = SNAPSHOT.replace("opened(requested)", premise)
+                    case = self.execute(source, inline=inline)
+                    self.assertEqual(case["overall"], "UNKNOWN")
+                    self.assertEqual(case["instance"]["binding_proposals"], 1)
+                    guard, = [v for v in case["vc_results"] if v.get("binding_guard")]
+                    self.assertEqual((guard["kind"], guard["status"]), ("partial_solve", "UNKNOWN"))
+                    self.assertTrue(guard["proof_roots"])
+                    self.assertIn(premise.replace("requested", "pack(9)"), guard["goal"])
+                    for side in ("path", "goal"):
+                        self.assertIn("store(4096, 7,", guard[side])
+                        self.assertIn("store(4100, 21,", guard[side])
+                    if inline:
+                        self.assertEqual(case["instance"]["return_value"], "28")
+
+    def test_ambiguous_snapshot_does_not_select_one_of_two_same_typed_inputs(self):
+        source = SNAPSHOT.replace("(saved:Key)", "(saved:Key) (other:Key)").replace(
+            "saved == pack(9)", "saved == pack(9) && other == pack(6)"
+        )
+        case = self.execute(source, inline=True)
+        self.assertEqual(case["limit_reason"], "contract_binding_unknown")
+        self.assertFalse(case["instance"].get("binding_proposals"))
 
     def test_typed_permission_unique_consumption_and_guards_are_mandatory(self):
         take = "right_add(store(p,I32,v));"

@@ -94,7 +94,7 @@ class ResourceRelationTests(unittest.TestCase):
                 self.assertEqual(run.call_args.args[1:], ([records[2]], allowance))
                 self.assertEqual(result[2], dict(cert, recovered_with_slack_ms=allowance))
 
-    def test_no_retry_on_timeout_no_progress_or_several_unfinished_groups(self):
+    def test_no_retry_on_timeout_or_a_group_without_progress(self):
         rows = [{"vc": {"kind": k, "proof_roots": [name]}}
                 for name, k in (("a", "return"), ("b", "return"), ("c", "entailment"))]
         for outcomes, reason in (
@@ -106,6 +106,28 @@ class ResourceRelationTests(unittest.TestCase):
                 notes = [{"reason": reason} for _ in rows]
                 self.assertEqual(_prove_with_slack({}, rows, 4000, notes), outcomes)
                 run.assert_called_once()
+
+    def test_productive_groups_split_one_deadline(self):
+        rows = [{"vc": {"kind": k, "proof_roots": [name]}} for name, k in
+                (("a", "return"), ("b", "entailment"), ("c", "return"), ("d", "entailment"))]
+        for elapsed, allowance in ((0.4, 3800), (5, 1500), (6.5, None)):
+            notes = [{}, {}, {"reason": "batch_open_root"}, {"reason": "batch_open_root"}]
+            initial = [{"a": 1}, {"b": 2}, None, None]
+            with patch("spectest.resource_relation.monotonic", side_effect=[0, elapsed]), patch(
+                "spectest.auto_decide.prove_original_batch",
+                side_effect=[initial.copy(), [{"proof_roots": ["c"]}, None]],
+            ) as run:
+                result = _prove_with_slack({}, rows, 4000, notes)
+            if allowance is None:
+                self.assertEqual(result, initial)
+                run.assert_called_once()
+                continue
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args.args[1:], (rows[2:], allowance))
+            self.assertLessEqual(elapsed * 1000 + 2 * allowance, 8000)
+            self.assertEqual(result[2], dict(proof_roots=["c"], recovered_with_slack_ms=allowance))
+            self.assertEqual(notes[3]["slack_attempt"]["budget_ms"], allowance)
+            self.assertIsNone(result[3])
 
     def test_one_proof_cannot_authorize_its_sibling(self):
         shared = {"status": "UNKNOWN", "reason": "pending"}

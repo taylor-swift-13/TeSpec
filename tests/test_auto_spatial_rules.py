@@ -18,7 +18,7 @@ from spectest.auto_decide import (
 )
 from spectest.auto_imported_facts import _module_index, imported_tactics
 from spectest.auto_original_arm import _compile_original
-from spectest.auto_spatial_rules import _laws, _resources
+from spectest.auto_spatial_rules import _chains, _laws, _resources, _view_hints
 from spectest.core import bundled_qcip_root
 
 _HEADER = """From SimpleC.Verification Require Import VCPrelude.
@@ -108,6 +108,28 @@ class ImportedSpatialRules(unittest.TestCase):
         self.assertNotIn("M.link", _resources(_laws(laws), hints, False))
         self.assertNotIn("M.fold", _resources(_laws(laws[:-1]), hints, True))
         self.assertFalse(_resources(_laws(laws), dict(hints, path="V(x)"), True))
+
+    def test_inversion_requires_same_prefix_and_a_compound_witness(self):
+        path = "SEP[edge(p, offset(i, j), s); store(p, x, PTR)]"
+        goal = "EX n m \nPROP[] SEP[edge(p, offset(i, j), node{Z}(n, m))]"
+        self.assertEqual(_view_hints(path, goal), (True, False))
+        for other in (
+            goal.replace("edge(p", "edge(q"),
+            goal.replace("offset(i, j)", "offset(j, i)"),
+            goal.replace("node{Z}(n, m)", "n"),
+            goal.replace("node{Z}(n, m)", "node{Z}(x, y)"),
+            goal.replace("EX n m", ""),
+        ):
+            self.assertEqual(_view_hints(path, other), (False, False))
+        self.assertEqual(_view_hints(path.replace(", s)", ", leaf(x))"), goal), (False, False))
+        self.assertEqual(_view_hints(path, "SEP[pair(p, s)]"), (False, True))
+        self.assertEqual(_view_hints("PROP[edge(p,s)] SEP[store(p,x,PTR)]", goal), (False, False))
+
+    def test_inversion_follows_existing_spatial_cuts(self):
+        facts = [("M.open", ": forall p s, tagged p s |-- EX x, tagged p x")]
+        hints = {"path": "SEP[tagged(p, s)]", "goal": "EX x \nSEP[tagged(p, used(x))]"}
+        plan = _chains(tuple(_laws(facts)), hints, fold=False, runtime=(), lemmas=facts)
+        self.assertLess(plan.index("view_match M.open"), plan.index("view_indices; view_finish"))
 
     def test_only_top_level_rules_and_exports_are_suggested(self):
         source = b"""
@@ -314,6 +336,14 @@ Definition machine (b : bool) : MONAD bool :=
 Lemma unroll : machine == step machine.
 Proof. intros b. destruct b; reflexivity. Qed.
 Global Opaque machine.
+Definition dispatch (_ : bool -> MONAD bool) (b : bool) : MONAD bool :=
+  Monad.bind (machine b) toggle.
+Definition composed (b : bool) := dispatch machine b.
+Lemma expand : composed == dispatch composed.
+Proof. reflexivity. Qed.
+Global Opaque composed.
+Definition guarded (p : Z) (b : bool) : Assertion :=
+  if b then (p # Int |-> 1) else (“ p = 0 ” && emp).
 """
         targets = {
             "cancel_pair": ("Monad.bind (run true) toggle", "run false", "X"),
@@ -331,6 +361,26 @@ Definition graph := TT && emp |--
   “ safeExec ATrue (run true) (fun x s => run true tt x s) ” && emp.
 Definition bad_graph := TT && emp |--
   “ safeExec ATrue (run true) (fun x s => False) ” && emp.
+Definition graph_step := TT && emp |--
+  “ safeExec ATrue (return false) (fun x s => composed false tt x s) ” && emp.
+Definition indirect_graph := TT && emp |--
+  “ safeExec ATrue (return false) (fun x s => Monad.bind (composed false) keep tt x s) ” && emp.
+Definition wrong_graph := TT && emp |--
+  “ safeExec ATrue (return true) (fun x s => composed false tt x s) ” && emp.
+Definition wrong_bind := TT && emp |--
+  “ safeExec ATrue (return false) (fun x s => Monad.bind (composed false) toggle tt x s) ” && emp.
+Definition guarded_step := forall (X : bool -> unit -> Prop) (p : Z) (b : bool),
+  p <> 0 -> safeExec ATrue (return b) X -> guarded p b |--
+  EX k : bool, “ safeExec ATrue (return true) X ” && guarded p k.
+Definition missing_guard := forall (X : bool -> unit -> Prop) (p : Z) (b : bool),
+  safeExec ATrue (return b) X -> guarded p b |--
+  EX k : bool, “ safeExec ATrue (return true) X ” && guarded p k.
+Definition same_return := forall (X : bool -> unit -> Prop) (x : bool),
+  safeExec ATrue (return x) X -> TT && emp |--
+  “ safeExec ATrue (fun s y t => y = x /\\ t = s) X ” && emp.
+Definition changed_return := forall (X : bool -> unit -> Prop) (x : bool),
+  safeExec ATrue (return x) X -> TT && emp |--
+  “ safeExec ATrue (fun s y t => y = negb x /\\ t = s) X ” && emp.
 """ + "".join(
             f"""Definition {name} := forall X Y : bool -> unit -> Prop,
               safeExec ATrue ({src}) X ->
@@ -338,16 +388,75 @@ Definition bad_graph := TT && emp |--
 """
             for name, (src, dst, post) in targets.items()
         )
-        hints = {"path": "safeExec(P,machine(b),X)", "goal": "safeExec(P,machine(a),X)"}
+        hints = {
+            "path": "safeExec(P,machine(b),X) guarded(p,b)",
+            "goal": "EX k safeExec(P,machine(a),composed) guarded(p,k)",
+        }
         with TemporaryDirectory() as folder:
             manifest = self.views(folder, library.encode())
             raw = source.encode()
             self.add_state_library(manifest)
             imported = imported_tactics(manifest, raw, hints)
             self.assertIn("view_equation Views.unroll", imported)
-            roots = [*targets, "graph", "bad_graph"]
+            self.assertIn("view_from_graph Views.expand", imported)
+            roots = [
+                *targets, "graph", "bad_graph", "graph_step", "indirect_graph", "wrong_graph",
+                "wrong_bind", "same_return", "changed_return", "guarded_step", "missing_guard",
+            ]
             checked = self.checked_chain(manifest, raw, imported, roots)
-            self.assertEqual(checked, ["cancel_pair", "base_case", "graph"])
+            self.assertEqual(
+                checked,
+                ["cancel_pair", "base_case", "graph", "graph_step", "indirect_graph", "same_return", "guarded_step"],
+            )
+
+    def test_index_inversion_and_hidden_neutral_component_preserve_the_frame(self):
+        library = _HEADER + """
+Inductive stamp := blank | used (n : Z).
+Definition marked (p : Z) (s : stamp) : Assertion :=
+  match s with
+  | blank => “ p = 0 ” && emp
+  | used n => “ p <> 0 ” && (p # Int |-> n)
+  end.
+Lemma open_mark : forall p s, p <> 0 -> marked p s |--
+  EX n : Z, “ s = used n ” && (p # Int |-> n).
+Proof. intros p [|n] H; cbn; Intros. contradiction. Exists n. entailer!. Qed.
+Definition pair_view (h : Z) (s : stamp) : Assertion :=
+  EX (p q : Z) (a b : stamp),
+    “ a = s /\\ b = blank ” &&
+    (h # Ptr |-> p) ** ((h + 4) # Ptr |-> q) ** marked p a ** marked q b.
+"""
+        header = _HEADER + "Require Import Views.\n"
+        source = header + """
+Definition invert := forall p s, p <> 0 ->
+  (4 # Ptr |-> p) ** marked p s |--
+  EX n : Z, “ s = used n ” && (4 # Ptr |-> p) ** marked p (used n).
+Definition no_guard := forall p s,
+  (4 # Ptr |-> p) ** marked p s |--
+  EX n : Z, “ s = used n ” && (4 # Ptr |-> p) ** marked p (used n).
+Definition no_frame := forall p s, p <> 0 ->
+  (4 # Ptr |-> p) ** marked p s |--
+  EX n : Z, “ s = used n ” && marked p (used n).
+"""
+        def pack(name, address="0", value="8", result="x = 1"):
+            return f"""
+Definition {name} := forall p x : Z, x = 1 ->
+  (12 # Ptr |-> p) ** marked p (used 8) ** (16 # Ptr |-> {address}) |--
+  “ {result} ” && pair_view 12 (used {value}).
+"""
+
+        raw = (source + pack("packed") + pack("occupied", address="32")
+               + pack("wrong_value", value="9") + pack("wrong_result", result="x = 2")).encode()
+        hints = {
+            "path": "p != 0 store(4,p,PTR) marked(p,s)",
+            "goal": "EX n, s == used(n) marked(p,used(n)) pair_view(12,used(8))",
+        }
+        with TemporaryDirectory() as folder:
+            manifest = self.views(folder, library.encode())
+            imported = imported_tactics(manifest, raw, hints)
+            self.assertIn("view_indices; view_finish", imported)
+            self.assertIn("unshelve view_hidden", imported)
+            roots = ["invert", "no_guard", "no_frame", "packed", "occupied", "wrong_value", "wrong_result"]
+            self.assertEqual(self.checked_chain(manifest, raw, imported, roots), ["invert", "packed"])
 
     def test_symbolic_prefix_keeps_the_original_equation(self):
         library = _HEADER + """

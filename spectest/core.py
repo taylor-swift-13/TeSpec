@@ -2650,6 +2650,10 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             if "field_layout_context" in job:
                 from .layout_job import validate_layout_context
 
+                # Layout validation still fails closed when the executor stops
+                # before writing a goal. Keep the diagnostic that explains why.
+                if verdict.get("status") == "ERROR" and verdict.get("executor_error"):
+                    case_result["executor_error"] = verdict["executor_error"]
                 guard_check = validate_layout_context(job["field_layout_context"], vc, provenance["runtime_source_sha256"],
                                         incomplete_without_goal=(not guard_args and verdict.get("status") == "UNKNOWN"
                                                                  and verdict.get("execution_completed") is False))

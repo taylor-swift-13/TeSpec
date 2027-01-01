@@ -229,7 +229,12 @@ def submission_stages(drivers, rows, callbacks, *, details=None):
             check(type(n) is int and n >= 0 and (n or not item["queries"]), (key, arm))
             check(item["cause"] == driver[arm + "_reason"], (key, arm))
             submitted.update(item["queries"])
-            if item["cause"] == "residual_vc_requires_proof":
+            # A native residual can belong to a conditional execution
+            # that never qualified for Auto. Count submissions from the
+            # ledger, independently of how the executor named the stop.
+            if not n and item.get("unfinished"):
+                stages.add("not_started")
+            elif item["cause"] == "residual_vc_requires_proof":
                 stages.add("proof_only" if item["queries"] else "unclassified")
             else:
                 stages.add("mixed" if n else "not_started")

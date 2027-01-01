@@ -224,11 +224,55 @@ Ltac safe_loop_step :=
 """
 
 _EQUATION = r"""
-(* A continuation can name the execution graph itself. *)
+(* A continuation can name the execution graph itself, possibly followed
+   by a program accepting the unchanged result and state. *)
 Ltac view_graph :=
   lazymatch goal with
   | |- SafeStep.safeExec _ _ _ =>
-    exists tt; split; [exact I | intros a b K; exact K]
+    let a := fresh in let b := fresh in let K := fresh in
+    exists tt; split; [exact I | intros a b K;
+      first [exact K | exists a,b; split; [exact K | split; reflexivity]]]
+  end.
+Ltac view_expose f c n :=
+  lazymatch n with S ?k =>
+    lazymatch c with
+    | f _ => constr:(c)
+    | MonadLib.Monad.bind ?m ?a =>
+      let t := view_expose f m k in constr:(MonadLib.Monad.bind t a)
+    | _ => let t := eval red in c in view_expose f t k
+    end
+  end.
+(* Prove a graph obligation by reduction of its source program. The graph
+   supplies a candidate, never an assumption about the program's image. *)
+Ltac view_reduce law :=
+  lazymatch type of law with
+  | ?rel ?f (?body ?g) =>
+    constr_eq f g;
+    lazymatch goal with |- ?R ?c ?b =>
+      let l := view_expose f c 5%nat in
+      change (R l b); rewrite (SafeStep.program_para_equiv law);
+      cbv beta iota zeta delta [body]; try rewrite StepOp.bind_ret_left
+    end
+  end.
+Ltac view_from_graph law :=
+  lazymatch type of law with
+  | ?rel ?f (?body ?g) =>
+    constr_eq f g;
+    lazymatch goal with |- SafeStep.safeExec ?P ?dst ?X =>
+      match X with context[f ?x] =>
+        refine (SafeStep.safeExec_proequiv (f x) dst P X _ _);
+        [view_reduce law; first [reflexivity | GRAPH_STEP] | view_graph]
+      end
+    end
+  end.
+(* A return may state the same two equalities in opposite directions.
+   Check both inclusions against the original state and result. *)
+Ltac view_return :=
+  match goal with H: SafeStep.safeExec ?P ?s ?X |- SafeStep.safeExec ?P ?t ?X =>
+    refine (SafeStep.safeExec_proequiv _ _ _ _ _ H);
+    let R := fresh in let S := fresh in
+    intros ? ? ?; split; intros [R S]; split;
+    first [exact R | exact S | symmetry; assumption]
   end.
 (* A checked fixed-point equation f == body f permits one unfolding below
    bind. Prove that the two continuations compose to the identity pointwise
@@ -237,18 +281,9 @@ Ltac view_equation law :=
   lazymatch type of law with
   | ?rel ?f (?body ?g) =>
     constr_eq f g;
-    let rec expose c n :=
-      lazymatch n with S ?k =>
-        lazymatch c with
-        | f _ => constr:(c)
-        | MonadLib.Monad.bind ?m ?a =>
-          let t := expose m k in constr:(MonadLib.Monad.bind t a)
-        | _ => let t := eval red in c in expose t k
-        end
-      end in
     match goal with
     | H : SafeStep.safeExec ?P ?src ?X |- SafeStep.safeExec ?P ?dst ?X =>
-      let s := expose src 4%nat in
+      let s := view_expose f src 4%nat in
       change (SafeStep.safeExec P s X) in H;
       rewrite (SafeStep.program_para_equiv law) in H;
       cbv beta iota zeta delta [body] in H;
@@ -266,7 +301,7 @@ Ltac view_equation law :=
               rewrite StepOp.bind_ret_left; reflexivity
             end in
           first [close true | destruct x; close true]] |
-        let t := expose dst 4%nat in
+        let t := view_expose f dst 4%nat in
         change (SafeStep.safeExec P t X);
         rewrite (SafeStep.program_para_equiv law);
         exact H]
@@ -357,6 +392,26 @@ Ltac view_finish :=
     end].
 """
 
+_HIDDEN = r"""
+(* A hidden model may join an observed component with an empty component.
+   Keep observed predicates folded. Only add a missing neutral instance
+   after proving its entailment from emp, then check the whole frame. *)
+Ltac view_hidden :=
+  entailer!;
+  lazymatch goal with |- ?src |-- ?p =>
+    let q := eval red in p in
+    lazymatch q with @naive_C_Rules.exp _ _ => change (src |-- q) end
+  end;
+  align_resources;
+  lazymatch goal with |- _ |-- ?rhs =>
+    match rhs with context [?p ?v] =>
+      is_evar v; let A := type of (p v) in unify A Assertion;
+      neutral_view constr:(p v)
+    end
+  end;
+  resource_close.
+"""
+
 _MODEL = r"""
 (* A projection can expose a representation indexed by s. The target
    hides that index behind an existential. Keep the equation linking
@@ -429,6 +484,41 @@ Ltac view_prefix :=
 """
 
 
+def _view_hints(path, goal):
+    """Invert a source index only when a compound target hides witnesses.
+
+    A bare target variable can be assigned directly without inversion.
+    This printer-level hint only schedules a proof on the original goal.
+    """
+    from .core import JobError, _consume_balanced, _split_top_level
+
+    def views(text):
+        for part in re.findall(r"\bSEP\s*\[([^\]]*)\]", text) or [text]:
+            end = 0
+            for m in re.finditer(r"\b([a-zA-Z_]\w*)\s*\(", part):
+                if m.start() < end:
+                    continue
+                try:
+                    terms, end = _consume_balanced(part, m.end() - 1, "(", ")")
+                except JobError:
+                    break
+                if m[1] not in {"store", "has_permission"}:
+                    args = _split_top_level(terms, ",")
+                    if len(args) >= 2:
+                        yield (m[1], *args[:-1]), args[-1]
+
+    source, target = list(views(path)), list(views(goal))
+    opened = {key[0] for key, _ in source}
+    hidden = bool(opened and any(key[0] not in opened for key, _ in target))
+    holes = set(" ".join(re.findall(r"\bEX[ \t]+([\w \t]+)", goal)).split())
+    seen = {key for key, index in source if index.isidentifier()}
+    invert = any(
+        key in seen and not index.isidentifier() and holes.intersection(re.findall(r"\w+", index))
+        for key, index in target
+    )
+    return invert, hidden
+
+
 def _chains(laws, vc, *, fold, runtime, lemmas):
     source, target = _symbols(vc, "path"), _symbols(vc, "goal")
     path = vc.get("path", "")
@@ -468,12 +558,20 @@ def _chains(laws, vc, *, fold, runtime, lemmas):
     actions = []
     prefix = f"try ({choose(base)}; Intros; normalize_context; try rewrite List.app_nil_r); " if base else ""
     finish = "solve [safe_loop_step] | " if transition else ""
+    graph = ""
     if equations:
+        reduce = " | ".join(f"solve [view_reduce {law}; reflexivity]" for law in equations)
+        graph = _EQUATION.replace("GRAPH_STEP", f"first [{reduce}]")
         finish += "solve [view_graph] | "
+        finish += "".join(f"solve [view_from_graph {law}] | " for law in equations)
+        if transition:
+            finish += "solve [view_return] | "
         finish += "".join(f"solve [view_equation {law}] | " for law in equations)
         if base:
             actions.append(prefix + "view_finish")
-    support = (_EQUATION if equations else "") + _CHAIN.replace("TRANSITION ", finish)
+        if transition and "EX " in vc.get("goal", ""):
+            actions.append("view_indices; view_finish")
+    support = graph + _CHAIN.replace("TRANSITION ", finish)
     # First try the unchanged symbolic prefix. A base view can discharge an
     # impossible branch, or leave one pack and two consecutive joins.
     bridge = split and base and intermediate and combine and joins
@@ -524,6 +622,14 @@ def _chains(laws, vc, *, fold, runtime, lemmas):
     if transition or equations:
         support = _SAFE_STEP + support
         actions.append("view_finish")
+    # Preserve cut priority. Direct inversion needs a shared prefix and
+    # hidden joins need an existing folded component to supply the witness.
+    invert, hidden = _view_hints(path, vc.get("goal", ""))
+    if invert and not (transition and equations):
+        actions.append("view_indices; view_finish")
+    if fold and hidden and "store" in source:
+        support += _HIDDEN
+        actions.append("unshelve view_hidden")
     if not actions:
         return ""
     attempts = " | ".join(f"solve [normalize_context; {a}]" for a in actions)

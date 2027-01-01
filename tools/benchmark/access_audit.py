@@ -1,8 +1,8 @@
-"""Check direct accesses to caller-owned cells without changing any test verdict.
+"""Check the first access against the admitted heap without changing verdicts.
 
 The only admitted prefix is an unconditional dereference of a pointer parameter,
-before any other action. A source-level emp and both native observations must
-agree on the empty entry footprint. See paper/theory/FramedAccess.v.
+before any other action. Distinguish foreign, absent and unspecified bytes.
+Both native arms must confirm the same action. See paper/theory/FramedAccess.v.
 """
 
 import argparse
@@ -82,6 +82,24 @@ def first_access(source, function):
         and isinstance(stmt.rvalue, c.Constant)
     ):
         op, access = "write", stmt.lvalue
+    elif (
+        isinstance(stmt, c.Assignment)
+        and stmt.op == "="
+        and isinstance(stmt.lvalue, c.UnaryOp)
+        and stmt.lvalue.op == "*"
+        and isinstance(stmt.lvalue.expr, c.ID)
+        and isinstance(stmt.rvalue, c.BinaryOp)
+        and stmt.rvalue.op in {"+", "-", "*", "&", "|", "^"}
+        and isinstance(stmt.rvalue.right, c.Constant)
+        and stmt.rvalue.right.type == "int"
+    ):
+        # A pure address and an integer constant require no heap access.
+        # The write follows the sole load. Reject a second lvalue base.
+        access = stmt.rvalue.left
+        if not isinstance(access, c.UnaryOp) or not isinstance(access.expr, c.ID):
+            return None
+        if access.expr.name != stmt.lvalue.expr.name:
+            return None
     else:
         return None
     if not (
@@ -95,6 +113,7 @@ def first_access(source, function):
     if (
         not param
         or not isinstance(param.type, c.PtrDecl)
+        or param.type.quals
         or param.type.type.quals
         or not isinstance(param.type.type.type, c.IdentifierType)
     ):
@@ -115,10 +134,31 @@ def first_access(source, function):
         }
 
 
-def witness(access, entry, case):
-    """Require a typed, live cell outside the callee footprint on this binding."""
+def read_obstruction(access, entry, spec):
+    """Identify a legal first-byte counterexample for a scalar read."""
+    if access["operation"] != "read":
+        return None
+    addr = entry["args"].get(access["parameter"])
+    if type(addr) is not int:
+        return None
+    if not entry["memory"] and addr == 0 and re.match(r"\s*Require\s+emp\s+Ensure\b", spec):
+        return "absent"
+    if not re.match(
+        r"\s*Require\s+undef_data_at\s*\(\s*" + re.escape(access["parameter"])
+        + r"\s*,\s*" + re.escape(access["type"]) + r"\s*\)\s+Ensure\b", spec
+    ):
+        return None
+    if addr > 0 and entry["memory"] == [{"address": addr, "value": None, "type": access["type"]}]:
+        return "unspecified"
+    return None
+
+
+def witness(access, entry, case, *, obstruction=None):
+    """Corroborate a source-level first access with a typed entry and fault."""
     obs, search = case["instance"], case["memory_search"]
     error = case["executor_error"]
+    fault = ("uninitialized_read" if obstruction == "unspecified"
+             else f"missing_{access['operation']}_permission")
     if not (
         access["operation"] in ("read", "write")
         and case["status"] == case["executor_reported_status"] == "CRASH"
@@ -128,16 +168,13 @@ def witness(access, entry, case):
         and case["precondition_result"] == "SAT"
         and case["execution_completed"] is False
         and case["arguments"] == entry["args"]
-        and case["reason"]
-        == error["fault_code"]
-        == f"missing_{access['operation']}_permission"
+        and case["reason"] == error["fault_code"] == fault
         and (error["line"], error["column"]) == (access["line"], access["column"])
         and case["vc_results"]
         == case["resource_transfers"]
         == case["sampling_events"]
         == case["abstraction_events"]
         == []
-        and obs["initial_memory"] == []
         and obs["final_memory"] is None
         and not obs.get("external_calls")
         and obs["return_count"] == 0
@@ -149,6 +186,15 @@ def witness(access, entry, case):
     ):
         return None
     addr = entry["args"].get(access["parameter"])
+    if obstruction:
+        memory = Memory.from_binding(case["architecture_bits"], entry["memory"])
+        if (access["operation"] == "read" and search.get("exact_memory_match") is True
+                and memory.matches(obs["initial_memory"]) and not search.get("caller_frame")):
+            return {**access, "address": addr, "read_obstruction": obstruction,
+                    "architecture_bits": memory.bits}
+        return None
+    if obs["initial_memory"] != []:
+        return None
     if type(addr) is not int or addr <= 0 or not search.get("caller_frame"):
         return None
     memory = Memory.from_binding(case["architecture_bits"], entry["memory"])
@@ -164,7 +210,7 @@ def witness(access, entry, case):
             return {**access, **cell, "frame_cells": len(frame)}
 
 
-def certificate(work, point):
+def certificate(work, point, *, include_reads=False):
     name = point["id"]
     report = read(work / "report.json")
     function = report["function"]
@@ -173,9 +219,7 @@ def certificate(work, point):
     source = source_path.read_text()
     # Explicit empty ownership is independent of the postcondition.
     spec = _find_function_spec(source, function)
-    if len(list(qcp_annotations(source, include_line=True))) != 1 or not re.match(
-        r"\s*Require\s+emp\s+Ensure\b", spec.body
-    ):
+    if len(list(qcp_annotations(source, include_line=True))) != 1:
         return None
     generated, _ = specialize_entry_source(
         source, function, {}, argument_bindings=entry["args"]
@@ -190,6 +234,9 @@ def certificate(work, point):
         return None
     access = first_access(plain, function)
     if not access:
+        return None
+    obstruction = read_obstruction(access, entry, spec.body) if include_reads else None
+    if not obstruction and not re.match(r"\s*Require\s+emp\s+Ensure\b", spec.body):
         return None
     receipts = []
     for arm in ARMS:
@@ -234,12 +281,17 @@ def certificate(work, point):
                     "abstraction_events",
                 )
             )
+            # Native scalar addresses are decimal strings. In the admitted
+            # prefix the only nonempty initial heap has unspecified values.
+            and native["instance"]["initial_memory"] == [
+                dict(cell, address=str(cell["address"]))
+                for cell in case["instance"]["initial_memory"]
+            ]
             and all(
                 native["instance"][k] == case["instance"][k]
                 for k in (
                     "entry_branch",
                     "predicate_unfolds",
-                    "initial_memory",
                     "final_memory",
                     "return_count",
                 )
@@ -247,7 +299,7 @@ def certificate(work, point):
             and not native["instance"].get("external_calls"),
             "unconfirmed native fault",
         )
-        receipts.append(witness(access, entry, case))
+        receipts.append(witness(access, entry, case, obstruction=obstruction))
     check(receipts[0] == receipts[1], "different access witnesses")
     return receipts[0]
 
@@ -355,19 +407,18 @@ def audit(run, panel, scratch=None):
             ),
             "published entry or verdict",
         )
-    found, selected = {}, defaultdict(set)
+    found, reads, selected = {}, {}, defaultdict(set)
     for key, p in points.items():
         if p["paired"] != "CRASH" or p["same_entry"] is not True:
             continue
         if (
-            p["inline_reason"] not in MISSING
+            p["inline_reason"] not in MISSING | {"uninitialized_read"}
             or p["modular_reason"] != p["inline_reason"]
         ):
             continue
-        proof = certificate(run / "runs" / p["task"], p)
+        proof = certificate(run / "runs" / p["task"], p, include_reads=True)
         if proof:
-            found[key] = {
-                "permission": "FAIL",
+            record = {
                 "source": str(Path(p["source"]).resolve().relative_to(ROOT)),
                 "capture": (
                     run / "runs" / p["task"] / "inputs" / key / "entry.json"
@@ -384,7 +435,11 @@ def audit(run, panel, scratch=None):
                     )
                 },
             }
-            selected[p["task"]].add(key)
+            if "read_obstruction" in proof:
+                reads[key] = record
+            else:
+                found[key] = dict(record, permission="FAIL")
+                selected[p["task"]].add(key)
     covered = [r for r in rows if "entry_" + r["qcp_input_id"] in found]
     result = {
         "schema": "tespec-first-access/v1",
@@ -397,6 +452,7 @@ def audit(run, panel, scratch=None):
         "native": Counter(r["cn"] for r in covered),
         "adapted": Counter(r["adapted"] for r in covered),
         "witnesses": found,
+        "read_obstructions": reads,
     }
     if scratch is not None:
         scratch.mkdir(parents=True)
@@ -434,12 +490,18 @@ def verify_panel(folder):
         and report["adapted"] == Counter(r["adapted"] for r in affected),
         "unmatched permission evidence",
     )
+    reads = report.get("read_obstructions", {})
+    extra = [r for r in rows if "entry_" + r["qcp_input_id"] in reads]
+    check(not (reads.keys() & found.keys())
+          and reads.keys() == {"entry_" + r["qcp_input_id"] for r in extra},
+          "unmatched read evidence")
     selected = defaultdict(set)
     counts = Counter()
+    obstructions = Counter()
     sources = {}
-    for r in affected:
+    for r in affected + extra:
         uid = "entry_" + r["qcp_input_id"]
-        w = found[uid]
+        w = reads[uid] if uid in reads else found[uid]
         task = w["task"]
         path = (ROOT / w["source"]).resolve()
         check(
@@ -449,23 +511,17 @@ def verify_panel(folder):
             "wrong source",
         )
         entry = json.loads(w["capture"])
-        cell = {k: w[k] for k in ("type", "value", "address")}
         check(
             r["latest_paired"] == "CRASH"
             and r["latest_same_entry"] == "True"
             and r["inline_precondition"] == "SAT"
             and r["latest_complete"] == "False"
             and all(r["latest_" + a + "_reason"] == w["inline_reason"] for a in ARMS)
-            and w["inline_reason"] == f"missing_{w['operation']}_permission"
-            and w["permission"] == "FAIL"
             and w["main_sha256"] == r["main_sha256"]
             and w["entry_sha256"]
             == r["entry_sha256"]
             == sha256(w["capture"].encode()).hexdigest()
-            and entry["args"][w["parameter"]] == cell["address"] > 0
-            and w["frame_cells"] == len(entry["memory"])
-            and cell in entry["memory"]
-            and (w["operation"] == "write" or w["value"] is not None),
+            and entry["args"][w["parameter"]] == w["address"],
             "unmatched access",
         )
         text = path.read_text()
@@ -478,11 +534,27 @@ def verify_panel(folder):
             re.sub(r'^\s*#include\s*"[.\w/-]+"', blank, unit, flags=re.MULTILINE),
             function,
         )
+        check(op and op == {k: w[k] for k in op}, "different operation")
+        if uid in reads:
+            obstruction = read_obstruction(op, entry, spec.body)
+            check(obstruction and obstruction == w["read_obstruction"]
+                  and w["architecture_bits"] in (32, 64)
+                  and w["inline_reason"] == ("uninitialized_read" if obstruction == "unspecified"
+                                              else "missing_read_permission"),
+                  "different read obstruction")
+            Memory.from_binding(w["architecture_bits"], entry["memory"])
+            obstructions[obstruction] += 1
+            continue
+        cell = {k: w[k] for k in ("type", "value", "address")}
         check(
             re.match(r"\s*Require\s+emp\s+Ensure\b", spec.body)
-            and op
-            and op == {k: w[k] for k in op},
-            "different operation",
+            and w["inline_reason"] == f"missing_{w['operation']}_permission"
+            and w["permission"] == "FAIL"
+            and w["address"] > 0
+            and w["frame_cells"] == len(entry["memory"])
+            and cell in entry["memory"]
+            and (w["operation"] == "write" or w["value"] is not None),
+            "different frame",
         )
         counts[w["operation"]] += 1
         selected[task].add(uid)
@@ -523,7 +595,8 @@ def verify_panel(folder):
     return {
         "operations": counts,
         "controls": dict(controls),
-        "other_diagnostics": report["original"]["CRASH"] - len(affected),
+        **({"read_obstructions": obstructions} if "read_obstructions" in report else {}),
+        "other_diagnostics": report["original"]["CRASH"] - len(affected) - len(extra),
     }
 
 

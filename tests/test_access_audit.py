@@ -1,4 +1,4 @@
-"""Only a typed initial access into the caller's frame can earn this receipt."""
+"""Require an unconditional typed access corroborated by both reports."""
 
 import json
 import tempfile
@@ -108,6 +108,7 @@ class FirstAccessTests(unittest.TestCase):
             "return *slot;",
             "int copy = *slot; return copy;",
             "*slot = 3; return 0;",
+            "*slot = *slot + 1; return 0;",
         ):
             with self.subTest(body=body):
                 text = "int f(unsigned int *slot) { " + body + " }"
@@ -123,6 +124,9 @@ class FirstAccessTests(unittest.TestCase):
             "return *slot++;",
             "return 0; /* return *slot; */",
             "return sizeof *slot;",
+            "*slot = *slot && 0;",
+            "*slot = *slot + f(slot);",
+            "*slot = *other + 1;",
         ):
             with self.subTest(body=body):
                 self.assertIsNone(
@@ -131,6 +135,30 @@ class FirstAccessTests(unittest.TestCase):
         self.assertIsNone(
             audit.first_access("int f(int *p, int a[g()]) {return *p;}", "f")
         )
+        for ty in ("volatile int *", "int *volatile "):
+            self.assertIsNone(audit.first_access(f"int f({ty}p) {{return *p;}}", "f"))
+
+    def test_denied_reads_need_the_exact_precondition_and_typed_entry(self):
+        _, _, op, entry, case = sample(value=None)
+        spec = "Require undef_data_at(buffer, int) Ensure emp"
+        self.assertEqual(audit.read_obstruction(op, entry, spec), "unspecified")
+        for other in (spec.replace("buffer", "x"), spec.replace("int", "short"),
+                      spec.replace(" Ensure", " * rest Ensure"), "Require emp Ensure emp"):
+            self.assertIsNone(audit.read_obstruction(op, entry, other))
+        for cell in ({"value": 2}, {"address": 32}, {"type": "short"}):
+            modified = dict(entry, memory=[dict(entry["memory"][0], **cell)])
+            self.assertIsNone(audit.read_obstruction(op, modified, spec))
+        null = {"args": {"buffer": 0}, "memory": []}
+        self.assertEqual(audit.read_obstruction(op, null, "Require emp Ensure emp"), "absent")
+        self.assertIsNone(audit.read_obstruction(op, null, spec))
+        self.assertIsNone(audit.read_obstruction(dict(op, operation="write"), entry, spec))
+
+        case["reason"] = case["executor_error"]["fault_code"] = "uninitialized_read"
+        case["memory_search"].update(caller_frame=[], exact_memory_match=True)
+        case["instance"]["initial_memory"] = [dict(entry["memory"][0], type="signed int")]
+        self.assertTrue(audit.witness(op, entry, case, obstruction="unspecified"))
+        case["instance"]["initial_memory"][0]["value"] = 1
+        self.assertIsNone(audit.witness(op, entry, case, obstruction="unspecified"))
 
     def test_undefined_caller_storage_permits_only_a_write_probe(self):
         for op, value, accept in [

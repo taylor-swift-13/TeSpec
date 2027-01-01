@@ -9,89 +9,75 @@ entry proof. The other 67 need a postcondition guard, including 16
 that also borrow and six that also need an entry proof.
 Scalar produces the same returns and heaps but leaves thirteen inputs open.
 
-\paragraph{What do early proposals buy?}
-We toggle proposals in both orders on every external input with
-a proved entry and a modular timeout. Scalar recovers eleven of
-sixteen exits and seven verdicts in 431 seconds versus 567.
-Adaptive recovers the five remaining exits in 85 seconds versus 177.
-The kernel checks 291 of 295 guards. Perturbing an integer, Boolean,
-graph value or conjunct in the shortest passing traces blocks all
-four verdicts. The kernel refutes the last two guards.
+We toggle early proposals in both orders on all sixteen external
+inputs with a proved entry and a modular timeout. Scalar recovers
+eleven exits and seven verdicts in 431 seconds versus 567. Adaptive
+recovers the other five exits in 85 seconds versus 177. Of 295 guards,
+291 pass kernel checking. Four perturbations to the shortest passing
+traces block all four verdicts.
 
 \paragraph{How far does a concrete input go?}
-Full decides 695 of 765 inputs including seven failures. It decides
-every example on 132 tasks. Of 65 open inputs, 27 reach an exit.
+Full decides 700 of 765 inputs including seven failures. It decides
+every example on 132 tasks. Of 60 open inputs, 27 reach an exit.
 One client asks a declaration to update three cells, one at a time,
 to integers strictly between 0 and 100. Inline writes three ones
 and passes the return check. Modular refutes the client's assertion
 that the sum is below 255. The kernel checks the witness $(57,99,99)$.
 
-\paragraph{What information is missing?}
-Four drivers supply \code{\&\&} where the precondition requires
-\code{and}. A fifth supplies negative integers. Our word check excludes
-every binding on these five. Eight more entries would require an axiom
-that splits a resource at any string and guarantees positive payload
-bytes. A single zero byte yields a contradiction
-(Proposition~\ref{prop:capacity}). Auto leaves those entries open.
+Four examples supply \code{\&\&} where $\req$ requires \code{and}.
+A fifth supplies negative integers. The word check excludes all five.
+Eight further entries depend on an axiom allowing a resource to
+split at any string while guaranteeing positive payload bytes.
+One zero byte contradicts the guarantee (Proposition~\ref{prop:capacity}).
+On two of eighteen open goals, interpreting a missing function as
+constant zero or constant one gives opposite kernel-checked answers.
 
-On two of eighteen probed goals the kernel proves opposite answers
-when a missing function denotes constant zero or constant one.
-
-\paragraph{When a value has two addresses}
-Three inputs require a sorted array of pointers into borrowed
-strings. We join addresses with strings and permute pairs.
-Of 1, 2 and 24 candidate orders, inline takes the first, first
-and twelfth. If two addresses hold equal strings,
-permuting pairs can miss a legal output that repeats an address.
-Modular keeps both columns symbolic. It transports the permutation
-of strings through the client's map and uses the promised pairing
-directly. Both checks pass on all three inputs.
-We then drop the last row of each proposed string sequence.
-The return, final heap and 75 other VCs stay fixed. Only the
-three call postconditions block acceptance. Rocq refutes each.
+\paragraph{What does a permutation preserve?}
+Three inputs require sorting pointers to borrowed strings.
+We permute address--string pairs. Of 1, 2 and 24 candidate orders,
+inline takes the first, first and twelfth. Repeated strings can
+permit repeating an address, which this search misses. Modular
+uses the promised pairing and permutation of strings directly.
+Both checks pass on all three inputs. Dropping the last string
+preserves the returns, heaps and 75 other VCs. Rocq refutes all
+three call postconditions.
 
 \paragraph{Which change justifies the next load?}
 We crossed local transfer (Proposition~\ref{prop:transfer}) and
 proof search on eight blocked reads. Transfer alone reached seven
-returns but decided none. Search alone reached none. Together they
-decided six, with 36 new goals checked by Rocq. Full reaches both
-remaining returns. Two fields inferred from a pointer in the frame
-leave an induction proof open. Unfolding a relation under the same
-continuation at two back edges and two returns settles the other input.
+returns. Search alone reached none. Only their combination yielded
+verdicts, six in total with 36 new goals checked by Rocq.
 
-\paragraph{Which contract supplies a loop variable?}
 Of nine inputs with an unbound variable, seven have a direct
-refinement edge. We bind all seven. Three pass. On these three,
-conjoining false to the selected postcondition gives three failures.
-Doing so to the body postcondition preserves all three successes.
-Both changes preserve every return and heap. Conjoining false to
+refinement edge. We bind all seven and three pass. Conjoining
+false to their selected postconditions turns all three successes
+into failures. Changing the body postcondition instead preserves
+all three. Returns and heaps agree throughout. Conjoining false to
 the body precondition blocks all three bindings.
 
-\paragraph{Where does the proof get stuck?}
-We selected all four earlier inline successes with an open modular
-proof and a local implication in the verifier examples. We crossed
-executor versions with proof search over imported laws, holding
-everything else fixed, and repeated in reverse order. The earlier
-pair closed no input. Changing the executor alone left ten of
-fourteen modular goals open. Changing proof search alone left six
-and closed one input. Together they left four and closed three.
-On two inputs, cancellation under the entry binding preserved an
-unrelated predicate up to loop entry. The imported laws then
-established preservation and return. For each executor, switching
-proof search left the generated goals byte-identical.
+\paragraph{When does a binding suffice?}
+We took all five examples where the previous executor left an
+inline call unbound. We crossed the two executors with two versions
+of search over imported laws, then reversed the order. Each executor
+produced identical traces and VC files across search versions.
+Search alone resolved no calls. Adding the caller's inputs to
+matching resolved three bindings. Two reached a return and one
+passed. On the other, the new search proved a local implication
+and the return VC, completing both checks. The third binding
+still had an outstanding call guard.
 
-In Full, 26 inputs await only proofs. One accounts for 123 of
-447 open VCs. The smallest ten together need 51. Holding other
+In Full, 24 inputs await only proofs. One accounts for 123 of
+444 open VCs. The smallest ten together need 67. Holding other
 goals fixed, proving every heap entailment could finish seven inputs.
-Including return goals raises the bound to seventeen, and including
-either partial solver goals or safety goals raises it to 21.
+Including return goals raises the bound to seventeen. Adding
+safety goals raises it to 21. Time limits alone block one input.
 
 \paragraph{When does enumeration pay?}
 At 2,048 iterations six of twelve tests pass, four time out and two
 lack entry replay. Retrying only pairs whose arms passed or hit
-64 iterations within $30/32$ seconds finds all six in 42 seconds
-versus 524 for uniform deepening. This raises task coverage to 136.
-Of 59 inputs still open, 31 submit no original VC on any
+64 iterations within $30/32$ seconds finds all six in 45 seconds
+versus 535 for uniform deepening. This raises task coverage to 136.
+Of 54 inputs still open, 28 submit no original VC on any
 unfinished arm.
 
 \paragraph{Projection costs}
@@ -106,9 +92,11 @@ versus 887 for all 64 paths. Proof takes 24 versus 1,011 seconds. An input with 
 The kernel checks all 23 observations.
 
 \paragraph{End-to-end cost}
-All 716 exits common to Full and its predecessor agree.
-Full reaches six more exits and adds seven verdicts without losing any.
-Summed job time falls from 2,353 to 2,206 seconds on verifier examples
-and rises from 2,464 to 2,623 on FormalEval. With three workers,
-wall time rises from 1,631 to 1,635 seconds and CPU time from
-6,784 to 6,819. The two runs yield 25.3 and 25.5 verdicts per minute.
+All 722 exits common to Full and its predecessor agree.
+Full adds five exits and five verdicts, retaining all joint decisions.
+A pilot gained four verdicts and lost eight. We restricted index
+inversion to matching predicates and shared spare time across
+productive groups, then reran all inputs.
+With three workers, wall time rose from 1,635 to 1,893 seconds
+and CPU time from 6,819 to 7,350. Throughput fell from 25.5 to
+22.2 verdicts per minute. Other experiments overlapped these runs.

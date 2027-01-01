@@ -106,7 +106,7 @@ sac 版本为 `b6b079675252f597e685bfb65d2c0ce7385a25da`，SMT 子模块为 `2cb
 
 ```sh
 python3 paper/scripts/audit-observations.py --series discharge --open-inputs paper/evidence/discharge-open.csv
-python3 paper/scripts/paired-availability.py --check
+python3 paper/scripts/paired-availability.py --series discharge --check
 python3 tools/benchmark/partition_study.py audit
 python3 paper/scripts/check-call-tables.py
 bash paper/build-popl.sh
@@ -118,5 +118,5 @@ bash paper/build-popl.sh
 python3 tools/benchmark/partition_study.py run --prior "$OLD" --qcp "$QCP" \
   --old-binary "$OLD_EXE" --binary "$EXE" --runtime "$RUNTIME" \
   --old-planner "$OLD_PLANNER" --out "$STUDY"
-python3 paper/scripts/paired-availability.py --data "$DATA" --write
+python3 paper/scripts/paired-availability.py --series discharge --data "$DATA" --write
 ```

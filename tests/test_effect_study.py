@@ -10,6 +10,7 @@ from tools.benchmark.effect_study import (
     measurements,
     native_layout_receipts,
     observed,
+    restore_native_layouts,
     summary,
 )
 
@@ -158,7 +159,20 @@ class EffectStudyTests(unittest.TestCase):
             self.assertEqual(len(receipts), 1)
             return receipts[0]
 
-        self.assertEqual(recover()["after_target_layout_sha256"], "target")
+        receipt = recover()
+        self.assertEqual(receipt["after_target_layout_sha256"], "target")
+        # Two successive native passes both omit the replay digest.
+        def restore(raw, previous=receipt):
+            row = dict(facts, inline_layout_sha256="")
+            restore_native_layouts({key: (row, passed)}, raw, [previous])
+            self.assertEqual(row, facts)
+
+        restore(native)
+        for invalid in ({}, prior, {target: ("other", "not_required")}):
+            with self.assertRaises(ValueError):
+                restore(invalid)
+        with self.assertRaises(ValueError):
+            restore(native, dict(receipt, before_target_layout_sha256="other"))
         for changes in (
             {"before": {}},
             {"after": {}},

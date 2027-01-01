@@ -8,10 +8,38 @@ from functools import cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.benchmark.effect_study import SUITES, check, read, rows_at, sha, unique
+from tools.benchmark.effect_study import SUITES, check, digest, read, rows_at, sha, unique
 from tools.benchmark.entry_recovery import checked_entry, image_terms
 from tools.benchmark.paired_admissions import identity
-from tools.benchmark.vc_transitions import cases, records
+from tools.benchmark.vc_transitions import cases, context, records
+
+
+def unsubmitted(key, provenance, case, indices):
+    """Account for an emitted guard even when the arm stops before Auto."""
+    route = case.get("auto_route") or {}
+    if not indices or route.get("status") != "NOT_RUN":
+        return {}
+    native = read(Path(case["stdout"]))["spec_test"]
+    check(
+        native["execution_strategy"] == key[-1]
+        and native["overall"] == case["status"] == route["native_status"] == "UNKNOWN"
+        and route["attempted"] == 0 and route["results"] == []
+        and native["vc_results"] == case["vc_results"]
+        and not case["instance"]["complete"],
+        (key, "unsubmitted guard"),
+    )
+    goal, ctx = context(provenance, case)
+    result = {}
+    for index in indices:
+        vc = native["vc_results"][index]
+        check(vc["status"] == "UNKNOWN" and vc["binding_guard"], (key, index))
+        result[str(index)] = {
+            "kind": vc["kind"], "roots": " ".join(vc["proof_roots"]),
+            "goal": goal, "identity": digest([ctx, index, vc]),
+            "status": "UNSUBMITTED", "certificate": "NOT_CHECKED",
+            "reason": case["reason"], "proof": "",
+        }
+    return result
 
 
 def image_receipt(key, case, folder, file_hash):
@@ -43,7 +71,7 @@ def image_receipt(key, case, folder, file_hash):
 def inventory(folder):
     selected = {}
     file_hash = cache(sha)
-    for key, _, case in cases(folder):
+    for key, provenance, case in cases(folder):
         image = image_receipt(key, case, folder, file_hash)
         guards = [
             i
@@ -56,7 +84,7 @@ def inventory(folder):
             selected[key] = {
                 "key": key,
                 "image": image,
-                "guards": {},
+                "guards": unsubmitted(key, provenance, case, guards),
                 "indices": guards,
                 "pending": instance.get("pending_effect_vcs", []),
                 "status": case["status"],
@@ -113,7 +141,15 @@ def summarize(rows, calls):
                 key,
             )
             counts[mode + "_" + vc["status"]] += 1
-            if vc["status"] == "VALID":
+            if vc["status"] == "UNSUBMITTED":
+                check(
+                    row["status"] == "UNKNOWN"
+                    and vc["reason"] == call["after_" + mode + "_reason"]
+                    and not call["after_" + mode + "_kernel_vcs"]
+                    and not vc["proof"] and vc["certificate"] == "NOT_CHECKED",
+                    (key, "spurious guard receipt"),
+                )
+            elif vc["status"] == "VALID":
                 certified += 1
                 check(
                     vc["certificate"] == "KERNEL_CHECKED"

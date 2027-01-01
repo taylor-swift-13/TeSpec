@@ -70,12 +70,15 @@ def _prove_with_slack(case, records, timeout_ms, diagnostics):
     gaps = [i for i, proof in enumerate(proofs) if proof is None]
     if not gaps or any(diagnostics[i].get("reason") != "batch_open_root" for i in gaps):
         return proofs
-    # A smaller batch can give each pending VC more time. Do not pool a
-    # second allowance for each gap or retry a group that made no progress.
-    key = groups[gaps[0]]
-    if any(groups[i] != key for i in gaps) or groups.count(key) == len(gaps):
+    # Each productive group gets one equal share of the unused wall
+    # budget. A second unfinished group must not suppress the first, or
+    # give every group a fresh allowance. Preserve the order of roots.
+    unfinished = {groups[i] for i in gaps}
+    productive = {groups[i] for i, proof in enumerate(proofs) if proof is not None}
+    if None in unfinished or not unfinished <= productive:
         return proofs
-    remaining = min(timeout_ms, int((deadline - monotonic()) * 1000))
+    available = int((deadline - monotonic()) * 1000)
+    remaining = min(timeout_ms, available // len(unfinished))
     if remaining < 1000:
         return proofs
     notes = [{} for _ in gaps]

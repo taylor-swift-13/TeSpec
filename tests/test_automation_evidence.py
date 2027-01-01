@@ -37,6 +37,12 @@ class AutomationEvidenceTests(unittest.TestCase):
         stages = submission_stages([both], [stop, proof], [], details=details)
         self.assertEqual(stages["inputs"], {"mixed": 1})
         self.assertEqual(details[("s", "job", "main")], ("mixed", {"return": 1}, {"cut": 2}))
+        native = dict(stop, cause=reason)
+        residual = dict(both, modular_reason=reason)
+        self.assertEqual(submission_stages([residual], [native, proof], [])["inputs"],
+                         {"mixed": 1})
+        self.assertEqual(submission_stages([residual], [dict(native, attempted=1), proof], [])["inputs"],
+                         {"unclassified": 1})
         retried = dict(driver, scheduled_limit="128")
         details = {}
         stages = submission_stages([retried], [], [], details=details)

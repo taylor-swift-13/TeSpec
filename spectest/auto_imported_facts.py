@@ -329,7 +329,7 @@ def _module_index(data):
     return definitions, tuple(lemmas), tuple(exports), relations
 
 
-def _suggestions(manifest, direct, names):
+def _suggestions(manifest, direct, names, arguments=()):
     """Follow explicit re-exports and the finite closure of referenced definitions."""
     providers = {
         d["module"]: d
@@ -353,7 +353,10 @@ def _suggestions(manifest, direct, names):
 
     # Direct matches have priority. Hints are qualified even when several
     # providers use the same short name. Stop on recursive dependencies.
-    relevant = set(names)
+    # A higher-order term may pass a definition to another operation
+    # without ever invoking it in the printed VC. A bare local variable
+    # should not pull in every lemma whose binder happens to use that name.
+    relevant = names | (definitions.keys() & arguments)
     frontier = relevant & definitions.keys()
     while frontier:
         linked = set().union(*(definitions[n] for n in frontier)) & definitions.keys()
@@ -390,12 +393,10 @@ def imported_tactics(manifest, raw, vc):
     ]
     if not direct:
         return ""
-    names = set(
-        re.findall(
-            r"\b([a-zA-Z_]\w*)\s*[(]", vc.get("path", "") + " " + vc.get("goal", "")
-        )
-    )
-    steps, hidden_model, inductive, aligned = _suggestions(manifest, direct, names)
+    terms = vc.get("path", "") + " " + vc.get("goal", "")
+    names = set(re.findall(r"\b([a-zA-Z_]\w*)\s*\(", terms))
+    arguments = re.findall(r"(?<=[(,])\s*([a-zA-Z_]\w*)\s*(?=[,)])", terms)
+    steps, hidden_model, inductive, aligned = _suggestions(manifest, direct, names, arguments)
     fold = ""
     path = vc.get("path", "")
     # A hidden model can be opened from an abstract source even when

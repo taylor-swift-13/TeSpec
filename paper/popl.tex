@@ -297,12 +297,13 @@ one address interval and preserves interior offsets, hence aliases.
 We distinguish uninitialized storage from zero. A numeric address
 alone cannot recover a missing function pointer target.
 
-Each typed cell can supply a scalar, a sequence element or a further
-address. Repeated occurrences impose equalities. We collect the cells
-before solving scalar constraints so that a length can occur after its
-uses. We check the original $\req$ on the selected cells. When admission
-requires a proof, we rerun the specialized entry and compare arguments,
-bindings, layout and imported definitions.
+We resolve field offsets before choosing a logical value. A tag and
+a payload at adjacent offsets may both fit the same scalar type.
+Reading the tag first determines which constructor to try. Repeated
+occurrences impose equalities. We collect the cells before solving
+scalar constraints so that a length can follow its uses. We check the
+original $\req$ on the selected cells. After an entry proof we rerun
+the specialization and compare arguments, bindings, layout and imports.
 
 For an inductive entry relation over pairs, the prover can grow a
 finite cover from uncovered constructor conclusions. It adds only
@@ -482,6 +483,17 @@ regardless of coverage. Without coverage, $T(7)$ may fail while
 an unobserved value satisfies all three demands. The same distinction
 applies when $f(y)=n$ and $f(x)=n$ suggest trying $x$.
 
+An opaque demand can hide every occurrence that would reveal $y$.
+If $y$ is the only unbound input and occurs in $\req$, we inspect
+the immediate caller's immutable inputs. Exactly one slot must have
+the type of $y$ and its value must be closed. Recursion can repeat
+binder names. Only the innermost frame supplies candidates.
+We discard the partial match and retry the
+entire $\req$ on the original heap with $y$ fixed. By
+Proposition~\ref{prop:partition}, success accounts for every cell
+and fixes the remaining exported inputs. We use that same tuple
+in the call guard and every successor. Failure leaves the call open.
+
 We propagate equalities, read values from typed intervals, and use
 the resulting concrete extents to construct finite witnesses. A
 closed equation may determine a scalar return. A pointer result can
@@ -615,9 +627,9 @@ observation. A full invariant requires the exact heap.
 Modular uses contracts at calls and checks assertions, loop
 initiation, preservation and exit. If matching a partial invariant
 $I$ stalls, a residual pointer suggests an object. We collect
-unchanged cells within its extent as $F$ and submit $I*F$ at
-initiation and every back edge. Induction preserves each framed
-value by disjointness. Unannotated loops have a finite budget.
+unchanged cells within its extent as $F$. Proving $I*F$ initially
+and on every back edge establishes those values at loop heads.
+Unannotated loops have a finite budget.
 Joint success requires the same entry, two successes and a
 complete inline return. A counterexample on one side can diagnose
 a failure while the other remains open.
@@ -639,8 +651,16 @@ may also satisfy the equation, so an empty table cannot refute it.
 For a closed sequence $s=u\mathbin{+\!+}v$ we try each cut on the
 same residual heap (Proposition~\ref{prop:partition}). For inductive
 relations, a premise $p\geq b$ suggests $p=b$. We try constructors
-to depth five. An imported fixed-point law can expose a step under
-a bind. We cancel continuations by proving pointwise equality.
+to depth five.
+
+A recursive operation can occur only as an argument to another
+operation. We follow definitions from both positions to find
+equations. Each rewrite must preserve the graph $m(s,a,t)$ on
+initial state, result and final state. This suffices under bind.
+The same intermediate result and state witness both compositions.
+Induction on rewrites then lets the prover use the reduced graph
+in the continuation check. Equality of returned values alone would
+lose the state passed to the continuation.
 
 For $\forall y.\, \mathit{Permutation}(y,x)\Rightarrow P(y)$
 with concrete $x$, insert the head at every split of each permutation
@@ -776,11 +796,13 @@ If no frame is found, we still check applicability with $F=\top$
 and the law, and continue from $S$. Inline always retains $S$.
 An open premise blocks success in either case.
 
-An imported law permits the same step inside a proof. We index
-up to four rules per operation by predicate head. All atoms share
-one substitution. Exact cancellation checks disjointness, and
-a missing premise $A$ requires a proof of $\mathsf{emp}\vdash A$.
-Each packing or joining pass takes at most eight steps.
+We keep a shared predicate folded. For each source index we seek a
+witness valid for every legal subheap at that index or prove the
+index impossible. We can add a missing component $A$
+after proving $\mathsf{emp}\vdash A$. The empty piece leaves the
+original subheap and frame unchanged. Exact cancellation checks
+disjointness. We index up to four rules per predicate head and
+allow eight steps per packing or joining pass.
 
 Given a sequence of proved length $n\le 8$, we expose its elements
 as fresh variables and specialize two-index premises on $[0,n)^2$.
@@ -885,21 +907,18 @@ onto proof roots. Adaptive adds branch exclusions, graph queries,
 nested matching and shared entry proofs. Full adds least images,
 inductive entry proofs, typed subregions, relational zero tests,
 mixed updates, shared compilations, local transfer, entry
-exclusion and joint recovery of bindings and frames.
+exclusion and recovery of bindings and frames from caller inputs.
 We count refuted preconditions separately.
 
 After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval
 inputs where Base stopped at a symbolic external result.
 
-We fix budgets across versions. Auto allows two seconds per SMT
-query and twenty per proof group, charging preparation to the first.
-We checkpoint every 16 roots. Each of $k>1$ roots gets $1/(k+1)$
-of the remaining time. The first $m-1$ of $m$ strategies each get
-at most $1/m$ of that share. We round down to seconds with a floor
-of one, subject to outer deadlines. A sole unfinished group with
-some successes and no interruptions gets one retry of its open VCs
-with up to twenty unused seconds.
+All versions allow two seconds per SMT query and twenty per proof
+group including preparation. Full checkpoints every sixteen roots.
+If each unfinished group made progress and none was interrupted,
+we divide the unused time equally among them for one retry, capped
+at twenty seconds per group.
 For FormalEval the unfolding and call-depth bounds are 64, with
 30 seconds for native execution. The verifier examples use depth
 16 and an unfolding bound of 16, raised to 128 in four cases.

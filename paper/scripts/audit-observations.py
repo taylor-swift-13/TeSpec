@@ -1480,6 +1480,11 @@ def main():
         from tools.benchmark.closed_projection import verify_projection
 
         results["first_access"] = verify_panel(folder)
+        if series in series_from("contexts"):
+            from tools.benchmark.safety_witnesses import verify_diagnostics
+
+            results["safety_diagnostics"] = verify_diagnostics(
+                folder, data / f"paper/evidence/{series}-safety.json")
         results["interpretations"] = verify_interpretations(
             data / "paper/evidence", calls, binary, series)
         results["projected_calls"] = verify_projection(

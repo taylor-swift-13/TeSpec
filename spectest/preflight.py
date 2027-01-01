@@ -10,6 +10,7 @@ from .core import (
     JobError,
     _bind_externals,
     _extern_logic_signatures,
+    _find_function_spec,
     _instantiate_call_types,
     _job_bind_cases,
     _parse_qcp_config,
@@ -104,24 +105,26 @@ def export_program_preflight(
     signature_source = source_with_local_includes(
         source_path, config.include_dirs, primary_source=source
     )
+    from .concrete_search import needs_values, search
     from .instance import NoInstance, propose
 
     source = _bind_externals(source, function, case.externals)
 
     signatures = _extern_logic_signatures(signature_source)
     try:
-        try:
+        if case.memory is None or not needs_values(
+            _find_function_spec(source, function, case.spec), signatures, case
+        ):
+            # A fully supplied binding must not trigger a fresh search.
             case, _ = propose(
                 source, signatures, function, case, config.architecture_bits,
                 logic_context=(signature_source, source_path, config),
             )
-        except NoInstance:
-            if case.memory is None or "safeExec" not in source:
-                raise
-            # The fixed-memory path only requests layout and typed-contract
-            # preflights. It never runs a trial or reads a previous verdict.
-            from .concrete_search import search
-
+        else:
+            # Even a successful layout-free proposal can assign a default
+            # instead of reading a field at its actual offset. Share the
+            # execution driver's fixed-memory path. It requests only layout
+            # and typed-contract preflights, never a diagnostic execution.
             case, _, _ = search(
                 source, signature_source, signatures, source_path, function,
                 case, config, output, {},

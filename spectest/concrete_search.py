@@ -254,6 +254,14 @@ def _image_candidate(source, signature_source, path, function, config, scratch,
     return replace(bound, types=types, values=bound.values | added)
 
 
+def needs_values(spec, signatures, case):
+    """Delay proposing implicit values until the target layout is available."""
+    return any(
+        name not in case.values or core._is_symbolic_binding(case.values[name])
+        for name in core._with_analysis(spec.body, signatures).values
+    )
+
+
 def search(
     source,
     signature_source,
@@ -287,11 +295,7 @@ def search(
     with TemporaryDirectory(prefix="tespec-memory-") as tmp:
         scratch = Path(tmp)
         if any("struct " in p.declaration for p in params) and (
-            initial.memory is None
-            or any(
-                name not in initial.values or core._is_symbolic_binding(initial.values[name])
-                for name in core._with_analysis(spec.body, signatures).values
-            )
+            initial.memory is None or needs_values(spec, signatures, initial)
         ):
             layout = _trial(
                 relocate(source),

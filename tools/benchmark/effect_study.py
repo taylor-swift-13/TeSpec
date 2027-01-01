@@ -43,6 +43,7 @@ PREVIOUS = {
     "views": "segments",
     "bridges": "views",
     "discharge": "bridges",
+    "contexts": "discharge",
 }
 
 
@@ -327,6 +328,26 @@ def collect(folder, *, driver_pairing=False, policies=None, layouts_by_input=Non
     return meta, rows
 
 
+def restore_native_layouts(old, before, receipts):
+    """Recompute the prior arm's published ABI from the original native VC."""
+    for record in receipts:
+        key = record["suite"], record["task"], record["input"]
+        mode = record["mode"]
+        check(key in old and mode in MODES[:2], (key, mode, "missing native arm"))
+        field = mode + "_layout_sha256"
+        facts, outcome = old[key]
+        raw, status = before.get((key, mode), (None, None))
+        check(
+            not facts[field] and status == "not_required"
+            and outcome[mode] == "PASS"
+            and outcome[mode + "_reason"] == "qcp_full_auto_passed"
+            and raw and raw == record["before_target_layout_sha256"]
+            == record["after_target_layout_sha256"],
+            (key, mode, "unconfirmed prior native layout"),
+        )
+        facts[field] = raw
+
+
 def native_layout_receipts(old, new, before, after):
     """A native pass can skip the replay that normally records the ABI digest."""
     receipts = []
@@ -552,6 +573,11 @@ def main():
     check(
         sorted(a["manifests"].values()) == sorted(b["manifests"].values()), "manifests"
     )
+    previous = PREVIOUS.get(args.series)
+    if previous in REVERSE_SERIES:
+        prior = read(ROOT / "paper/evidence" / (previous + ".json"))
+        check(prior["binary_sha256"][1] == a["binary_sha256"], "baseline binary")
+        restore_native_layouts(old, before, prior.get("native_layouts", ()))
     receipts = native_layout_receipts(old, new, before, after) if args.driver_pairing else []
     rows = list(join(old, new, historical(), driver_pairing=args.driver_pairing))
     basename = args.series or ("observations" if args.driver_pairing else "effects")

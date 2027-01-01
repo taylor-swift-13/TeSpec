@@ -17,6 +17,27 @@ from spectest.heap_encoding import Unsupported
 
 
 class CellAssertionTests(unittest.TestCase):
+    def test_failed_replay_preserves_both_diagnostics_without_admission(self):
+        error = {"Main Error Message": "control flow failed", "line": 7}
+        execute = Mock(return_value={
+            "status": "ERROR",
+            "reason": "field_layout_context_mismatch",
+            "error": "missing goal",
+            "executor_error": error,
+        })
+        pending = (execute, Path("."), (None, [], Memory.from_binding(32, [])), [])
+        case = {"generated_inputs": [], "target_layout": {}, "vc": {}, "status": "UNKNOWN"}
+        with (
+            patch("spectest.auto_bound_entry._eligible", return_value=True),
+            patch("spectest.auto_bound_entry._check", return_value={"proof": {"certificate": "KERNEL_CHECKED"}}),
+        ):
+            result = _admit(case, pending, 1000)
+        self.assertEqual(result["reason"], "unconfirmed_entry_replay")
+        self.assertEqual(result["entry_match"]["status"], "UNKNOWN")
+        attempt, = result["entry_match"]["attempts"]
+        self.assertEqual(attempt["execution_error"], "missing goal")
+        self.assertEqual(attempt["executor_error"], error)
+
     def test_incomplete_projection_still_checks_the_entire_observed_heap(self):
         for fixed in (True, False):
             memory = Memory.from_binding(32, []) if fixed else Memory(32)

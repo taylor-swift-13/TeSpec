@@ -26,6 +26,49 @@ Proof.
   exact (D p c b C B).
 Qed.
 
+(* The first byte is a complete obstruction even when the width of the
+   requested read is unknown. A write needs ownership but no old value. *)
+Definition readable_at h p := exists t v, can_supply h t p (Some v).
+
+Lemma readable_byte h p :
+    readable_at h p -> exists b, h p = Some b /\ 0 <= b < 256.
+Proof.
+  intros (t & v & u & k & _ & U & V & bs & C & E).
+  unfold valid in V. unfold contents, bytes_of in C.
+  destruct C as [L [_ [_ [B _]]]].
+  destruct bs as [|b bs]; [simpl in L; lia|].
+  exists b. split.
+  - apply (proj2 (U _ _)). left. apply (proj2 (E _ _)). now left.
+  - now inversion B.
+Qed.
+
+Theorem absent_byte_denies_access h p :
+    h p = None -> ~ exists t v, can_supply h t p v.
+Proof.
+  intros Empty (t & v & Supply).
+  destruct (supplied_byte _ _ _ _ Supply) as [b B]. congruence.
+Qed.
+
+(* An unspecified payload admits initialized heaps too. Construct one
+   particular legal entry on which no initialized load can be justified. *)
+Theorem unspecified_read_counterexample t p :
+    valid t p ->
+    exists h, typed_store t p None h /\ h p = Some (-1) /\ ~ readable_at h p.
+Proof.
+  intros V. destruct (block_exact p (repeat (-1) (width t))) as [h E].
+  assert (B : h p = Some (-1)).
+  { apply (proj2 (E _ _)). destruct (width t) eqn:W.
+    - unfold valid in V. lia.
+    - now left. }
+  exists h. split.
+  - split; [exact V|]. exists (repeat (-1) (width t)).
+    split; [|exact E]. split; [apply repeat_length|].
+    apply Forall_forall. intros x I. apply repeat_spec in I. lia.
+  - split; [exact B|]. intros R.
+    destruct (readable_byte _ _ R) as [b [H Range]].
+    rewrite B in H. inversion H. lia.
+Qed.
+
 (* Project a separating probe model back to one counterexample.
    Does not infer absence of permission from a failed proof search. *)
 Definition needs_at (H : heap -> Prop) (p : Z) :=

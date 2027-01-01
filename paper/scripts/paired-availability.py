@@ -86,6 +86,22 @@ def tests(cohorts):
     return out
 
 
+def stability(pilot, primary):
+    """Compare every call. Never replace a verdict with a more favorable run."""
+    keys = ("suite", "task", "input")
+    first, final = (index(items, *keys) for items in (pilot, primary))
+    check(first.keys() == final.keys(), "pilot population")
+    fields = ("function", "spec", "driver", "source_sha256", "main_sha256", "entry_sha256")
+    changes = {}
+    for k, row in final.items():
+        previous = first[k]
+        check(all(row[f] == previous[f] for f in fields), ("pilot capture", k))
+        for field in ("inline", "modular", "paired", "complete", "paired_after_schedule"):
+            cells = changes.setdefault(field, Counter())
+            cells[previous[field] + "/" + row[field]] += 1
+    return {"inputs": len(final), "transitions": changes}
+
+
 def compare(repo, data, series):
     traces = {}
 
@@ -102,9 +118,8 @@ def compare(repo, data, series):
     panel = data / "benchmark/comparison" / series
     release = load(archive / f"{series}.json")
     binary = release["binary_sha256"][1]
-    drivers = index(
-        (r for r in load(archive / f"{series}-c-main.csv") if r["suite"] == "fe"), "task", "input"
-    )
+    all_drivers = load(archive / f"{series}-c-main.csv")
+    drivers = index((r for r in all_drivers if r["suite"] == "fe"), "task", "input")
     primary = index(load(data / f"benchmark/formaleval/{series}.csv"), "task", "input")
     base = index(load(repo / "benchmark/formaleval/main-study.csv"), "task", "input")
     sources = index(load(repo / "benchmark/formaleval/sources.jsonl"), "task")
@@ -222,8 +237,39 @@ def compare(repo, data, series):
                 cuts["constructed_paired"] = [r for r in rows if r["origin"] == "constructed_paired"]
             contrasts[corpus + "_" + arm] = {label: profile(xs, arm, group) for label, xs in cuts.items()}
 
+    secondary = {}
+    if series == "contexts":
+        secondary["pilot"] = stability(load(archive / f"{series}-pilot.csv"), all_drivers)
+        # Keep the primary endpoint and its four tests unchanged. The retry
+        # plan is oblivious to CN availability and outcomes.
+        scheduled = load(archive / f"{series}-scheduled.json")
+        check(scheduled["binary_sha256"] == binary, "scheduled executor")
+        retry = index((dict(row, task=row["task"][3:]) for row in scheduled["inputs"]
+                       if row["task"].startswith("fe/")), "task", "input")
+        check(retry.keys() <= drivers.keys(), "retry population")
+        after = []
+        for key, d in drivers.items():
+            new = retry.get(key)
+            if new:
+                check(d["paired"] == "UNKNOWN"
+                      and all(d[field] == new[field] for field in
+                              ("source_sha256", "main_sha256", "entry_sha256"))
+                      and d["scheduled_limit"] == str(new["trial_limit"]), key)
+            check(d["paired_after_schedule"] == (new or d)["paired"], key)
+            if fe[key]["cn"] != "no_cn":
+                after.append(dict(fe[key], latest_paired=d["paired_after_schedule"]))
+        secondary["formaleval_after_schedule"] = {
+            arm: {name: profile(subset, arm, "task") for name, subset in (
+                ("all", after),
+                ("matching_c", [r for r in after if r["same_code"] == "True"]),
+                ("matching_c_launched", [r for r in after
+                                         if r["same_code"] == "True" and r[arm] in LAUNCHED]),
+            )} for arm in ("cn", "diagnostic")
+        }
+
     unpaired = [r for r in fe.values() if r["cn"] == "no_cn"]
     return {
+        **secondary,
         "schema": "tespec-paired-availability/v1",
         "series": series,
         "binary_sha256": binary,
@@ -245,7 +291,7 @@ def main():
     parser.add_argument(
         "--data", type=Path, help="staged evidence and comparison tables (default: repository)"
     )
-    parser.add_argument("--series", choices=("bridges", "discharge"), default="discharge")
+    parser.add_argument("--series", choices=("bridges", "discharge", "contexts"), default="contexts")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="recompute and verify the evidence (default)")
     mode.add_argument("--write", action="store_true", help="save recomputed evidence")

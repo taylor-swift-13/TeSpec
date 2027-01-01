@@ -1134,6 +1134,8 @@ def _admit(original, pending, timeout_ms):
             attempt["execution_source"] = result.get("generated_source")
             if result.get("error"):
                 attempt["execution_error"] = result["error"]
+            if result.get("status") == "ERROR" and result.get("executor_error"):
+                attempt["executor_error"] = result["executor_error"]
             _validate_run(case, result, owned or memory, check_imports=owned is not None)
             if owned is not None:
                 frame = memory.check_frame(result["instance"])

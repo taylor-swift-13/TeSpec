@@ -235,6 +235,30 @@ class ConcreteInstanceTests(unittest.TestCase):
         self.assertEqual(b["instance"], a["instance"])
         self.assertEqual(b["generated_inputs"], [])
 
+    def test_fixed_preflight_uses_the_observed_field_at_its_real_offset(self):
+        from spectest.concrete_search import _trial
+
+        source = """struct slot { int pad; int data; };
+            int load(struct slot *p)
+            /*@ With n Require p->data == n Ensure __return == n && p->data == n */
+            { return p->data; }"""
+        case, = self.execute(
+            source, "load",
+            binds=[{
+                "args": {"p": 4096},
+                "memory": [{"address": 4100, "type": "int", "value": 97}],
+            }],
+        )
+        self.assertEqual(case["status"], "PASS")
+        self.assertEqual(case["bindings"], {"n": 97})
+        with patch("spectest.concrete_search._trial", wraps=_trial) as trial:
+            receipt = export_program_preflight(self.job, self.base / "pre")
+        self.assertTrue(all(c.kwargs.get("layout") for c in trial.call_args_list))
+        self.assertEqual(receipt["bindings"], case["bindings"])
+        self.assertEqual(receipt["input"]["sha256"], case["generated_source_sha256"])
+        self.assertEqual(receipt["execution"], "NOT_RUN")
+        self.assertEqual(receipt["precondition"], "NOT_CHECKED")
+
     def test_one_local_existential_is_used_by_the_body(self):
         [row] = self.execute(
             """int read_one(int *p)

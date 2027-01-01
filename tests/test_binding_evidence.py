@@ -52,6 +52,21 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize([self.receipt], self.calls)
 
+    def test_a_stop_before_submission_is_not_a_proof(self):
+        call = self.calls[self.key]
+        call.update(after_inline="UNKNOWN", after_inline_reason="blocked",
+                    after_inline_kernel_vcs=0, after_paired="UNKNOWN", after_complete=0)
+        self.receipt["status"] = "UNKNOWN"
+        guard = self.receipt["guards"]["8"]
+        guard.update(status="UNSUBMITTED", certificate="NOT_CHECKED", proof="", reason="blocked")
+        result = summarize([self.receipt], self.calls)
+        self.assertEqual(result["checks"], {"inline_UNSUBMITTED": 1})
+        for field, value in (("reason", "other"), ("proof", self.proof),
+                             ("certificate", "KERNEL_CHECKED")):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                bad = dict(self.receipt, guards={"8": dict(guard, **{field: value})})
+                summarize([bad], self.calls)
+
     def test_shared_proof_is_one_input(self):
         image = {
             "terms": {"k": "value"},

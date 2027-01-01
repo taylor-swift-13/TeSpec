@@ -76,6 +76,15 @@ class ClosureTests(unittest.TestCase):
             self.assertIn("eapply Library.next'", code)
             self.assertNotIn("Hidden.", code)
             self.assertNotIn("unrelated", code)
+            # Passing the model as a value must retain its definition closure.
+            # An ordinary variable named like a lemma binder adds no facts.
+            for term in ("lift(needle, 9)", "wrap{Z}(1, lift(x, needle))"):
+                code = imported_tactics(manifest, raw, {"goal": term})
+                self.assertIn("eapply Library.relevant", code)
+                self.assertIn("eapply Library.next'", code)
+                self.assertNotIn("Hidden.", code)
+            code = imported_tactics(manifest, raw, {"goal": "lift(i, x)"})
+            self.assertNotIn("eapply Library.next'", code)
             proof.write_text("Lemma replacement : True.")
             with self.assertRaises(ValueError):
                 imported_tactics(manifest, raw, {"goal": "needle(9)"})
