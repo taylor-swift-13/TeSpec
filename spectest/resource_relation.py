@@ -8,7 +8,7 @@ proof of the original assertion can justify using a candidate.
 from collections import Counter
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-from time import monotonic
+from time import monotonic, monotonic_ns
 
 
 def valid_transfers(calls, states, transfers):
@@ -105,35 +105,96 @@ class Residuals:
         self.pending.append((record, proposal))
         return proposal
 
-    def discharge(self, *, proving=nullcontext):
+    def _check(self, record, checked, expected):
+        if (checked.get("status") != expected
+                or checked.get("certificate") != "KERNEL_CHECKED"
+                or checked.get("proof_roots") != record["vc"]["proof_roots"]
+                or checked.get("goal_sha256") != self.case["vc"]["immutable_sha256"]["goal"]):
+            raise ValueError("foreign_resource_proof")
+
+    def discharge(self, *, proving=nullcontext, credits=None):
         if not self.pending:
             return
+        from .auto_decide import proof_group
         from .auto_decide_negative import refute_original_decide
 
         records = [r for r, _ in self.pending]
         diagnostics = [{} for _ in records]
         with proving():
+            start = monotonic_ns()
             proofs = _prove_with_slack(self.case, records, self.timeout_ms, diagnostics)
+            for record, proof in zip(records, proofs, strict=True):
+                if proof is not None:
+                    self._check(record, proof, "VALID")
+            if credits is not None:
+                groups = {proof_group(r) for r in records} - {None}
+                credits.charge(self.case["id"], "positive", len(groups), start,
+                               earned=all(p is not None for p in proofs))
         for (record, prior), checked, positive in zip(
             self.pending, proofs, diagnostics, strict=True
         ):
             negative = {}
-            expected = "VALID"
             if checked is None:
-                expected = "INVALID"
                 checked = refute_original_decide(
                     self.case, record, self.timeout_ms, diagnostics=negative
                 )
-            if checked is not None and (
-                checked.get("status") != expected
-                or checked.get("certificate") != "KERNEL_CHECKED"
-                or checked.get("proof_roots") != record["vc"]["proof_roots"]
-                or checked.get("goal_sha256") != self.case["vc"]["immutable_sha256"]["goal"]
-            ):
-                raise ValueError("foreign_resource_proof")
+                if checked is not None:
+                    self._check(record, checked, "INVALID")
             if checked is None:
                 prior["original_decision"] = {"proof": positive, "refutation": negative}
             else:
                 reason = prior.get("reason")
                 prior.clear()
                 prior.update(checked, prior_reason=reason)
+
+    def interrupted(self, records):
+        """Return the price of a whole remaining call, or no eligible retry."""
+        from .auto_decide import proof_group
+
+        pending = {id(d) for _, d in self.pending}
+        if any(d.get("status") != "VALID" and
+               (d.get("status") != "UNKNOWN" or id(d) not in pending)
+               for _, _, d in records):
+            return None
+        interrupted, open_roots, completed = set(), set(), set()
+        roots = set()
+        for r, d in self.pending:
+            group = proof_group(r)
+            if d["status"] == "VALID":
+                completed.add(group)
+                continue
+            attempt = d.get("original_decision", {}).get("proof", {})
+            reason = attempt.get("reason")
+            if group is None or "slack_attempt" in attempt:
+                return None
+            if reason in {"timeout", "group_budget_exhausted_before_start"}:
+                interrupted.add(group)
+            elif reason == "batch_open_root":
+                open_roots.add(group)
+            else:
+                return None
+            roots.update(r["vc"]["proof_roots"])
+        if interrupted and open_roots <= completed:
+            return len(interrupted | open_roots), len(roots)
+
+    def resume(self, credits, groups, *, proving=nullcontext):
+        """Recheck only interrupted obligations on their original frozen inputs."""
+        from .auto_decide import prove_original_batch
+
+        gaps = [(r, d) for r, d in self.pending if d["status"] == "UNKNOWN"]
+        with proving(), credits.reserve(self.case["id"], groups) as limit:
+            if not limit:
+                return
+            notes = [{} for _ in gaps]
+            proofs = prove_original_batch(self.case, [r for r, _ in gaps], limit,
+                                          diagnostics=notes)
+        for (record, prior), checked, note in zip(gaps, proofs, notes, strict=True):
+            first = prior["original_decision"]["proof"]
+            if checked is None:
+                first["credit_attempt"] = dict(note, budget_ms=limit)
+                continue
+            self._check(record, checked, "VALID")
+            reason = prior.get("reason")
+            prior.clear()
+            prior.update(checked, prior_reason=reason, first_proof=first,
+                         recovered_with_credit_ms=limit)

@@ -5,6 +5,8 @@ for the original goal. Unresolved evars, frame changes, missing branches and
 expired budgets all fall back to the normal schedule.
 """
 
+from .qcp_import import ARRAYS
+
 
 def eligible(body):
     return all(token in body for token in ("|--", "EX ", "Permutation", "Zlength", "@cons"))
@@ -149,6 +151,21 @@ Ltac word_copy :=
          tryif word_closed Q then fail else unify P Q end
     end
   end.
+(* The unchanged order is one candidate when a permutation still
+   contains a hole. Keep the length equations and every spatial guard. *)
+Ltac word_identity :=
+  let guess pat known :=
+    has_evar pat; is_ground known; word_bind pat known in
+  lazymatch goal with |- _ |-- ?rhs =>
+    match rhs with
+    | context[Coq.Sorting.Permutation.Permutation ?xs ?ys] =>
+      first [guess xs ys | guess ys xs]
+    end
+  end.
+Ltac word_holes :=
+  match goal with
+WORD_HOLES
+  end.
 Ltac word_discharge :=
  lazymatch goal with
  | |- naive_C_Rules.andp ?l ?r _ => split; word_discharge
@@ -157,15 +174,46 @@ Ltac word_discharge :=
           | solve [vm_compute; intros; intuition (subst; try discriminate; try congruence)]]
  | _ => first [assumption |
     match goal with M: ?p ?m |- ?q ?m =>
-      let E := fresh in assert (E : p |-- q) by entailer!; exact (E _ M)
+      let E := fresh in assert (E : p |-- q) by
+        first [solve [word_holes; repeat progress (Intros; Split; entailer!); Left; entailer!]
+              | solve [entailer!]];
+      exact (E _ M)
     end]
  end.
 Ltac word_finish :=
-  unshelve (word_pull; repeat word_link; repeat word_copy; intros ? ?; word_discharge).
-Ltac finite_words :=
- try lazymatch goal with |- _ \/ _ => left end;
+  unshelve (word_pull; repeat word_link; repeat word_copy; repeat word_identity;
+            repeat word_link; intros ? ?; word_discharge).
+(* Match a demand for a prefix by a checked cut in a source array.
+   Keep both pieces and the frame. The normal word solver may now read
+   either piece at its exact bounds, even if the target order differs. *)
+Ltac word_cut :=
+ lazymatch goal with |- ?lhs |-- ?rhs =>
+   let cut seg law p n xs :=
+     match rhs with
+     | context [seg p 0%Z ?mid _] =>
+       is_ground mid; is_ground n;
+       let H := fresh in
+       assert (H : (0 <= mid <= n)%Z) by lia;
+       sep_apply (law p mid n xs H); clear H
+     end in
+   match lhs with
+WORD_ARRAYS
+   end
+ end.
+Ltac word_arm :=
  intros; word_subst;
  repeat match goal with H : ?P |- _ =>
     let U := type of P in constr_eq U Prop; word_closed P; clear H end;
- word_open; word_finish.
-"""
+ word_open; first [solve [word_cut; word_finish] | word_finish].
+Ltac finite_words :=
+ lazymatch goal with
+ | |- _ \/ _ => first [solve [right; word_arm] | left; word_arm]
+ | _ => word_arm
+ end.
+""".replace("WORD_ARRAYS", "\n".join(
+    f"   | context [{a}.full ?p ?n ?xs] => cut {a}.seg {a}.full_split_to_seg p n xs"
+    for a in ARRAYS
+)).replace("WORD_HOLES", "\n".join(
+    f"  | |- context [{a}.missing_i _ _ _ _ ?xs] => word_small xs; {a}.ArraySimplify"
+    for a in ARRAYS
+))

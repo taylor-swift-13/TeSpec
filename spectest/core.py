@@ -2384,6 +2384,16 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
     results: list[dict[str, Any]] = []
     signatures = _extern_logic_signatures(signature_source)
     started = time.monotonic()
+    # A bound entry can require several native runs. Keep their charge
+    # together even when an import or layout retry stages another job.
+    from .paired_entry import active_pair
+    native_charges = {}
+    share_native_timeout = False
+    if (branch := active_pair()) is not None:
+        pair, arm = branch
+        share_native_timeout = pair.share_native_timeout
+        with pair.lock:
+            native_charges = pair.native_charges.setdefault(arm, {})
 
     def check_inputs():
         # Do not publish a verdict for old execution bytes under newly edited inputs.
@@ -2419,6 +2429,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
         }
         if case.externals:
             case_result["externals"] = case.externals
+        run_started = None
         try:
             unit = _bind_externals(source, function, case.externals)
             info = case_result["memory_search"] = {}
@@ -2502,6 +2513,10 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 command.extend(["--entry-cells", cells])
             run_started = time.monotonic()
             deadline = run_started + config.timeout_seconds
+            if share_native_timeout:
+                deadline -= native_charges.get(case.case_id, 0.0)
+                if deadline <= run_started:
+                    raise subprocess.TimeoutExpired(command, 0)
             values = {}
             attempts = []
             base_command = command
@@ -2535,9 +2550,12 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                     }
 
             def run(command, **options):
+                remaining = max(0, deadline - time.monotonic())
+                if share_native_timeout and not remaining:
+                    raise subprocess.TimeoutExpired(command, 0)
                 return _run_measured(
                     command, cwd=config.binary.parent.parent,
-                    timeout=max(0, deadline - time.monotonic()),
+                    timeout=remaining,
                     metrics_path=case_dir / ".qcp-rss-kb", **options,
                 )
 
@@ -2736,6 +2754,11 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                     "peak_rss_kb": timeout_peak_rss_kb,
                 }
             )
+        finally:
+            if run_started is not None:
+                elapsed = max(time.monotonic() - run_started, case_result.get("duration_seconds", 0))
+                total = native_charges.get(case.case_id, 0.0) + elapsed
+                case_result["native_elapsed_seconds"] = native_charges[case.case_id] = total
         case_result.setdefault(
             "residual_vcs", case_result.get("vc", {}).get("residual_goals", [])
         )

@@ -16,6 +16,17 @@ from threading import Lock
 
 _branch = ContextVar("paired_branch", default=None)
 _entry = ContextVar("checking_precondition", default=False)
+_loop_retry = ContextVar("loop_retry", default=False)
+
+
+@contextmanager
+def loop_retry():
+    """Share the reduced retry timeout across native attempts for one input."""
+    token = _loop_retry.set(True)
+    try:
+        yield
+    finally:
+        _loop_retry.reset(token)
 
 
 @contextmanager
@@ -116,6 +127,9 @@ class Admissions:
         self.requests = {}
         self.compiler_lock = Lock()
         self.compiler = None
+        # Capture in the caller before handing off the arms to worker threads.
+        self.share_native_timeout = _loop_retry.get()
+        self.native_charges = {}
 
     @contextmanager
     def arm(self, name):

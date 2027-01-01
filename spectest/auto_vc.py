@@ -93,8 +93,13 @@ def path_record(layout, obligation):
 
 def _refine_records(original, layout, artifact_dir, timeout_ms, solver, info, *, discharge=None):
     """Decide copied path formulas and preserve the original per-VC evidence."""
-    refined = deepcopy(original)
-    artifact_dir.mkdir(parents=True, exist_ok=True)
+    records = _solve_records(original, layout, timeout_ms, solver)
+    if discharge is not None:
+        discharge()
+    return _store_records(original, artifact_dir, records, info)
+
+
+def _solve_records(original, layout, timeout_ms, solver):
     records = []
     for index, obligation in enumerate(original):
         if obligation.get("status") != "UNKNOWN":
@@ -110,8 +115,12 @@ def _refine_records(original, layout, artifact_dir, timeout_ms, solver, info, *,
                 "reason": "backend_error:" + type(error).__name__ + ":" + str(error),
             }
         records.append((index, record, decision))
-    if discharge is not None:
-        discharge()
+    return records
+
+
+def _store_records(original, artifact_dir, records, info):
+    refined = deepcopy(original)
+    artifact_dir.mkdir(parents=True, exist_ok=True)
     for index, record, decision in records:
         if decision.get("status") not in {"VALID", "INVALID", "UNKNOWN"}:
             decision = {"status": "UNKNOWN", "reason": "invalid_backend_status"}

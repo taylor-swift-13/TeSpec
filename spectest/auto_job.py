@@ -16,6 +16,7 @@ from .core import JobError, _coq_required_modules, _run_job
 from .itp_schedule import admitted_instance
 from .layout_job import prepare_auto_layout
 from .predicate_imports import audit_job, missing_leaves, qualify_job
+from .proof_credits import ProofCredits
 
 
 def _unguarded_job(job, output):
@@ -318,7 +319,8 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
         evidence = Path(tempfile.mkdtemp(dir=output, prefix="auto-"))
     match_started = time.monotonic()
     resolved, attempts = _resolve_predicates(job, output, native, pending, layout)
-    checked = admit_entries(resolved, attempts, rocq_timeout_ms, output)
+    credits = ProofCredits(rocq_timeout_ms)
+    checked = admit_entries(resolved, attempts, rocq_timeout_ms, output, credits=credits)
     if (owned and not layout.get("predicate_error") and not layout.get("resolved_report")
             and layout.get("predicate_imports", {}).get("eligible", True)):
         checked = replay_owned_entries(checked, owned, rocq_timeout_ms)
@@ -330,6 +332,7 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
         evidence,
         timeout_ms=smt_timeout_ms,
         rocq_timeout_ms=rocq_timeout_ms,
+        credits=credits,
         only_case_ids=set() if layout["status"] == "unavailable" else None,
     )
     # A paired run already checks the callee implementation in its inline arm.

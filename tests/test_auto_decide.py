@@ -77,6 +77,42 @@ class AutoDecideTests(unittest.TestCase):
         self.assertIsNotNone(call, f"missing {name} application in frozen goal")
         return call
 
+    def test_interrupted_root_can_use_later_savings_but_only_after_first_pass(self):
+        from spectest.auto_decide import prove_original_batch
+
+        job = json.loads((self.root / "job.json").read_text())
+        job["binds"].insert(1, {"id": "n5", "values": {}, "args": {"x": 5}})
+        path = self.root / "credits.json"
+        path.write_text(json.dumps(job))
+        native = run_job(path, self.root / "credits-native", backend="native")
+        order = []
+
+        def interrupt(case, records, limit, *, diagnostics):
+            order.append(case["id"])
+            if len(order) == 1:
+                for d in diagnostics:
+                    d["reason"] = "timeout"
+                return [None] * len(records)
+            return prove_original_batch(case, records, limit, diagnostics=diagnostics)
+
+        with patch("spectest.auto_decide.prove_original_batch", side_effect=interrupt):
+            report = run_auto(native, self.root / "credits-auto")
+        self.assertEqual(order, ["n3", "n5", "n4", "n3"])
+        self.assertEqual([r["status"] for r in report["results"]], ["PASS", "PASS", "FAIL"])
+        first, _, last = report["results"]
+        item, = first["auto_route"]["results"]
+        proof = json.loads(Path(item["artifact"]).read_bytes())
+        self.assertEqual(proof["first_proof"]["reason"], "timeout")
+        self.assertEqual(proof["certificate"], "KERNEL_CHECKED")
+        self.assertEqual(proof["proof_roots"], first["vc_results"][0]["proof_roots"])
+        self.assertEqual(proof["goal_sha256"], first["vc"]["immutable_sha256"]["goal"])
+        self.assertEqual(last["auto_route"]["results"][0]["status"], "INVALID")
+        events = report["proof_credits"]["events"]
+        self.assertEqual([e["id"] for e in events], order)
+        self.assertEqual([e["phase"] for e in events], ["positive"] * 3 + ["retry"])
+        self.assertEqual(proof["recovered_with_credit_ms"], events[-1]["per_group_ms"])
+        self.assertLessEqual(events[-1]["per_group_ms"], events[1]["saved_ms"])
+
     def test_bound_return_and_store_check_the_original_higher_order_post(self):
         library = self.root / "dependencies/coq/Resume.v"
         library.write_text(

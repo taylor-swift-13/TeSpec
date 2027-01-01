@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from spectest.cli import _run_source
 from spectest.errors import JobError
-from spectest.loop_schedule import _plan, _retry_job, _validate
+from spectest.loop_schedule import _plan, _retry_job, _validate, fits
 from spectest.routes import read
 
 
@@ -55,6 +55,55 @@ class LoopSchedule(unittest.TestCase):
                 self.arm, reason="residual_vc_requires_proof"
             )
             self.assertFalse(_plan(self.pair, 30)[1]["i"]["selected"])
+
+    def test_charge_before_extrapolation_and_preserve_historical_evidence(self):
+        old = dict(self.arm, duration_seconds=0.25)
+        arms = {"inline": old, "modular": old}
+        self.assertTrue(fits(arms, 32, 8))
+        charged = {mode: dict(row, native_elapsed_seconds=0.5) for mode, row in arms.items()}
+        self.assertFalse(fits(charged, 32, 8))
+        self.assertTrue(fits(charged, 32, 8.5))
+        # A passing arm will also be re-executed and can exhaust the budget.
+        charged["modular"].update(status="PASS", native_elapsed_seconds=8.5)
+        self.assertFalse(fits(charged, 32, 8.5))
+        with self.assertRaises(ValueError):
+            fits(dict(charged, inline=old), 32, 8.5)
+        for cost in (0.125, -1, True, float("inf"), float("nan")):
+            charged["modular"]["native_elapsed_seconds"] = cost
+            with self.subTest(cost=cost), self.assertRaises(ValueError):
+                fits(charged, 32, 8.5)
+
+    def test_one_retry_job_charges_largest_selected_arm(self):
+        job = {
+            "qcp": {"loop_unroll_limit": 64, "timeout_seconds": 10},
+            "drivers": [{"id": name} for name in "ijk"],
+            "binds": [{"id": name} for name in "ijk"],
+        }
+        cases = {
+            name: {"inline": dict(self.arm, native_elapsed_seconds=cost),
+                   "modular": dict(self.arm, native_elapsed_seconds=cost + 0.25)}
+            for name, cost in zip("ijk", [0.5, 1.0, 25.0])
+        }
+        retry = _retry_job(job, Path("trial/job.json"), {"i", "j"}, cases)
+        self.assertEqual(retry["qcp"]["timeout_seconds"], 8.75)
+        self.assertEqual(retry["qcp"].keys(), job["qcp"].keys())
+        self.assertEqual(job["qcp"], {"loop_unroll_limit": 64, "timeout_seconds": 10})
+        with self.assertRaisesRegex(JobError, "no native budget"):
+            _retry_job(job, Path("trial/job.json"), {"i", "k"}, cases)
+
+    def test_selection_fits_the_shared_timeout_not_just_each_individual_balance(self):
+        self.pair["results"].append(dict(self.pair["results"][0], id="j"))
+        cases = {
+            name: {mode: dict(self.arm, duration_seconds=elapsed, native_elapsed_seconds=cost)
+                   for mode in ("inline", "modular")}
+            for name, elapsed, cost in (("i", 0.25, 0.5), ("j", 0.1, 3.0))
+        }
+        with patch("spectest.loop_schedule._arms", return_value=cases):
+            _, plan = _plan(self.pair, 10)
+        self.assertFalse(plan["i"]["selected"])  # 8 fits 9.5 individually, but not 7.
+        self.assertTrue(plan["j"]["selected"])
+        for row in plan.values():
+            self.assertEqual(row["selected"], fits(row["arms"], 32, 10))
 
     def test_cli_cohort_ties_each_retry_to_the_captured_execution(self):
         from tools.benchmark.cli_depth import HASHES, audit
@@ -165,6 +214,31 @@ class LoopScheduleCLI(unittest.TestCase):
         self.assertEqual(report["results"][0]["reason"], "inline_loop_unroll_limit")
         self.assertNotIn("loop_schedule", report)
 
+    def test_retry_charge_survives_another_probe_only_in_the_same_arm_and_input(self):
+        from spectest import core
+        from spectest.paired_entry import Admissions, loop_retry
+
+        path = self.root / "job.json"
+        binary = os.environ.get("TESPEC_TEST_EXECUTOR", str(core.bundled_qcp_binary()))
+        path.write_text(json.dumps({
+            "source": str(self.source), "function": "count",
+            "qcp": {"execution": "inline", "binary": binary, "timeout_seconds": 10},
+            "binds": [{"id": name, "args": {"x": 1}, "values": {"k": 1},
+                       "memory": []} for name in ("spent", "fresh")],
+        }))
+        with loop_retry():
+            pair = Admissions()
+        self.assertFalse(Admissions().share_native_timeout)
+        pair.native_charges["inline"] = {"spent": 10, "fresh": 2}
+        pair.native_charges["modular"] = {"fresh": 10}
+        with pair.arm("inline"), patch.object(core, "_run_measured", wraps=core._run_measured) as run:
+            spent, fresh = core.run_job(path, self.root / "native", backend="native")["results"]
+        self.assertEqual((spent["status"], spent["reason"]), ("UNKNOWN", "qcp_timeout"))
+        self.assertEqual(fresh["status"], "PASS")
+        run.assert_called_once()
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 8)
+        self.assertGreaterEqual(fresh["native_elapsed_seconds"], 2)
+
     def test_implicit_bound_preserves_first_report_and_execution_order(self):
         code, report = self.invoke([72, 1])
         self.assertEqual(code, 0)
@@ -181,6 +255,17 @@ class LoopScheduleCLI(unittest.TestCase):
         self.assertEqual(later["summary"]["PASS"], 1)
         self.assertEqual(read(later["job"])["binds"][0]["values"], {"k": 72})
         self.assertEqual(read(first["job"])["qcp"]["loop_unroll_limit"], 64)
+        measurements = plan["plan"]["main_1"]["arms"]
+        charge = max(a["native_elapsed_seconds"] for a in measurements.values())
+        self.assertGreater(charge, 0)
+        self.assertEqual(plan["retry_timeout_seconds"], plan["timeout_seconds"] - charge)
+        actual = read(later["job"])["qcp"]
+        self.assertEqual(actual["timeout_seconds"], plan["retry_timeout_seconds"])
+        self.assertEqual(actual.keys(), read(first["job"])["qcp"].keys())
+        for mode, branch in later["branches"].items():
+            row, = read(branch["report"])["results"]
+            self.assertGreaterEqual(row["native_elapsed_seconds"], row["duration_seconds"])
+            self.assertLessEqual(row["native_elapsed_seconds"], actual["timeout_seconds"])
         self.assertGreater(
             report["summary"]["duration_seconds"],
             first["summary"]["duration_seconds"] + later["summary"]["duration_seconds"],

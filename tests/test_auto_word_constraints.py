@@ -34,6 +34,16 @@ NESTED = """payload 64 3 ((@cons Z) 3 (2 :: 1 :: nil)) |--
     “ w = a ++ ((v :: b) ++ c) ” &&
     “ Zlength a = 1 ” && “ 2 = Zlength (a ++ v :: b) ” &&
     “ v = 2 ” && payload 64 3 w"""
+CUT = """UIntArray.full 80 4 ((@cons Z) 5 (7 :: 8 :: 5 :: nil)) |--
+  EX xs : list Z, EX ys : list Z, EX zs : list Z,
+    “ (5 :: 7 :: 8 :: 5 :: nil) = xs ++ ys ” &&
+    “ 2 = Zlength xs ” && “ Permutation xs zs ” &&
+    UIntArray.seg 80 0 2 zs ** UIntArray.seg 80 2 4 ys"""
+HOLE = """IntArray.missing_i 80 1 0 3 ((@cons Z) 4 (9 :: 6 :: nil)) |--
+  EX xs : list Z, EX ys : list Z,
+    “ Permutation (4 :: nil) (xs ++ ys) ” && “ Zlength xs = 1 ” &&
+    IntArray.seg 80 0 1 xs ** IntArray.missing_i 80 1 1 2 (9 :: ys) **
+    IntArray.seg 80 2 3 (6 :: nil)"""
 TARGETS = {
     "separate": SPLIT,
     "omitted": SPLIT.replace(r"pivot = 4 \/ pivot = 9", "pivot = 9"),
@@ -42,6 +52,12 @@ TARGETS = {
     "past_end": NESTED.replace("Zlength a = 1", "Zlength a = 9"),
     "negative": NESTED.replace("Zlength a = 1", "Zlength a = -1"),
     "wrong_cell": NESTED.replace("v = 2", "v = 1"),
+    "cut_right": r"False \/ (" + CUT + ")",
+    "cut_left": "(" + CUT + r") \/ False",
+    "cut_wrong": CUT.replace("8 :: 5 :: nil) =", "8 :: 6 :: nil) ="),
+    "cut_overlap": CUT.replace("80 2 4", "80 1 4"),
+    "gap": HOLE,
+    "gap_stale": HOLE.replace("80 2 3 (6", "80 2 3 (7"),
 }
 SOURCE = (HEADER + "".join(f"Definition {k} := {v}.\n" for k, v in TARGETS.items())).encode()
 
@@ -58,7 +74,7 @@ class WordConstraints(unittest.TestCase):
         if not compiler or "version 8.20.1" not in subprocess.check_output([compiler, "-v"], text=True):
             self.skipTest("requires QCP Coq 8.20.1")
         roots = list(TARGETS)
-        program = bound_post_program(roots, [], {}, {}, raw=SOURCE, batch_seconds=12)
+        program = bound_post_program(roots, [], {}, {}, raw=SOURCE, batch_seconds=45)
         manifest = {
             "files": {"goal": "WordCases.v"},
             "coq_dependencies": [], "generated_coq_dependencies": [], "runtime_dependencies": [],
@@ -68,4 +84,4 @@ class WordConstraints(unittest.TestCase):
             manifest, None, SOURCE, _batch_program(program, roots), time.monotonic() + 45
         )
         _verified_assumptions(log, len(roots))
-        self.assertEqual(_batch_roots(log, roots), ["separate", "nested"])
+        self.assertEqual(_batch_roots(log, roots), ["separate", "nested", "cut_right", "cut_left", "gap"])

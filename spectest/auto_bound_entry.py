@@ -1253,7 +1253,7 @@ def _admit(original, pending, timeout_ms):
     return result
 
 
-def admit_entries(native, pending, timeout_ms, output):
+def admit_entries(native, pending, timeout_ms, output, *, credits=None):
     """Keep native artifacts intact, including their original resolved binds."""
     if not pending:
         return native
@@ -1263,7 +1263,17 @@ def admit_entries(native, pending, timeout_ms, output):
         if callable(attempt):
             case = attempt(case, timeout=timeout_ms / 1000)
         elif attempt and _eligible(case):
+            started = time.monotonic_ns()
             case = _admit(case, attempt, timeout_ms)
+            # Charge all attempts, including the native readback. A match
+            # established entirely by native execution creates no allowance.
+            admission = case.get("entry_match", {})
+            if credits is not None and any(
+                a.get("proof", {}).get("certificate") == "KERNEL_CHECKED"
+                for a in admission.get("attempts", ())
+            ):
+                credits.charge(case["id"], "entry", 1, started,
+                               earned=admission["status"] == "MATCHED")
         results.append(case)
     report = {**native, "results": results, "summary": dict(native["summary"])}
     report["summary"]["concrete_executions"] = sum(

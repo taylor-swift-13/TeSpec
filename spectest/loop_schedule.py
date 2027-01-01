@@ -17,7 +17,11 @@ FACTOR = 32
 
 
 def fits(arms, factor, timeout):
-    """Predict native cost from exhausted arms only. Never infer a verdict."""
+    """Check the projected retry against the unspent native budget.
+
+    Historical studies recorded only process durations and gave a fresh
+    timeout to each attempt. Keep their original policy reproducible.
+    """
     if not (
         type(factor) is int
         and factor > 1
@@ -27,7 +31,12 @@ def fits(arms, factor, timeout):
         and set(arms) == set(EXECUTION_STRATEGIES)
     ):
         raise ValueError("retry policy")
+    accounting = {"native_elapsed_seconds" in arm for arm in arms.values()}
+    if len(accounting) != 1:
+        raise ValueError("incomplete native charge")
+    charged = accounting.pop()
     limited = False
+    spent = estimate = 0.0
     for arm in arms.values():
         elapsed = arm["duration_seconds"]
         if (
@@ -36,14 +45,23 @@ def fits(arms, factor, timeout):
             or elapsed < 0
         ):
             raise ValueError("invalid measured duration")
+        if charged:
+            cost = arm["native_elapsed_seconds"]
+            if type(cost) not in (int, float) or not math.isfinite(cost) or cost < elapsed:
+                raise ValueError("invalid native charge")
+            reserve = arm.get("batch_elapsed_seconds", cost)
+            if type(reserve) not in (int, float) or not math.isfinite(reserve) or reserve < cost:
+                raise ValueError("invalid batch charge")
+            spent = max(spent, reserve)
         if arm["status"] == "PASS":
+            if charged:
+                estimate = max(estimate, elapsed)
             continue
         if arm["status"] != "UNKNOWN" or arm["reason"] != "loop_unroll_limit":
             return False
-        if elapsed * factor > timeout:
-            return False
+        estimate = max(estimate, elapsed * factor)
         limited = True
-    return limited
+    return limited and spent < timeout and estimate <= timeout - spent
 
 
 def _environment(report):
@@ -92,13 +110,26 @@ def _plan(pair, timeout):
     plan = {}
     for name, branches in cases.items():
         measurements = {
-            mode: {k: arm[k] for k in ("status", "reason", "duration_seconds")}
+            mode: {
+                "status": arm["status"], "reason": arm["reason"],
+                "duration_seconds": arm["duration_seconds"],
+                "native_elapsed_seconds": arm.get("native_elapsed_seconds", arm["duration_seconds"]),
+            }
             for mode, arm in branches.items()
         }
         plan[name] = {
             "arms": measurements,
             "selected": fits(measurements, FACTOR, timeout),
         }
+    # All eligible inputs will share a single retry timeout. Reserve the
+    # largest first charge before accepting any projection for the batch.
+    eligible = [row for row in plan.values() if row["selected"]]
+    if len(eligible) > 1:
+        reserve = max(a["native_elapsed_seconds"] for r in eligible for a in r["arms"].values())
+        for row in eligible:
+            for arm in row["arms"].values():
+                arm["batch_elapsed_seconds"] = reserve
+            row["selected"] = fits(row["arms"], FACTOR, timeout)
     return cases, plan
 
 
@@ -117,14 +148,24 @@ def _retry_job(job, path, selected, cases):
                     spec=left["spec"],
                 )
             )
+    qcp = dict(job["qcp"], loop_unroll_limit=job["qcp"]["loop_unroll_limit"] * FACTOR)
+    if "timeout_seconds" in qcp:
+        # One job supplies a single deadline length to every input and arm.
+        # Deduct the largest actual first charge, including a passing arm.
+        spent = max(
+            arm.get("native_elapsed_seconds", arm["duration_seconds"])
+            for name in selected for arm in cases[name].values()
+        )
+        remaining = qcp["timeout_seconds"] - spent
+        if not 0 < remaining <= qcp["timeout_seconds"]:
+            raise JobError("no native budget left for loop retry")
+        qcp["timeout_seconds"] = remaining
     return dict(
         job,
         output_dir=str(path.parent),
         binds=binds,
         drivers=[d for d in job["drivers"] if d["id"] in selected],
-        qcp=dict(
-            job["qcp"], loop_unroll_limit=job["qcp"]["loop_unroll_limit"] * FACTOR
-        ),
+        qcp=qcp,
     )
 
 
@@ -214,6 +255,7 @@ def _combine(first, second, schedule, folder, started):
 def run_mains(path, output, **options):
     """Schedule one fresh check. Explicit bounds and saved jobs bypass this API."""
     from .core import run_job
+    from .paired_entry import loop_retry
     from .routes import fingerprint, write
 
     started = time.monotonic()
@@ -234,15 +276,19 @@ def run_mains(path, output, **options):
             "timeout_seconds": qcp["timeout_seconds"],
             "plan": plan,
         }
-        write(folder / "plan.json", schedule)
         report["loop_schedule"] = schedule
         selected = {name for name, row in plan.items() if row["selected"]}
         if selected:
             retry = folder / "retry" / "job.json"
+            retry_job = _retry_job(job, retry, selected, cases)
+            schedule["retry_timeout_seconds"] = retry_job["qcp"]["timeout_seconds"]
+        write(folder / "plan.json", schedule)
+        if selected:
             retry.parent.mkdir()
-            write(retry, _retry_job(job, retry, selected, cases))
+            write(retry, retry_job)
             expected = fingerprint(retry)
-            second = run_job(retry, retry.parent, **options)
+            with loop_retry():
+                second = run_job(retry, retry.parent, **options)
             checked = second["provenance"]["job_sha256"]
             if expected != checked or expected != fingerprint(retry):
                 raise JobError("changed retry job")

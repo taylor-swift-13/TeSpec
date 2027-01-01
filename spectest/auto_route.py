@@ -15,7 +15,8 @@ from .itp_schedule import (
     decision_itp_task, guarded_return_index, native_negative_for_test, route_case_ids,
 )
 from .rocq_predicates import _strip_outer_parens
-from .auto_vc import _has_unmapped_local_scope, _refine_records, _solve_record
+from .auto_vc import _has_unmapped_local_scope, _solve_records, _store_records, _solve_record
+from .proof_credits import ProofCredits
 from .native_obligations import _checked_events, _obligation_artifacts, native_cases
 from .modes import boundary_flags
 from .verdict import CASE_STATUSES, _executor_result
@@ -332,7 +333,8 @@ def _solve_auto_record_core(record, case, budget, compiled_names, ground_cache=N
     return decision
 
 
-def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
+def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms, credits):
+    """Pause once, before publishing any evidence, if only interrupted proofs remain."""
     raw = Path(case["stdout"]).read_bytes()
     executor = json.loads(raw)
     native = executor["spec_test"]
@@ -485,16 +487,19 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
         # Only the outer, unmodified obligation owns the proof roots.
         return residuals.defer(record, decision)
 
-    refined = _refine_records(
-        original, case["target_layout"], output, timeout_ms, solve, info,
-        discharge=lambda: residuals.discharge(proving=_positive_proof),
-    )
-    case["vc_results"] = refined
+    records = _solve_records(original, case["target_layout"], timeout_ms, solve)
+    residuals.discharge(proving=_positive_proof, credits=credits)
     resolved_entries = entry_roots if entry == "SAT" else set()
     covered = set(owners) | resolved_entries
     unknown = {i for i, vc in enumerate(original) if vc["status"] == "UNKNOWN"}
     coverage = covered == roots and unknown <= set(owners.values())
     info["parent_coverage"] = coverage
+    if (entry == "SAT" and coverage and original_status == "UNKNOWN"
+            and (price := residuals.interrupted(records))):
+        yield price
+        residuals.resume(credits, price[0], proving=_positive_proof)
+    refined = _store_records(original, output, records, info)
+    case["vc_results"] = refined
     phases = case["phases"]
     by_phase = {"safety": {"safety"}, "postcondition": {"return"}, "annotations": {"entailment", "which_implies", "partial_solve"}}
     states = [vc["status"] for vc in refined]
@@ -623,10 +628,14 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms):
 
 
 def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT_TIMEOUT_MS,
-             rocq_timeout_ms: int = DEFAULT_ROCQ_TIMEOUT_MS, only_case_ids=None) -> dict:
+             rocq_timeout_ms: int = DEFAULT_ROCQ_TIMEOUT_MS, only_case_ids=None, credits=None) -> dict:
     """Run automatic decisions on a fresh copy. Never dispatch proof tasks."""
     native_cases(native_report)
     validate_timeouts(timeout_ms, rocq_timeout_ms)
+    if credits is None:
+        credits = ProofCredits(rocq_timeout_ms)
+    if credits.limit_ms != rocq_timeout_ms:
+        raise JobError("inconsistent Auto proof limit")
     output = Path(output).resolve()
     if output.exists() and any(output.iterdir()):
         raise JobError("Auto output must be fresh")
@@ -644,6 +653,24 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
     report["vc_policy"] = dict(report.get("vc_policy", {}), backend="auto",
                                smt_timeout_ms=timeout_ms, rocq_timeout_ms=rocq_timeout_ms)
     report["itp_vcs"] = []
+
+    def advance(i, steps):
+        info = report["results"][i]["auto_route"]
+        tick = time.monotonic()
+        try:
+            with _solver_lock:
+                return next(steps, None)
+        except (OSError, KeyError, ValueError, TypeError, AttributeError, ImportError,
+                RecursionError) as error:
+            # Discard all writeback on malformed evidence, even after entry solving.
+            case = report["results"][i] = deepcopy(native_report["results"][i])
+            case["auto_route"] = info
+            info.pop("decision_goals", None)
+            info.update(status=case["status"], error=str(error))
+        finally:
+            info["wall_seconds"] = info.get("wall_seconds", 0) + (time.monotonic() - tick)
+
+    waiting = []
     for i, case in enumerate(report["results"]):
         key = _safe_case_id(case["id"], i)
         info = {"status": "NOT_RUN", "native_status": case["status"], "attempted": 0, "results": []}
@@ -651,19 +678,17 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
             info["native_status"] = "UNKNOWN"
         case["auto_route"] = info
         if key in selected:
-            tick = time.monotonic()
-            folder = output / key
-            try:
-                with _solver_lock:
-                    _auto_case(case, report["function"], folder, timeout_ms, rocq_timeout_ms)
-            except (OSError, KeyError, ValueError, TypeError, AttributeError, ImportError,
-                    RecursionError) as error:
-                # Discard all writeback on malformed evidence, even after entry solving.
-                case = report["results"][i] = deepcopy(native_report["results"][i])
-                case["auto_route"] = info
-                info.pop("decision_goals", None)
-                info.update(status=case["status"], error=str(error))
-            info["wall_seconds"] = time.monotonic() - tick
+            steps = _auto_case(case, report["function"], output / key, timeout_ms, rocq_timeout_ms, credits)
+            if price := advance(i, steps):
+                waiting.append((price, i, steps))
+    # No retry can spend the first-pass allowance of an unvisited input.
+    # Count groups, then distinct roots. Break ties in driver order.
+    for _, i, steps in sorted(waiting):
+        advance(i, steps)
+    report["proof_credits"] = credits.receipt()
+    for i, case in enumerate(report["results"]):
+        key = _safe_case_id(case["id"], i)
+        info = case["auto_route"]
         # Classify every batch, including native successes with no residuals.
         # Scope membership and query replay are independent of the verdict.
         from .auto_support import assess
@@ -675,6 +700,7 @@ def run_auto(native_report: dict, output: Path, *, timeout_ms: int = DEFAULT_SMT
         if task:
             report["itp_vcs"].append(task)
         if key in selected:
+            folder = output / key
             folder.mkdir(exist_ok=True)
             summary = folder / "summary.json"
             info["summary"] = str(summary)
