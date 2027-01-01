@@ -148,3 +148,107 @@ class NextStudyTests(unittest.TestCase):
                 table.write_text("changed\n")
                 with self.assertRaisesRegex(ValueError, "changed call table"):
                     study.main()
+
+
+class FixedRepeatChainTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.key = sha(study.UNIFIED)
+        cls.panel, cls.prior, cls.older = study.published(cls.key)
+        cls.data = dict(unchanged(cls.prior), baseline_sha256=cls.key)
+        cls.data["summary"] = study.summarize(cls.data)
+
+    def test_fixed_parent_preserves_cn_anchor_and_executor(self):
+        from tools.benchmark import continuation_study
+
+        self.assertEqual(self.prior, read(study.UNIFIED))
+        self.assertEqual(self.older, read(study.SNAPSHOT)["run"]["manifest_sha256"])
+        self.assertEqual(self.panel, continuation_study.baseline(study.UNIFIED))
+        self.assertEqual(self.panel["fixed"]["binary_sha256"],
+                         read(study.SNAPSHOT)["releases"][1]["binary_sha256"])
+        self.assertEqual([r["primary"] for r in self.panel["inputs"]],
+                         [r["primary"] for r in read(credit.REFERENCE)["inputs"]])
+        self.assertEqual(self.data["summary"]["matching_c"]["primary"],
+                         self.prior["summary"]["matching_c"]["repeat"])
+        with self.assertRaisesRegex(ValueError, "unknown published baseline"):
+            study.published(sha(credit.EVIDENCE / "unified-resumed.json"))
+
+    def test_audit_resources_and_its_own_continuation(self):
+        from tools.benchmark import continuation_study
+
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            first = Path(tmp) / "resources.json"
+            table = Path(tmp) / "resources-c-main.csv"
+            first.write_text(json.dumps(self.data))
+            with patch("sys.argv", ["next_study", str(first), "--audit", "--table", str(table)]):
+                study.main()
+            with table.open(newline="") as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual([r["previous"] for r in rows],
+                             [r["repeat"]["paired"] for r in self.panel["inputs"]])
+            resumed = Path(tmp) / "resources-resumed.json"
+            after = Path(tmp) / "resources-resumed-c-main.csv"
+            retry = read(credit.EVIDENCE / "unified-resumed.json")
+            resumed.write_text(json.dumps(dict(retry, first_sha256=sha(first))))
+            with patch("sys.argv", ["continuation_study", str(resumed), "--first", str(first),
+                                    "--audit", "--table", str(after)]):
+                continuation_study.main()
+            self.assertEqual(after.read_bytes(), (credit.EVIDENCE / "unified-resumed-c-main.csv").read_bytes())
+
+    def test_raw_reference_selected_by_manifest_and_proof_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = (Path(tmp) / p / "final" for p in ("before", "after"))
+            for folder in (old, new):
+                folder.mkdir(parents=True)
+                (folder.parent / "callbacks").mkdir()
+                (folder.parent / "final.log").touch()
+
+            def fingerprint(path):
+                return self.prior["run"]["manifest_sha256"] if path == old / "manifest.json" else sha(path)
+
+            receipts = self.prior["accounts"], self.prior["reuse"]
+            with (
+                patch.object(study, "sha", side_effect=fingerprint),
+                patch.object(credit, "extract"),
+                patch.object(credit, "delta") as delta,
+                patch.object(pair, "compare", return_value={"primary": self.prior["run"]}),
+                patch.object(credit, "accounts", return_value=receipts) as ledger,
+            ):
+                study.build(old, new)
+                self.assertEqual(delta.call_args.args[-1], study.UNIFIED)
+                ledger.return_value = ({}, {})
+                with self.assertRaisesRegex(ValueError, "previous proof receipts"):
+                    study.build(old, new)
+
+    def test_no_cyclic_or_skipped_parent_and_no_stale_vcs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "resources.json"
+            with patch.object(study, "DELTAS", (study.UNIFIED, path)):
+                path.write_text(json.dumps(self.data))
+                panel, prior, older = study.published(sha(path))
+                self.assertEqual(prior, self.data)
+                self.assertEqual(older, self.prior["run"]["manifest_sha256"])
+                self.assertEqual(panel["inputs"], self.panel["inputs"])
+                path.write_text(json.dumps(dict(self.data, baseline_sha256=sha(study.SNAPSHOT))))
+                with self.assertRaisesRegex(ValueError, "broken or cyclic"):
+                    study.published(sha(path))
+                damaged = deepcopy(self.data)
+                damaged["previous_open"][0]["before_identity"] = "0" * 64
+                path.write_text(json.dumps(damaged))
+                with self.assertRaisesRegex(ValueError, "different historical"):
+                    study.published(sha(path))
+            # Traversing a repeated reference must stop even when no digest matches.
+            with patch.object(study, "DELTAS", (study.UNIFIED, study.UNIFIED)):
+                with self.assertRaisesRegex(ValueError, "broken or cyclic"):
+                    study.published("0" * 64)
+
+    def test_reject_precheckpoint_reuse_and_changed_comparison(self):
+        ref = read(credit.REFERENCE)
+        old = [ref[k] for k in pair.RUNS]
+        old.extend(read(p)["run"] for p in (study.BASELINE, credit.EVIDENCE / "schemes.json",
+                                             study.SNAPSHOT, study.UNIFIED))
+        for run in old:
+            with self.subTest(run=run["manifest_sha256"]), self.assertRaisesRegex(ValueError, "archive reused"):
+                study.summarize(dict(self.data, run=run))
+        with self.assertRaisesRegex(ValueError, "published baseline"):
+            study.summarize(dict(self.data, comparison_sha256="0" * 64))

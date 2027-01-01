@@ -180,14 +180,16 @@ class Residuals:
     def resume(self, credits, groups, *, proving=nullcontext):
         """Recheck only interrupted obligations on their original frozen inputs."""
         from .auto_decide import prove_original_batch
+        from .retry_policy import retry_budget
 
         gaps = [(r, d) for r, d in self.pending if d["status"] == "UNKNOWN"]
         with proving(), credits.reserve(self.case["id"], groups) as limit:
             if not limit:
                 return
             notes = [{} for _ in gaps]
-            proofs = prove_original_batch(self.case, [r for r, _ in gaps], limit,
-                                          diagnostics=notes)
+            remaining = retry_budget(self.case, gaps, limit, notes)
+            proofs = (prove_original_batch(self.case, [r for r, _ in gaps], remaining,
+                                            diagnostics=notes) if remaining else [None] * len(gaps))
         for (record, prior), checked, note in zip(gaps, proofs, notes, strict=True):
             first = prior["original_decision"]["proof"]
             if checked is None:

@@ -42,7 +42,7 @@ def can_bind_fold(body):
     return False
 
 
-SPATIAL_SEARCH = r"""
+SPATIAL_MATCH = r"""
 Ltac local_fact :=
   first [assumption | reflexivity | discriminate
         | lazymatch goal with |- ?p => is_ground p; solve [hnf; repeat constructor; lia] end
@@ -81,6 +81,9 @@ Ltac local_spatial :=
   | _ => reflexivity
   end.
 
+"""
+
+SPATIAL_SEARCH = SPATIAL_MATCH + r"""
 Ltac local_check m h :=
   lazymatch goal with
   | |- naive_C_Rules.andp _ _ m => split; local_check m h

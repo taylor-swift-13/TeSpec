@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/unified.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/resources.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -106,10 +106,67 @@ python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --ve
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
 ```
 
-## Joint checking of original alternatives
+## Shared witnesses for spatial and pure goals
 
 The last row of each table uses the first pass of the
-[new C driver study](evidence/unified-resumed-c-main.csv). The same table
+[C driver study](evidence/resources-resumed-c-main.csv). It records
+both arms again after charging loop continuation to the same job.
+The [CN comparison](../benchmark/comparison/resources/legacy.csv) reruns
+the QCP side and keeps the two CN treatments fixed. The external subset
+consists of calls blocked by declarations in Base.
+
+We retain the [first scheduling trial](evidence/eager-resumed-c-main.csv).
+The two runs have the same published parent. The first puts assignment
+ahead of existing path proofs. The second preserves those proofs' priority.
+All statistics use complete runs. We never select a verdict per case
+across runs.
+
+The [Rocq development](theory/ResourceAssignment.v) gives conditions
+under which the local heap determines the requested payloads and frame
+up to permutation. A [separate replay](evidence/assignment-replay.json)
+takes the earlier [proof-only inputs](evidence/unified-demand.csv).
+A call qualifies if every open root in each unfinished arm has a visible
+forward rule and the required postcondition syntax. We keep every
+neighboring proof in each affected group. Both treatments compile the
+same support code. The control replaces only the final tactic entry with
+failure. Replays use fresh processes, one unprojected module per group,
+20 seconds per group and both treatment orders. A replay cannot change
+an end-to-end verdict.
+
+```sh
+e=paper/evidence
+b=tools/benchmark
+python3 "$b/next_study.py" "$e/eager.json" --audit --table "$e/eager-c-main.csv"
+python3 "$b/continuation_study.py" "$e/eager-resumed.json" --first "$e/eager.json" --audit --table "$e/eager-resumed-c-main.csv"
+python3 "$b/next_study.py" "$e/resources.json" --audit --table "$e/resources-c-main.csv"
+python3 "$b/continuation_study.py" "$e/resources-resumed.json" --first "$e/resources.json" --audit --table "$e/resources-resumed-c-main.csv"
+python3 "$b/interval_replay.py" "$e/assignment-replay.json" --rule assignment --audit
+python3 "$b/safety_witnesses.py" --series resources
+python3 paper/scripts/paired-availability.py --series resources --check
+python3 paper/scripts/check-call-tables.py
+```
+
+The raw checks use three directories. Set `fresh` to the preceding
+fixed run, `joined` to this run and `coverage` to the new CN pairing.
+Both fixed runs require adjacent callback and timing records.
+Rerunning the intervention with `--run` requires a fresh output path. The shape counts
+compare the two sides of every parsed alternative. They measure syntactic
+occurrences independently of the intervention.
+
+```sh
+python3 "$b/next_study.py" "$e/resources.json" --previous "$fresh" --current "$joined" --verify --table "$e/resources-c-main.csv"
+python3 "$b/continuation_study.py" "$e/resources-resumed.json" --first "$e/resources.json" --current "$joined" --retries "$joined/../retries" --verify --table "$e/resources-resumed-c-main.csv"
+python3 "$b/interval_replay.py" "$e/assignment-replay.json" --rule assignment --source "$fresh" --verify
+python3 "$b/proof_demand.py" "$fresh" "$e/unified.json" "$e/unified-demand.csv" --shape-table "$e/unified-shapes.csv"
+python3 "$b/proof_demand.py" "$joined" "$e/resources.json" "$e/resources-demand.csv" --shape-table "$e/resources-shapes.csv"
+python3 "$b/safety_witnesses.py" --series resources --coverage "$coverage"
+python3 paper/scripts/check-call-tables.py --drivers "$joined"
+```
+
+## Joint checking of original alternatives
+
+The previous tables used the first pass of the
+[previous C driver study](evidence/unified-resumed-c-main.csv). The same table
 records both arms after the charged loop continuation. The
 [CN pairing](../benchmark/comparison/unified/legacy.csv) reruns the QCP side
 on every driver and holds the native and ported CN observations fixed.
@@ -125,7 +182,6 @@ python3 "$b/continuation_study.py" "$e/unified-resumed.json" --first "$e/unified
 python3 "$b/entry_dependencies.py" "$e/entry-dependencies.json" --audit
 python3 "$b/safety_witnesses.py" --series unified
 python3 paper/scripts/paired-availability.py --series unified --check
-python3 paper/scripts/check-call-tables.py
 ```
 
 Two diagnostics use only earlier archives. The [entry check](evidence/entry-dependencies.json)
@@ -149,7 +205,6 @@ python3 "$b/entry_dependencies.py" "$e/entry-dependencies.json" --source "$scope
 python3 "$b/first_choice.py" "$old_cn" "$e/unified-choices.json"
 python3 "$b/next_study.py" "$e/unified.json" --previous "$scoped" --current "$fresh" --verify --table "$e/unified-c-main.csv"
 python3 "$b/proof_demand.py" "$fresh" "$e/unified.json" "$e/unified-demand.csv"
-python3 paper/scripts/check-call-tables.py --drivers "$fresh"
 python3 "$b/continuation_study.py" "$e/unified-resumed.json" --first "$e/unified.json" --current "$fresh" --retries "$fresh/../retries" --verify --table "$e/unified-resumed-c-main.csv"
 python3 "$b/safety_witnesses.py" --series unified --coverage "$new_cn"
 ```
@@ -223,6 +278,7 @@ without the alternative tactics.
 
 | Claim | Rocq sources and results |
 |---|---|
+| Shared payloads and the remaining frame | [ResourceAssignment.v](theory/ResourceAssignment.v), `assign_slots_sound`, `assign_slots_complete` and `assign_slots_exact` |
 | Choice of a disjunct before or after a state | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.uniform_exact`, `shared_counterstate` and `distinct_counterstates` |
 | Scope of immutable inputs at an assertion cut | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.snapshot_entailment`, `encoded_remainder` and `forgotten_input` |
 | Preserving observations and pointwise facts across a prefix update | [IntervalTransport.v](theory/IntervalTransport.v), `IntervalVC.signed_cut`, `across_checked`, `cut_rejoin` and `update_prefix` |

@@ -428,6 +428,20 @@ postcondition at every position. The caller supplies the encoding,
 the summary and the local rule. Each concrete use of a library lemma
 still needs a proof in the original QCP context.
 
+## Recovering shared witnesses from resources
+
+[ResourceAssignment.v](ResourceAssignment.v) starts with disjoint resource
+slots for one alternative. A key records a predicate and its known arguments.
+`assign_slots_sound` accounts for each occurrence once, either in a demand
+or in the frame. `conflicting_slot_values` shows why two demands that
+succeed separately can fail when they share a witness. When each key
+determines its payload, `assign_slots_complete` recovers all requested
+values and the frame up to permutation. Under this condition,
+`assign_slots_exact` reduces existence to the remaining check if it depends
+only on those values and the unordered frame. The bounded tactic checks
+its proposals against the original entailment in Rocq. Its search can
+leave a valid entailment open.
+
 ## Spending time saved on checked obligations
 
 [ProofCredits.v](ProofCredits.v) considers one arm of a job. A bill records

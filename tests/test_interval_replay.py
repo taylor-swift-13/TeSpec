@@ -87,5 +87,38 @@ class IntervalReplayTests(unittest.TestCase):
                 iv.preflight(group, {}, names)
 
 
+    def test_assignment_control_leaves_guards_and_sibling_rules_unchanged(self):
+        rule = iv.Assignment
+        enabled, names = rule.offered(
+            {"a": "emp |-- “ p ” && emp", "b": "True"}, iv.assignment.ASSIGNMENT
+        )
+        self.assertEqual(names, ["a"])
+        original = iv.assignment.ASSIGNMENT
+
+        def intercept(case, records, tactic, normalize):
+            self.assertFalse(iv.replay.ad.goal_module.worth_sharing(2**21, 8))
+            self.assertIsNone(iv.replay.ad.checkpoint_width(iv.replay.LIMIT))
+            self.assertEqual(iv.assignment.ASSIGNMENT, original.replace(enabled, tactic))
+            return normalize(iv.assignment.ASSIGNMENT + rule.offer, tactic)
+
+        with patch.object(iv.replay, "run_group", intercept):
+            self.assertEqual(iv.attempt({}, [], enabled, rule),
+                             iv.attempt({}, [], rule.disabled, rule))
+            with self.assertRaises(ValueError):
+                iv.attempt({}, [], "fail", rule)
+        self.assertEqual(iv.assignment.ASSIGNMENT, original)
+        with self.assertRaises(ValueError):
+            iv.shape(original, enabled, rule)
+
+    def test_assignment_selection_requires_a_visible_transition(self):
+        raw = "Definition local := emp |-- “ M 3 ” && emp.".encode()
+        record = dict(check_mode="exact", vc=dict(proof_roots=["local"], kind="entailment"))
+        with (patch.object(iv.replay.ad, "_use_post_views", return_value=True),
+              patch("spectest.auto_imported_facts.imported_tactics") as rules):
+            rules.return_value = "Ltac f := fail."
+            self.assertFalse(iv.Assignment.trigger({"vc": {}}, raw, record))
+            rules.return_value = "Ltac forward_chain := forward_search checked_side."
+            self.assertEqual(iv.Assignment.trigger({"vc": {}}, raw, record), ["local"])
+
 if __name__ == "__main__":
     unittest.main()

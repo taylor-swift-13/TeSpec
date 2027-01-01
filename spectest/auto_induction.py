@@ -24,7 +24,7 @@ Ltac checked_side :=
         solve [repeat split; first [reflected | vm_compute; easy | lia]] |
         solve [intros; normalize_context; split_index;
                first [reflexivity | vm_compute; easy | lia]]].
-Ltac extend_chain f :=
+Ltac extend_chain discharge f :=
  let rec step t check :=
    lazymatch type of t with
    | ?P -> ?Q =>
@@ -34,7 +34,7 @@ Ltac extend_chain f :=
               let next := constr:(t w) in
               step next ltac:(fun k =>
                  check k;
-                 let pr := constr:(ltac:(checked_side) : P) in unify w pr)]
+                 let pr := constr:(ltac:(discharge) : P) in unify w pr)]
    | forall _, _ => let next := open_constr:(t _) in step next check
    | _ =>
      check true;
@@ -103,27 +103,36 @@ def _forward_tactics(lemmas, names):
         for name, (n, a, k) in rules:
             if a != arity or shapes.get((n, a)) != fixed:
                 continue
-            action = f"try (let rule := constr:({name} {args}) in extend_chain rule)"
+            action = f"(let rule := constr:({name} {args}) in extend_chain discharge rule)"
             (seeds if k is None else advances).append(action)
             if k is not None:
                 matches.append(f"lazymatch type of {name} with context [model] => idtac end")
-        initial = "; ".join(seeds) or f"try (let H := fresh in assert (H : model {args} {zeros}) by initial_chain)"
-        advance = "; ".join(advances)
+        initial = "; ".join("try " + s for s in seeds) or (
+            f"try (let H := fresh in assert (H : model {args} {zeros}) by initial_chain)"
+        )
+        # A successful successor can already enable the next step. Defer
+        # sibling rules until the first path stalls, keeping the old search
+        # as a fallback where more than one successor must be retained.
+        layer = "; ".join("try " + step for step in advances)
+        advance = f"first [{' | '.join(advances)}]"
+        schedule = (f"first [solve [grow ltac:(fun _ => {advance}) 8%nat] | "
+                    f"grow ltac:(fun _ => {layer}) 8%nat]" if len(advances) > 1
+                    else f"grow ltac:(fun _ => {layer}) 8%nat")
         applies = " | ".join(matches)
         arms.append(f"""solve [lazymatch goal with
          | |- ?model {params} {pattern} =>
            first [{applies}];
            {initial};
-           let rec grow fuel :=
+           let rec grow expand fuel :=
              first [assumption | lazymatch fuel with
-                  | S ?n => progress ({advance}); grow n
-                  end] in grow 8%nat
+                  | S ?n => progress (expand true); grow expand n
+                  end] in {schedule}
          end]""")
     return (
         _FORWARD
-        + "Ltac forward_chain := match goal with |- ?P => closed_fact P; first ["
+        + "Ltac forward_search discharge := match goal with |- ?P => closed_fact P; first ["
         + " | ".join(arms)
-        + "] end."
+        + "] end.\nLtac forward_chain := forward_search checked_side."
     )
 
 
@@ -291,7 +300,11 @@ def induction_tactics(lemmas, names):
     def choices(arms):
         return "first [" + " | ".join([*arms[:28], "fail"]) + "]"
 
+    from .auto_assignment import equations
+
     forward = _forward_tactics(lemmas, names)
+    if forward:
+        forward += "\n" + equations(lemmas)
     return (
         _RULES.replace("SUM_RULES", _SUM if "sum" in names else "Ltac const_prefix := fail.")
         .replace("LEMMAS", choices(pure))

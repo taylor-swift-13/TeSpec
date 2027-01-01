@@ -583,8 +583,13 @@ Ltac bound_post :=
     from .auto_word_constraints import TACTICS as word_tactics, eligible as word_goal
 
     words = {root for root, body in bodies.items() if word_goal(body)}
+    assignments = set()
+    if "Ltac forward_chain " in imported:
+        from .auto_assignment import applicable
+
+        assignments = {name for name, body in bodies.items() if applicable(body)}
     support = ""
-    if guided or local or words:
+    if guided or local or words or assignments:
         from .auto_exit import SUPPORT, exit_tactics
 
         support = SUPPORT
@@ -658,6 +663,14 @@ Ltac entry_resource ::=
         definitions, instances = family_proposals(bodies, namespace)
         if instances or quotients:
             tactics += TACTICS + definitions
+    if assignments:
+        from .auto_assignment import ASSIGNMENT
+        from .auto_spatial_search import SPATIAL_MATCH
+
+        if not folds:
+            tactics += SPATIAL_MATCH
+        quotient = "tespec_symbolic_quot; lia" if quotients else "fail"
+        tactics += ASSIGNMENT.replace("ASSIGN_QUOTIENT", quotient)
     observations = {}
     if instances and (guided or local):
         from .auto_path_guards import observations_first
@@ -715,6 +728,14 @@ Ltac entry_resource ::=
             search = f"first [solve [{observations[root]}] | {search}]"
         if root in interval_roots:
             search = f"first [solve [timeout 2 interval_views] | {search}]"
+        if root in assignments:
+            # A path exclusion can discharge the entire entailment without
+            # constructing a tuple. Preserve that search and its time share.
+            proposal = "solve [timeout 2 (unshelve assign_resources)]"
+            if root in cuts:
+                search = f"first [{search} | {proposal}]"
+            else:
+                search = f"first [{proposal} | {search}]"
         if direct:
             search = f"first [solve [timeout 1 ({direct})] | {search}]"
         search = fair_search(search, roots, batch_seconds, body=bodies.get(root, ""))

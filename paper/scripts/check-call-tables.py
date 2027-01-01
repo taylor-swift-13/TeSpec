@@ -84,7 +84,7 @@ def compare(root, series):
 
 def scoped(output):
     """Use only fixed-budget first passes, checking both C-driver hashes on the CN join."""
-    with (PAPER / "evidence/unified-resumed-c-main.csv").open(newline="") as f:
+    with (PAPER / "evidence/resources-resumed-c-main.csv").open(newline="") as f:
         drivers = list(csv.DictReader(f))
     if len(drivers) != 765 or len({(d["suite"], d["task"], d["input"]) for d in drivers}) != 765:
         raise ValueError("missing or duplicate driver")
@@ -121,13 +121,13 @@ def launched_seconds(archive=None, *, write=False):
     panel = ROOT / "benchmark/comparison/trails/formaleval.json"
     launches = json.loads(panel.read_bytes())["costs"]["matching_c_launches"]
     keys = {(r["task"], r["id"]) for r in launches}
-    with (PAPER / "evidence/unified-resumed-c-main.csv").open(newline="") as stream:
+    with (PAPER / "evidence/resources-resumed-c-main.csv").open(newline="") as stream:
         points = {(r["task"], r["input"]): r for r in csv.DictReader(stream) if r["suite"] == "fe"}
     tasks = sorted({task for task, _ in keys})
     if len(keys) != len(launches) or keys != {k for k in points if k[0] in tasks}:
         raise ValueError("partial job in launch comparison")
-    evidence = PAPER / "evidence/unified-launches.json"
-    manifest = json.loads((PAPER / "evidence/unified.json").read_bytes())["run"]["manifest_sha256"]
+    evidence = PAPER / "evidence/resources-launches.json"
+    manifest = json.loads((PAPER / "evidence/resources.json").read_bytes())["run"]["manifest_sha256"]
     if archive is not None:
         raw = (archive / "manifest.json").read_bytes()
         if sha256(raw).hexdigest() != manifest:

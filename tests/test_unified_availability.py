@@ -1,5 +1,6 @@
 """Cross-check both comparison cohorts without a native executor or raw run."""
 
+import csv
 import importlib.util
 import io
 import json
@@ -11,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_next_study import unchanged
-from tools.benchmark import next_study
+from tools.benchmark import continuation_study, next_study
 from tools.benchmark.effect_study import read, sha
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,3 +152,114 @@ class UnifiedAvailability(unittest.TestCase):
         for field in ("trials", "coverage", "strata", "original_safety"):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 self.audit(self.old, dict(self.meta, **{field: {}}))
+
+
+class ResourcesAvailability(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.archived = read(EVIDENCE / "unified-paired-availability.json")
+        key = sha(next_study.UNIFIED)
+        panel, prior, _ = next_study.published(key)
+        delta = dict(unchanged(prior), baseline_sha256=key)
+        # Change one verdict away from the retry cohort. This distinguishes
+        # a fresh FormalEval profile from accidentally reporting the old one.
+        with (EVIDENCE / "unified-resumed-c-main.csv").open(newline="") as src:
+            point = next(next_study.pair.key(r) for r in csv.DictReader(src)
+                         if r["same_c"] == "True" and r["first_paired"] == "PASS")
+        original = next(r["repeat"] for r in panel["inputs"] if next_study.pair.key(r) == point)
+        result = dict(original, inline="FAIL", inline_reason="counterexample",
+                      paired="FAIL", reason="inline_counterexample")
+        delta["changes"] = [dict(zip(next_study.pair.panel.KEY, point), result=result)]
+        fixed, retried = [], []
+        delta["summary"] = next_study.summarize(delta, table=fixed)
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "resources.json"
+            first.write_text(json.dumps(delta))
+            resumed = dict(read(EVIDENCE / "unified-resumed.json"), first_sha256=sha(first))
+            resumed["summary"] = continuation_study.summarize(
+                resumed, continuation_study.baseline(first), retried)
+            cls.files = {first.name: first.read_bytes(), "resources-resumed.json": json.dumps(resumed).encode()}
+        for name, rows in (("resources", fixed), ("resources-resumed", retried)):
+            stream = io.StringIO()
+            writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+            cls.files[name + "-c-main.csv"] = stream.getvalue().encode()
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.archive = self.root / "paper/evidence"
+        self.archive.mkdir(parents=True)
+        for name, data in self.files.items():
+            (self.archive / name).write_bytes(data)
+        # Use a historical run with different QCP verdicts as a synthetic
+        # second replay, substituting its executor stamp only in the fixture.
+        self.legacy = self.root / "benchmark/comparison/resources"
+        self.legacy.mkdir(parents=True)
+        example = ROOT / "benchmark/comparison/trails"
+        (self.legacy / "legacy.csv").write_bytes((example / "legacy.csv").read_bytes())
+        meta = read(example / "legacy.json")
+        meta["costs"]["latest"]["binary_sha256"] = self.archived["binary_sha256"]
+        (self.legacy / "legacy.json").write_text(json.dumps(meta))
+
+    def test_new_primary_and_retry_with_fresh_cn_replay(self):
+        args = [str(SCRIPT), "--series", "resources", "--data", str(self.root)]
+        for action in ("--write", "--check"):
+            with patch("sys.argv", args + [action]), redirect_stdout(io.StringIO()):
+                study.main()
+        result = read(self.archive / "resources-paired-availability.json")
+        sample = read(EVIDENCE / "trails-paired-availability.json")
+        for field in ("legacy_cn", "legacy_adapted"):
+            self.assertEqual(result["contrasts"][field], sample["contrasts"][field])
+            self.assertNotEqual(result["contrasts"][field], self.archived["contrasts"][field])
+        for name in self.files:
+            self.assertEqual(result["source_sha256"][name], sha(self.archive / name))
+        for name in ("legacy.csv", "legacy.json"):
+            self.assertEqual(result["source_sha256"][name], sha(self.legacy / name))
+            self.assertEqual(result["source_sha256"]["unified/" + name], self.archived["source_sha256"][name])
+        self.assertEqual(result["transitions"]["formaleval_unified_to_first"]["PASS/FAIL"], 1)
+        self.assertEqual(result["transitions"]["legacy_unified_to_first"],
+                         {"/".join(reversed(k.split("/"))): v
+                          for k, v in self.archived["transitions"]["legacy_trails_to_first"].items()})
+        pair = read(self.archive / "resources-resumed.json")["summary"]["matching_c"]["paired"]
+        self.assertEqual(result["contrasts"]["formaleval_cn"]["matching_c"]["tespec"], pair["primary"])
+        self.assertEqual(result["formaleval_after_schedule"]["cn"]["matching_c"]["tespec"], pair["repeat"])
+        self.assertNotEqual(result["contrasts"]["formaleval_cn"], self.archived["contrasts"]["formaleval_cn"])
+
+    def test_identical_verdicts_are_allowed_but_archived_replay_is_not(self):
+        prior = ROOT / "benchmark/comparison/unified"
+        for name in ("legacy.csv", "legacy.json"):
+            (self.legacy / name).write_bytes((prior / name).read_bytes())
+        with self.assertRaisesRegex(ValueError, "fresh CN replay"):
+            study.compare(ROOT, self.root, "resources")
+        meta = read(prior / "legacy.json")
+        meta["costs"]["latest"]["elapsed_seconds"] += 1
+        (self.legacy / "legacy.json").write_text(json.dumps(meta))
+        result = study.compare(ROOT, self.root, "resources")
+        self.assertEqual(result["contrasts"]["legacy_cn"], self.archived["contrasts"]["legacy_cn"])
+        times = result["legacy_replay_seconds"]
+        self.assertEqual(times["unified"]["elapsed_seconds"] + 1, times["resources"]["elapsed_seconds"])
+
+    def test_changed_fixed_table_and_wrong_predecessor(self):
+        (self.archive / "resources-c-main.csv").write_text("modified\n")
+        with self.assertRaisesRegex(ValueError, "fixed call table"):
+            study.compare(ROOT, self.root, "resources")
+        first = self.archive / "resources.json"
+        first.write_text(json.dumps(dict(read(first), baseline_sha256=sha(next_study.SNAPSHOT))))
+        with self.assertRaisesRegex(ValueError, "resources fixed run"):
+            study.compare(ROOT, self.root, "resources")
+
+    def test_stale_legacy_receipt(self):
+        original = Path.read_bytes
+
+        def damaged(path):
+            if path == EVIDENCE / "unified-paired-availability.json":
+                receipt = json.loads(original(path))
+                receipt["source_sha256"]["legacy.csv"] = "0" * 64
+                return json.dumps(receipt).encode()
+            return original(path)
+
+        with patch.object(Path, "read_bytes", damaged), self.assertRaisesRegex(ValueError, "archived unified replay"):
+            study.compare(ROOT, self.root, "resources")

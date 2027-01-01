@@ -19,23 +19,50 @@ from tools.benchmark.effect_study import check, read, sha, unique
 
 BASELINE = credit.EVIDENCE / "credits.json"
 SNAPSHOT = credit.EVIDENCE / "snapshot.json"
+UNIFIED = credit.EVIDENCE / "unified.json"
+# In publication order. Only fixed-budget runs can be parents. A continuation
+# has a different selection policy even when its C entries are unchanged.
+DELTAS = (UNIFIED,)
 SCHEMA = "tespec-paired-delta/v1"
 vc_key = itemgetter(*pair.panel.KEY, "arm", "index")
 
 
+def _lineage(fingerprint):
+    """Replay a finite prefix. Never follow a parent pointer supplied by a delta."""
+    ref, prior = read(credit.REFERENCE), read(BASELINE)
+    manifests = [ref[k]["manifest_sha256"] for k in pair.RUNS] + [prior["run"]["manifest_sha256"]]
+    if fingerprint == sha(BASELINE):
+        check(prior["summary"] == credit.summarize(prior), "previous study")
+        panel = dict(ref, repeat=prior["run"], inputs=credit.apply_changes(ref["inputs"], prior["changes"]))
+        return panel, prior, manifests
+
+    from tools.benchmark import snapshot_study
+
+    # This checkpoint also changed the executor. Its own verifier authenticates
+    # the intervening run, both releases and the unchanged execution policy.
+    prior = read(SNAPSHOT)
+    actual = sha(SNAPSHOT)
+    panel = snapshot_study.panel_after(prior)
+    manifests.extend((read(snapshot_study.BASELINE)["run"]["manifest_sha256"],
+                      prior["run"]["manifest_sha256"]))
+    check(len(set(manifests)) == len(manifests), "archive reused")
+    for path in DELTAS:
+        if actual == fingerprint:
+            break
+        delta = read(path)
+        check(delta["baseline_sha256"] == actual, "broken or cyclic study chain")
+        check(delta["summary"] == _summarize(delta, panel, prior, manifests), "previous totals")
+        panel = dict(panel, repeat=delta["run"], inputs=credit.apply_changes(panel["inputs"], delta["changes"]))
+        manifests.append(delta["run"]["manifest_sha256"])
+        prior, actual = delta, sha(path)
+    check(fingerprint == actual, "unknown published baseline")
+    return panel, prior, manifests
+
+
 def published(fingerprint=None):
     """Keep the first run for the CN join and the latest for the comparison."""
-    if fingerprint is not None and fingerprint != sha(BASELINE):
-        from tools.benchmark import snapshot_study
-
-        check(fingerprint == sha(SNAPSHOT), "unknown published baseline")
-        prior = read(SNAPSHOT)
-        return (snapshot_study.panel_after(prior), prior,
-                read(snapshot_study.BASELINE)["run"]["manifest_sha256"])
-    ref, prior = read(credit.REFERENCE), read(BASELINE)
-    check(prior["summary"] == credit.summarize(prior), "previous study")
-    panel = dict(ref, repeat=prior["run"], inputs=credit.apply_changes(ref["inputs"], prior["changes"]))
-    return panel, prior, ref["repeat"]["manifest_sha256"]
+    panel, prior, manifests = _lineage(sha(BASELINE) if fingerprint is None else fingerprint)
+    return panel, prior, manifests[-2]
 
 
 def build(previous, current):
@@ -43,7 +70,7 @@ def build(previous, current):
                  (previous.parent / "final.log", current.parent / "final.log")):
         check(not a.samefile(b), "need independent archives")
     manifest = sha(previous / "manifest.json")
-    sources = [p for p in (BASELINE, SNAPSHOT) if read(p)["run"]["manifest_sha256"] == manifest]
+    sources = [p for p in (BASELINE, SNAPSHOT, *DELTAS) if read(p)["run"]["manifest_sha256"] == manifest]
     check(len(sources) == 1, "expected one published reference archive")
     baseline, = sources
     panel, prior, _ = published(sha(baseline))
@@ -91,17 +118,20 @@ def check_inventory(prior, data):
         check(dict(pending[(*pair.key(r), r["arm"])]) == r["queries"], "per-arm open VCs")
 
 
-def summarize(data, *, table=None):
+def _summarize(data, panel, prior, manifests, *, table=None):
     check(data["schema"] == SCHEMA and isinstance(data["baseline_sha256"], str)
           and data["comparison_sha256"] == sha(credit.COMPARISON), "published baseline")
     # New evidence contains logical IDs and digests. Fail before publication if
     # a compiler diagnostic, a file name or a host-specific path slips through.
     check(not re.search(r'"/|[a-zA-Z]:\\\\|/Users/|/home/|/private/|/tmp/|/var/folders/',
                         json.dumps(data, ensure_ascii=False)), "nonportable evidence")
-    panel, prior, older = published(data["baseline_sha256"])
-    check(data["run"]["manifest_sha256"] != older, "archive reused")
+    check(data["run"]["manifest_sha256"] not in manifests, "archive reused")
     check_inventory(prior, data)
     return credit.summarize_runs(data, panel, table=table)
+
+
+def summarize(data, *, table=None):
+    return _summarize(data, *_lineage(data["baseline_sha256"]), table=table)
 
 
 def main():

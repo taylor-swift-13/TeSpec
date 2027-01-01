@@ -1,6 +1,6 @@
 # 哪些步骤能让一次 C 调用得到自动判定
 
-[固定限额](../paper/evidence/unified-c-main.csv) · [同入口续跑](../paper/evidence/unified-resumed-c-main.csv) · [上轮结果](schemes.md) · [复核命令](../paper/README.md#joint-checking-of-original-alternatives)
+[最新结果](resources.md) · [固定限额](../paper/evidence/unified-c-main.csv) · [同入口续跑](../paper/evidence/unified-resumed-c-main.csv) · [上轮结果](schemes.md) · [复核命令](../paper/README.md#joint-checking-of-original-alternatives)
 
 **765 次调用里，Auto 判定了 716 次（93.59%），另有 5 次被前件排除、44 次 UNKNOWN。** 过去卡在外部声明上的 71 道题、169 次调用全部确认出口，两路均通过。上一轮也通过了这 169 次。本轮的收益集中在证明检查的统一和另一套 CN 配对实验。
 

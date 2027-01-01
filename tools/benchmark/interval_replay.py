@@ -1,16 +1,19 @@
 """ABBA replay of complete open inputs selected from the prior C-main panel.
 
 Scan all previous submissions. Keep a proof-only input iff every unresolved
-arm has every outstanding query covered by the interval recognizer. Preserve
+arm has every outstanding query covered by the selected recognizer. Preserve
 all neighbours in each affected positive proof group. For both treatments use
 one compilation per group, without checkpoints or retries, so a faster first
 checkpoint cannot change the generated proof script for later roots.
 
 --plan and --verify reconstruct the original inputs and render both scripts
 without running Rocq. --audit checks public evidence without a local archive.
+The interval and resource treatments use different published baselines.
 Only --run invokes the compiler. Replays are proof outcomes, not call verdicts.
 """
 import argparse
+from contextlib import contextmanager
+from functools import partial
 import json
 import re
 import sys
@@ -20,7 +23,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from spectest import auto_interval_views as views
+from spectest import auto_assignment as assignment, auto_interval_views as views
 from tools.benchmark import automation, declaration_footprint, next_study, word_replay as replay
 from tools.benchmark.effect_study import check, digest, read, sha, unique
 
@@ -36,6 +39,70 @@ def triggered(case, raw, record):
         return [n for n in names if n in hits]
 
     return replay.triggered(case, raw, record, match)
+
+
+class Interval:
+    schema, entry, offer, disabled = SCHEMA, ENTRY, OFFER, DISABLED
+    recognizer, trigger = views, staticmethod(triggered)
+    reference = staticmethod(next_study.published)
+    marker = "<INTERVAL_ENTRY>"
+
+    @staticmethod
+    def offered(bodies, suffix):
+        rules, names = views.intervals(bodies)
+        check(rules and rules in suffix, "missing interval rules")
+        return rules[rules.index(ENTRY):].rstrip(), names
+
+    @staticmethod
+    def switch(tactic):
+        recognize = views.intervals
+
+        def dispatch(bodies):
+            program, names = recognize(bodies)
+            active = program[program.index(ENTRY):].rstrip()
+            check(tactic in (active, DISABLED), "unexpected switch")
+            return program.replace(active, tactic), names
+
+        return patch.object(views, "intervals", dispatch)
+
+
+class Assignment:
+    schema = "tespec-assignment-replay/v1"
+    entry = "Ltac assign_resources :="
+    offer = "timeout 2 (unshelve assign_resources)"
+    disabled = entry + " fail."
+    recognizer = assignment
+    marker = "<ASSIGNMENT_ENTRY>"
+
+    @staticmethod
+    def reference():
+        return next_study.published(sha(next_study.UNIFIED))
+
+    @staticmethod
+    def trigger(case, raw, record):
+        from spectest.auto_imported_facts import imported_tactics
+
+        def match(names, bodies):
+            return [n for n in names if assignment.applicable(bodies[n])]
+
+        hits = replay.triggered(case, raw, record, match)
+        if hits and "Ltac forward_chain " in imported_tactics(case["vc"], raw, record["vc"]):
+            return hits
+        return []
+
+    @classmethod
+    def offered(cls, bodies, suffix):
+        text = assignment.ASSIGNMENT
+        active = text[text.index(cls.entry):].rstrip()
+        check(active in suffix, "missing assignment rules")
+        return active, [n for n, b in bodies.items() if assignment.applicable(b)]
+
+    @classmethod
+    def switch(cls, tactic):
+        text = assignment.ASSIGNMENT
+        active = text[text.index(cls.entry):].rstrip()
+        check(tactic in (active, cls.disabled), "unexpected switch")
+        return patch.object(assignment, "ASSIGNMENT", text.replace(active, tactic))
 
 
 def proof_only(panel, prior, index):
@@ -67,22 +134,30 @@ def choose(calls, index, matches):
     for k, row in hits.items():
         names = index[k]["roots"].split()
         check(row["roots"] and row["roots"] == [n for n in names if n in row["roots"]],
-              "foreign interval root")
+              "foreign proof root")
     covered = {k for k, row in hits.items() if row["roots"] == index[k]["roots"].split()}
     return {key: keys for key, keys in calls.items() if keys and keys <= covered}
 
 
-def shape(program, tactic):
-    check(program.count(ENTRY) == program.count(tactic) == 1 and OFFER in program,
-          "interval entry not offered exactly once")
-    return replay.checksum(program.replace(tactic, "<INTERVAL_ENTRY>"))
+def shape(program, tactic, rule=Interval):
+    check(program.count(rule.entry) == program.count(tactic) == 1 and rule.offer in program,
+          "entry not offered exactly once")
+    return replay.checksum(program.replace(tactic, rule.marker))
 
 
 def roots(group):
     return list(dict.fromkeys(n for row in group["rows"] for n in row["roots"]))
 
 
-def preflight(group, case, records):
+@contextmanager
+def isolated():
+    """Send one unprojected module to Rocq per treatment and group."""
+    with (patch.object(replay.ad, "checkpoint_width", return_value=None),
+          patch.object(replay.ad.goal_module, "worth_sharing", return_value=False)):
+        yield
+
+
+def preflight(group, case, records, rule=Interval):
     """Render once through the production builder, stopping before compilation."""
     names = roots(group)
     expected = {}
@@ -90,9 +165,7 @@ def preflight(group, case, records):
 
     def capture(manifest, receipt, raw, suffix, deadline, **options):
         check(not entry and not options.get("goal_module"), "unexpected checkpoint or projection")
-        rules, offered = views.intervals(replay.root_bodies(raw, names))
-        check(rules and rules in suffix, "missing interval rules")
-        tactic = rules[rules.index(ENTRY):].rstrip()
+        tactic, offered = rule.offered(replay.root_bodies(raw, names), suffix)
         entry.append(tactic)
         # The production builder encodes the ordered roots and per-root
         # timeout inside a batch. A single VC uses the group deadline.
@@ -106,30 +179,31 @@ def preflight(group, case, records):
             scripts = [script for _, _, script in lemmas]
         share = replay.ad._root_seconds(names, replay.LIMIT // 1000 - 1 if len(records) > 1 else None)
         for name, script in zip(names, scripts, strict=True):
-            check((OFFER in script) == (name in offered), "wrong tactic dispatch")
+            check((rule.offer in script) == (name in offered), "wrong tactic dispatch")
             if share is not None:
-                check(script.startswith(f"timeout {share} ("), "changed root deadline")
-        control = suffix.replace(tactic, DISABLED)
-        common = shape(suffix, tactic)
-        check(shape(control, DISABLED) == common, "changed support code")
+                # The builder can introduce verified layout facts before the search.
+                search = re.sub(r"^(?:pose proof TeSpecLayout_\w+\.\w+; )+", "", script)
+                check(search.startswith(f"timeout {share} ("), "changed root deadline")
+        control = suffix.replace(tactic, rule.disabled)
+        common = shape(suffix, tactic, rule)
+        check(shape(control, rule.disabled, rule) == common, "changed support code")
         expected.update(order=names, root_seconds=share, common=common,
                         before=replay.checksum(control), after=replay.checksum(suffix),
                         support={k: replay.sha256(b).hexdigest()
                                  for k, b in replay.compiler._ground_support(suffix).items()})
         raise replay.ad.Unsupported("render only")
 
-    with (patch.object(replay.ad, "checkpoint_width", return_value=None),
-          patch.object(replay.ad, "_compile_original", capture)):
+    with isolated(), patch.object(replay.ad, "_compile_original", capture):
         replay.ad.prove_original_batch(case, records, replay.LIMIT)
     check(len(entry) == 1 and expected, "could not render the entire group")
     group["scripts"] = expected
     return entry[0]
 
 
-def select(folder):
-    panel, prior, _ = next_study.published()
+def select(folder, rule=Interval):
+    panel, prior, _ = rule.reference()
     index = declaration_footprint.cohort(prior)
-    plan, work = replay.select(folder, panel=panel, trigger=triggered)
+    plan, work = replay.select(folder, panel=panel, trigger=rule.trigger)
     matches = [dict(key=[*group["key"], row["index"]], roots=row["triggers"])
                for group in plan["groups"] for row in group["rows"] if row["triggers"]]
     calls = proof_only(panel, prior, index)
@@ -137,20 +211,20 @@ def select(folder):
     groups, jobs, entries = [], [], set()
     for group, job in zip(plan["groups"], work, strict=True):
         if tuple(group["key"][:3]) in keep:
-            entries.add(preflight(group, *job))
+            entries.add(preflight(group, *job, rule=rule))
             groups.append(group)
             jobs.append(job)
     check(len(entries) == 1, "empty selection or inconsistent tactic entry")
     plan.update(groups=groups, matches=matches, proof_only=len(calls), checkpoint=False,
-                enabled=entries.pop(), recognizer=sha(Path(views.__file__)), reference=digest(prior))
-    audit_plan(plan, panel, prior, index)
+                enabled=entries.pop(), recognizer=sha(Path(rule.recognizer.__file__)), reference=digest(prior))
+    audit_plan(plan, panel, prior, index, rule)
     return plan, jobs
 
 
-def audit_plan(plan, panel, prior, index):
-    check(plan["reference"] == digest(prior) and plan["recognizer"] == sha(Path(views.__file__))
-          and plan["checkpoint"] is False and plan["enabled"].startswith(ENTRY)
-          and plan["enabled"] != DISABLED and plan["limit_ms"] == replay.LIMIT, "protocol")
+def audit_plan(plan, panel, prior, index, rule):
+    check(plan["reference"] == digest(prior) and plan["recognizer"] == sha(Path(rule.recognizer.__file__))
+          and plan["checkpoint"] is False and plan["enabled"].startswith(rule.entry)
+          and plan["enabled"] != rule.disabled and plan["limit_ms"] == replay.LIMIT, "protocol")
     inventory = sorted((k, r["kind"], r["roots"].split(), r["original_goal_sha256"],
                         r["before_identity"]) for k, r in index.items())
     check(plan["inventory"] == digest(inventory) and plan["counts"]["submitted"] == len(index),
@@ -178,32 +252,23 @@ def audit_plan(plan, panel, prior, index):
     return keep
 
 
-def attempt(case, records, tactic):
-    recognize = views.intervals
-
-    def switch(bodies):
-        program, names = recognize(bodies)
-        active = program[program.index(ENTRY):].rstrip()
-        check(tactic in (active, DISABLED), "unexpected switch")
-        return program.replace(active, tactic), names
-
-    with (patch.object(views, "intervals", switch),
-          patch.object(replay.ad, "checkpoint_width", return_value=None)):
-        return replay.run_group(case, records, tactic, shape)
+def attempt(case, records, tactic, rule=Interval):
+    with rule.switch(tactic), isolated():
+        return replay.run_group(case, records, tactic, partial(shape, rule=rule))
 
 
-def treatments(plan):
-    return {"before": DISABLED, "after": plan["enabled"]}
+def treatments(plan, rule=Interval):
+    return {"before": rule.disabled, "after": plan["enabled"]}
 
 
-def summary(data):
-    panel, prior, _ = next_study.published()
+def summary(data, rule=Interval):
+    panel, prior, _ = rule.reference()
     index = declaration_footprint.cohort(prior)
     plan = data["plan"]
-    keep = audit_plan(plan, panel, prior, index)
-    expected = {t: replay.checksum(v) for t, v in treatments(plan).items()}
+    keep = audit_plan(plan, panel, prior, index, rule)
+    expected = {t: replay.checksum(v) for t, v in treatments(plan, rule).items()}
     result = replay.summary(data, dict(previous_open=list(index.values())), panel=panel,
-                            schema=SCHEMA, expected_tactics=expected)
+                            schema=rule.schema, expected_tactics=expected)
     result["inputs"] = len(keep)
     for i, (t, total) in enumerate(zip(replay.ORDER, result["runs"], strict=True)):
         proved, lost = set(), set()
@@ -225,21 +290,23 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("evidence", type=Path)
     p.add_argument("--source", type=Path, help="previous credit study final directory")
+    p.add_argument("--rule", choices=("interval", "assignment"), default="interval")
     modes = p.add_mutually_exclusive_group(required=True)
     for flag in ("plan", "run", "verify", "audit"):
         modes.add_argument("--" + flag, action="store_true")
     args = p.parse_args()
+    rule = Assignment if args.rule == "assignment" else Interval
     if not args.audit:
         if not args.source:
             p.error("supply --source")
-        plan, jobs = select(args.source.resolve())
+        plan, jobs = select(args.source.resolve(), rule)
         if args.plan:
             print(json.dumps(plan, indent=2))
             return
     if args.run:
         check(not args.evidence.exists(), "use a fresh file")
-        data = replay.replay(plan, jobs, schema=SCHEMA, tactics=treatments(plan),
-                             worker=attempt, summarize=summary)
+        data = replay.replay(plan, jobs, schema=rule.schema, tactics=treatments(plan, rule),
+                             worker=partial(attempt, rule=rule), summarize=partial(summary, rule=rule))
         with args.evidence.open("x") as f:
             json.dump(data, f, separators=(",", ":"))
             f.write("\n")
@@ -247,7 +314,7 @@ def main():
         data = read(args.evidence)
         if args.verify:
             check(data["plan"] == plan, "changed input, selection or proof context")
-    check(data["summary"] == summary(data), "summary")
+    check(data["summary"] == summary(data, rule), "summary")
     print(json.dumps(data["summary"], indent=2))
 
 

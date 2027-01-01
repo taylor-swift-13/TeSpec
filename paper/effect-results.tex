@@ -21,37 +21,25 @@ and passes the return check. Modular refutes the client's assertion
 that the sum is below 255. The kernel checks the witness $(57,99,99)$.
 
 Four examples supply \code{\&\&} where $\req$ requires \code{and}.
-A fifth supplies negative integers. The word check excludes all five.
-For nine open entries even the identity proof at the premise uses
-untrusted assumptions. One imports two axioms from Rocq's real
-number library. Eight use global string resources. Their laws allow a split at any string
-but require positive payload bytes. Splitting at a zero byte rules
-out every heap (Proposition~\ref{prop:capacity}). The empty resource
-interpretation satisfies all five laws and none of the entries.
-We grant no verdict from this diagnostic.
-On two of eighteen open goals, interpreting a missing function as
-constant zero or constant one gives opposite kernel-checked answers.
+A fifth supplies negative integers. Nine other premises depend on
+untrusted axioms. One uses Rocq's real number library. Eight import
+string laws that allow a split at any string but require positive
+payload bytes. A split at zero excludes every heap
+(Proposition~\ref{prop:capacity}). Interpreting the resource as
+empty satisfies all five laws and none of the entries.
 
-\paragraph{What does a permutation preserve?}
-Three inputs require sorting pointers to borrowed strings.
-We permute address--string pairs. Of 1, 2 and 24 candidate orders,
-inline takes the first, first and twelfth. Repeated strings can
-permit repeating an address, which this search misses. Modular
-uses the promised pairing and permutation of strings directly.
-Both checks pass on all three inputs. Dropping the last string
-preserves the returns, heaps and 75 other VCs. Rocq refutes all
-three call postconditions.
+Three tests sort pointers to borrowed strings. Inline
+permutes address--string pairs, taking the first, first and twelfth
+of 1, 2 and 24 orders. Modular uses the promised pairing and
+permutation. Both checks pass. Omitting the last string preserves
+the returns, heaps and 75 other VCs but refutes all three call
+postconditions.
 
 \paragraph{Which change justifies the next load?}
 We crossed local transfer (Proposition~\ref{prop:transfer}) and
 proof search on eight blocked reads. Transfer alone reached seven
 returns. Search alone reached none. Only their combination yielded
 verdicts, six in total with 36 new goals checked by Rocq.
-
-Seven of nine unbound calls admit a direct refinement step.
-Three pass. Conjoining false to the selected postcondition refutes
-all three. Changing the body postcondition preserves all three.
-Changing the body precondition blocks the bindings.
 
 \paragraph{Where does projection save time?}
 All five Shared modules over 4 MiB time out. Projection cuts 59.95 MB
@@ -63,43 +51,40 @@ calls we emit 54 VCs against 887 for 64 paths. The kernel checks
 all 23 observations.
 
 \paragraph{How stable are the gains?}
-Full took 7,620 CPU seconds with competing compilations on the host.
-A repeat at the same limits took 5,511. All 685 verdicts and 722 exits
-agreed. Another 23 calls passed, 20 awaiting only proofs. Specializing
-sequences at more cuts and sharing unused time yielded 709 verdicts
-in 5,532 CPU seconds. On the added call, specialization proved thirteen
-goals against five in both orders. Time sharing recovered none of four
-interrupted arms.
-
-\paragraph{What prevents a proof?}
-For each of the 270 remaining queries $P$ we compiled the identity
-at $P\to P$ and inspected its assumptions. Eighteen lacked a definition
-and four used axioms outside the accepted basis. Ten queries fixed a
-universal absent from the premise to a constant in every alternative.
-Varying it refuted five pure subgoals in Rocq. Restoring the entry
-assignment changed all 21 affected roots and proved three across two
-queries. All four calls retained open goals.
-
-\paragraph{Can a cut complete a call?}
-Of seventeen calls awaiting only proofs, two admitted interval search
-at every open root. We replayed four groups in both orders, changing
-only this rule and disabling checkpoints. It closed all six open
-queries on one call against zero without it. Fourteen on the other
-timed out either way. All seven neighboring proofs survived.
+With competing compilations Full took 7,620 CPU seconds. A repeat
+took 5,511, retained all 685 verdicts and 722 exits, and decided
+23 more calls. Twenty had reached an exit before the repeat.
+Specializing sequences at more cuts and sharing time yielded 709
+verdicts. An interval rule closed all six remaining queries on one
+further input in both replay orders. The corresponding controls
+closed none. The other eligible input timed out either way.
 
 \paragraph{Which witnesses should we offer?}
-Trying every observed cell sequence gained one verdict and lost
-three. One search offered four cells for an output of length three.
-Matching the resource base and checking equations restored all
-three. Checking the leading tuple first and grouping proofs kept
-all 710 verdicts and 728 exits (5,587 versus 5,671 CPU seconds).
-Of 258 open VCs on fourteen example calls awaiting only proofs,
-239 mention existential variables in spatial assertions. None of
-the 276 roots admits both a proposed tuple and the recursive fold.
+Trying every observed sequence gained one verdict and lost three.
+One search offered four cells for an output of length three.
+Matching the base and checking equations restored all three.
+Of the 258 queries left on fourteen examples awaiting only proofs,
+239 had existential variables in spatial assertions. Among the
+276 roots, no tuple proposal also passed the fold recognizer.
+
+Ten inputs exposed a forward rule and a mixed postcondition at
+every open root. We replayed their twenty groups in both orders,
+disabling only the entry to shared assignment in the control.
+To hold each script fixed we used one compilation per group.
+Both controls closed zero of 162 queries. Both treatments closed
+the same nineteen. Sixteen completed one input. Three left another
+open. Only five of 22 neighboring proofs survived in all four runs.
+Group timeouts affected 148 of 184 queries per run.
+
+Offering assignment first gained one verdict but lost two under
+load. Keeping path proofs first yielded 711 verdicts in 5,531 CPU
+seconds, retaining all 710 from the 5,587 CPU seconds of the prior
+run. Of 21 additional VCs checked by the kernel, sixteen came from
+the newly decided input.
 
 \paragraph{How far should a loop run?}
 Twelve calls reached the bound of 64. After charging the first
 attempt, six fit a $32\times$ extrapolation of time on the limited
 arms. We reran both checks from the same binding at 2,048 iterations
-and used the new pair in full. All six passed in 31 additional seconds,
-raising coverage from 133 to 137 tasks and from 710 to 716 calls.
+and used the new pair in full. All six passed in 28 additional seconds,
+raising coverage from 133 to 137 tasks and from 711 to 717 calls.

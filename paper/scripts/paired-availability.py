@@ -7,6 +7,9 @@ group. Report loop continuations separately, retaining both arms together.
 
 For unified, --repo supplies the published controls and --data the two new
 studies, the resumed C-main table and the unconditional CN replay.
+For resources, --data supplies both fixed and resumed studies and C-main
+tables and a fresh CN-suite QCP run under benchmark/comparison/resources.
+The published unified run in --repo supplies the previous measurements.
 """
 
 import argparse
@@ -25,6 +28,7 @@ OUTCOMES = DECIDED | {"CRASH", "UNKNOWN", "INVALID", "ERROR", "NOT_RUN"}
 LAUNCHED = DECIDED | {"signal", "abnormal_exit"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
 LEGACY_ID = ("pair_id", "case_id")
+DELTA_PARENTS = {"unified": "snapshot", "resources": "unified"}
 
 
 def check(test, context):
@@ -277,32 +281,38 @@ def historical(repo, data, series, traces):
     return binary, fe, legacy, meta, secondary
 
 
-def unified_drivers(archive, frozen, traces):
+def check_table(path, rows, traces, label):
+    """Reconstruct every column, including unselected calls and callback drivers."""
+    rendered = io.StringIO()
+    writer = csv.DictWriter(rendered, fieldnames=list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    traces[path.name] = sha256(path.read_bytes()).hexdigest()
+    check(traces[path.name] == sha256(rendered.getvalue().encode()).hexdigest(), label)
+
+
+def delta_drivers(archive, series, frozen, traces):
     """Verify the complete chain before selecting the paired FormalEval calls."""
     from tools.benchmark import continuation_study as resume, next_study
 
     load = loader(traces)
-    path = archive / "unified.json"
+    path = archive / f"{series}.json"
+    parent = DELTA_PARENTS[series] + ".json"
     delta = load(path)
     check(delta["schema"] == next_study.SCHEMA
-          and delta["baseline_sha256"] == traces["snapshot.json"] == resume.sha(next_study.SNAPSHOT)
+          and delta["baseline_sha256"] == traces[parent] == resume.sha(ROOT / "paper/evidence" / parent)
           and delta["comparison_sha256"] == traces["trails/formaleval.csv"],
-          "unified fixed run")
+          f"{series} fixed run")
+    fixed = []
+    if series == "resources":
+        check(delta["summary"] == next_study.summarize(delta, table=fixed), "fixed totals")
+        check_table(archive / f"{series}-c-main.csv", fixed, traces, "fixed call table")
     panel = resume.baseline(path)
-    resumed = load(archive / "unified-resumed.json")
+    resumed = load(archive / f"{series}-resumed.json")
     check(resumed["first_sha256"] == traces[path.name], "continuation predecessor")
     table = []
     check(resumed["summary"] == resume.summarize(resumed, panel, table), "continuation totals")
-    # Reconstruct every column, including unselected inputs, callback drivers,
-    # both arms and reasons. An edited joint column cannot add a verdict.
-    rendered = io.StringIO()
-    writer = csv.DictWriter(rendered, fieldnames=list(table[0]), lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(table)
-    csv_path = archive / "unified-resumed-c-main.csv"
-    traces[csv_path.name] = resume.sha(csv_path)
-    check(traces[csv_path.name] == sha256(rendered.getvalue().encode()).hexdigest(),
-          "continuation table")
+    check_table(archive / f"{series}-resumed-c-main.csv", table, traces, "continuation table")
 
     for r in panel["inputs"]:
         obs = r["repeat"]
@@ -311,18 +321,18 @@ def unified_drivers(archive, frozen, traces):
               and resume._verdict(*arms, obs["same_entry"], obs, "CAPTURE")
               == (obs["paired"], obs["reason"]), ("fixed pair", resume.pair.key(r)))
     current = index((r for r in table if r["suite"] == "fe"), "task", "input")
-    check(current.keys() == frozen.keys(), "unified FormalEval population")
+    check(current.keys() == frozen.keys(), f"{series} FormalEval population")
     first, after = {}, {}
     for k, old in frozen.items():
         r = current[k]
         check(r["driver"] == "main" and r["external"] is old["base_external"]
               and r["same_c"] is (old["same_code"] == "True")
               and all(r[f] == old[f] for f in ("main_sha256", "entry_sha256")),
-              ("unified FormalEval capture", k))
+              (f"{series} FormalEval capture", k))
         anchor = {f: value for f, value in old.items() if not f.startswith("latest_")}
         first[k] = dict(anchor, latest_paired=r["first_paired"])
         after[k] = dict(anchor, latest_paired=r["joint_paired"])
-    return panel["fixed"]["binary_sha256"], first, after
+    return panel["fixed"]["binary_sha256"], first, after, fixed
 
 
 def audit_legacy(old, control, legacy, meta, binary):
@@ -391,7 +401,26 @@ def audit_legacy(old, control, legacy, meta, binary):
             check(meta[field] == control[field], ("changed safety controls", field))
 
 
-def unified(repo, data, traces):
+def legacy_panel(directory, traces):
+    load = loader(traces)
+    return index(load(directory / "legacy.csv"), *LEGACY_ID), load(directory / "legacy.json")
+
+
+def previous_legacy(repo, traces, old, control, binary):
+    """Authenticate the previous unconditional replay before comparing the next."""
+    sources = {}
+    prior, meta = legacy_panel(repo / "benchmark/comparison/unified", sources)
+    released = loader(traces)(repo / "paper/evidence/unified-paired-availability.json")
+    check(released["series"] == "unified" and released["binary_sha256"] == binary
+          and all(released["source_sha256"][k] == v for k, v in sources.items())
+          and all(released["source_sha256"][k] == traces[k] for k in ("unified.json", "snapshot.json")),
+          "archived unified replay")
+    traces.update({"unified/" + k: v for k, v in sources.items()})
+    audit_legacy(old, control, prior, meta, binary)
+    return prior, meta
+
+
+def paired_delta(repo, data, series, traces):
     # Older series have no runtime imports. Only the new delta and
     # continuation need the Auto verifier and its dependency checks.
     if str(ROOT) not in sys.path:
@@ -403,10 +432,13 @@ def unified(repo, data, traces):
     check(anchor["source_sha256"] == sources, "archived comparator inputs")
     traces.update({"trails/" + k: v for k, v in sources.items()})
     traces["snapshot.json"] = sha256((repo / "paper/evidence/snapshot.json").read_bytes()).hexdigest()
-    binary, first, after = unified_drivers(data / "paper/evidence", base, traces)
-    directory = data / "benchmark/comparison/unified"
-    legacy = index(load(directory / "legacy.csv"), *LEGACY_ID)
-    audit_legacy(old, control, legacy, load(directory / "legacy.json"), binary)
+    if series == "resources":
+        traces["unified.json"] = sha256((repo / "paper/evidence/unified.json").read_bytes()).hexdigest()
+    binary, first, after, fixed = delta_drivers(data / "paper/evidence", series, base, traces)
+    if series == "resources":
+        old, control = previous_legacy(repo, traces, old, control, binary)
+    legacy, meta = legacy_panel(data / "benchmark/comparison" / series, traces)
+    audit_legacy(old, control, legacy, meta, binary)
 
     def transitions(a, b):
         return Counter(a[k]["latest_paired"] + "/" + b[k]["latest_paired"] for k in a)
@@ -415,18 +447,30 @@ def unified(repo, data, traces):
     secondary = {
         "formaleval_after_schedule": {arm: profiles(paired, arm, "task") for arm in ("cn", "diagnostic")},
         "formaleval_no_cn_after_schedule": unpaired_counts(after.values()),
-        "transitions": {
-            "formaleval_first_to_resumed": transitions(first, after),
-            "legacy_trails_to_first": transitions(old, legacy),
-        },
+        "transitions": {"formaleval_first_to_resumed": transitions(first, after)},
     }
+    if series == "resources":
+        # Identical CSVs are possible when every call reproduces. Reject a
+        # copied run record even if its filename or serialization changed.
+        timers = ("elapsed_seconds", "paired_job_seconds")
+        costs = {name: {k: run["costs"]["latest"][k] for k in timers}
+                 for name, run in (("unified", control), ("resources", meta))}
+        check(costs["unified"] != costs["resources"]
+              and all(type(t) in (int, float) and math.isfinite(t) and t > 0
+                      for t in costs["resources"].values()), "expected a fresh CN replay")
+        secondary["legacy_replay_seconds"] = costs
+        secondary["transitions"]["legacy_unified_to_first"] = transitions(old, legacy)
+        secondary["transitions"]["formaleval_unified_to_first"] = Counter(
+            r["previous"] + "/" + r["paired"] for r in fixed if r["suite"] == "fe")
+    else:
+        secondary["transitions"]["legacy_trails_to_first"] = transitions(old, legacy)
     return binary, first, legacy, secondary
 
 
 def compare(repo, data, series):
     traces = {}
-    if series == "unified":
-        binary, fe, legacy, secondary = unified(repo, data, traces)
+    if series in DELTA_PARENTS:
+        binary, fe, legacy, secondary = paired_delta(repo, data, series, traces)
     else:
         binary, fe, legacy, _, secondary = historical(repo, data, series, traces)
 
@@ -457,7 +501,8 @@ def main():
     parser.add_argument(
         "--data", type=Path, help="staged evidence and comparison tables (default: repository)"
     )
-    parser.add_argument("--series", choices=("bridges", "discharge", "contexts", "conditions", "trails", "unified"), default="trails")
+    parser.add_argument("--series", choices=("bridges", "discharge", "contexts", "conditions",
+                                             "trails", *DELTA_PARENTS), default="trails")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="recompute and verify the evidence (default)")
     mode.add_argument("--write", action="store_true", help="save recomputed evidence")
@@ -479,7 +524,7 @@ def main():
             cohort["whole_clusters_decided"],
             result["matching_c_whole_cluster_exact_mcnemar"][name],
         )
-    if args.series == "unified":
+    if args.series in DELTA_PARENTS:
         for name, arms in result["formaleval_after_schedule"].items():
             cohort = arms["matching_c"]
             print("formaleval_" + name + "_resumed", cohort["n"], cohort["no_verdict"],

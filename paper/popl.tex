@@ -512,30 +512,19 @@ regardless of coverage. Without coverage, $T(7)$ may fail while
 an unobserved value satisfies all three demands. The same distinction
 applies when $f(y)=n$ and $f(x)=n$ suggest trying $x$.
 
-An opaque demand can hide every occurrence that would reveal $y$.
-If $y$ is the only unbound input and occurs in $\req$, we inspect
-the immediate caller's immutable inputs. Exactly one slot must have
-the type of $y$ and its value must be closed. Recursion can repeat
-binder names. Only the innermost frame supplies candidates.
-We discard the partial match and retry the
-entire $\req$ on the original heap with $y$ fixed. By
-Proposition~\ref{prop:partition}, success accounts for every cell
-and fixes the remaining exported inputs. We use that same tuple
-in the call guard and every successor. Failure leaves the call open.
+If an opaque $\req$ hides the sole unknown $y$, we try the unique
+closed input of its type in the immediate caller. Recursion can
+repeat names, so we consult only that frame. We restart the entire
+match on the original heap. The guard and every successor must
+use the tuple that passed the match (Proposition~\ref{prop:partition}).
 
-We propagate equalities, read values from typed intervals, and use
-the resulting concrete extents to construct finite witnesses. A
-closed equation may determine a scalar return. A pointer result can
-name an existing object or a new region when a produced spatial atom
-requires storage rooted at that pointer. A nonzero constraint alone
-supplies no storage. An interval equation $y[i:j]=x$ with fixed
-lengths suggests filling those positions from $x$ and trying zeros
-elsewhere. An equation that leaves a region unchanged suggests its
-old contents. For a binary relation connecting a closed sequence to
-an unknown one we can try the lexicographically least rearrangement
-of the known sequence. This proposal is useful even when the
-relation is defined inductively. It carries no assumption that the
-relation respects rearrangement.
+A scalar equation may fix the result. A pointer may name an existing
+object or a fresh region required by a produced atom. Nonzero alone
+supplies no storage. For $y[i:j]=x$ we try copying $x$ into that
+range and filling other positions with zeros. An unchanged region
+suggests its old contents. For two sequences related by an inductive
+predicate, we may propose the least rearrangement of the known one
+and check the relation on that pair.
 
 \paragraph{Computing a demand or a promise}
 A declaration can mention a closed expression $e$ as the contents of
@@ -694,16 +683,36 @@ Nested search checks coverage separately at each quantifier
 (Theorem~\ref{thm:alternating}). It checks the inner width limit
 of 128 points while the outer index is still symbolic.
 
-We share existential assignments across conjuncts.
-For $s[i][j]=v$ we enumerate observed paths, joining on repeated
-indices and fixed coordinates. A default outside the observed range
-may also satisfy the equation, so an empty table cannot refute it.
-For a closed sequence $s=u\mathbin{+\!+}v$ we try each cut on the
-same residual heap (Proposition~\ref{prop:partition}). For inductive
-relations, a premise $p\geq b$ suggests $p=b$. We try constructors
-to depth five. To invert a fold $f$ at the empty sequence we first
-attempt an induction proving $f(s,a)=[]\Rightarrow s=[]\land a=[]$.
-Only a successful proof lets us recover the two inputs this way.
+\paragraph{Which variables does the heap determine?}
+Suppose an alternative demands $a\points x * b\points x$.
+The cells $a\points3$ and $b\points4$ satisfy the two requests
+in isolation. No single $x$ works. We can settle all such equalities
+before trying to prove a recursive relation on $x$.
+
+\begin{proposition}[Shared payloads]\label{prop:assignment}
+Let $H$ be a finite multiset of disjoint slots whose keys determine
+their payloads. Let $D$ list demands $(k,x)$ for local variables
+$x$, and write $D\sigma$ for the slots $(k,\sigma(x))$. Assume $G$
+depends only on the demanded variables and the multiset of remaining
+slots. To decide $\exists\sigma,F.\ H=D\sigma\uplus F\land G(\sigma,F)$
+relative to $G$, consume one slot per key occurrence, equate repeated
+variables, and test $G$ once. Missing slots or conflicts imply failure.
+\end{proposition}
+\begin{proof}
+Consumption gives the displayed decomposition. Conversely, in any
+solution the first requested key supplies the same payload as the
+algorithm's choice. Removing either copy leaves equal multisets.
+Induction gives agreement on every demanded variable and the same
+remainder, so the final test has the same truth value.
+\end{proof}
+
+Auto tries this reduction on the local heap of the VC. A key can
+include a predicate, a type and an address. Matching binds the
+payloads before a guard uses them. We then try equations and visible
+relation instances for further witnesses. In a transition
+$P(i)\to R(i,x)\to R(i+1,f(x))$, matching $R$ can fix $i$ before
+we check $P(i)$. We try up to eight steps. Rocq checks the entire
+alternative, including its remaining heap. Exhaustion leaves it open.
 
 A recursive operation can occur only as an argument to another
 operation. We follow definitions from both positions to find
@@ -812,9 +821,8 @@ Choose the column with most distinct entries, merge identical
 columns, then group by the remaining columns. In a row whose
 chosen value occurs only in the merged column, abstract it and
 try to prove $\forall z:\mathbb Z.\;0\le z\Rightarrow P(z)$.
-Each specialization must typecheck at its original VC. We also
-try sixteen shared exclusions per unit of up to 256 roots. A
-group shares one deadline across units and retains completed proofs.
+Each specialization must typecheck at its original VC.
+Checkpoints preserve completed proofs under one group deadline.
 
 \paragraph{Missing interpretations}
 A signature alone can suffice. For each missing first-order mathematical
@@ -919,6 +927,9 @@ revisit interrupted calls in increasing order of unfinished group
 count $k$. Each reserves $k\min(M,\lfloor B/k\rfloor)$ milliseconds
 from a positive balance $B$ at group limit $M$, provided each group
 gets at least one second. The retry must prove the same roots.
+For a lone timeout we may spend part of this grant checking
+$\lambda h{:}P.h$ at $P\to P$. If the statement itself imports a
+forbidden axiom we stop with \unk{}.
 In Rocq we show that charges, forfeited time and the final signed
 balance sum to the initial grants, even if a compiler overruns.
 
