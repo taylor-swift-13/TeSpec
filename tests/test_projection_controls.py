@@ -22,13 +22,16 @@ class ProjectionControlTests(unittest.TestCase):
             study.verify_added_control(row, target, control, script_sha256=generator)
             with self.assertRaisesRegex(ValueError, "unbound guard"):
                 study.verify_added_control(row, target, control)
-            with (
-                patch.object(study, "_TACTICS", study._TACTICS + "\n"),
-                self.assertRaisesRegex(ValueError, "archived refutation prelude"),
-            ):
-                study.verify_added_control(
-                    row, target, control, script_sha256=generator
-                )
+            with patch.object(study, "_TACTICS", study._TACTICS + "\n"):
+                study.verify_added_control(row, target, control, script_sha256=generator)
+            with tempfile.TemporaryDirectory() as directory:
+                corrupted = Path(directory) / "prelude.v.inc"
+                corrupted.write_bytes(study._ARCHIVED_PRELUDE.read_bytes() + b"\n")
+                with (
+                    patch.object(study, "_ARCHIVED_PRELUDE", corrupted),
+                    self.assertRaisesRegex(ValueError, "archived refutation prelude"),
+                ):
+                    study.verify_added_control(row, target, control, script_sha256=generator)
             changed = deepcopy(control)
             proof = changed["refutation"]
             proof["proof_sha256"] = sha256(

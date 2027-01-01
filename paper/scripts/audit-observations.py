@@ -1182,17 +1182,18 @@ def verify_schedule(evidence, binary, calls, depth, series):
     }
 
 
-def verify_input_exclusion(case, row, old, bind, *, retained):
+def verify_input_exclusion(case, row, old, bind, *, retained, series):
     """Rebuild the observed-word proof request from the public example.
 
     The previous receipt rejects one instantiation. The new proof must
     additionally reject the weaker entry with the binding equalities removed.
     A repeat of the original script cannot justify excluding the whole input.
     """
-    from spectest.auto_entry_domain import _ARRAY, build_input_program
+    from spectest.auto_entry_domain import _ARRAY, _TACTICS, build_input_program
     from spectest.auto_original_arm import _ground_support
     from spectest.certificates import ASSUMPTION_IDENTITIES
     from spectest.concrete_memory import _WIDTH
+    from tools.benchmark.projection_controls import archived_tactics
 
     key = row["task"], row["input"]
     earlier = "INVALID" if retained else "UNKNOWN"
@@ -1213,7 +1214,7 @@ def verify_input_exclusion(case, row, old, bind, *, retained):
                   and row["admission_reasons"][m] in {"compiler_rejected", "timeout"}
                   for m in study.MODES[:2]), (key, "input exclusion verdict"))
     if retained:
-        stable = ("decision", "observation", "proof_program_sha256", "support_sha256")
+        stable = ("decision", "observation", "support_sha256")
         check(all(old[k] == row[k] for k in stable), (key, "different exclusion"))
     check(old["decision"] == ("INPUT_UNSAT" if retained else "BINDING_UNSAT")
           and old["root"] == row["root"]
@@ -1247,8 +1248,23 @@ def verify_input_exclusion(case, row, old, bind, *, retained):
           and all(c["type"] == tag and type(c["address"]) is type(c["value"]) is int
                   and c["address"] == base + i * width for i, c in enumerate(cells)),
           (key, "typed observation"))
-    program = build_input_program(array, base, [c["value"] for c in cells], width,
-                                  len(args), len(slots), [row["root"]])
+    generated = build_input_program(
+        array, base, [c["value"] for c in cells], width, len(args), len(slots), [row["root"]]
+    )
+
+    # Rebuild both requests from the same captured word and root, choosing
+    # each prelude by release, never by the hash we are trying to verify.
+    def for_release(name):
+        if name in series_from("covers"):
+            return generated
+        check(generated.count(_TACTICS) == 1, (key, "entry tactic block"))
+        return generated.replace(_TACTICS, archived_tactics())
+
+    if retained:
+        prior = for_release(PREVIOUS[series])
+        check(sha256(prior.encode()).hexdigest() == old["proof_program_sha256"],
+              (key, "prior quantified input proof"))
+    program = for_release(series)
     support = {name: sha256(code).hexdigest() for name, code in _ground_support(program).items()}
     check("ObservedWords" in support and study.digest(support) == row["support_sha256"]
           and (retained or old["proof_program_sha256"] != row["proof_program_sha256"])
@@ -1306,7 +1322,8 @@ def verify_rejections(evidence, binary, calls, series):
               for p in ("binding", "context", "generated_source", "goal")), k)
         if k in exclusions:
             check(r["decision"] == "INPUT_UNSAT" and k in prior and k in points, k)
-            verify_input_exclusion(case, r, prior[k], points[k]["point"]["bind"], retained=retained)
+            verify_input_exclusion(case, r, prior[k], points[k]["point"]["bind"],
+                                   retained=retained, series=series)
             continue
         check(case["after_paired"] == "UNKNOWN" and "observation" not in r, k)
         if r["decision"] == "BINDING_UNSAT":

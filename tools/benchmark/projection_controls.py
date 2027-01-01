@@ -476,14 +476,26 @@ def perturb(row, guard):
 _FIXED_INDEX_SCRIPT = "e8b5d65b3992a16e60a1f1d1b08d87f679aba7b7979b0767da5847f4f2bbf329"
 
 
+_ARCHIVED_PRELUDE = ROOT / "paper/evidence/joins-proof-prelude.v.inc"
+
+
+def archived_tactics():
+    """Proof scripts depend on the tactics as they were at publication."""
+    prelude = _ARCHIVED_PRELUDE.read_bytes()
+    check(
+        sha256(prelude).hexdigest()
+        == "abc4d1f27a5bad01a1251fb5081d8f9caea790d184bf87503941244d0caf824b",
+        "changed archived refutation prelude",
+    )
+    return prelude.decode()
+
+
 def _refutation_tactics(script_sha256):
     """Recover the fixed-index prelude only for its archived generator."""
     if script_sha256 != _FIXED_INDEX_SCRIPT:
         return _TACTICS
-    # The archive predates the extraction of split_index_upto. Rebuild the
-    # exact bytes of the frozen prelude before checking the whole program.
     tactics = (
-        _TACTICS.replace("Ltac split_index_upto top :=", "Ltac split_index :=")
+        archived_tactics().replace("Ltac split_index_upto top :=", "Ltac split_index :=")
         .replace("let cover := cases x top in", "let cover := cases x 7%nat in")
         .replace("Ltac split_index := split_index_upto 7%nat.\n", "")
     )

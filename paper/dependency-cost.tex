@@ -1,10 +1,10 @@
 \subsection{Cost of logical dependencies}
 
-In Scalar we disable entry proof sharing. We take five calls
-to two functions and a second sample of eleven calls from six jobs.
-We choose three per corpus in SHA-256 order from the 98 and 119 jobs
-with earlier kernel decisions. Each treatment runs twice in opposite
-orders, with one worker in a fresh process and 60 seconds per group.
+In Scalar we disable entry proof sharing and measure five calls
+to two functions, then eleven calls to six. We take three per corpus
+in hash order from 98 and 119 jobs with earlier kernel decisions.
+Each treatment runs twice in opposite orders with one worker,
+fresh processes and 60 seconds per group.
 
 \begin{table}[t]
 \caption{Compiler invocations per run for definitions, proof libraries,
@@ -24,25 +24,24 @@ Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
 \end{tabular}
 \end{table}
 
-For five calls all 33 scripts and outcomes agree. On eleven the
-verdicts agree and four more compilations fit the budget. Reuse
-saves 45.0\% and 64.4\% of elapsed time (Table~\ref{tab:reuse}).
-On 1,474 requests a 32-entry cache cuts parser calls from 1,386
-to 175, saving 0.20 seconds with identical environments and refusals.
+Reuse saves 45.0\% and 64.4\% of elapsed time (Table~\ref{tab:reuse}).
+Verdicts agree throughout. All 33 scripts agree on five calls.
+Four more fit the budget on eleven. In Full, caching 32 environments
+cuts 1,387 parses to 175 across 1,475 requests, saving 0.20 seconds.
+Sharing serves 796 entry requests with 398 compilations and removes
+113 of 860 subsequent proofs and 71 of 326 quotations.
 
-With dependencies fixed in Adaptive, sharing halves ten entry
-compilations on five calls. The other 23 scripts and outcomes agree.
-Median CPU time falls from 64.5 to 57.1 seconds and wall time
-from 60.7 to 60.4. In Full, 398 compilations serve 796 entry requests.
-After entry, the checks share 113 of 852 proofs and 71 of 326 quotations
-with complete records.
+We isolate the latter effect on the first three passing jobs per
+corpus in hash order with one checked VC per arm per input. On eleven
+calls both orders save six proofs and four quotations with identical
+compiler inputs and outcomes up to duplication. Median CPU seconds
+fall from 106.54 to 98.61 while wall seconds rise from 79.98 to 86.80.
+Grouping dependency lists by first module, we take four distinct lists
+in hash order from each of the two largest groups. Prefix reuse cuts
+30 compilations to 22 and median wall seconds from 15.90 to 12.55.
 
-To isolate sharing after entry we take the first three passing jobs
-per corpus in hash order with one checked VC per arm on each input.
-On eleven calls both orders save six proofs and four quotations.
-Restoring these duplicates recovers all 48 compiler inputs and outcomes.
-Median elapsed time falls from 111.89 to 89.14 seconds.
-Grouping distinct dependency lists by first module, we take four
-entries in hash order from each of the two largest groups.
-Prefix reuse cuts compiler calls from 30 to 22 in both orders
-and median elapsed time from 16.36 to 12.83 seconds.
+In a separate trial on the preceding version, proofs run alongside
+the other arm's solver. Five tasks sampled in hash order by proof
+count yield eight calls. Both orders preserve all 65 VCs and scripts.
+Median wall seconds fall from 53.55 to 38.28 while CPU seconds
+rise from 54.15 to 54.90.

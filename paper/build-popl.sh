@@ -5,7 +5,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 if [[ "${1:-}" != "--pdf-only" ]]; then
     dependencies=(AffineDecision DecisionCore QCPSpatial)
-    modules=(JoinedColumns FramedAccess CallEffects ResourceCuts ObservationFrames ObservationBasis MatchFamilies GuardedChoices ObservedCells ObservedWords EntryObservations ResourceDomain RecordReadback
+    modules=(JoinedColumns FramedAccess CallEffects ResourceCuts ObservationFrames CallObservations ObservationBasis MatchFamilies GuardedChoices ObservedCells ObservedWords EntryObservations ResourceDomain RecordReadback
              LocalWitnesses FootprintReplay BranchProjection GroundIntervals GuardReflection DependencySlice AdaptiveCalls
              ExactImages)
     for module in "${dependencies[@]}" "${modules[@]}"; do

@@ -514,14 +514,20 @@ pure constraints and the predicate interpretation. Local existential
 witnesses remain scoped to that entailment.
 
 \paragraph{Propose}
-A pure demand can relate a hidden value $y$ to one recovered by
-reads. If substituting a unique value $x$ of the same type for
-the last unknown makes one atom repeat another, we try $y=x$.
-For instance, $f(y)=n$ and $f(x)=n$ suggest this choice even when
-$f$ is many-to-one. We retain the entire substituted demand as a
-call VC, so a second atom distinguishing $x$ and $y$ can reject
-the proposal. We also try prefixes of nested values for calls that
-read only part of a region.
+When the last unknown $y$ is a direct argument of a demand atom,
+replace all occurrences and match the typed atom against observations
+in the caller or the preceding exit. Suppose $R(a,y)$ matches at
+$\{2,7\}$, $S(y)$ at $\{7,9\}$ and $T(y)$ nowhere. We try $7$,
+the sole common value of the nonempty sets. The call VC must prove
+all three atoms, including $T(7)$. An exit awaiting proof contributes
+candidates only. Its own VC is independent, even for an empty heap.
+
+If every legal witness occurs in every nonempty set, a singleton
+intersection makes this check exact. Indeed any legal witness then
+equals the selected value, and a successful check supplies a witness
+regardless of coverage. Without coverage, $T(7)$ may fail while
+an unobserved value satisfies all three demands. The same distinction
+applies when $f(y)=n$ and $f(x)=n$ suggest trying $x$.
 
 We propagate equalities, read values from typed intervals, and use
 the resulting concrete extents to construct finite witnesses. A
@@ -634,10 +640,9 @@ Indeed, evaluating a specialized assertion at a residual valuation
 amounts to overriding that valuation with $\sigma$. Induction
 preserves the same split at a star and the same fresh witness at
 an existential. The overrides range over exactly the extensions
-of $\sigma$. Substitution can erase the expected type of a function.
-For example, $c=f$ becomes $f=f$ when $\sigma(c)=f$. We annotate
-the input and state of a synthesized identity continuation so
-that either occurrence elaborates on its own.
+of $\sigma$. A local implication uses the same snapshot on both sides.
+Opening just its premise could turn $x>0\Rightarrow x=7$ at $x=7$
+into the false claim $7>0\Rightarrow\forall x.\,x=7$.
 
 For a global we take its address from the entry and its value
 from the current state. A pointer slot gives no ownership of its target.
@@ -669,13 +674,12 @@ Nested search checks coverage separately at each quantifier
 (Theorem~\ref{thm:alternating}). It checks the inner width limit
 of 128 points while the outer index is still symbolic.
 
-Witnesses often occur in several conjuncts. For
-$H\vdash\exists w.\,A(w)\land B(w)\land R(w)$ we can first
-unify $R(w)$ with the entire spatial assertion $H$. We prove
-$A(w)$ and use it when proving $B(w)$ on the same heap.
-For example, a permutation of a constant sequence fixes every
-in-bounds element. A strict comparison between two such elements
-then rules out a branch, provided we prove both bounds.
+For $H\vdash\exists w.\,A(w)\land B(w)\land R(w)$ we share
+one assignment across all three demands. We open the outer spatial
+definitions and match typed fields at equal addresses. A payload
+can bind another address. For a closed sequence $s=u\mathbin{+\!+}v$
+we try each cut, checking both pieces against the same residual heap.
+A second use of a matched address still needs its own resource.
 For inductive relations, a premise $p\geq b$ suggests $p=b$.
 We share the choice across premises and try constructors to depth five.
 
@@ -852,26 +856,21 @@ this fallback.
 
 \subsection{Sharing the fixed part of a proof}
 
-We cache syntax by content and resolve names in the importing
-scope, including re-exports and shadowing. Compiled objects also
-require matching load paths, compiler identity, runtime objects and
-source digests for the dependency closure. One thread builds each
-closure. Others wait within their own deadlines.
+We cache syntax by content and resolve names in the importing scope.
+Compiled objects require matching paths, compiler, runtime and
+transitive sources. One thread builds each closure. Others wait
+within their deadlines. Only the SMT phases serialize.
 
-Within one job the two arms can also request the same compilation.
-We match the task (entry, proof or quotation), ordered roots,
-layout premises, staged objects and complete source, including
-the boundary between goal and proof. Each arm audits the assumptions
-of a shared proof. A quotation only prints terms. Each arm decodes
-them anew and checks its own constraints. Failed compilations and
-batches that can leave roots open are ineligible.
+Two arms can share compilations with identical tasks, ordered
+roots, layout premises, objects and source, including the boundary
+between goal and proof. Each arm audits the assumptions and checks
+its own constraints on quoted terms. We exclude failures and
+batches that can leave roots open.
 
-We group roots by obligation kind and matching rule. A search
-that fails yields a term of unit type. Only a term whose type
-matches the original proposition can discharge that root. We
-audit completed groups of roots separately under one deadline.
-A later timeout leaves earlier proofs available. All roots of
-one VC stay together, even if the VC alone exceeds the group size.
+We group roots by obligation and rule, keeping each VC intact.
+Failed searches yield a term of unit type. Only a term typed at
+the original proposition discharges a root. Auditing groups under
+one deadline preserves earlier proofs on timeout.
 
 \paragraph{Which declarations must the proof read?}
 Consider a well-formed sequence of transparent definitions with
@@ -901,30 +900,22 @@ update is monotone. If only the competitor retains it, removing its
 destination cannot remove any slot required by the scan.
 \end{proof}
 
-We use a separate module when $(g-1)s$ reaches 256 KiB for $g$
-proof groups and $s$ bytes of source, or when one group has at least
-1 MiB of source. We retain imports and scopes, and admit projection
-only for a restricted grammar of generated facts and backward links.
-We copy the declarations and interface fields in source order.
-We check the compiler's resolution of local references and qualified
-proof targets at their source locations and audit the assumptions of
-each proof. If we cannot determine the dependencies, we keep the
-entire module. The kernel checks each proof against its selected root.
-We check the well-formedness of the omitted declarations
-separately in the evaluation.
+For $g$ groups on $s$ bytes of source, we compile a separate
+module if $(g-1)s\geq256$ KiB or $s\geq1$ MiB. We project only
+generated facts with known backward dependencies, preserving
+imports, scopes and source order. We check how the compiler resolves
+local references and proof targets at their original locations.
+Unknown dependencies force retention of the entire module.
+The evaluation also checks omitted declarations.
 
 \paragraph{Scope of the mechanization}
-Our Rocq proofs start with resolved slots, interpreted operators,
-a call relation and a continuation. They cover the observation
-semantics, matching and recovery, frame specialization, replay,
-guard evaluation and conditional traces. Lifting a path to a source
-declaration requires inclusion of realized outcomes in its relation.
-Lifting a universal guarantee also requires coverage. The dependency
-theorem assumes correct read sets. We rely on the driver for
-captured values, on the translation of array views to typed spans
-and on QCP for C semantics, layout, predicate resolution and VC
-generation. Only goals submitted to the Rocq
-kernel carry individual proof certificates.
+The Rocq proofs assume resolved slots, interpreted operators, a call
+relation and a continuation. A path requires inclusion of realized
+outcomes in that relation. A universal guarantee also requires coverage.
+The dependency theorem assumes correct read sets. We trust the driver
+for captured values, the translation of array views to typed spans,
+and QCP for C semantics, layout, predicate resolution and VC generation.
+Individual proof certificates cover goals submitted to the kernel.
 
 \section{Evaluation}
 \label{sec:evaluation}
