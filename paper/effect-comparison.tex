@@ -17,22 +17,18 @@ seven failures. Of 23 open calls in Scoped, 21 lack CN specifications.
 \input{effect-cross-table}
 
 \paragraph{Checks on the CN suite}
-Of 1,561 calls across 45 groups, 1,505 qualify and 372 launch.
-Full reports 263 successes, 86 failures and 23 safety diagnostics.
-On 282 launches with matching C, both tools decide 259 and agree
-on 256. Specifying unsigned reduction modulo $2^{32}$ in CN restores
-agreement. CN reports access failures on the seventeen diagnostics
-for missing permissions and passes the other six.
+Of 1,561 pairs across 45 groups, 1,505 qualify and 372 launch.
+On the 282 launches with matching C, Fulminate decides 282 and
+Full decides 259. They agree on 256. Specifying reduction modulo
+$2^{32}$ for unsigned arithmetic in CN resolves the three differences.
+Of 23 safety diagnostics in Full, CN flags seventeen access failures
+and passes six.
 
 Of the 1,505 pairs (1,493 distinct QCP calls), 1,126 stop at
-instrumentation and seven at linking. Porting the annotations gives
+instrumentation and seven at linking. Adapting arithmetic and allocator linkage for the port gives
 1,093 successes and 412 failures. All 1,476 verdicts from Scoped
 agree. The 29 diagnostics correspond to seven successes and 22
 failures under the port.
-
-On three calls left open by Full, the first proposal solved all
-six VCs (four tuples, two outer disjuncts). The previous checker
-also passed those calls in isolation.
 
 Sixteen calls lack ownership of a driver cell. Restoring the parent
 precondition gives sixteen failures and restoring the full contract
@@ -41,8 +37,9 @@ for every legal layout. On 27 drivers Clang's sanitizer confirms
 nine signed overflows and a null read. Its analyzer flags an
 uninitialized byte on one driver used three times.
 
-Scoped reports 614 successes, 390 failures and all 29 diagnostics on 1,033
-matching pairs. Scoped, native CN and the port decide every matching call
+Of 1,033 matching pairs, 468 use upstream inputs and 565 use
+constructed variants. The latter account for 364 of 390 failures
+and 26 of 29 diagnostics. Scoped, native CN and the port decide every matching call
 in 29, 12 and 36 of 36 groups. Scoped covers 80 of 82 matching FormalEval
 tasks, 81 on retry. Native and supplementary Fulminate cover 19 and 39.
 

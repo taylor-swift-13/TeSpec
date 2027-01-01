@@ -249,6 +249,14 @@ Ltac fold_preimage :=
 """
 
 
+OPEN_WITNESSES = r"""
+Ltac open_witnesses :=
+  repeat lazymatch goal with
+  | |- _ |-- @naive_C_Rules.exp _ _ => apply naive_C_Rules.exp_exp_right; eexists
+  end.
+"""
+
+
 _TACTICS = r"""
 Lemma tespec_empty_interval {A: Type} (l: list A) i j :
  (j <= i)%Z -> sublist i j l = nil.
@@ -289,11 +297,7 @@ Ltac check_pure_tail m h :=
           | solve [imported_step] | progress (repeat fixed_integer); imported_step]
   | |- emp m => exact (proj2 h)
   end.
-Ltac open_witnesses :=
-  repeat lazymatch goal with
-  | |- _ |-- @naive_C_Rules.exp _ _ => apply naive_C_Rules.exp_exp_right; eexists
-  end.
-Ltac pure_tail :=
+""" + OPEN_WITNESSES + r"""Ltac pure_tail :=
   try lazymatch goal with |- _ \/ _ => right end;
   intros;
   lazymatch goal with
@@ -498,6 +502,10 @@ def imported_tactics(manifest, raw, vc):
     if inductive:
         rules += _CONSTRUCTORS
         search += "solve [timeout 1 constructor_image] | "
+    if "Ltac forward_chain " in rules and "safeExec" in names:
+        from .auto_transitions import transition_rules
+
+        rules += transition_rules(steps, manifest, direct, names)
     return fold + rules + (
         f"Ltac expand_target := first [{priority}solve [timeout 1 (unshelve pure_tail)] | "
         f"{search}solve [timeout 2 induction_step] | expand_simple].\n"

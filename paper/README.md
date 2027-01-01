@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/resources.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/folds.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -106,9 +106,70 @@ python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --ve
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
 ```
 
+## Recovering sequences and sharing closed relations
+
+The Scoped rows use the first pass in the [paired driver table](evidence/folds-resumed-c-main.csv).
+The [earlier pass](evidence/resources-c-main.csv) fixes all inputs,
+the subset blocked at declarations and the original proof workload.
+The [CN comparison](../benchmark/comparison/folds/legacy.csv) retains the CN controls.
+A continuation first debits the measured native time of both arms against
+their limits. It tries the largest affordable factor in 32, 16, 8, 4, 2.
+Inputs can share a retry when the largest debit keeps each eligible at
+its selected factor. A job replaces both arms together. Tables report
+the cost of the retry separately, including proof work. An expired
+attempt with incomplete accounting stays open.
+
+[Segment folding](theory/SegmentFolding.v) states the layout and
+predicate laws. The [projection replay](evidence/folding-replay.json)
+selects earlier proof-only roots whose every comparable alternative
+loses explicit cells and gains array views. Rocq projects out pure
+postconditions, keeping their terms as inert hints. The original source
+heap, quantifiers and spatial demands remain. The program checks the
+assumptions of each successful proof individually. These projections
+leave the original verdicts unchanged.
+
+The [reuse intervention](evidence/package-replay.json) selects six
+arms with at least two candidate proofs from that replay. Both scripts
+construct pairs of an original VC and a closed fact. Only the treatment
+can import the second projection of an earlier pair. We retain the first
+projection as the sole proof attempt. Each pair gets one second. The
+enclosing compiler has 60 seconds plus five per root. The four bits
+in each pattern correspond to control, reuse, reuse and control. A
+separate process runs each arm in each condition.
+
+Run the following checks with the published tables.
+
+```sh
+e=paper/evidence
+b=tools/benchmark
+python3 "$b/next_study.py" "$e/folds.json" --audit --table "$e/folds-c-main.csv"
+python3 "$b/continuation_study.py" "$e/folds-resumed.json" --adaptive --first "$e/folds.json" --audit --table "$e/folds-resumed-c-main.csv"
+python3 "$b/folding_replay.py" "$e/folding-replay.json" --audit
+python3 "$b/package_replay.py" "$e/package-replay.json" --audit
+python3 "$b/safety_witnesses.py" --series folds
+python3 paper/scripts/paired-availability.py --series folds --check
+python3 paper/scripts/check-call-tables.py
+```
+
+For raw verification set `joined` and `current` to the earlier and
+current fixed runs, each with sibling callback and timing records.
+Set `coverage` to the new QCP run of the CN panel. Verification
+rebuilds the selections and checks the recorded results. To rerun the
+projection proofs, use `--run` with a fresh output path.
+
+```sh
+python3 "$b/next_study.py" "$e/folds.json" --previous "$joined" --current "$current" --verify --table "$e/folds-c-main.csv"
+python3 "$b/continuation_study.py" "$e/folds-resumed.json" --adaptive --first "$e/folds.json" --current "$current" --retries "$current/../retries" --verify --table "$e/folds-resumed-c-main.csv"
+python3 "$b/folding_replay.py" "$e/folding-replay.json" --source "$joined" --verify
+python3 "$b/package_replay.py" "$e/package-replay.json" --source "$joined" --verify
+python3 "$b/proof_demand.py" "$current" "$e/folds.json" "$e/folds-demand.csv" --shape-table "$e/folds-shapes.csv"
+python3 "$b/safety_witnesses.py" --series folds --coverage "$coverage"
+python3 paper/scripts/check-call-tables.py --drivers "$current"
+```
+
 ## Shared witnesses for spatial and pure goals
 
-The last row of each table uses the first pass of the
+The previous Scoped configuration used the first pass of the
 [C driver study](evidence/resources-resumed-c-main.csv). It records
 both arms again after charging loop continuation to the same job.
 The [CN comparison](../benchmark/comparison/resources/legacy.csv) reruns
@@ -143,13 +204,12 @@ python3 "$b/continuation_study.py" "$e/resources-resumed.json" --first "$e/resou
 python3 "$b/interval_replay.py" "$e/assignment-replay.json" --rule assignment --audit
 python3 "$b/safety_witnesses.py" --series resources
 python3 paper/scripts/paired-availability.py --series resources --check
-python3 paper/scripts/check-call-tables.py
 ```
 
 The raw checks use three directories. Set `fresh` to the preceding
 fixed run, `joined` to this run and `coverage` to the new CN pairing.
 Both fixed runs require adjacent callback and timing records.
-Rerunning the intervention with `--run` requires a fresh output path. The shape counts
+The following raw assignment replay uses commit `0e7fdb747b`. Rerunning the intervention with `--run` requires a fresh output path. The shape counts
 compare the two sides of every parsed alternative. They measure syntactic
 occurrences independently of the intervention.
 
@@ -160,7 +220,6 @@ python3 "$b/interval_replay.py" "$e/assignment-replay.json" --rule assignment --
 python3 "$b/proof_demand.py" "$fresh" "$e/unified.json" "$e/unified-demand.csv" --shape-table "$e/unified-shapes.csv"
 python3 "$b/proof_demand.py" "$joined" "$e/resources.json" "$e/resources-demand.csv" --shape-table "$e/resources-shapes.csv"
 python3 "$b/safety_witnesses.py" --series resources --coverage "$coverage"
-python3 paper/scripts/check-call-tables.py --drivers "$joined"
 ```
 
 ## Joint checking of original alternatives

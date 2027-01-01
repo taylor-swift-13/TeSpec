@@ -7,9 +7,9 @@ group. Report loop continuations separately, retaining both arms together.
 
 For unified, --repo supplies the published controls and --data the two new
 studies, the resumed C-main table and the unconditional CN replay.
-For resources, --data supplies both fixed and resumed studies and C-main
-tables and a fresh CN-suite QCP run under benchmark/comparison/resources.
-The published unified run in --repo supplies the previous measurements.
+For resources and folds, --data supplies both fixed and resumed studies and
+C-main tables and a fresh CN-suite QCP run under benchmark/comparison/SERIES.
+The preceding fixed-budget runs in --repo supply the previous measurements.
 """
 
 import argparse
@@ -28,7 +28,8 @@ OUTCOMES = DECIDED | {"CRASH", "UNKNOWN", "INVALID", "ERROR", "NOT_RUN"}
 LAUNCHED = DECIDED | {"signal", "abnormal_exit"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
 LEGACY_ID = ("pair_id", "case_id")
-DELTA_PARENTS = {"unified": "snapshot", "resources": "unified"}
+FIXED_RUNS = ("snapshot", "unified", "resources", "folds")
+DELTA_PARENTS = dict(zip(FIXED_RUNS[1:], FIXED_RUNS[:-1]))
 
 
 def check(test, context):
@@ -304,7 +305,7 @@ def delta_drivers(archive, series, frozen, traces):
           and delta["comparison_sha256"] == traces["trails/formaleval.csv"],
           f"{series} fixed run")
     fixed = []
-    if series == "resources":
+    if series != "unified":  # The unified comparison recorded only the resumed CSV digest.
         check(delta["summary"] == next_study.summarize(delta, table=fixed), "fixed totals")
         check_table(archive / f"{series}-c-main.csv", fixed, traces, "fixed call table")
     panel = resume.baseline(path)
@@ -339,7 +340,7 @@ def audit_legacy(old, control, legacy, meta, binary):
     """Keep one observation per QCP invocation and one pair per CN annotation."""
     from tools.benchmark import effects_coverage as coverage
 
-    check(old.keys() == legacy.keys(), "unified CN population")
+    check(old.keys() == legacy.keys(), "CN population")
     # Require independent review before accepting a change to a safety
     # observation. Preserve direction and identity even for equal totals.
     fields = ("latest_inline", "latest_inline_reason", "latest_modular", "latest_modular_reason")
@@ -406,16 +407,16 @@ def legacy_panel(directory, traces):
     return index(load(directory / "legacy.csv"), *LEGACY_ID), load(directory / "legacy.json")
 
 
-def previous_legacy(repo, traces, old, control, binary):
+def previous_legacy(repo, name, traces, old, control, binary):
     """Authenticate the previous unconditional replay before comparing the next."""
     sources = {}
-    prior, meta = legacy_panel(repo / "benchmark/comparison/unified", sources)
-    released = loader(traces)(repo / "paper/evidence/unified-paired-availability.json")
-    check(released["series"] == "unified" and released["binary_sha256"] == binary
-          and all(released["source_sha256"][k] == v for k, v in sources.items())
-          and all(released["source_sha256"][k] == traces[k] for k in ("unified.json", "snapshot.json")),
-          "archived unified replay")
-    traces.update({"unified/" + k: v for k, v in sources.items()})
+    prior, meta = legacy_panel(repo / "benchmark/comparison" / name, sources)
+    expected = {**traces, **sources}
+    released = loader(traces)(repo / f"paper/evidence/{name}-paired-availability.json")
+    check(released["series"] == name and released["binary_sha256"] == binary
+          and all(released["source_sha256"].get(k) == v for k, v in expected.items()),
+          f"archived {name} replay")
+    traces.update({name + "/" + k: v for k, v in sources.items()})
     audit_legacy(old, control, prior, meta, binary)
     return prior, meta
 
@@ -431,12 +432,21 @@ def paired_delta(repo, data, series, traces):
     anchor = load(repo / "paper/evidence/trails-paired-availability.json")
     check(anchor["source_sha256"] == sources, "archived comparator inputs")
     traces.update({"trails/" + k: v for k, v in sources.items()})
-    traces["snapshot.json"] = sha256((repo / "paper/evidence/snapshot.json").read_bytes()).hexdigest()
-    if series == "resources":
-        traces["unified.json"] = sha256((repo / "paper/evidence/unified.json").read_bytes()).hexdigest()
+    archive = repo / "paper/evidence"
+    checkpoint = load(archive / "snapshot.json")["releases"][1]["binary_sha256"]
+
+    def timers(run):
+        return {k: run["costs"]["latest"][k] for k in ("elapsed_seconds", "paired_job_seconds")}
+
+    previous = FIXED_RUNS[1:FIXED_RUNS.index(series)]
+    earlier = {}
+    for name in previous:
+        path = archive / f"{name}.json"
+        traces[path.name] = sha256(path.read_bytes()).hexdigest()
+        old, control = previous_legacy(repo, name, traces, old, control, checkpoint)
+        earlier[name] = timers(control)
     binary, first, after, fixed = delta_drivers(data / "paper/evidence", series, base, traces)
-    if series == "resources":
-        old, control = previous_legacy(repo, traces, old, control, binary)
+    check(binary == checkpoint, "fixed executor")
     legacy, meta = legacy_panel(data / "benchmark/comparison" / series, traces)
     audit_legacy(old, control, legacy, meta, binary)
 
@@ -449,21 +459,18 @@ def paired_delta(repo, data, series, traces):
         "formaleval_no_cn_after_schedule": unpaired_counts(after.values()),
         "transitions": {"formaleval_first_to_resumed": transitions(first, after)},
     }
-    if series == "resources":
+    parent = previous[-1] if previous else "trails"
+    secondary["transitions"][f"legacy_{parent}_to_first"] = transitions(old, legacy)
+    if previous:
         # Identical CSVs are possible when every call reproduces. Reject a
         # copied run record even if its filename or serialization changed.
-        timers = ("elapsed_seconds", "paired_job_seconds")
-        costs = {name: {k: run["costs"]["latest"][k] for k in timers}
-                 for name, run in (("unified", control), ("resources", meta))}
-        check(costs["unified"] != costs["resources"]
+        latest = timers(meta)
+        check(latest not in earlier.values()
               and all(type(t) in (int, float) and math.isfinite(t) and t > 0
-                      for t in costs["resources"].values()), "expected a fresh CN replay")
-        secondary["legacy_replay_seconds"] = costs
-        secondary["transitions"]["legacy_unified_to_first"] = transitions(old, legacy)
-        secondary["transitions"]["formaleval_unified_to_first"] = Counter(
+                      for t in latest.values()), "expected a fresh CN replay")
+        secondary["legacy_replay_seconds"] = {parent: earlier[parent], series: latest}
+        secondary["transitions"][f"formaleval_{parent}_to_first"] = Counter(
             r["previous"] + "/" + r["paired"] for r in fixed if r["suite"] == "fe")
-    else:
-        secondary["transitions"]["legacy_trails_to_first"] = transitions(old, legacy)
     return binary, first, legacy, secondary
 
 

@@ -20,9 +20,10 @@ from tools.benchmark.effect_study import check, read, sha, unique
 BASELINE = credit.EVIDENCE / "credits.json"
 SNAPSHOT = credit.EVIDENCE / "snapshot.json"
 UNIFIED = credit.EVIDENCE / "unified.json"
+RESOURCES = credit.EVIDENCE / "resources.json"
 # In publication order. Only fixed-budget runs can be parents. A continuation
 # has a different selection policy even when its C entries are unchanged.
-DELTAS = (UNIFIED,)
+DELTAS = (UNIFIED, RESOURCES)
 SCHEMA = "tespec-paired-delta/v1"
 vc_key = itemgetter(*pair.panel.KEY, "arm", "index")
 

@@ -73,6 +73,9 @@ class Assignment:
     disabled = entry + " fail."
     recognizer = assignment
     marker = "<ASSIGNMENT_ENTRY>"
+    # The published ablation predates parameterized frame and guard tactics.
+    # --verify still compares the complete newly generated plan byte for byte.
+    published_recognizer = "0fe4ee03aea8a782084cc422500f5e83e948f7f942e676942b31ea7ff1704be2"
 
     @staticmethod
     def reference():
@@ -222,7 +225,10 @@ def select(folder, rule=Interval):
 
 
 def audit_plan(plan, panel, prior, index, rule):
-    check(plan["reference"] == digest(prior) and plan["recognizer"] == sha(Path(rule.recognizer.__file__))
+    allowed = {sha(Path(rule.recognizer.__file__))}
+    if rule is Assignment:
+        allowed.add(rule.published_recognizer)
+    check(plan["reference"] == digest(prior) and plan["recognizer"] in allowed
           and plan["checkpoint"] is False and plan["enabled"].startswith(rule.entry)
           and plan["enabled"] != rule.disabled and plan["limit_ms"] == replay.LIMIT, "protocol")
     inventory = sorted((k, r["kind"], r["roots"].split(), r["original_goal_sha256"],

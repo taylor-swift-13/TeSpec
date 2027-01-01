@@ -1,0 +1,322 @@
+"""Compose imported state-relation steps with a proof of their spatial frame."""
+
+import re
+
+from .certificates import QUALIFIED
+
+_STATE = "MonadLib.StateRelMonad.safeexec_lib"
+
+
+def eligible(body):
+    """A predecessor must already occur in the original assertion."""
+    left, sep, _ = body.partition("|--")
+    return bool(sep and re.search(r"\bsafeExec\b", left))
+
+
+def transition_rules(steps, manifest, direct, names):
+    """Use the existing visibility index, including equations for intermediate terms."""
+    from .auto_imported_facts import _suggestions
+
+    if "safeExec" not in names or not any(
+        d["module"] == _STATE for d in manifest.get("runtime_dependencies", ())
+    ):
+        return ""
+    relations = [(n, s) for n, s in steps if len(re.findall(r"\bsafeExec\b", s)) >= 2][:16]
+    if not relations:
+        return ""
+    # An intermediate state transformer may not occur in the VC. Extend the
+    # index one step only, never importing anything new into the proof.
+    operators = set(re.findall(r"\(\s*(\w+)", " ".join(s for _, s in relations)))
+    extra, *_ = _suggestions(manifest, direct, operators)
+    visible = dict([*steps, *extra])
+    groups = {
+        "steps": dict(relations),
+        "frames": [n for n, s in steps if "**" in s.partition("|--")[2]],
+        "triples": [n for n, s in steps if re.search(r"\bHoare\b", s)],
+        "rewrites": [n for n, s in visible.items()
+                     if " = " in s and "->" not in s and "|--" not in s],
+        "guards": [n for n, s in visible.items() if s.count("->") == 1
+                   and "|--" not in s and re.search(r" (?:<|>|<=|>=) ", s)],
+    }
+    rules = []
+    for family, candidates in groups.items():
+        qualified = [n for n in candidates if re.fullmatch(QUALIFIED + "'*", n)][:20]
+        choices = " | ".join([*(f"solve [use {n}]" for n in qualified), "fail"])
+        rules.append(f"Ltac transition_{family} use := first [{choices}].\n")
+    return "".join(rules)
+
+
+TRANSITIONS = r"""
+Ltac transition_seed :=
+ lazymatch goal with |- MonadLib.StateRelMonad.safeexec_lib.safeExec ?p ?c ?q =>
+   eexists; split; [reflexivity |
+     let r := fresh in let s := fresh in let H := fresh in intros r s H;
+     let rec combine n :=
+       first [eassumption | reflexivity |
+         lazymatch n with S ?d =>
+           first [solve [split; combine d] | solve [exists tt; combine d] |
+             eexists; combine d] end] in
+     let rec expose t n :=
+       first [solve [combine 10%nat] |
+         lazymatch n with S ?d =>
+           let u := fresh in let m := fresh in let g := fresh in let h := fresh in
+           destruct t as [u [m [g h]]]; expose h d
+         end] in
+     first [exact H|solve [exists tt; eexists; split; [reflexivity|exact H]] |
+       let u := fresh in let m := fresh in let g := fresh in let h := fresh in
+       destruct H as [u [m [g h]]]; expose h 2%nat]]
+ end.
+
+(* An implication can supply the next state when an integer guard
+   fixes its index. Unfold just conjunctions, retaining opaque facts. *)
+Ltac rel_unpack :=
+ repeat match goal with
+ | h : ?q |- _ =>
+   let t := eval hnf in q in lazymatch t with _ /\ _ => change t in h; destruct h end
+ end.
+Ltac rel_spine :=
+  match goal with H : ?p -> ?q |- ?g =>
+    let f := get_head q in let f' := get_head g in constr_eq f f';
+    let h := fresh in assert (h : p) by lia;
+    let D := fresh in pose proof (H h) as D;
+    first [exact D | match goal with
+     | E : Zlength ?x = ?n |- _ => rewrite E in D; exact D
+     | E : ?n = Zlength ?x |- _ => rewrite <- E in D; exact D
+    end]
+  end.
+Ltac rel_norm_step :=
+  match goal with |- ?lhs = ?rhs =>
+  let left := eval red in lhs in let right := eval red in rhs in change (left=right);
+  let functor := get_head left in
+  repeat match goal with |- context [sublist ?i ?j ?s] =>
+    closed_fact (sublist i j s); let v := eval vm_compute in (sublist i j s) in
+    progress change (sublist i j s) with v
+  end;
+  cbn [functor]; try f_equal
+  end.
+Ltac rel_reduce :=
+  match goal with H : ?r ?p ?c ?q |- ?r ?p ?d ?q =>
+    replace d with c; [assumption | split_index; try reflexivity];rel_norm_step end.
+Ltac unit_eta :=
+  lazymatch goal with |- ?f ?a = ?g ?b =>
+    change (f a = f b); apply f_equal;
+    apply Coq.Logic.FunctionalExtensionality.functional_extensionality; intros []; reflexivity
+  end.
+Ltac rel_observe :=
+  match goal with H : MonadLib.StateRelMonad.safeexec_lib.safeExec ?P ?c ?X |- _ =>
+   let W := fresh in
+   pose proof (MonadLib.StateRelMonad.safeexec_lib.safeExec_ret tt P X H) as W;
+   let y := fresh in let E := fresh in destruct W as [y [E W]];
+   change (X tt y) in W;let T := eval hnf in (P y) in change T in E; subst y
+  end.
+Ltac rel_hclose :=
+  first [eassumption|reflexivity|discriminate|solve [repeat match goal with |- context [?a] => is_evar a; unify a tt end; assumption]
+        | lazymatch goal with |- ?q => closed_fact q;
+          let t := eval hnf in q in lazymatch t with Forall ?R ?xs =>
+           change (Forall R xs);
+           repeat first [apply Forall_cons; [cbn; lia |] | apply Forall_nil]
+          end end].
+Ltac rel_bound code :=
+ eapply code;rel_hclose.
+
+(* Split a symbolic list only at a proved nonempty end. Retain the
+   predecessor expression until a rule has matched its occurrence. *)
+Ltac rel_last :=
+  match goal with |- ?src |-- _ =>
+    match src with context [?f ?xs] =>
+      is_var xs;
+      let T := type of xs in
+      lazymatch T with list ?A =>
+        let E := fresh in let x := fresh "last" in let ys := fresh "front" in
+        assert (E : exists l,l = rev xs) by (eexists;reflexivity);destruct E as [[|x ys] E];symmetry in E;
+        apply (f_equal (@rev A)) in E; rewrite rev_involutive in E;
+        cbn [rev] in E; subst xs;
+        [rewrite !Zlength_nil in *;lia|]
+      end
+    end
+  end.
+Ltac rel_len :=
+ repeat first [rewrite Zlength_app in *|rewrite Zlength_cons in *|rewrite Zlength_nil in *].
+Ltac prefix_facts :=
+ multimatch goal with
+ | H : ?p (?xs ++ ?ys) |- _ =>
+   let d := eval hnf in (p (xs ++ ys)) in
+   lazymatch d with Forall ?u _ =>
+     change (Forall u (xs ++ ys)) in H; apply Forall_app in H; destruct H
+   end
+ end.
+Ltac rel_read_last :=
+  repeat first [rewrite app_Znth1 by (rel_len;lia) |rewrite app_Znth2 by (rel_len;lia)];
+  lazymatch goal with |- Znth ?i (_ :: nil) _ = _ =>
+    replace i with 0%Z by (rel_len;lia); reflexivity end.
+Ltac rel_eq :=
+ match goal with
+ | |- Znth ?i ?xs ?d = Znth ?i ?xs ?e => apply Znth_indep;rel_len;lia
+ | |- _ => first [reflexivity | lia | solve [rel_read_last] | progress f_equal; rel_eq]
+ end.
+Ltac rel_bridge :=
+ let check rule :=
+  match goal with H : ?r ?x ?z |- ?r ?y ?z =>
+   let p := fresh in
+   assert (p : x = y) by (rewrite rule; rel_eq); rewrite <- p; exact H
+  end in transition_rewrites check.
+Lemma rel_suffix_snoc {A : Type} (xs ys : list A) i :
+ i = Zlength xs -> sublist i (Zlength (xs ++ ys)) (xs ++ ys) = ys.
+Proof.
+ intro H. subst i. rewrite sublist_split_app_r with (len := Zlength xs)
+   by (try reflexivity; rewrite Zlength_app; pose proof (Zlength_nonneg ys); lia).
+ rewrite Z.sub_diag. apply sublist_self. rewrite Zlength_app; lia.
+Qed.
+Ltac rel_ranges :=
+  repeat first [rewrite rel_suffix_snoc by lia
+               | rewrite sublist_self by (rel_len; lia)].
+Ltac rel_align_right H :=
+ let t := type of H in
+ match t with context [Znth ?i ?xs ?d] =>
+   match goal with |- context [Znth i xs ?e] =>
+    progress rewrite (Znth_indep xs i e d) by (try rel_len;lia)
+   end end.
+Ltac rel_align_left H next :=
+ let t := type of H in
+ match t with context [Znth ?i ?xs ?d] =>
+   let signature := type of next in
+   match signature with context [Znth _ _ ?e] =>
+    is_ground e; progress rewrite (Znth_indep xs i d e) in H by (try rel_len;lia)
+   end end.
+Ltac rel_equality w :=
+ lazymatch type of w with _ = _ =>
+  let tp := type of w in
+  match goal with H : ?t |- _ => unify t tp; unify H w end
+ end.
+Ltac starts_in :=
+  match goal with
+  | |- In (Znth ?i ?xs ?d) ?xs =>
+    assert (0 <= i < Zlength xs) by (rel_len;lia);
+    unfold Znth; apply nth_In; rewrite Zlength_correct in *; lia
+  | |- ?P (Znth ?i ?xs ?d) =>
+    let H := fresh in assert (H:Forall P xs) by assumption;
+    apply Forall_forall with (x:=Znth i xs d) in H;[exact H|starts_in]
+  | |- ?P =>
+    let t := eval hnf in P in
+    lazymatch t with Forall ?f (?xs ++ ?ys) =>
+    change (Forall f (xs ++ ys));apply Forall_app; split;
+     first [eassumption | apply Forall_cons;
+      [first [eassumption|apply_visible ltac:(solve [assumption|lia])|starts_in]|constructor]]
+    end end.
+Ltac rel_premise :=
+  first [eassumption | reflexivity | lia
+       | lazymatch goal with |- ?p => closed_fact p;
+           vm_compute; solve [easy | intuition discriminate] end
+       | solve [rel_bridge]
+       | transition_guards ltac:(fun rule => eapply rule; rel_bridge)].
+Ltac rel_out h :=
+ first [exact h | solve [rel_align_right h;exact h] | let use eqn := rewrite eqn in h; exact h in transition_rewrites use].
+
+(* A late relational premise determines the earlier indices. Instantiate
+   from that premise, try the remaining equalities, then check every guard. *)
+Ltac rel_advance rule :=
+ match goal with
+ | H : MonadLib.StateRelMonad.safeexec_lib.safeExec ?s ?c ?q |- MonadLib.StateRelMonad.safeexec_lib.safeExec ?t ?d ?q =>
+   let rec go h prev todo :=
+     lazymatch type of h with
+     | MonadLib.StateRelMonad.safeexec_lib.safeExec _ ?before _ -> _ =>
+        let a := get_head c in let b := get_head before in constr_eq a b;
+        try rel_align_left H h; let x := constr:(h H) in go x prev todo
+     | ?p -> ?z =>
+        let w := open_constr:(_ : p) in
+        let next := constr:(h w) in
+        go next ltac:(fun k => try rel_equality w;prev k) ltac:(fun k => let pr := constr:(ltac:(rel_premise) : p) in unify w pr;todo k)
+     | forall _, _ => let next := open_constr:(h _) in go next prev todo
+     | MonadLib.StateRelMonad.safeexec_lib.safeExec _ ?op _ =>
+       let f := get_head op in let g := get_head d in constr_eq f g;
+       prev tt;todo tt; let u := fresh in pose proof h as u; rel_out u
+     end in go rule ltac:(fun k=>idtac) ltac:(fun k => idtac)
+ end.
+Ltac zero_bound :=
+ repeat match goal with H : MonadLib.StateRelMonad.safeexec_lib.safeExec _ (?op ?x) _ |- _ =>
+   let z := type of x in constr_eq z Z;
+   let E := fresh in assert (E:x = 0%Z) by lia;
+   progress rewrite E in H; clear E
+ end.
+Ltac rel_chains :=
+ repeat match goal with |- ?l |-- ?q =>
+  match q with context [?cell ?k ?x] =>
+   let t := type of (cell k x) in constr_eq t Assertion;
+   let d := eval red in (cell k x) in
+   lazymatch d with _ ** _ => progress change (cell k x) with d end
+  end
+ end.
+
+Ltac transition_apply rule :=
+ eapply rule; solve [assumption | lia | rel_len; lia].
+Ltac rel_frame rule :=
+  eapply derivable1_trans; [|apply derivable1_sepcon_assoc1];
+  eapply derivable1_sepcon_mono; [apply derivable1_refl | transition_apply rule].
+Ltac rel_rearrange rule :=
+ eapply derivable1_trans;
+ [|first [rel_frame rule|eapply derivable1_sepcon_mono;[rel_frame rule|apply derivable1_refl]]];
+ rel_chains; apply tespec_suffix;local_spatial.
+Ltac bind_orientation :=
+ lazymatch goal with |- ?src |-- ?post =>
+  match post with context [rev ?new] => is_evar new;
+   match src with context [rev ?old] =>
+   first [match src with context [Znth ?i ?l ?d] => unify new (Znth i l d :: old)%list end
+         |lazymatch old with _ :: ?t => unify new t end]
+   end
+  end
+ end.
+Ltac rel_profile :=
+ match goal with |- ?src |-- ?q =>
+  match src with context [rev ?xs] => is_var xs;
+    let t := fresh in let s := fresh in let ys := fresh in
+    destruct xs as [|t [|s ys]];
+    try solve [exfalso; cbn [rev] in *;rel_len;try pose proof (Zlength_nonneg (rev ys));lia]
+  end
+ end;
+ try rewrite Z.sub_add; open_witnesses; bind_orientation;cbn [rev] in *;rel_len.
+
+Ltac transition_guard :=
+ first [eassumption | reflexivity | solve [lia] | solve [rel_len; lia]
+       | solve [starts_in] | solve [prefix_facts; eassumption]
+       | solve [intros; rel_ranges; transition_steps rel_advance]
+       | solve [rel_spine]
+       | solve [apply_visible ltac:(solve [assumption | reflexivity | lia])]
+       | lazymatch goal with |- ?u =>
+         let t := eval hnf in u in
+         lazymatch t with _ /\ _ => split; transition_guard end end].
+Ltac rel_rep rule :=
+ eapply derivable1_trans;[|eapply rule; solve [assumption|lia]];
+ match goal with |- ?src |-- ?u ** ?tail =>
+   let q := eval red in u in
+   lazymatch q with _ ** _ =>
+    change (src |-- q ** tail); apply tespec_suffix; local_spatial
+   end
+ end.
+Ltac transition_inner :=
+ normalize_context;
+ lazymatch goal with
+ | |- TT && emp |-- _ =>
+    rel_unpack; entailer!;
+    first [solve [rel_reduce;unit_eta] | transition_guard]
+ | |- ?src |-- ?post =>
+    first [match post with context [MonadLib.StateRelMonad.safeexec_lib.safeExec _ _ _] =>
+     first [match src with context [rev _] =>
+        rel_profile;
+        assignment_check_with ltac:(transition_frames rel_rearrange)
+          ltac:(first [eassumption|reflexivity|lia|solve [starts_in]|
+                       solve [prefix_facts;eassumption]|transition_steps rel_advance]) end
+     | rel_unpack; repeat rewrite Z.sub_0_r in *;
+       first [solve [assignment_check_with ltac:(transition_frames rel_rep) transition_guard]
+             | rel_last; zero_bound;
+               assignment_check_with ltac:(transition_frames transition_apply) transition_guard]]
+    end
+    | repeat fixed_integer;
+      assignment_check_with ltac:(apply derivable1_refl)
+       ltac:(first [assumption | reflexivity | rel_observe; transition_triples rel_bound])]
+ end.
+Ltac transition_search :=
+ lazymatch goal with
+ | |- _ \/ _ => first [solve [right; intros; transition_inner] | left; intros; transition_inner]
+ | _ => intros; transition_inner
+ end.
+"""

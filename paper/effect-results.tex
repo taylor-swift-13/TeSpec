@@ -50,41 +50,37 @@ checks cuts mean native time from 48.66 to 3.25 seconds. With six
 calls we emit 54 VCs against 887 for 64 paths. The kernel checks
 all 23 observations.
 
-\paragraph{How stable are the gains?}
-With competing compilations Full took 7,620 CPU seconds. A repeat
-took 5,511, retained all 685 verdicts and 722 exits, and decided
-23 more calls. Twenty had reached an exit before the repeat.
-Specializing sequences at more cuts and sharing time yielded 709
-verdicts. An interval rule closed all six remaining queries on one
-further input in both replay orders. The corresponding controls
-closed none. The other eligible input timed out either way.
+\paragraph{What is left after reading the heap?}
+Repeating Full under less contention yielded 23 more verdicts.
+We therefore isolated individual rules on fixed goals. Shared assignment
+(Proposition~\ref{prop:assignment}) proved the same 19 of 162 queries
+in both run orders. Neither control proved any.
 
-\paragraph{Which witnesses should we offer?}
-Trying every observed sequence gained one verdict and lost three.
-One search offered four cells for an output of length three.
-Matching the base and checking equations restored all three.
-Of the 258 queries left on fourteen examples awaiting only proofs,
-239 had existential variables in spatial assertions. Among the
-276 roots, no tuple proposal also passed the fold recognizer.
+The next run decided 711 calls. Of fifteen awaiting only proofs,
+eleven required folding cells into arrays in every branch of some VC.
+Removing pure postconditions from these 111 VCs left 107 spatial goals
+that Rocq proved and four open goals about floating-point representations.
 
-Ten inputs exposed a forward rule and a mixed postcondition at
-every open root. We replayed their twenty groups in both orders,
-disabling only the entry to shared assignment in the control.
-To hold each script fixed we used one compilation per group.
-Both controls closed zero of 162 queries. Both treatments closed
-the same nineteen. Sixteen completed one input. Three left another
-open. Only five of 22 neighboring proofs survived in all four runs.
-Group timeouts affected 148 of 184 queries per run.
+Six inline groups contained multiple candidates for sharing a closed
+relation. We allowed one second per pair $V_i\land R$ and checked
+each original VC solely by first projection. Suppressing imports of
+earlier second projections proved 12 of 64 VCs in both orders.
+Allowing imports proved the same 40 twice. All 28 gains came from
+four groups on two related functions.
 
-Offering assignment first gained one verdict but lost two under
-load. Keeping path proofs first yielded 711 verdicts in 5,531 CPU
-seconds, retaining all 710 from the 5,587 CPU seconds of the prior
-run. Of 21 additional VCs checked by the kernel, sixteen came from
-the newly decided input.
+On the original VCs Scoped retained all 711 verdicts and gained four
+on those functions with two contracts each (5,232 versus 5,531 CPU seconds).
+It proved 101 previously open VCs and lost six to timeouts. On one
+more input it closed all 26 remaining inline VCs but left 31 modular VCs.
+Among the remaining proof-only calls, 37 of 41 inline goals still
+replace cells with arrays in every branch. Only two of 125 modular
+goals have this shape.
 
 \paragraph{How far should a loop run?}
-Twelve calls reached the bound of 64. After charging the first
-attempt, six fit a $32\times$ extrapolation of time on the limited
-arms. We reran both checks from the same binding at 2,048 iterations
-and used the new pair in full. All six passed in 28 additional seconds,
-raising coverage from 133 to 137 tasks and from 711 to 717 calls.
+Twelve calls reached depth 64. We debited elapsed native time,
+chose the largest affordable power of two from 2 to 32 by linear
+extrapolation and reran both checks at that multiple of 64.
+Six passed at 2,048 in 28 additional seconds. Four passed at 1,024
+in 173 seconds. The two remaining calls returned pointers at 1,024
+but spent 338 seconds and left 23 VCs open. Native time alone
+poorly predicts proof cost.

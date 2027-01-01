@@ -82,9 +82,9 @@ def compare(root, series):
         yield [counts["PASS"] + counts["FAIL"], "---", "---", counts["INVALID"], counts["UNKNOWN"], len(cohort)]
 
 
-def scoped(output):
+def scoped(output, series):
     """Use only fixed-budget first passes, checking both C-driver hashes on the CN join."""
-    with (PAPER / "evidence/resources-resumed-c-main.csv").open(newline="") as f:
+    with (PAPER / f"evidence/{series}-resumed-c-main.csv").open(newline="") as f:
         drivers = list(csv.DictReader(f))
     if len(drivers) != 765 or len({(d["suite"], d["task"], d["input"]) for d in drivers}) != 765:
         raise ValueError("missing or duplicate driver")
@@ -116,18 +116,18 @@ def scoped(output):
                    counts["UNKNOWN"], len(cohort)]
 
 
-def launched_seconds(archive=None, *, write=False):
+def launched_seconds(series, archive=None, *, write=False):
     """Sum paired runner times only for whole jobs covered by native CN launches."""
     panel = ROOT / "benchmark/comparison/trails/formaleval.json"
     launches = json.loads(panel.read_bytes())["costs"]["matching_c_launches"]
     keys = {(r["task"], r["id"]) for r in launches}
-    with (PAPER / "evidence/resources-resumed-c-main.csv").open(newline="") as stream:
+    with (PAPER / f"evidence/{series}-resumed-c-main.csv").open(newline="") as stream:
         points = {(r["task"], r["input"]): r for r in csv.DictReader(stream) if r["suite"] == "fe"}
     tasks = sorted({task for task, _ in keys})
     if len(keys) != len(launches) or keys != {k for k in points if k[0] in tasks}:
         raise ValueError("partial job in launch comparison")
-    evidence = PAPER / "evidence/resources-launches.json"
-    manifest = json.loads((PAPER / "evidence/resources.json").read_bytes())["run"]["manifest_sha256"]
+    evidence = PAPER / f"evidence/{series}-launches.json"
+    manifest = json.loads((PAPER / f"evidence/{series}.json").read_bytes())["run"]["manifest_sha256"]
     if archive is not None:
         raw = (archive / "manifest.json").read_bytes()
         if sha256(raw).hexdigest() != manifest:
@@ -162,7 +162,7 @@ def launched_seconds(archive=None, *, write=False):
     return sum(job["seconds"] for job in saved["jobs"].values())
 
 
-def render(table, rows, current, seconds_scoped):
+def render(table, rows, current, scoped_series, seconds_scoped):
     values = {
         k: iter(rows(current if k == "Full" else ROOT, series)) for k, series in CONFIGS.items()
     }
@@ -171,7 +171,7 @@ def render(table, rows, current, seconds_scoped):
         values["Fulminate, supplementary"] = native(current, "diagnostic")
     text = table.read_text()
     if "Scoped &" in text:
-        values["Scoped"] = scoped(rows)
+        values["Scoped"] = scoped(rows, scoped_series)
     if rows is compare:
         panel = current / "benchmark/comparison" / CONFIGS["Full"] / "formaleval.json"
         seconds = json.loads(panel.read_bytes())["costs"]["latest"]["launched_job_seconds"]
@@ -202,11 +202,13 @@ if __name__ == "__main__":
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
     parser.add_argument("--drivers", type=Path, help="verify the final study's matched job timings")
     parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
+    parser.add_argument("--scoped-series", choices=("resources", "folds"), default="folds",
+                        help="fixed-budget study supplying the Scoped rows and timings")
     args = parser.parse_args()
     CONFIGS["Full"] = args.series
-    seconds_scoped = launched_seconds(args.drivers, write=args.write)
+    seconds_scoped = launched_seconds(args.scoped_series, args.drivers, write=args.write)
     updates = {
-        path: render(path, fn, args.data, seconds_scoped)
+        path: render(path, fn, args.data, args.scoped_series, seconds_scoped)
         for path, fn in ((PAPER / "effect-counts.tex", results),
                          (PAPER / "effect-cross-table.tex", compare))
     }

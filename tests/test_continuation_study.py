@@ -20,6 +20,69 @@ class AutoOnlyTests(unittest.TestCase):
         self.assertFalse(study.auto_only(dict(unknown, itp_status="FAIL")))
         self.assertFalse(study.auto_only(dict(unknown, auto_status="PASS")))
 
+    def test_only_documented_unanswered_replay_can_supply_an_unknown_receipt(self):
+        arm = dict(auto_status="UNKNOWN", status="UNKNOWN", itp_status="UNKNOWN")
+        itp = dict(candidate_policy="replay_only", model_calls=0, decided_executions=0,
+                   missing_candidates=["x"])
+        self.assertTrue(study.cli._empty_replay(arm, itp, "x"))
+        self.assertFalse(study.cli._empty_replay(dict(arm, status="PASS"), itp, "x"))
+        for field, value in (("model_calls", 1), ("candidate_policy", "generate"),
+                             ("decided_executions", 1), ("missing_candidates", ["y"])):
+            with self.subTest(field=field):
+                self.assertFalse(study.cli._empty_replay(arm, dict(itp, **{field: value}), "x"))
+
+
+class AdaptivePlanTests(unittest.TestCase):
+    @staticmethod
+    def arms(duration, charge):
+        return {m: dict(status="UNKNOWN", reason="loop_unroll_limit",
+                        duration_seconds=duration, native_elapsed_seconds=charge)
+                for m in study.pair.ARMS}
+
+    def test_greatest_affordable_factor_and_never_a_second_retry(self):
+        first = {str(f): self.arms(32 / f, 16) for f in (32, 16, 8, 4, 2)}
+        first["too slow"] = self.arms(16.1, 17)
+        first["spent"] = self.arms(0, 48)
+        first["overrun"] = self.arms(0, 49)
+        first["other"] = self.arms(0.1, 0.1)
+        first["other"]["modular"]["reason"] = "residual_vc_requires_proof"
+        self.assertEqual(study.adaptive_plan(first, 48), [(f, [str(f)]) for f in (32, 16, 8, 4, 2)])
+
+    def test_passing_arm_and_shared_reserve_can_change_affordability(self):
+        first = {"a": self.arms(0.25, 0.5), "b": self.arms(0.1, 3),
+                 "c": self.arms(0.2, 1), "d": self.arms(0.25, 1)}
+        first["d"]["modular"].update(status="PASS", reason="proved", native_elapsed_seconds=4)
+        # 'a' needs the smaller debit to keep 32, 'd' can afford only 16.
+        jobs = [(32, ["b", "c"]), (32, ["a"]), (16, ["d"])]
+        self.assertEqual(study.adaptive_plan(first, 10), jobs)
+        self.assertEqual(study.adaptive_plan(dict(reversed(first.items())), 10), jobs)
+        first["d"]["modular"]["native_elapsed_seconds"] = 10
+        self.assertEqual(study.adaptive_plan(first, 10), jobs[:-1])
+        del first["d"]["inline"]["native_elapsed_seconds"]
+        with self.assertRaisesRegex(ValueError, "native charge"):
+            study.adaptive_plan(first, 10)
+
+    def test_exhausted_receipt_blocks_launch_even_with_a_stale_selection(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(study, "attempt") as run:
+            work = Path(d)
+            job = work / "job.json"
+            study.write(job, dict(qcp=dict(execution="both", memory_scope="caller", binary=str(job),
+                                           loop_unroll_limit=64, call_depth_limit=64, timeout_seconds=10)))
+            arms = self.arms(0, 10)
+            first = dict(id="x", same_entry=True, status="UNKNOWN", replay="CAPTURE",
+                         **{m: dict(a, itp_status="NOT_RUN", auto_status="UNKNOWN") for m, a in arms.items()})
+            study.write(work / "report.json", dict(results=[first],
+                        branches={m: dict(report="first") for m in arms}))
+            old = dict(paired="UNKNOWN", same_entry=True, inline="UNKNOWN", modular="UNKNOWN",
+                       inline_reason="loop_unroll_limit", modular_reason="loop_unroll_limit")
+            refs = {"x": dict(repeat=old, limits="64/64/10")}
+            with patch.object(study.loops, "_plan", return_value=({}, {"x": dict(selected=True)})), \
+                    patch.object(study, "receipts", return_value={"x": arms}):
+                b = study.batch(work, work / "out", refs, dict(binary_sha256=study.sha(job)),
+                                False, adaptive=True)
+            self.assertEqual(b["jobs"], [])
+            run.assert_not_called()
+
 
 def example(refs):
     first, retry, results = {}, {}, {}
@@ -104,6 +167,90 @@ class ContinuationTests(unittest.TestCase):
         b["retry"]["b"]["inline"]["timeout_seconds"] = 10
         with self.assertRaises(ValueError):
             study.audit_batch(b, refs)
+
+    def test_adaptive_audit_recomputes_each_factor_reserve_and_timer(self):
+        ref = next(iter(next(iter(self.limited.values())).values()))
+        refs = {k: dict(ref, input=k, limits="16/16/10") for k in ("a", "b", "c")}
+        b = example(refs)
+        timer = b.pop("timer")
+        b["jobs"] = [
+            dict(factor=32, inputs=["a"], timer=timer, retry_sha256=b.pop("retry_sha256")),
+            dict(factor=16, inputs=["b", "c"], timer=dict(wall_s=8, cpu_s=10), retry_sha256="3" * 64)]
+        b["first"]["c"]["modular"]["native_elapsed_seconds"] = 2
+        for k in ("b", "c"):
+            b["first"][k]["inline"]["duration_seconds"] = 0.5
+            for m, arm in b["retry"][k].items():
+                arm.update(timeout_seconds=8, loop_unroll_limit=256, report_sha256=study.digest([m, 2]),
+                           job_sha256=study.digest([m, 3]))
+        b["retry"]["c"]["modular"]["native_elapsed_seconds"] = 8.1
+        totals = study.audit_batch(b, refs, adaptive=True)
+        self.assertEqual((totals["wall_s"], totals["cpu_s"], totals["overrun_arms"]), (18, 22, 1))
+        for change in (
+            lambda x: x["jobs"][1].update(factor=8),
+            lambda x: x["jobs"][1].update(inputs=["b"]),
+            lambda x: x["jobs"][1].update(retry_sha256=x["jobs"][0]["retry_sha256"]),
+            lambda x: x["retry"]["b"]["inline"].update(timeout_seconds=9.5),
+            lambda x: x["retry"]["b"]["modular"].update(loop_unroll_limit=512),
+            lambda x: x["first"]["a"]["inline"].update(native_elapsed_seconds=10),
+        ):
+            altered = deepcopy(b)
+            change(altered)
+            with self.assertRaises(ValueError):
+                study.audit_batch(altered, refs, adaptive=True)
+
+    def test_adaptive_requires_opt_in_and_replays_the_full_table(self):
+        for b in self.batches.values():
+            b["jobs"] = [dict(factor=32, inputs=sorted(b["first"]),
+                              timer=b.pop("timer"), retry_sha256=b.pop("retry_sha256"))]
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()), \
+                patch.object(study, "baseline", return_value=self.panel), \
+                patch.object(study, "build", return_value=self.batches) as build, \
+                patch.object(study, "run_job") as execute:
+            first, table, evidence = (Path(d) / n for n in ("first.json", "table.csv", "result.json"))
+            first.write_text("{}")
+            args = ["study", str(evidence), "--first", str(first), "--table", str(table)]
+            raw = ["--current", "archive", "--retries", "retry"]
+            for mode in (raw, raw + ["--verify"], ["--audit"]):
+                with patch("sys.argv", [*args, "--adaptive", *mode]):
+                    study.main()
+            self.assertEqual(build.call_count, 2)
+            self.assertTrue(all(c.kwargs["adaptive"] for c in build.call_args_list))
+            self.assertEqual(study.read(evidence)["schema"], study.ADAPTIVE_SCHEMA)
+            with table.open() as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(len(rows), 765)
+            self.assertTrue(all(r["retry_factor"] == ("32" if r["selected"] == "True" else "")
+                                for r in rows))
+            with patch("sys.argv", args + ["--audit"]), self.assertRaises(ValueError):
+                study.main()
+            execute.assert_not_called()
+
+    def test_readback_timeout_keeps_unknown_and_partial_charge_separate(self):
+        ref = next(iter(next(iter(self.limited.values())).values()))
+        refs = {"a": dict(ref, input="a", limits="16/16/10")}
+        b = example(refs)
+        b["jobs"] = [dict(factor=32, inputs=["a"], timer=b.pop("timer"),
+                          retry_sha256=b.pop("retry_sha256"))]
+        reason = "execution_timeout_after_entry_proof"
+        b["retry"]["a"]["inline"].update(entry=None, context=None, status="UNKNOWN", reason=reason)
+        result = b["results"]["a"]
+        result.update(inline="UNKNOWN", inline_reason=reason, paired="UNKNOWN", same_entry=None,
+                      reason="inline_" + reason, complete=0, outcome_sha256="")
+        cost = study.audit_batch(b, refs, adaptive=True)
+        self.assertEqual(cost["unconfirmed_timeout_arms"], 1)
+        self.assertEqual(cost["incomplete_native_arms"], 1)
+        self.assertEqual(cost["inline_partial_native_s"], 0.5)
+        self.assertNotIn("inline_native_s", cost)
+        self.assertEqual(cost["wall_s"], 10)
+        for field, value in (("same_entry", True), ("complete", 1), ("paired", "PASS")):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                altered = deepcopy(b)
+                altered["results"]["a"][field] = value
+                study.audit_batch(altered, refs, adaptive=True)
+        b["retry"]["a"]["inline"]["reason"] = "residual_vc_requires_proof"
+        result.update(inline_reason="residual_vc_requires_proof", reason="inline_residual_vc_requires_proof")
+        with self.assertRaisesRegex(ValueError, "unconfirmed retry"):
+            study.audit_batch(b, refs, adaptive=True)
 
     def test_candidate_inventory_follows_current_attempt_only(self):
         panel = deepcopy(self.panel)

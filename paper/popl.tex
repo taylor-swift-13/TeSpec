@@ -679,9 +679,12 @@ alternative at the parent VC. Refutation requires all alternatives.
 For $l\leq i\land e(i)<u$ Auto tries $[l,u-e(0))$ and proves that
 the guard implies membership. Thus $i+3\leq9$ gives the exclusive
 bound $7$, while $1-i\leq9$ defeats any finite upper bound.
-Nested search checks coverage separately at each quantifier
-(Theorem~\ref{thm:alternating}). It checks the inner width limit
-of 128 points while the outer index is still symbolic.
+We check coverage at each quantifier (Theorem~\ref{thm:alternating}).
+For positive guards such as $\forall i<n.\,\exists j<i+1.\,R(i,j)$
+over natural indices, we can defer the width test to each $i$.
+Each subcheck returns a bit and a proof that a set bit implies
+the proposition. A range wider than 128 clears its bit. A disjunction
+can still succeed through the other operand.
 
 \paragraph{Which variables does the heap determine?}
 Suppose an alternative demands $a\points x * b\points x$.
@@ -714,14 +717,28 @@ $P(i)\to R(i,x)\to R(i+1,f(x))$, matching $R$ can fix $i$ before
 we check $P(i)$. We try up to eight steps. Rocq checks the entire
 alternative, including its remaining heap. Exhaustion leaves it open.
 
-A recursive operation can occur only as an argument to another
-operation. We follow definitions from both positions to find
-equations. Each rewrite must preserve the graph $m(s,a,t)$ on
-initial state, result and final state. This suffices under bind.
-The same intermediate result and state witness both compositions.
-Induction on rewrites then lets the prover use the reduced graph
-in the continuation check. Equality of returned values alone would
-lose the state passed to the continuation.
+\begin{proposition}[Reading a sequence]\label{prop:readback}
+Fix a legal heap, a frame, a start and a positive stride.
+An element owns a nonempty row of typed cells inside its stride.
+Suppose the row determines the element up to cell order and the
+segment predicate satisfies the empty, singleton and concatenation
+laws on legal intervals. Any grouping of adjacent rows and segments
+determines the same word whenever it occupies the heap outside the
+frame. Given one such word $w$, testing for a representation
+satisfying $G$ reduces to $G(w)$.
+\end{proposition}
+\begin{proof}
+Induction on the grouping flattens it to the concatenation of the
+translated rows. Cancel the common frame. Restrict the remaining
+multiset to each stride. Nonempty rows determine the length and
+row injectivity determines each element. Padding may lie in the frame.
+\end{proof}
+
+Auto builds a list spine from a length constraint or segment bounds
+and introduces fields as shared variables. It tries up to 64 elements,
+reads the fields by typed address, then proves the spatial entailment
+with the proposed values. A request for uninitialized storage can
+forget a value. Reading a value requires an initialized cell.
 
 A loop can quantify over every split of an input and require
 one split of the updated word. The new prefix can depend on which
@@ -769,17 +786,13 @@ tuple against the residual heap before unfolding other candidates.
 Rocq checks the original entailment with its frame.
 
 \paragraph{Computing an observation before opening the next call}
-Consider a postcondition containing $r=f(a)$, where $r$ is the
-return variable. Even when $a$ is ground, passing this term to
-the caller can double the number of states at every test of $r$.
-We collect operands from the input, integer cells and small
-counted loops. We evaluate batches of up to 128 closed terms in the
-imported context. An integer replacement requires $f(a)=b$
-without caller hypotheses. To discard a branch requiring $f(a)=c$
-for integers or Booleans, we prove $f(a)\ne c$ instead. When a relation defines one integer coordinate
-by an application to the others, we evaluate that application but
-ask for membership and uniqueness in the \emph{original relation}.
-The result coordinate can occur at any argument position.
+Testing a return $r=f(a)$ can double the state count even for ground $a$.
+We collect operands from inputs, integer cells and counted loops and
+evaluate up to 128 closed terms per batch. Replacing an integer result
+requires $f(a)=b$ without caller hypotheses. Pruning a branch requires
+$f(a)\ne c$ for the integer or Boolean $c$ it demands. For relations
+defining one integer coordinate from the others we evaluate that
+application and prove membership and uniqueness in the original relation.
 
 Successive calls can produce operands absent from the input.
 For a disjunction we inspect the conjuncts of each instantiated
@@ -796,14 +809,10 @@ query leaves all alternatives available.
 Theorem~\ref{thm:guard-projection} explains why this works even
 when the proposal determines which application we evaluate next.
 
-In a loop, even a single successor can accumulate a long term for
-the value of an accumulator. After generating the safety obligation
-for an integer operation, we evaluate it if its operands are literals
-or have literal equalities in the current state. We omit a new
-comparison from a successor only for an integer order test that
-follows from the preceding premises. We keep equality and pointer
-tests explicit. A spatial rule can select a clause by matching the
-non-null test before the arithmetic solver sees the entailment.
+To bound term growth in loops we evaluate integer operations on known
+literals after emitting their safety obligations. We omit only integer
+order tests implied by earlier premises. Spatial rules may match explicit
+pointer tests before the arithmetic solver sees them.
 
 \paragraph{Using a symbolic result}
 To replace a symbolic result by $b$ we require agreement across
@@ -816,13 +825,17 @@ across fields and recursive calls. We try four constructors per
 node to depth 32.
 
 \paragraph{Sharing proofs across iterations}
-Align integer literals in VCs of the same syntactic shape.
-Choose the column with most distinct entries, merge identical
-columns, then group by the remaining columns. In a row whose
-chosen value occurs only in the merged column, abstract it and
-try to prove $\forall z:\mathbb Z.\;0\le z\Rightarrow P(z)$.
-Each specialization must typecheck at its original VC.
-Checkpoints preserve completed proofs under one group deadline.
+A proof of $V_i=\forall s.\,B_i(s)$ may establish a useful relation
+$R$ under a path condition on $s$. Reusing $R$ at the next iteration
+would lose that condition. Instead we ask Rocq for a pair of type
+$V_i\land R$, with $R$ and its proof scoped outside the binders of
+$V_i$. The first projection certifies the VC. The second supplies a
+premise for the next transition. We try the preceding three positions.
+At symbolic cuts we match a local predecessor with a visible
+transition lemma and discharge its side conditions in that VC.
+For repeated numeric tests we can also abstract a varying literal,
+prove $\forall z:\mathbb Z.\;0\le z\Rightarrow P(z)$ and check
+each specialization at its original type.
 
 \paragraph{Missing interpretations}
 A signature alone can suffice. For each missing first-order mathematical
@@ -921,17 +934,14 @@ Unknown dependencies force retention of the entire module.
 The evaluation also checks omitted declarations.
 
 \paragraph{Which call gets another attempt?}
-Within one arm of a job, checked entries and fully proved batches
-return unused time. We debit overruns. After the first pass we
-revisit interrupted calls in increasing order of unfinished group
-count $k$. Each reserves $k\min(M,\lfloor B/k\rfloor)$ milliseconds
-from a positive balance $B$ at group limit $M$, provided each group
-gets at least one second. The retry must prove the same roots.
-For a lone timeout we may spend part of this grant checking
-$\lambda h{:}P.h$ at $P\to P$. If the statement itself imports a
-forbidden axiom we stop with \unk{}.
-In Rocq we show that charges, forfeited time and the final signed
-balance sum to the initial grants, even if a compiler overruns.
+Each arm recovers unused time from proved batches and entries.
+We retry the same roots in increasing order of unfinished group count
+$k$, granting each group $\min(M,\lfloor B/k\rfloor)$ milliseconds
+from balance $B$ at limit $M$ if this gives at least one second.
+For a lone timeout we can check $\lambda h{:}P.h$ at $P\to P$ first
+to detect forbidden dependencies. In Rocq we show that charges,
+forfeitures and the final signed balance sum to the initial grants
+even with overruns.
 
 \paragraph{Scope of the mechanization}
 The Rocq proofs assume resolved slots, interpreted operators, a call
@@ -964,9 +974,10 @@ shares declarations. Scalar adds scalar proposals and dependency
 projection. Adaptive adds exclusions, graph queries, nested
 matching and shared entry proofs. Full combines these with the
 remaining rules, including local transfer and sequence specialization.
-Scoped retains entry values across cuts, specializes intervals,
-shares unused time within an arm and checks pure and spatial
-proposals together. We count refuted preconditions separately.
+Scoped retains entry values across cuts, shares time within an
+arm and reuses closed relations after reading the heap.
+Only passes and failures count as verdicts. A task or group is
+covered when every included input receives a verdict.
 
 After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval

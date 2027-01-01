@@ -141,7 +141,14 @@ def by_id(rows):
     return unique(rows, lambda r: r["id"])
 
 
-def _receipts(pair, settings):
+def _empty_replay(arm, itp, name):
+    """An unanswered replay may leave an Auto UNKNOWN entirely unchanged."""
+    return (arm["itp_status"] == arm["status"] == arm["auto_status"] == "UNKNOWN"
+            and itp.get("candidate_policy") == "replay_only" and itp.get("model_calls") == 0
+            and itp.get("decided_executions") == 0 and name in itp.get("missing_candidates", ()))
+
+
+def _receipts(pair, settings, *, allow_empty_replay=False, allow_expired_retry=False):
     """Take costs from each Auto report, not its copy in the scheduler plan."""
     merged = by_id(pair["results"])
     records = {name: {} for name in merged}
@@ -167,23 +174,39 @@ def _receipts(pair, settings):
         check(cases[mode].keys() == merged.keys(), path)
         report_hash = sha(path)
         for name, case in cases[mode].items():
-            arm = merged[name][mode]
-            check(merged[name]["same_entry"] is True and arm["itp_status"] == "NOT_RUN"
+            row = merged[name]
+            arm = row[mode]
+            unconfirmed = (allow_expired_retry and row["same_entry"] is None and row["status"] == "UNKNOWN")
+            check((row["same_entry"] is True or unconfirmed) and (
+                      arm["itp_status"] == "NOT_RUN"
+                      or allow_empty_replay and _empty_replay(arm, branch["itp"], name))
                   and case["status"] == arm["status"] == arm["auto_status"]
                   and case["reason"] == arm["reason"], (name, mode))
-            entry = identity(dict(case, instance=_caller_instance(case)))
-            check(entry == identity(merged[name]), (name, mode, "caller heap"))
-            records[name][mode] = {
+            receipt = records[name][mode] = {
                 **{k: case[k] for k in MEASURED}, **{k: config[k] for k in fields},
-                "entry": entry, "report_sha256": report_hash, "job_sha256": stamps["job_sha256"],
-                "context": digest([
-                    case["target_layout"], case["instance"]["entry_branch"],
-                    case["memory_search"].get("caller_frame"), case.get("externals"),
-                    case["generated_source_sha256"], _dependencies(case),
-                ]),
+                "report_sha256": report_hash, "job_sha256": stamps["job_sha256"],
             }
-    for name in merged:
-        check(_same_entry(cases["inline"][name], cases["modular"][name]) is True, name)
+            if unconfirmed and case.get("instance", {}).get("initial_memory") is None:
+                # A timed-out readback never supplied a checked heap or an entry branch.
+                attempts = case.get("entry_match", {}).get("attempts", [])
+                check(arm["status"] == "UNKNOWN" and (
+                    arm["reason"] == "qcp_timeout" or (
+                        arm["reason"] == "execution_timeout_after_entry_proof" and attempts
+                        and attempts[-1].get("reason") == "qcp_timeout"
+                        and attempts[-1].get("proof", {}).get("certificate") == "KERNEL_CHECKED")),
+                    (name, mode, "missing entry"))
+                receipt.update(entry=None, context=None)
+                continue
+            entry = identity(dict(case, instance=_caller_instance(case)))
+            if mode == "inline" or not unconfirmed:
+                check(entry == identity(row), (name, mode, "caller heap"))
+            receipt.update(entry=entry, context=digest([
+                case["target_layout"], case["instance"]["entry_branch"],
+                case["memory_search"].get("caller_frame"), case.get("externals"),
+                case["generated_source_sha256"], _dependencies(case),
+            ]))
+    for name, row in merged.items():
+        check(_same_entry(cases["inline"][name], cases["modular"][name]) is row["same_entry"], name)
     return records
 
 

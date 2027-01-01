@@ -29,7 +29,7 @@ def applicable(body):
 
 # H permits projecting guards, not duplicating a spatial resource. The proof
 # of the entire spatial tail is built before a pure goal can choose a witness.
-ASSIGNMENT = r"""
+_GUARDS = r"""
 Ltac assignment_project :=
  let rec find term depth :=
    lazymatch depth with S ?n =>
@@ -78,6 +78,10 @@ Ltac assignment_guard :=
        | rewrite_visible assignment_rewrite
        | solve [assignment_closed] | solve [forward_search assignment_side]].
 
+"""
+
+
+WITNESS_CHECK = r"""
 (* Nested relations at the end of a conjunction often constrain several
    witnesses at once. A match is only a proposal. Every occurrence in the
    guards and every remaining cell must still verify at this substitution. *)
@@ -99,8 +103,8 @@ Ltac assignment_bind :=
    end in
  lazymatch goal with |- _ |-- ?t => has_evar t; infer t end.
 
-Ltac assignment_check :=
- open_witnesses;
+Ltac assignment_check_using prepare spatial_proof pure_proof :=
+ open_witnesses; prepare;
  lazymatch goal with |- ?src |-- ?post =>
    let rec tail t :=
      lazymatch t with
@@ -109,16 +113,14 @@ Ltac assignment_check :=
      end in
    let spatial := tail post in
    let M := fresh "frame" in
-   assert (M : src |-- spatial) by
-      first [unify spatial src; reflexivity | apply derivable1_andp_elim2
-            | solve [apply tespec_suffix; local_spatial]];
+   assert (M : src |-- spatial) by spatial_proof;
    repeat assignment_bind;
    let rec learn q :=
      lazymatch q with
      | naive_C_Rules.andp ?a ?b => learn a; learn b
      | naive_C_Rules.coq_prop ?p =>
        first [match goal with H : p |- _ => idtac end |
-              let H := fresh in assert (H : p) by assignment_guard]
+              let H := fresh in assert (H : p) by pure_proof]
      | _ => idtac
      end in
    lazymatch goal with |- _ |-- ?t => learn t end;
@@ -131,19 +133,34 @@ Ltac assignment_check :=
      end in check
  end.
 
+Ltac assignment_check_with spatial_proof pure_proof :=
+ assignment_check_using ltac:(idtac) spatial_proof pure_proof.
+
 (* Disjunction outside the quantifiers chooses a whole proof. An inner
    disjunction here receives one sufficient choice. Failure leaves the
    unrestricted tactics available. *)
-Ltac assignment_arm :=
+Ltac assignment_arm_with check :=
  repeat lazymatch goal with |- forall _, _ => intro end;
  normalize_context;
  lazymatch goal with
  | |- _ |-- naive_C_Rules.orp _ _ =>
    let choose inject :=
-     eapply derivable1_trans; [ | apply inject]; assignment_check in
+     eapply derivable1_trans; [ | apply inject]; check in
    first [solve [choose derivable1_orp_intros1] | choose derivable1_orp_intros2]
- | _ => assignment_check
+ | _ => check
  end.
+"""
+
+
+ASSIGNMENT = _GUARDS + WITNESS_CHECK + r"""
+Ltac assignment_check :=
+ assignment_check_with
+   ltac:(first [lazymatch goal with |- ?src |-- ?dst => unify dst src; reflexivity end
+            | apply derivable1_andp_elim2
+            | solve [apply tespec_suffix; local_spatial]])
+   ltac:(assignment_guard).
+
+Ltac assignment_arm := assignment_arm_with ltac:(assignment_check).
 Ltac assign_resources :=
  lazymatch goal with
  | |- _ \/ _ => first [solve [right; assign_resources] | left; assign_resources]

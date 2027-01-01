@@ -428,6 +428,30 @@ postcondition at every position. The caller supplies the encoding,
 the summary and the local rule. Each concrete use of a library lemma
 still needs a proof in the original QCP context.
 
+## Folding typed segments
+
+[SegmentFolding.v](SegmentFolding.v) fixes a base address and a positive byte stride.
+Each element owns a nonempty list of typed cells at relative offsets within
+that stride. The caller supplies the predicate laws for the empty interval,
+a singleton and concatenation on legal heaps. `segment_regroup` allows any
+grouping of adjacent raw elements and abstract blocks with the same word.
+`segment_fold_exact` proves that checking the bounds and heap legality and
+removing the translated cells decides precisely these framed assertions.
+`segment_frame_apart` and `segment_frame_unique` give a disjoint remainder
+unique up to permutation. Padding may belong to the frame.
+
+For the converse, assume that at each admitted index two rows equal up to
+permutation encode the same value. `segment_first_row` filters the owned
+cells by the next row's start address. Cancelling that row and repeating
+determines the word, including its length since every row is nonempty.
+`segment_word_unique` allows different groupings of the same legal subheap
+at a fixed starting index. `segment_framed_word_unique` also allows a common
+frame in any order. Once a candidate satisfies the spatial assertion,
+`segment_owned_pure_exact` and `segment_pure_exact` reduce existence of a
+word satisfying an additional pure predicate to that predicate on the
+candidate, respectively on the exact subheap and with a fixed frame.
+Finding the candidate and deciding the pure predicate remain separate tasks.
+
 ## Recovering shared witnesses from resources
 
 [ResourceAssignment.v](ResourceAssignment.v) starts with disjoint resource

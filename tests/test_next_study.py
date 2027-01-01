@@ -153,7 +153,8 @@ class NextStudyTests(unittest.TestCase):
 class FixedRepeatChainTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.key = sha(study.UNIFIED)
+        cls.parent = study.DELTAS[-1]
+        cls.key = sha(cls.parent)
         cls.panel, cls.prior, cls.older = study.published(cls.key)
         cls.data = dict(unchanged(cls.prior), baseline_sha256=cls.key)
         cls.data["summary"] = study.summarize(cls.data)
@@ -161,9 +162,9 @@ class FixedRepeatChainTests(unittest.TestCase):
     def test_fixed_parent_preserves_cn_anchor_and_executor(self):
         from tools.benchmark import continuation_study
 
-        self.assertEqual(self.prior, read(study.UNIFIED))
-        self.assertEqual(self.older, read(study.SNAPSHOT)["run"]["manifest_sha256"])
-        self.assertEqual(self.panel, continuation_study.baseline(study.UNIFIED))
+        self.assertEqual(self.prior, read(self.parent))
+        self.assertEqual(self.older, read(study.DELTAS[-2])["run"]["manifest_sha256"])
+        self.assertEqual(self.panel, continuation_study.baseline(self.parent))
         self.assertEqual(self.panel["fixed"]["binary_sha256"],
                          read(study.SNAPSHOT)["releases"][1]["binary_sha256"])
         self.assertEqual([r["primary"] for r in self.panel["inputs"]],
@@ -171,14 +172,14 @@ class FixedRepeatChainTests(unittest.TestCase):
         self.assertEqual(self.data["summary"]["matching_c"]["primary"],
                          self.prior["summary"]["matching_c"]["repeat"])
         with self.assertRaisesRegex(ValueError, "unknown published baseline"):
-            study.published(sha(credit.EVIDENCE / "unified-resumed.json"))
+            study.published(sha(credit.EVIDENCE / f"{self.parent.stem}-resumed.json"))
 
-    def test_audit_resources_and_its_own_continuation(self):
+    def test_audit_folds_and_its_own_continuation(self):
         from tools.benchmark import continuation_study
 
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
-            first = Path(tmp) / "resources.json"
-            table = Path(tmp) / "resources-c-main.csv"
+            first = Path(tmp) / "folds.json"
+            table = Path(tmp) / "folds-c-main.csv"
             first.write_text(json.dumps(self.data))
             with patch("sys.argv", ["next_study", str(first), "--audit", "--table", str(table)]):
                 study.main()
@@ -186,14 +187,15 @@ class FixedRepeatChainTests(unittest.TestCase):
                 rows = list(csv.DictReader(f))
             self.assertEqual([r["previous"] for r in rows],
                              [r["repeat"]["paired"] for r in self.panel["inputs"]])
-            resumed = Path(tmp) / "resources-resumed.json"
-            after = Path(tmp) / "resources-resumed-c-main.csv"
-            retry = read(credit.EVIDENCE / "unified-resumed.json")
+            resumed = Path(tmp) / "folds-resumed.json"
+            after = Path(tmp) / "folds-resumed-c-main.csv"
+            retry = read(credit.EVIDENCE / f"{self.parent.stem}-resumed.json")
             resumed.write_text(json.dumps(dict(retry, first_sha256=sha(first))))
             with patch("sys.argv", ["continuation_study", str(resumed), "--first", str(first),
                                     "--audit", "--table", str(after)]):
                 continuation_study.main()
-            self.assertEqual(after.read_bytes(), (credit.EVIDENCE / "unified-resumed-c-main.csv").read_bytes())
+            self.assertEqual(after.read_bytes(),
+                             (credit.EVIDENCE / f"{self.parent.stem}-resumed-c-main.csv").read_bytes())
 
     def test_raw_reference_selected_by_manifest_and_proof_receipts(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -215,21 +217,21 @@ class FixedRepeatChainTests(unittest.TestCase):
                 patch.object(credit, "accounts", return_value=receipts) as ledger,
             ):
                 study.build(old, new)
-                self.assertEqual(delta.call_args.args[-1], study.UNIFIED)
+                self.assertEqual(delta.call_args.args[-1], self.parent)
                 ledger.return_value = ({}, {})
                 with self.assertRaisesRegex(ValueError, "previous proof receipts"):
                     study.build(old, new)
 
     def test_no_cyclic_or_skipped_parent_and_no_stale_vcs(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "resources.json"
-            with patch.object(study, "DELTAS", (study.UNIFIED, path)):
+            path = Path(tmp) / "folds.json"
+            with patch.object(study, "DELTAS", (*study.DELTAS, path)):
                 path.write_text(json.dumps(self.data))
                 panel, prior, older = study.published(sha(path))
                 self.assertEqual(prior, self.data)
                 self.assertEqual(older, self.prior["run"]["manifest_sha256"])
                 self.assertEqual(panel["inputs"], self.panel["inputs"])
-                path.write_text(json.dumps(dict(self.data, baseline_sha256=sha(study.SNAPSHOT))))
+                path.write_text(json.dumps(dict(self.data, baseline_sha256=self.prior["baseline_sha256"])))
                 with self.assertRaisesRegex(ValueError, "broken or cyclic"):
                     study.published(sha(path))
                 damaged = deepcopy(self.data)
@@ -238,7 +240,7 @@ class FixedRepeatChainTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "different historical"):
                     study.published(sha(path))
             # Traversing a repeated reference must stop even when no digest matches.
-            with patch.object(study, "DELTAS", (study.UNIFIED, study.UNIFIED)):
+            with patch.object(study, "DELTAS", (*study.DELTAS, self.parent)):
                 with self.assertRaisesRegex(ValueError, "broken or cyclic"):
                     study.published("0" * 64)
 
@@ -246,7 +248,7 @@ class FixedRepeatChainTests(unittest.TestCase):
         ref = read(credit.REFERENCE)
         old = [ref[k] for k in pair.RUNS]
         old.extend(read(p)["run"] for p in (study.BASELINE, credit.EVIDENCE / "schemes.json",
-                                             study.SNAPSHOT, study.UNIFIED))
+                                             study.SNAPSHOT, *study.DELTAS))
         for run in old:
             with self.subTest(run=run["manifest_sha256"]), self.assertRaisesRegex(ValueError, "archive reused"):
                 study.summarize(dict(self.data, run=run))

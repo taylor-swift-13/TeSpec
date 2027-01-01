@@ -671,6 +671,28 @@ Ltac entry_resource ::=
             tactics += SPATIAL_MATCH
         quotient = "tespec_symbolic_quot; lia" if quotients else "fail"
         tactics += ASSIGNMENT.replace("ASSIGN_QUOTIENT", quotient)
+    from . import auto_segments, auto_transitions
+
+    segments = {r for r in local if auto_segments.eligible(bodies[r])}
+    states = bool(assignments) and "Ltac transition_steps " in imported
+    transitions, packages = set(), {}
+    if states:
+        transitions = {r for r, b in bodies.items() if auto_transitions.eligible(b)}
+        tactics += auto_transitions.TRANSITIONS
+    if segments:
+        from .auto_segment_guards import segment_guards
+
+        if not assignments:
+            from .auto_assignment import WITNESS_CHECK
+            from .auto_imported_facts import OPEN_WITNESSES
+
+            if "Ltac open_witnesses " not in imported:
+                tactics += OPEN_WITNESSES
+            tactics += WITNESS_CHECK
+        tactics += auto_segments.tactics() + segment_guards(states)
+        if states:
+            extra, packages = auto_segments.packages(roots, bodies, segments, namespace, facts)
+            tactics += extra
     observations = {}
     if instances and (guided or local):
         from .auto_path_guards import observations_first
@@ -736,6 +758,18 @@ Ltac entry_resource ::=
                 search = f"first [{search} | {proposal}]"
             else:
                 search = f"first [{proposal} | {search}]"
+        if root in transitions:
+            search = f"first [solve [timeout 2 (unshelve transition_search)] | {search}]"
+        if root in packages:
+            search = f"first [solve [{packages[root]}] | {search}]"
+        elif root in segments:
+            offer = "solve [timeout 1 (unshelve segment_assignment)]"
+            # A specialized observation can prove the whole return. Keep
+            # this cheap route ahead of a fresh expansion of the same heap.
+            if guided or root in cuts or root in transitions:
+                search = f"first [{search} | {offer}]"
+            else:
+                search = f"first [{offer} | {search}]"
         if direct:
             search = f"first [solve [timeout 1 ({direct})] | {search}]"
         search = fair_search(search, roots, batch_seconds, body=bodies.get(root, ""))

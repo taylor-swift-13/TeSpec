@@ -5,6 +5,8 @@ archive (with callbacks and final.log siblings). Only retry jobs run, in a
 fresh --retries directory. --verify re-reads both archives without execution.
 --audit needs just --first and the portable continuation. Timers cover retry
 run_job calls only, excluding capture, first attempts and evidence processing.
+--adaptive chooses the largest affordable power of two per input before any
+retry. Pass it for creation, verification and audit of the new series.
 """
 import argparse
 import csv
@@ -29,6 +31,8 @@ from tools.benchmark import cli_depth as cli, credit_study as credit, next_study
 from tools.benchmark.effect_study import check, digest, read, sha
 
 SCHEMA = "tespec-paired-continuation/v1"
+ADAPTIVE_SCHEMA = "tespec-paired-continuation/v2"
+FACTORS = (loops.FACTOR, 16, 8, 4, 2)
 
 
 def baseline(path):
@@ -92,7 +96,7 @@ def attempt(path, job):
           cpu_s=round(sum(after[:4]) - sum(before[:4]), 6)))
 
 
-def receipts(work, report, settings, fixed):
+def receipts(work, report, settings, fixed, *, adaptive=False, retry=False):
     check(report["provenance"]["job_sha256"] == sha(work / "job.json")
           and Path(report["job"]) == work / "job.json"
           and Path(report["report"]) == work / "report.json", work)
@@ -103,7 +107,8 @@ def receipts(work, report, settings, fixed):
         check(path.resolve().is_relative_to(work) and not branch["itp"].get("model_calls")
               and read(Path(raw["job"]))["binds"] == read(work / "job.json")["binds"], path)
         pair.study.record_policy(dict(fixed["policies"]), m, branch, raw, settings)
-    return cli._receipts(report, settings)
+    return cli._receipts(report, settings, allow_empty_replay=adaptive,
+                         allow_expired_retry=adaptive and retry)
 
 
 def auto_only(arm):
@@ -113,7 +118,40 @@ def auto_only(arm):
             (arm["itp_status"] == "NOT_RUN" or arm["itp_status"] == arm["auto_status"] == "UNKNOWN"))
 
 
-def batch(work, dest, refs, fixed, verify):
+def spent(rows):
+    return max(a["native_elapsed_seconds"] for arms in rows.values() for a in arms.values())
+
+
+def adaptive_plan(first, timeout):
+    """Choose one ceiling per input, then share jobs without lowering it.
+
+    The input with the largest native debit needs at least that much reserve.
+    Include every same-tier input that still fits this reserve. Moving any of
+    these to this job cannot increase the reserve needed by another job.
+    """
+    tiers = defaultdict(dict)
+    for name, arms in first.items():
+        check(all("native_elapsed_seconds" in a and "batch_elapsed_seconds" not in a
+                  for a in arms.values()), "missing or altered native charge")
+        for factor in FACTORS:
+            if loops.fits(arms, factor, timeout):
+                tiers[factor][name] = arms
+                break
+    plan = []
+    for factor in FACTORS:
+        waiting = tiers[factor]
+        while waiting:
+            reserve = spent(waiting)
+            chosen = sorted(k for k, arms in waiting.items() if loops.fits(
+                {m: dict(a, batch_elapsed_seconds=reserve) for m, a in arms.items()}, factor, timeout))
+            check(chosen, "unaffordable reserve")
+            plan.append((factor, chosen))
+            for name in chosen:
+                del waiting[name]
+    return plan
+
+
+def batch(work, dest, refs, fixed, verify, *, adaptive=False):
     first = read(work / "report.json")
     loops._inventory(first, refs, paired=True)
     for c in first["results"]:
@@ -129,22 +167,42 @@ def batch(work, dest, refs, fixed, verify):
         return None
     check(q["execution"] == "both" and q["memory_scope"] == "caller"
           and sha(Path(q["binary"])) == fixed["binary_sha256"], work)
-    costs = receipts(work, first, q, fixed)
+    limits = q["loop_unroll_limit"], q["call_depth_limit"], q["timeout_seconds"]
+    check(all(tuple(map(float, refs[k]["limits"].split("/"))) == limits for k in plan),
+          "changed first limits")
+    costs = receipts(work, first, q, fixed, adaptive=adaptive)
     record = dict(first={k: costs[k] for k in plan}, retry={}, results={},
                   first_sha256=sha(work / "report.json"))
-    chosen = {name for name, row in plan.items() if row["selected"]}
-    if chosen:
-        path = dest / "job.json"
-        retry = loops._retry_job(archived_job(work, refs), path, chosen, before)
+    if adaptive:
+        record["jobs"] = []
+        jobs = adaptive_plan(record["first"], q["timeout_seconds"])
+    else:
+        selected = sorted(name for name, row in plan.items() if row["selected"])
+        jobs = [(loops.FACTOR, selected)] if selected else []
+    if jobs:
+        original = archived_job(work, refs)
+    for i, (factor, names) in enumerate(jobs, 1):
+        folder = dest / f"retry-{i}" if adaptive else dest
+        path = folder / "job.json"
+        chosen = set(names)
+        retry = loops._retry_job(original, path, chosen, before)
+        retry["qcp"]["loop_unroll_limit"] = q["loop_unroll_limit"] * factor
+        remaining = q["timeout_seconds"] - spent({k: costs[k] for k in chosen})
+        check(retry["qcp"]["timeout_seconds"] == remaining > 0, "wrong debit")
         if not verify:
             attempt(path, retry)
         check(read(path) == retry, "changed retry binds, drivers or budget")
-        second = read(dest / "report.json")
+        second = read(folder / "report.json")
         loops._inventory(second, chosen, paired=True)
         loops._validate(first, second, chosen, before)
         after = loops._arms(second, chosen)
-        record.update(retry=receipts(dest, second, retry["qcp"], fixed),
-                      timer=read(dest / "timer.json"), retry_sha256=sha(dest / "report.json"))
+        record["retry"].update(receipts(folder, second, retry["qcp"], fixed,
+                                        adaptive=adaptive, retry=True))
+        stamp = dict(timer=read(folder / "timer.json"), retry_sha256=sha(folder / "report.json"))
+        if adaptive:
+            record["jobs"].append(dict(factor=factor, inputs=names, **stamp))
+        else:
+            record.update(stamp)
         for c in second["results"]:
             obs = pair.study.measurements(c, *(after[c["id"]][m] for m in pair.ARMS))
             check(c["status"] == obs["paired"] and c["reason"] == obs["reason"]
@@ -161,7 +219,7 @@ def check_archive(current, panel):
     check(not credit.changed_observations(panel, now, "repeat"), "first observations")
 
 
-def build(current, retries, panel, *, verify=False):
+def build(current, retries, panel, *, verify=False, adaptive=False):
     check_archive(current, panel)
     if not verify:
         retries.mkdir(parents=True)
@@ -169,11 +227,14 @@ def build(current, retries, panel, *, verify=False):
     for name, refs in groups(panel["inputs"]).items():
         (driver,) = {r["driver"] for r in refs.values()}
         work = current if driver == "main" else current.parent / "callbacks"
-        item = batch(work / name, retries / name, refs, panel["fixed"], verify)
+        item = batch(work / name, retries / name, refs, panel["fixed"], verify, adaptive=adaptive)
         if item:
             batches[name] = item
-    check(retries.is_dir() and {p.parent.relative_to(retries).as_posix()
-          for p in retries.glob("*/*/job.json")} == {k for k, b in batches.items() if b["retry"]},
+    expected = {k for k, b in batches.items() if b["retry"]}
+    if adaptive:
+        expected = {f"{k}/retry-{i}" for k, b in batches.items() for i in range(1, len(b["jobs"]) + 1)}
+    paths = [*retries.glob("*/*/job.json"), *retries.glob("*/*/retry-*/job.json")]
+    check(retries.is_dir() and {p.parent.relative_to(retries).as_posix() for p in paths} == expected,
           "retry directory inventory")
     return batches
 
@@ -182,66 +243,105 @@ def valid_hash(x):
     return isinstance(x, str) and re.fullmatch("[a-f0-9]{64}", x)
 
 
-def audit_batch(record, refs):
+def audit_batch(record, refs, *, adaptive=False):
     """Recompute the common reserve and debit independently of the stored selection."""
     (limits,) = {r["limits"] for r in refs.values()}
     depth, calls, timeout = map(float, limits.split("/"))
     first, retry = record["first"], record["retry"]
     check(first.keys() == refs.keys() and valid_hash(record["first_sha256"]), "candidate coverage")
-    eligible = {k: v for k, v in first.items() if loops.fits(v, loops.FACTOR, timeout)}
-
-    def spent(rows):
-        return max(a["native_elapsed_seconds"] for arms in rows.values() for a in arms.values())
-
-    if len(eligible) > 1:
-        reserve = spent(eligible)
-        eligible = {k: v for k, v in eligible.items() if loops.fits(
-            {m: dict(a, batch_elapsed_seconds=reserve) for m, a in v.items()}, loops.FACTOR, timeout)}
-    check(eligible.keys() == retry.keys() == record["results"].keys(), "wrong retry batch")
-    if retry:
-        check(valid_hash(record["retry_sha256"]) and record["retry_sha256"] != record["first_sha256"]
-              and set(record["timer"]) == {"wall_s", "cpu_s"} and record["timer"]["wall_s"] > 0
-              and all(math.isfinite(t) and t >= 0 for t in record["timer"].values()), "retry timer")
+    if adaptive:
+        check(set(record) == {"first", "first_sha256", "jobs", "retry", "results"}, "retry fields")
+        jobs = record["jobs"]
+        check(all(set(j) == {"factor", "inputs", "timer", "retry_sha256"} for j in jobs)
+              and [(j["factor"], j["inputs"]) for j in jobs] == adaptive_plan(first, timeout),
+              "wrong retry plan")
     else:
-        check("timer" not in record and "retry_sha256" not in record, "unselected work")
-    totals, shared = Counter(), {}
-    remaining = timeout - spent(eligible) if eligible else None
-    for stage, cases, limit, budget in (("first", first, depth, timeout),
-                                         ("retry", retry, depth * loops.FACTOR, remaining)):
+        check("jobs" not in record, "unexpected adaptive jobs")
+        eligible = {k: v for k, v in first.items() if loops.fits(v, loops.FACTOR, timeout)}
+        if len(eligible) > 1:
+            reserve = spent(eligible)
+            eligible = {k: v for k, v in eligible.items() if loops.fits(
+                {m: dict(a, batch_elapsed_seconds=reserve) for m, a in v.items()}, loops.FACTOR, timeout)}
+        jobs = [dict(record, factor=loops.FACTOR, inputs=list(eligible))] if eligible else []
+        if not jobs:
+            check("timer" not in record and "retry_sha256" not in record, "unselected work")
+    totals, shared, settings = Counter(), {}, {}
+    seen = {record["first_sha256"]}
+    for i, job in enumerate(jobs, 1):
+        check(valid_hash(job["retry_sha256"]) and job["retry_sha256"] not in seen
+              and set(job["timer"]) == {"wall_s", "cpu_s"} and job["timer"]["wall_s"] > 0
+              and all(math.isfinite(t) and t >= 0 for t in job["timer"].values()), "retry timer")
+        seen.add(job["retry_sha256"])
+        totals.update(job["timer"])
+        remaining = timeout - spent({k: first[k] for k in job["inputs"]})
+        check(remaining > 0, "no remaining native budget")
+        for k in job["inputs"]:
+            settings[k] = (i, depth * job["factor"], remaining)
+    check(settings.keys() == retry.keys() == record["results"].keys(), "wrong retry batch")
+    for stage, cases in (("first", first), ("retry", retry)):
         for k, arms in cases.items():
+            index, limit, budget = (0, depth, timeout) if stage == "first" else settings[k]
             obs = refs[k]["repeat"] if stage == "first" else record["results"][k]
+            missing = {m for m, a in arms.items() if a["entry"] is None}
+            if missing:
+                check(adaptive and stage == "retry" and obs["paired"] == "UNKNOWN"
+                      and ("inline" not in missing or not obs["complete"]), "unconfirmed retry")
             check(set(arms) == set(pair.ARMS) and set(obs) == set(pair.OBSERVED)
-                  and obs["same_entry"] is True and obs["complete"] in (0, 1)
+                  and obs["same_entry"] is (None if missing else True) and obs["complete"] in (0, 1)
                   and (valid_hash(obs["outcome_sha256"]) if obs["complete"] else obs["outcome_sha256"] == "")
-                  and _verdict(arms["inline"], arms["modular"], True, obs, "CAPTURE")
+                  and _verdict(arms["inline"], arms["modular"], obs["same_entry"], obs, "CAPTURE")
                   == (obs["paired"], obs["reason"]), k)
             for m, a in arms.items():
                 stamps = a["report_sha256"], a["job_sha256"]
                 cost = a["native_elapsed_seconds"]
+                if m in missing:
+                    check(a["status"] == "UNKNOWN" and a["context"] is None
+                          and a["reason"] in {"qcp_timeout", "execution_timeout_after_entry_proof"},
+                          "unconfirmed retry")
+                    totals["unconfirmed_timeout_arms"] += 1
+                else:
+                    check(valid_hash(a["entry"]) and valid_hash(a["context"])
+                          and a["entry"] == first[k]["inline"]["entry"]
+                          and a["context"] == first[k][m]["context"], "changed entry or context")
                 check(set(a) == {*cli.MEASURED, "report_sha256", "job_sha256", "timeout_seconds",
                       "call_depth_limit", "loop_unroll_limit", "entry", "context"}
                       and a["status"] == obs[m] and a["status"] in loops.CASE_STATUSES
                       and a["reason"] == obs[m + "_reason"] and 0 <= a["duration_seconds"] <= cost < math.inf
-                      and shared.setdefault((stage, m), stamps) == stamps
-                      and all(map(valid_hash, (*stamps, a["entry"], a["context"])))
-                      and a["entry"] == first[k]["inline"]["entry"] and a["context"] == first[k][m]["context"]
+                      and shared.setdefault((index, m), stamps) == stamps
+                      and all(map(valid_hash, stamps))
                       and a["timeout_seconds"] == budget and a["call_depth_limit"] == calls
                       and a["loop_unroll_limit"] == limit, (stage, k, m))
                 if stage == "retry":
-                    totals[m + "_native_s"] += cost
-                    totals["overrun_arms"] += int(cost > budget)
-    totals.update(record.get("timer", {}))
+                    if m in missing and a["reason"] == "execution_timeout_after_entry_proof":
+                        # The returned case describes the pre-readback attempt. The
+                        # paired wall and CPU timers still cover the entire job.
+                        totals["incomplete_native_arms"] += 1
+                        totals[m + "_partial_native_s"] += cost
+                    else:
+                        totals[m + "_native_s"] += cost
+                        totals["overrun_arms"] += int(cost > budget)
     return totals
 
 
 def summarize(data, panel, table):
     batches, candidates = data["batches"], groups(panel["inputs"], limited=True)
-    check(data["schema"] == SCHEMA and data["factor"] == loops.FACTOR
-          and batches.keys() == candidates.keys(), "missing or extra candidate groups")
+    adaptive = data["schema"] == ADAPTIVE_SCHEMA
+    if adaptive:
+        check(data.get("factors") == list(FACTORS) and "factor" not in data, "wrong adaptive policy")
+    else:
+        check(data["schema"] == SCHEMA and data.get("factor") == loops.FACTOR and "factors" not in data,
+              "wrong fixed policy")
+    check(batches.keys() == candidates.keys(), "missing or extra candidate groups")
     check(not re.search(r'"/|[a-zA-Z]:\\\\|/Users/|/home/|/private/|/tmp/', json.dumps(data)), "nonportable")
-    costs = Counter()
+    costs, factors = Counter(), {}
+    jobs = 0
     for name, refs in candidates.items():
-        costs.update(audit_batch(batches[name], refs))
+        b = batches[name]
+        costs.update(audit_batch(b, refs, adaptive=adaptive))
+        jobs += len(b["jobs"]) if adaptive else int(bool(b["retry"]))
+        for job in b.get("jobs", ()):
+            for k in job["inputs"]:
+                factors[name, k] = job["factor"]
     with credit.COMPARISON.open(newline="") as stream:
         peers = list(csv.DictReader(stream))
     same = {(r["task"], r["id"]) for r in peers if r["same_code"] == "True"}
@@ -257,6 +357,8 @@ def summarize(data, panel, table):
         item = {f: r[f] for f in (*pair.panel.KEY, "driver", "external", *cli.HASHES)}
         item.update(same_c=r["suite"] == "fe" and (r["task"], k) in same,
                     limits=r["limits"], candidate=k in candidates.get(name, {}), selected=bool(retry))
+        if adaptive:
+            item["retry_factor"] = factors.get((name, k), "")
         for label, result in (("first", first), ("retry", retry), ("joint", joint)):
             item.update({label + "_" + f: result[f] if result else "" for f in pair.panel.OUTCOMES})
         table.append(item)
@@ -268,7 +370,7 @@ def summarize(data, panel, table):
     tasks = {task(r) for r in fe}
     full = {stage: len(tasks - {task(r) for r in fe if r[label]["paired"] != "PASS"})
             for stage, label in (("first", "primary"), ("joint", "repeat"))}
-    return dict(candidates=sum(map(len, candidates.values())), retry_jobs=sum(bool(b["retry"]) for b in batches.values()),
+    return dict(candidates=sum(map(len, candidates.values())), retry_jobs=jobs,
                 retried=sum(retried.values()), retry_outcomes=retried, retry_cost={k: round(v, 6) for k, v in costs.items()},
                 fe_all_pass=full, first_vs_joint=cohorts, **credit.comparison(rows, panel["inputs"], peers))
 
@@ -277,6 +379,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("evidence", type=Path)
     p.add_argument("--first", required=True, type=Path)
+    p.add_argument("--adaptive", action="store_true", help="use one affordable retry per input (v2)")
     for name in ("current", "retries", "table"):
         p.add_argument("--" + name, type=Path)
     mode = p.add_mutually_exclusive_group()
@@ -291,8 +394,11 @@ def main():
             p.error("supply --current and --retries")
         if not args.verify and args.evidence.exists():
             p.error("evidence already exists")
-        batches = build(args.current.resolve(), args.retries.resolve(), panel, verify=args.verify)
-    data = dict(schema=SCHEMA, factor=loops.FACTOR, first_sha256=sha(args.first), batches=batches)
+        batches = build(args.current.resolve(), args.retries.resolve(), panel,
+                        verify=args.verify, adaptive=args.adaptive)
+    policy = (dict(schema=ADAPTIVE_SCHEMA, factors=list(FACTORS)) if args.adaptive
+              else dict(schema=SCHEMA, factor=loops.FACTOR))
+    data = dict(**policy, first_sha256=sha(args.first), batches=batches)
     data["summary"] = summarize(data, panel, table)
     if args.audit or args.verify:
         check(data == read(args.evidence), "continuation mismatch")

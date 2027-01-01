@@ -1,0 +1,88 @@
+"""Proof attempts must consume the whole footprint with one substitution."""
+import os
+import shutil
+import subprocess
+import time
+import unittest
+from unittest.mock import patch
+
+from spectest import auto_decide
+from spectest.auto_bound_entry import bound_post_program
+from spectest.auto_original_arm import _compile_original
+from spectest.auto_segments import eligible, packages
+from spectest.core import bundled_qcip_root
+
+
+class SegmentChecks(unittest.TestCase):
+    def test_schedule_requires_a_source_cell_and_a_target_view(self):
+        self.assertTrue(eligible("x |-> v |-- EX l, A.seg p 0 i l"))
+        self.assertFalse(eligible("A.full p i l |-- EX x, p |-> x"))
+        self.assertFalse(eligible("x |-> v |-- A.seg p 0 i l"))
+        self.assertFalse(eligible("x |-> v |-- EX l, q |-> l"))
+        self.assertFalse(eligible("x |-> v ** A.full p i a |-- EX l, x |-> v ** A.full p i l"))
+        self.assertFalse(eligible("x |-> v |-- EX l, “ A.seg p 0 i l ” && emp"))
+
+    def test_existing_observation_and_unguarded_alternative_first(self):
+        post = "EX (xs : list Z), “ Zlength xs = 1 ” && IntArray.full 8 1 xs"
+        raw = f"Definition reorder := ((8 # Int |-> 3) |-- {post}) \\/ (emp |-- emp).\n".encode()
+        program = bound_post_program(["reorder"], [], {}, {}, raw=raw, guided=True)
+        proof = program.split("Lemma checked_0 : reorder.")[1]
+        self.assertLess(proof.index("guided_return"), proof.index("unshelve segment_assignment"))
+
+    def test_only_closed_predecessors_can_be_exported(self):
+        roots = ["initial", "next", "local"]
+        bodies = {k: "cells |-- safeExec P C Q" for k in roots}
+        bodies["local"] = "safeExec X C Y -> cells |-- safeExec X D Y"
+        src, uses = packages(roots, bodies, set(roots), "G.", "")
+        self.assertEqual(list(uses), roots[:2])
+        self.assertIn("unfold G.initial;", src)
+        self.assertNotIn("G.local", src)
+        self.assertEqual(src.count("pose proof (proj2 k)"), 1)
+        self.assertEqual(src.count("is_ground V; is_ground G"), 2)
+
+    def test_no_domain_imports_needed(self):
+        compiler = shutil.which(os.environ.get("COQC", "coqc"))
+        if not compiler or "version 8.20.1" not in subprocess.check_output([compiler, "-v"], text=True):
+            self.skipTest("requires QCP Coq 8.20.1")
+        head = """From SimpleC.Verification Require Import VCPrelude.
+Import naive_C_Rules.
+Local Open Scope sac.
+Local Open Scope Z_scope.
+(* Imported models may use their own sequence operations. *)
+Definition existsb {A : Type} (_ : A -> bool) (_ : list A) := false.
+Definition forallb {A : Type} (_ : A -> bool) (_ : list A) := false.
+Definition scan (xs : list Z) : Prop :=
+  forall i, 0 <= i < Zlength xs ->
+    exists j, 0 <= j < i+1 /\\
+      (Znth j xs 0 = 17 \\/ Znth j xs 0 = 42) /\\
+      (forall k, 0 <= k < j -> Znth k xs 0 < Znth j xs 0).
+"""
+        cells = "(12 # Int |-> 42) ** (8 # Int |-> 17)"
+        post = "EX (xs : list Z), “ scan xs ” && “ Znth 1 xs 0 = 42 ” && IntArray.full 8 2 xs"
+        cases = {
+            "reversed_cells": f"{cells} |-- {post}",
+            "too_short": f"(8 # Int |-> 17) |-- {post}",
+            "surplus": f"(16 # Int |-> 1) ** {cells} |-- {post}",
+            "wrong_guard": f"{cells} |-- {post.replace('= 42', '= 43')}",
+            "wrong_first": f"{cells.replace('17', '3')} |-- {post}",
+            "uninitialized": f"{cells.replace('|-> 17', '|->_')} |-- {post}",
+            "aliased": f"{cells.replace('12 #', '8 #')} |-- {post}",
+            "wrong_type": f"{cells.replace('Int', 'Char')} |-- {post}",
+            "no_mixing": f"{cells} |-- ({post.replace('= 42', '= 43')}) || ({post.replace('8 2', '12 2')})",
+            "backtrack": f"{cells} |-- ({post.replace('= 42', '= 43')}) || ({post})",
+        }
+        raw = (head + "".join(f"Definition {k} := {v}.\n" for k, v in cases.items())).encode()
+        manifest = dict(files={"goal": "Goals.v"}, coq_dependencies=[], generated_coq_dependencies=[],
+                        runtime_dependencies=[], qcip_root=str(bundled_qcip_root()))
+        names = list(cases)
+
+        def isolate(search, *args, **kwargs):
+            self.assertIn("unshelve segment_assignment", search)
+            return "timeout 2 (unshelve segment_assignment)"
+
+        with patch.object(auto_decide, "fair_search", isolate):
+            program = bound_post_program(names, [], {}, {}, raw=raw)
+        log = _compile_original(manifest, None, raw, auto_decide._batch_program(program, names),
+                                time.monotonic() + 45)
+        self.assertEqual(auto_decide._batch_roots(log, names), ["reversed_cells", "backtrack"])
+        auto_decide._verified_assumptions(log, len(names))

@@ -46,7 +46,11 @@ def observed_tactics(final, bindings, returned, stores):
     )
     # Substitute once. Record constructors in the input can have the same
     # spelling as a placeholder, including in a measured witness.
+    from .auto_bound_entry import _STORES
+
+    weaken = " | ".join(f"apply store_{ty}_undef_store_{ty}" for ty in _STORES.values())
     return _TACTICS.substitute(
+        weaken=weaken,
         measured=candidates, stores=stores, shapes=folds, choices=choices
     )
 
@@ -278,8 +282,7 @@ Ltac fold_cells :=
     first [$shapes]
   end.
 Ltac forget_contents :=
-  first [reflexivity | apply store_int_undef_store_int
-        | apply store_char_undef_store_char | apply store_ptr_undef_store_ptr
+  first [reflexivity | $weaken
         | apply derivable1_sepcon_mono; forget_contents].
 Ltac evaluate_cells :=
   try rewrite !sizeof_char; try rewrite !sizeof_uchar; try rewrite !sizeof_int; try rewrite !sizeof_ptr;
