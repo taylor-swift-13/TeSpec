@@ -122,6 +122,34 @@ def _remaining(deadline):
 
 
 def _decision_compiler(deadline, cwd, env):
+    """Pin discovery of the QCP compiler for one paired execution.
+
+    Only the switch lookup and version query are amortized. Hash the actual
+    executable before each use. The post-compilation audit remains mandatory.
+    """
+    branch = paired_entry.active_pair()
+    if branch is None or env is None:
+        return _discover_compiler(deadline, cwd, env)
+    pair = branch[0]
+    key = hashlib.sha256(repr(sorted(env.items())).encode()).digest()
+    require(pair.compiler_lock.acquire(timeout=_remaining(deadline)), "original_proof_timeout")
+    try:
+        if pair.compiler is None:
+            compiler = _discover_compiler(deadline, cwd, env)
+            _remaining(deadline)
+            pair.compiler = key, compiler.copy()
+            return compiler
+        original_key, compiler = pair.compiler
+    finally:
+        pair.compiler_lock.release()
+    if key != original_key:
+        return _discover_compiler(deadline, cwd, env)
+    require(digest(Path(compiler["path"])) == compiler["sha256"], "qcp_compiler_changed")
+    _remaining(deadline)
+    return compiler.copy()
+
+
+def _discover_compiler(deadline, cwd, env):
     """Use the same QCP Coq switch as independent certificate checking."""
 
     def query(command):

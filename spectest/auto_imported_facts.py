@@ -211,6 +211,43 @@ Ltac close_recombined :=
  prove_parts.
 """
 
+_FOLD_INVERSION = r"""
+(* A fold that only builds constructors can return an empty constructor
+   only on its empty input. Prove this property for the actual operation
+   before substituting a path. In particular, a reset step invalidates it. *)
+Ltac invert_empty_fold :=
+ let invert H x f p t :=
+   is_ground x; is_var p;
+   let P := type of p in let q := eval hnf in P in
+   lazymatch q with
+   | list ?A =>
+     let y := eval vm_compute in x in is_constructor y;
+     let B := type of y in let l := fresh "l" in let a := fresh "a" in
+     let E := fresh "E" in let IH := fresh "IH" in let U := fresh in
+     assert (U : forall (l : list A) (acc : B), y = f l acc -> l = nil /\ acc = y) by
+       (clear; induction l as [|a l IH]; intros acc E;
+        [cbn in E; auto |
+         destruct a; cbn in E; apply IH in E; destruct E; discriminate]);
+     specialize (U p t H); destruct U; subst p
+   end in
+ match goal with
+ | H : ?x = ?f ?p ?t |- _ => invert H x f p t
+ | H : ?f ?p ?t = ?x |- _ => symmetry in H; invert H x f p t
+ end.
+Ltac fold_preimage :=
+ try lazymatch goal with |- _ \/ _ => left end;
+ intros; invert_empty_fold; cbn in *; normalize_context;
+ repeat match goal with H : ?a = ?b |- _ =>
+   is_ground a; progress injection H; clear H; intros; subst
+ end;
+ cbn in *; Intros; subst;
+ first [solve [exfalso; match goal with N : _ <> _ |- _ => apply N; reflexivity end]
+       | solve [congruence | lia]
+       | solve [unshelve (open_witnesses; repeat link_model_slot; entailer!; try lia)]
+       | solve [fold_views]].
+"""
+
+
 _TACTICS = r"""
 Lemma tespec_empty_interval {A: Type} (l: list A) i j :
  (j <= i)%Z -> sublist i j l = nil.
@@ -387,8 +424,17 @@ def _suggestions(manifest, direct, names, arguments=()):
     # A lookup only enables proof search. Rocq must still unify a real
     # assumption and discharge every branch of the original obligation.
     aligned = any("Forall2" in definitions[n] for n in scope)
+    folds = {n for n in scope if {n, "nil"} <= definitions[n] and "EX" not in definitions[n]}
     return ([(n, statement) for n, statement, _ in candidates],
-            hidden_model, bool(relevant & relations), aligned)
+            hidden_model, bool(relevant & relations), aligned, folds)
+
+
+def _shared_fold(folds, terms):
+    for name in folds:
+        args = re.findall(rf"\b{re.escape(name)}\s*\(\s*(\w+)\s*,", terms)
+        if len(set(args)) < len(args):
+            return True
+    return False
 
 
 def imported_tactics(manifest, raw, vc):
@@ -410,7 +456,7 @@ def imported_tactics(manifest, raw, vc):
     terms = vc.get("path", "") + " " + vc.get("goal", "")
     names = set(re.findall(r"\b([a-zA-Z_]\w*)\s*\(", terms))
     arguments = re.findall(r"(?<=[(,])\s*([a-zA-Z_]\w*)\s*(?=[,)])", terms)
-    steps, hidden_model, inductive, aligned = _suggestions(manifest, direct, names, arguments)
+    steps, hidden_model, inductive, aligned, folds = _suggestions(manifest, direct, names, arguments)
     fold = ""
     path = vc.get("path", "")
     # A hidden model can be opened from an abstract source even when
@@ -433,9 +479,14 @@ def imported_tactics(manifest, raw, vc):
     resource, priority = spatial_tactics(
         steps, vc, hidden_model, align=align, fold=bool(fold), runtime=runtime
     )
-    if fold and "EX " in vc.get("goal", "") and "==" in vc["goal"]:
-        priority = "solve [timeout 2 seed_model] | " + priority
     rules += resource
+    if fold and "EX " in vc.get("goal", "") and "==" in vc["goal"]:
+        # Shared fold equations suggest an inductive inversion. Run that
+        # proof and the existing seed before opening arbitrary witnesses.
+        if _shared_fold(folds, terms):
+            rules += _FOLD_INVERSION
+        else:
+            priority = "solve [timeout 2 seed_model] | " + priority
     if steps and "EX " in vc.get("goal", ""):
         rules += _SHARED
         search = "solve [timeout 1 (unshelve close_aligned)] | " + search

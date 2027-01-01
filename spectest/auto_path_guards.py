@@ -65,6 +65,47 @@ def _project(body):
                 yield (term, value, op), prefix, changes, f"{ids[x]} {ids[hyp]} {ids[h]}"
 
 
+def _finite_observation(body):
+    """Select pure conjunctions over explicit data independent of path binders."""
+    lhs, _, rhs = body.partition(r"\/")[0].partition("|--")
+    if "@cons" not in rhs and "@nil" not in rhs:
+        return False
+    if not all(re.fullmatch(r"\s*“[^”]*”[\s)]*", part) for part in rhs.split("&&")):
+        return False
+    variables = set(re.findall(r"\((\w+)\s*:", lhs))
+    return variables.isdisjoint(re.findall(r"\w+", rhs))
+
+
+_CLOSED_OBSERVATION = r"""
+(* Prove the whole consequent without scanning the source heap. The
+   syntactic filter is a hint; every atom must compute in isolation. *)
+Ltac closed_observation :=
+  try lazymatch goal with |- _ \/ _ => left end;
+  intros;
+  let s := fresh "state" in let h := fresh "cells" in intros s h; clear;
+  let rec parts :=
+    lazymatch goal with
+    | |- naive_C_Rules.andp _ _ _ => split; parts
+    | |- naive_C_Rules.coq_prop ?P _ => change P; is_ground P; finite_closure
+    end in parts.
+"""
+
+
+_DIRECT = "timeout 3 prove_result_test"
+_FINITE = "timeout 1 closed_observation"
+
+
+def observations_first(bodies, candidates, cuts):
+    """Prioritize a closed result over unrelated instance search in its batch."""
+    early, rest = {}, dict(cuts)
+    for root in candidates:
+        if _finite_observation(bodies[root]):
+            # The negative and quantified alternatives already have a
+            # specialized proof. Move it without scheduling it twice.
+            early[root] = rest.pop(root) if rest.get(root) == _DIRECT else _FINITE
+    return (_CLOSED_OBSERVATION if _FINITE in early.values() else ""), early, rest
+
+
 def projections(bodies):
     """Emit a proof once per common guard and retain all candidate uses."""
     index = defaultdict(list)
@@ -75,7 +116,7 @@ def projections(bodies):
         # An observation recorded at the call itself has no path premises.
         # Prove it on the original root, even if no path repeats it.
         if re.search(r"TT\s*&&\s*emp\s*\|--\s*“\s*(?:~|forall\b)", body):
-            direct[name] = "timeout 3 prove_result_test"
+            direct[name] = _DIRECT
         if len(bodies) < 2:
             continue
         try:

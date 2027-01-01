@@ -19,12 +19,28 @@ int target(void)
       Ensure __return == 6 && data_at((int*)4096,6) * data_at((int*)8192,7) */
 { shift((int*)4096,(int*)8192); return *(int*)4096; }
 """
+MIXED = """#include "verification_stdlib.h"
+#include "verification_list.h"
+#include "int_array_def.h"
+/*@ Extern Coq (view : Z -> list (list Z) -> Assertion) */
+/*@ Import Coq Require Import RelationFixture */
+int *reserve(int n) /*@ Require n > 0 && emp
+     Ensure __return != 0 && IntArray::undef_full(__return,n) */;
+void visit(int *q, int *a)
+  /*@ With (rows : list (list Z)) (x : Z)
+      Require x == 5 && view(q,rows) * data_at(a,x) * IntArray::undef_seg(a,1,3)
+      Ensure view(q,rows) * data_at(a,9) * IntArray::undef_seg(a,1,3) */;
+int target(void)
+  /*@ Require data_at((int*)4096,5) * data_at((int*)8192,7)
+      Ensure exists b, __return == 9 && data_at(b,int,9) * IntArray::undef_seg(b,1,3) * data_at((int*)4096,5) * data_at((int*)8192,7) */
+{ int *a=reserve(3); a[0]=5; visit((int*)8192,a); return a[0]; }
+"""
 INPUT = "I:rows=[[7],[]];I:x=5"
 OUTPUT = "O:y=6;O:ys=[[],[-3]]"
 
 
 class EffectColumns(unittest.TestCase):
-    def execute(self, values, mode="inline", *, rejected=False):
+    def execute(self, values, mode="inline", *, rejected=False, source=SOURCE, includes=()):
         binary = Path(
             os.getenv("TESPEC_TEST_EXECUTOR")
             or Path(__file__).resolve().parents[1] / "bin/tespec-symexec"
@@ -32,7 +48,7 @@ class EffectColumns(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()
             src = folder / "input.c"
-            src.write_text(SOURCE)
+            src.write_text(source)
             cmd = [
                 str(binary),
                 "--arch=32",
@@ -62,6 +78,7 @@ class EffectColumns(unittest.TestCase):
                 if mode == "inline"
                 else ["--concrete-entry", "--assertion-vc"]
             )
+            cmd += ["-I" + str(folder) for folder in includes]
             if values:
                 cmd += ["--effect-values", values]
             reply = subprocess.run(
@@ -123,6 +140,22 @@ class EffectColumns(unittest.TestCase):
                 self.assertIn("(-3)", post_root)
                 [ret] = [v for v in vcs if v["kind"] == "return"]
                 self.assertEqual(ret["status"], "VALID" if value == 6 else "INVALID")
+
+    def test_mixed_demand_after_a_partial_write_preserves_the_untouched_interval(self):
+        runtime = Path(os.getenv("TESPEC_TEST_RUNTIME") or
+                       Path(__file__).resolve().parents[1] / "runtime/qcip")
+        s, coq = self.execute(INPUT, source=MIXED,
+                              includes=[runtime / "QCP_examples/QCP_demos_LLM"])
+        reserve, visit = s["instance"]["external_calls"]
+        self.assertEqual(reserve["created"], 3)
+        self.assertEqual(visit["validation"], "require+post")
+        self.assertEqual(int(s["instance"]["return_value"]), 9)
+        guard = s["vc_results"][visit["guard_vc"]]
+        self.assertTrue(guard["binding_guard"])
+        caller, demand = self.root(coq, guard).split("|--", 1)
+        self.assertIn("IntArray.undef_seg", caller)
+        self.assertIn("IntArray.undef_seg", demand)
+        self.assertIn("(view 8192", demand)
 
     def test_modular_output_stays_quantified(self):
         s, coq = self.execute(INPUT, "modular")

@@ -56,7 +56,13 @@ class Projection:
         where = re.fullmatch(
             rb'File "' + re.escape(os.fsencode(path))
             + rb'", line (\d{1,7}), characters (\d{1,5})-(\d{1,5}):\nError: '
-              rb'(No applicable tactic\.|Unable to unify "[^"\n]+" with "Z"\.)\n+',
+              rb'(No applicable tactic\.|'
+              # A quotation can introduce guards and integer witnesses before
+              # reaching a non-integer binder. Accept only the projector's
+              # generated context lines, never arbitrary compiler diagnostics.
+              rb'(?:In environment\n(?:tespecH\d* : (?:[\w ()+*/=<>-]|::)+\n|'
+              rb'tespecE\d* := \?tespecE\d* : Z\n){1,24})?'
+              rb'Unable to unify "[^"\n]+" with "Z"\.)\n+',
             failure.stderr,
         )
         if not where:
@@ -88,11 +94,16 @@ class Unquotable(Exception):
     """Diagnostic only. No quotation transcript is available."""
 
 
-def current(request=None):
-    if (_entry.get() or isinstance(request, (Original, Projection))) and (
-        (branch := _branch.get()) and branch[0].pid == os.getpid()
-    ):
+def active_pair():
+    branch = _branch.get()
+    if branch and branch[0].pid == os.getpid():
         return branch
+    return None
+
+
+def current(request=None):
+    if _entry.get() or isinstance(request, (Original, Projection)):
+        return active_pair()
     return None
 
 
@@ -103,6 +114,8 @@ class Admissions:
         self.pid = os.getpid()
         self.lock = Lock()
         self.requests = {}
+        self.compiler_lock = Lock()
+        self.compiler = None
 
     @contextmanager
     def arm(self, name):

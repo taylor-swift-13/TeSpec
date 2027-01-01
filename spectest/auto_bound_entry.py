@@ -650,6 +650,15 @@ Ltac entry_resource ::=
         definitions, instances = family_proposals(bodies, namespace)
         if instances or quotients:
             tactics += TACTICS + definitions
+    observations = {}
+    if instances and (guided or local):
+        from .auto_path_guards import observations_first
+
+        # A family in the batch enables a generic attempt even on unrelated
+        # goals. Do not let it consume a closed test's entire root budget.
+        others = bodies.keys() - instances.keys() - quotients
+        extra, observations, cuts = observations_first(bodies, others, cuts)
+        tactics += extra
     lemmas = []
     for i, root in enumerate(roots):
         search = proof
@@ -685,6 +694,11 @@ Ltac entry_resource ::=
             proposal = instances.get(root, arm + fallback)
             attempt = f"solve [timeout 1 ({proposal})]"
             search = f"first [{attempt} | {search}]"
+        if "Ltac fold_preimage" in imported and "EX " in bodies.get(root, ""):
+            search = ("first [solve [timeout 3 fold_preimage] | solve [timeout 3 seed_model] | "
+                      + search + "]")
+        if root in observations:
+            search = f"first [solve [{observations[root]}] | {search}]"
         search = fair_search(search, roots, batch_seconds)
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)

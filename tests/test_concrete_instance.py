@@ -440,6 +440,33 @@ class ConcreteInstanceTests(unittest.TestCase):
         self.assertIsNone(obs["final_memory"])
         self.assertEqual(modular["result_scope"], "contract-and-invariant-symbolic")
 
+    def test_external_allocation_inside_a_live_split_object(self):
+        # The C frontend can leave an empty terminal segment when it
+        # writes the last element. It cannot use it to cover any cell.
+        source = """
+        int *reserve(void)
+        /*@ Require emp Ensure __return != 0 && undef_data_at(__return) */;
+        int *write_back(void)
+        /*@ Require emp Ensure __return != 0 && data_at(__return, int, 17) */
+        {
+            int a[8];
+            int *p = reserve();
+            for (int i = 0; i < 8; ++i) a[i] = i + 10;
+            *p = a[7];
+            return p;
+        }
+        """
+        [row] = self.execute(source, "write_back", config={"call_vc": True},
+                             binds=[{"args": {}, "memory": []}])
+        self.assertEqual(row["status"], "PASS", row.get("reason"))
+        instance = row["instance"]
+        self.assertTrue(instance["complete"])
+        self.assertEqual(len(instance["final_memory"]), 1)
+        cell, = instance["final_memory"]
+        self.assertEqual(cell["address"], instance["return_value"])
+        self.assertEqual(cell["value"], 17)
+        self.assertEqual(instance["external_calls"][0]["created"], 1)
+
     def test_recursive_allocation_preserves_hidden_stack_slots(self):
         source = """
         int *reserve(void) /*@ Require emp Ensure data_at(__return,int,5) */;

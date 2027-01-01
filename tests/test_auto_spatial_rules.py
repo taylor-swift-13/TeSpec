@@ -275,6 +275,45 @@ Definition run i n := repeat_break shift (i, n).
         _verified_assumptions(log, len(roots))
         return _batch_roots(log, roots)
 
+    def test_fold_preimage_must_hold_for_every_step_and_keep_the_heap(self):
+        library = _LIBRARY + r"""
+Inductive color := blank | blue (c : color) | orange (c : color).
+Fixpoint paint (keys : list bool) (c : color) : color :=
+  match keys with
+  | nil => c
+  | true :: ks => paint ks (blue c)
+  | false :: ks => paint ks (orange c)
+  end.
+Fixpoint reset (keys : list bool) (c : color) : color :=
+  match keys with
+  | nil => c
+  | true :: ks => reset ks (blue c)
+  | false :: _ => blank
+  end.
+""".encode()
+        roots = ["empty_left", "empty_right", "reset_step", "wrong_slot"]
+        equations = ["blank = paint ks c", "paint ks c = blank", "blank = reset ks c",
+                     "blank = paint ks c"]
+        raw = (_HEADER + "Require Import Views.\n" + "".join(
+            f"Definition {name} := forall (ks : list bool) (c : color) (H : {eq}), "
+            "8 # Int |-> 7 |-- EX v : Z, “ ks = nil ” && “ c = blank ” && "
+            f"“ v = {value} ” && 8 # Int |-> v.\n"
+            for name, eq, value in zip(roots, equations, [7, 7, 7, 8])
+        )).encode()
+        hints = {"path": "packet(x,p) paint(ks,c) == blank",
+                 "goal": "EX z paint(ks,z) == blank"}
+        with TemporaryDirectory() as folder:
+            manifest = self.views(folder, library)
+            manifest["qcip_root"] = os.environ.get("TESPEC_TEST_RUNTIME") or manifest["qcip_root"]
+            imported = imported_tactics(manifest, raw, hints)
+            self.assertIn("Ltac fold_preimage", imported)
+            self.assertEqual(
+                self.checked_chain(manifest, raw, imported, roots, tactic="fold_preimage"),
+                roots[:2],
+            )
+            hints["goal"] = "EX z paint(other,z) == blank"
+            self.assertNotIn("Ltac fold_preimage", imported_tactics(manifest, raw, hints))
+
     def test_shared_witness_preserves_only_provably_unchanged_updates(self):
         library = _LIBRARY + (
             r"""
