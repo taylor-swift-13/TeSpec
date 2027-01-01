@@ -17,6 +17,7 @@ Paired & Fulminate & 80 & 187 & 6 & --- & --- & 273 \\
  & \sys{}, Scalar & 249 & --- & --- & 0 & 24 & 273 \\
  & \sys{}, Adaptive & 257 & --- & --- & 0 & 16 & 273 \\
  & \sys{}, Full & 251 & --- & --- & 5 & 17 & 273 \\
+ & \sys{}, Scoped & 266 & --- & --- & 5 & 2 & 273 \\
 \midrule
 Matching C & Fulminate & 47 & 160 & 2 & --- & --- & 209 \\
  & Fulminate, supplementary & 111 & 88 & 10 & --- & --- & 209 \\
@@ -26,27 +27,25 @@ Matching C & Fulminate & 47 & 160 & 2 & --- & --- & 209 \\
  & \sys{}, Scalar & 189 & --- & --- & 0 & 20 & 209 \\
  & \sys{}, Adaptive & 195 & --- & --- & 0 & 14 & 209 \\
  & \sys{}, Full & 191 & --- & --- & 4 & 14 & 209 \\
+ & \sys{}, Scoped & 204 & --- & --- & 4 & 1 & 209 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On matching C, \sys{} decides 191 of 209 calls
-(Table~\ref{tab:shared}). Among the 116 on which Base stopped at
-an external call, \sys{} decides 108, Fulminate none and
-supplementary Fulminate 46. All 25 native link failures in this
-subset name missing allocation helpers. Of 82 supplementary link
-failures on matching C, 81 name functions on the QCP path, including
-seventeen missing a sort.
+On 116 matching calls blocked at declarations in Base, Scoped
+decides all, Fulminate none and supplementary Fulminate 46
+(Table~\ref{tab:shared}). All 25 native link failures here name
+allocation helpers. Of 82 supplementary link failures on matching C,
+81 name functions on the QCP path.
 
-On the 49 native launches \sys{} decides 45, Fulminate 47.
-All 43 common verdicts agree. In both later runs, \sys{} decides
-204 of 209 calls and 48 of 49 launches. All 46 common verdicts agree.
-Fulminate takes 25.4 seconds on its second run,
-including 14.8 for execution. The corresponding 20 jobs take 378 seconds
-in the first \sys{} run including both checks and proofs.
+Scoped decides 48 of 49 native launches against 47 for Fulminate.
+All 46 common verdicts agree. The loop retry adds one agreement,
+leaving four exclusions among the 209 calls. Fulminate takes 25.4
+seconds on its second run, including 14.8 for execution. The
+corresponding 20 jobs take 378 seconds in Full including both proofs.
 
-Supplementary Fulminate and \sys{} agree on 100 of 104 common
-verdicts on matching code. The four disagreements and three on
-different bodies report leaks in CN. Generated checks register a
-loop-local address but omit its removal. Restoring this action makes
-all seven pass. Contradictory postconditions still fail.
+Supplementary Fulminate and Full agree on 100 of 104 common verdicts
+on matching code. The four disagreements and three on different
+bodies report leaks in CN. Generated checks register a loop-local
+address but omit its removal. Restoring this action makes all seven
+pass. Contradictory postconditions still fail.

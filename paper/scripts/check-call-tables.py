@@ -80,6 +80,40 @@ def compare(root, series):
         yield [counts["PASS"] + counts["FAIL"], "---", "---", counts["INVALID"], counts["UNKNOWN"], len(cohort)]
 
 
+def scoped(output):
+    """Use only fixed-budget first passes, checking both C-driver hashes on the CN join."""
+    with (PAPER / "evidence/continuation-c-main.csv").open(newline="") as f:
+        drivers = list(csv.DictReader(f))
+    if len(drivers) != 765 or len({(d["suite"], d["task"], d["input"]) for d in drivers}) != 765:
+        raise ValueError("missing or duplicate driver")
+    if output is results:
+        groups = [[r for r in drivers if r["suite"] == s] for s in ("qcp", "fe")]
+        groups.append([r for r in drivers if r["external"] == "True"])
+        for inputs, size in zip(groups, (398, 367, 169), strict=True):
+            if len(inputs) != size:
+                raise ValueError("driver cohort")
+            invalid = sum(r["first_paired"] == "INVALID" for r in inputs)
+            line = [sum(int(r["first_complete"]) for r in inputs), invalid]
+            for mode in ("inline", "modular", "paired"):
+                counts = Counter(r["first_" + mode] for r in inputs)
+                line.extend(counts[k] for k in ("PASS", "FAIL", "UNKNOWN"))
+                if sum(line[-3:]) + invalid != size:
+                    raise ValueError(mode)
+            yield line
+    else:
+        fe = {(r["task"], r["input"]): r for r in drivers if r["suite"] == "fe"}
+        for cohort in cohorts(ROOT, "trails"):
+            rows = []
+            for r in cohort:
+                d = fe[r["task"], r["id"]]
+                if any(d[k] != r[k] for k in ("main_sha256", "entry_sha256")):
+                    raise ValueError("different C captures")
+                rows.append(d["first_paired"])
+            counts = Counter(rows)
+            yield [counts["PASS"] + counts["FAIL"], "---", "---", counts["INVALID"],
+                   counts["UNKNOWN"], len(cohort)]
+
+
 def render(table, rows, current):
     values = {
         k: iter(rows(current if k == "Full" else ROOT, series)) for k, series in CONFIGS.items()
@@ -88,6 +122,8 @@ def render(table, rows, current):
         values["Fulminate"] = native(current, "cn")
         values["Fulminate, supplementary"] = native(current, "diagnostic")
     text = table.read_text()
+    if "Scoped &" in text:
+        values["Scoped"] = scoped(rows)
     if rows is compare:
         panel = current / "benchmark/comparison" / CONFIGS["Full"] / "formaleval.json"
         seconds = json.loads(panel.read_bytes())["costs"]["latest"]["launched_job_seconds"]

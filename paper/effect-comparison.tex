@@ -8,53 +8,41 @@ when signatures, bodies and local helpers have identical tokens
 after removing annotations, whitespace and preprocessing directives.
 Contracts, headers and machine arithmetic may differ.
 
-\paragraph{Can the input reach a verdict?}
 Of 273 calls on 110 tasks, 209 on 82 tasks have matching code.
-Both native runs agree on all calls and controls. All 80 successes
-detect a contradictory postcondition. We retain build failures and
-stops in the denominator. The 94 calls without CN specifications
-account for 29 of the 46 open FormalEval inputs.
-Two calls stop at instrumentation, 149 at compilation and 36 at
-linking. Six terminate abnormally. Supplying inferable integer
-ghost arguments and repairing generated files gives 143 successes
-and seven failures.
+Native runs agree on every call and control. All 80 successes detect
+a contradictory postcondition. The other calls stop during instrumentation
+(2), compilation (149), linking (36) or execution (6). Supplying inferable
+integer ghosts and repairing generated files gives 143 successes and
+seven failures. Of 23 open calls in Scoped, 21 lack CN specifications.
 \input{effect-cross-table}
 
-\paragraph{What do successful launches check?}
-Of 1,561 calls across 45 groups, 1,505 qualify. Native CN runs on 372.
+\paragraph{Checks on the CN suite}
+Of 1,561 calls across 45 groups, 1,505 qualify and 372 launch.
 Full reports 263 successes, 86 failures and 23 safety diagnostics.
-Of 282 launches with matching C, both tools decide 259 and agree on 256.
-The other three involve unsigned wraparound. Specifying reduction modulo
-$2^{32}$ in CN restores agreement. Of the 23 safety diagnostics,
-17 concern missing read or write permissions. CN reports an access
-failure on exactly these calls. The other six pass CN checks.
+On 282 launches with matching C, both tools decide 259 and agree
+on 256. Specifying unsigned reduction modulo $2^{32}$ in CN restores
+agreement. CN reports access failures on the seventeen diagnostics
+for missing permissions and passes the other six.
 
-\paragraph{Removing the selection on execution}
-Among 1,505 pairs (1,493 distinct QCP calls), native CN stops
-1,126 at instrumentation and seven at linking. Porting the annotations
-yields 1,093 successes and 412 failures. All 1,473 verdicts from
-\sys{} agree. Three further inputs with different C code remain
-open. The 29 safety diagnostics correspond to seven successes and
-22 failures under the ported annotations.
+Of the 1,505 pairs (1,493 distinct QCP calls), 1,126 stop at
+instrumentation and seven at linking. Porting the annotations gives
+1,093 successes and 412 failures. All 1,473 verdicts from Full agree.
+Three calls with different C bodies remain open. The 29 diagnostics
+correspond to seven successes and 22 failures under the port.
 
-Sixteen callees own no bytes yet access a driver cell (fourteen
-reads, two writes). Restoring the parent contract up to \code{Ensure}
-yields sixteen failures. Restoring it in full makes all sixteen pass.
-One read targets null. On three calls the precondition permits an
-uninitialized first byte, precluding a guaranteed read.
-
-On nine calls Rocq refutes the first failing safety VC in each
-arm. We construct a heap for every legal layout of disjoint locals
-and captured cells and check one concrete placement. Earlier VCs
-retain their native verdicts. On the 27 distinct drivers Clang's
-sanitizer confirms nine signed overflows and the null dereference.
+Sixteen callees access a driver cell without ownership. Restoring the
+parent precondition yields sixteen failures. Restoring the full contract
+makes all sixteen pass. One read targets null and three calls permit
+an uninitialized first byte. For nine calls Rocq refutes the first failing
+safety VC on both arms. We construct a heap for each legal layout of
+locals and captured cells and check one placement. Across 27 drivers,
+Clang's sanitizer confirms nine signed overflows and the null read.
 Its analyzer flags the uninitialized read in a driver used three times.
 
-On 1,033 matching pairs \sys{} reports 614 successes, 390 failures
-and all 29 diagnostics. It decides every matching call in 29 of
-36 CN groups, native CN in 12 and the port in 36. On FormalEval
-the corresponding counts are 74, 19 and 39 of 82 tasks for \sys{},
-native and supplementary Fulminate.
+Full reports 614 successes, 390 failures and all 29 diagnostics on 1,033
+matching pairs. Full, native CN and the port decide every matching call
+in 29, 12 and 36 of 36 groups. Scoped covers 80 of 82 matching FormalEval
+tasks, 81 on retry. Native and supplementary Fulminate cover 19 and 39.
 
 \paragraph{What does a proposition-valued contract buy?}
 One client sorts to find the second distinct integer. Another sorts

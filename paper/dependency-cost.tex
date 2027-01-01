@@ -1,53 +1,11 @@
 \subsection{Cost of logical dependencies}
 
-In Scalar we disable entry proof sharing and measure five calls
-to two functions, then eleven calls to six. We take three per corpus
-in hash order from 98 and 119 jobs with earlier kernel decisions.
-Each treatment runs twice in opposite orders with one worker,
-fresh processes and 60 seconds per group.
-
-\begin{table}[t]
-\caption{Compiler invocations per run for definitions, proof libraries,
-namespace queries and goals. Median times include child processes.}
-\label{tab:reuse}
-\centering\small
-\begin{tabular}{@{}llrrrrrr@{}}
-\toprule
-Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
-\midrule
-5 & Off & 35 & 59 & 2 & 33 & 90.68 & 103.55 \\
- & On  &  2 &  3 & 1 & 33 & 49.88 & 53.28 \\
-\midrule
-11 & Off & 306 & 106 & 6 & 54 & 333.85 & 553.53 \\
- & On  &  24 &   3 & 4 & 58 & 118.75 & 149.62 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Reuse saves 45.0\% and 64.4\% of elapsed time (Table~\ref{tab:reuse}).
-Verdicts agree throughout. All 33 scripts agree on five calls.
-On eleven calls both settings yield 50 successful invocations.
-Reuse allows four more unsuccessful attempts. In Full, caching 32 environments
-cuts 1,405 parses to 176 across 1,490 requests, saving 0.42 seconds.
-Sharing serves 808 entry requests with 404 compilations and removes
-113 of 890 subsequent proofs and 71 of 326 successful quotations.
-The fourteen additional body queries require seven compilations.
-
-We isolate post-entry reuse with a 20-second limit per group.
-We take the first three jobs per corpus in hash order where every
-input previously passed with one kernel decision per arm. On eleven
-calls both orders save six proofs, four successful quotations
-and two rejected ones. We reuse the last two only for identical
-read-only queries with the same failure location. Goal compilations
-fall from 48 to 36. Median CPU time falls from 90.14 to 77.57
-seconds and wall time from 64.15 to 60.73 seconds.
-Within each runtime we deduplicate dependency sets and group by
-first module name and digest. We take four jobs in hash order
-from each of the two largest groups. Prefix reuse cuts
-30 compilations to 23 and median wall seconds from 28.43 to 24.73.
-
-A lookup precedes even a proof cache hit. We replayed compiler
-discovery alone in both orders on 1,239 earlier requests. Resolving
-the compiler once per job cut each of the path and version queries
-to 348 while retaining all 1,239 file digest checks. Mean discovery
-CPU time fell from 88.50 to 32.84 seconds.
+With entry proof sharing disabled, we ran Scalar with and without
+dependency reuse, once in each order with one worker and 60 seconds
+per group. We took three jobs per corpus in hash order among jobs
+with kernel decisions. Median elapsed time fell from 90.68 to 49.88
+seconds for five calls and from 333.85 to 118.75 for eleven. All
+verdicts agreed. In Full, caching 32 environments cut 1,405 parses
+to 176 for 1,490 requests, saving 0.42 seconds. In Scoped, 810 entry
+requests required 405 compilations, 914 later proofs required 801
+and 326 successful projections required 255.

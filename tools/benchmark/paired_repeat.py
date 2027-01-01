@@ -102,11 +102,16 @@ def extract(folder, callbacks, log):
     return fixed, details, calls, layouts
 
 
-def compare(left, right, external):
+def compare(left, right, external, *, executor_pair=None):
     a, first, old, old_layout = left
     b, second, new, new_layout = right
     study.check_policies(a["policies"], b["policies"])
-    check(a == b and old.keys() == new.keys() and external <= old.keys(), "changed run or coverage")
+    if executor_pair is None:
+        check(a == b, "changed run or coverage")
+    else:
+        check(executor_pair == (a["binary_sha256"], b["binary_sha256"])
+              and a == dict(b, binary_sha256=executor_pair[0]), "changed executor or control")
+    check(old.keys() == new.keys() and external <= old.keys(), "changed run or coverage")
     # Only a checked identical native target layout can fill an omitted ABI.
     study.native_layout_receipts(old, new, old_layout, new_layout)
     study.native_layout_receipts(new, old, new_layout, old_layout)
@@ -119,7 +124,7 @@ def compare(left, right, external):
         records.append(dict(**facts, driver=driver, external=k in external,
                             **{name: {f: result[f] for f in OBSERVED}
                                for name, result in zip(RUNS, (x, y), strict=True)}))
-    return dict(schema=SCHEMA, fixed=a, primary=first, repeat=second, inputs=records)
+    return dict(schema=SCHEMA, fixed=b, primary=first, repeat=second, inputs=records)
 
 
 def group(rows):

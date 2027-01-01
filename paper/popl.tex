@@ -394,6 +394,29 @@ and resource transfers. This produces a proof specific to the
 driver. The earlier obligation over all heaps represented by the
 predicate may still be open.
 
+\paragraph{Keeping an entry value across a cut}
+An assertion can consume the last occurrence of an input $x$.
+If the next invariant refers to $x$ again, closing its VC by
+universal quantification asks the prover to handle every value of
+$x$. Even $\mathsf{True}\Rightarrow x=37$ then fails for an input
+that fixed $x$ to 37.
+
+Let $\sigma$ be the confirmed entry assignment and $D$ a subset
+of its closed bindings absent from the antecedent $P$. For
+$Q=\bigvee_j Q_j$, write $Q'$ for the disjunction obtained by
+substituting $\sigma|_D$ at free occurrences in each $Q_j$. Then
+\[
+ \bigl(\forall \rho\supseteq\sigma.\ P(\rho)\Rightarrow Q(\rho)\bigr)
+ \iff
+ \bigl(\forall \rho\supseteq\sigma\setminus D.\ P(\rho)\Rightarrow Q'(\rho)\bigr).
+\]
+To go right, restore $D$ in $\rho$. This leaves $P$ unchanged and
+gives $Q$ the meaning of $Q'$ before restoration. To go left,
+restoration is the identity. A local binder masks its own identifier.
+The generator may quantify over all residual valuations. This
+suffices for a proof and gives an equivalent VC when $P$ entails
+the remaining entry equalities.
+
 \input{by-value}
 
 \subsection{From a call witness to a successor}
@@ -695,11 +718,30 @@ unique partition, so failure at a guarded source refutes the VC.
 \end{proof}
 
 We expand up to four elements for loops and five for closed guards.
-If a demand names $[0,i)$ and the heap supplies $[0,n)$, proving
-$0\le i\le n$ lets us split the resource. Both pieces retain their
-contents. Matching by address and extent now supplies words at the
-requested cuts. An identity permutation is a candidate. The original
-entailment still checks the order, the suffix and the frame.
+A symbolic word admits a different reduction. A demand for $[0,i)$
+determines a cut of $[0,n)$ exactly when $0\le i\le n$. The cut
+determines the index used in the suffix, even after a call.
+
+\begin{proposition}[Transport across a cut]\label{prop:transport}
+Let a legal heap own $x\,y$ and a frame $F$, with a fixed slot
+and encoding at each position. A guarded call consumes exactly $x$
+and produces $u$ in the same slots. Suppose its local rule preserves
+length and takes a pointwise property $P$ to $Q$. If $P$ holds on
+$x\,y$ and implies $Q$ on the suffix, the call can resume with
+$u\,y$ satisfying $Q$, preserving every observation outside $x$.
+\end{proposition}
+\begin{proof}
+Split the owned cells at $|x|$. Legality makes the slots disjoint,
+so removing $x$ leaves precisely $y$ and $F$ up to permutation.
+Equal lengths give identical slot lists for $u$ and $x$. Replacing
+their contents preserves legality and the index of each cell of $y$.
+Apply the local rule before the cut and the implication after it.
+\end{proof}
+
+We try cuts independently in each disjunct. A cell sequence can
+suggest an existential witness in either traversal order. We rank
+visible lemmas by their conclusion and the premises available on
+that branch. Rocq checks the original entailment with its frame.
 
 \paragraph{Computing an observation before opening the next call}
 Consider a postcondition containing $r=f(a)$, where $r$ is the
@@ -886,7 +928,7 @@ answers. In both corpora a function can call a declaration.
 
 We withhold archived logical values and types and retain six
 supplied external bodies. Timings use 761 C drivers and four
-numeric callbacks. We also run all 765 C drivers in Full. In
+numeric callbacks. Full and Scoped also run all 765 C drivers. In
 both representations three callbacks lack a contract and one
 lacks a logical interpretation.
 
@@ -896,7 +938,9 @@ shares declarations. Scalar adds scalar proposals and dependency
 projection. Adaptive adds exclusions, graph queries, nested
 matching and shared entry proofs. Full combines these with the
 remaining rules, including local transfer and sequence specialization.
-We separate refuted preconditions.
+Scoped retains entry values across cuts, specializes interval
+proofs and shares unused proof time within an arm. We count
+refuted preconditions separately.
 
 After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval

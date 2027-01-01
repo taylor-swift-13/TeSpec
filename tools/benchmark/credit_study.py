@@ -168,14 +168,27 @@ def build(primary, previous, current):
     prev = pair.compare(first, extract(previous), external)
     check(prev == {k: v for k, v in ref.items() if k != "summary"}, "wrong baseline archive")
     now = pair.compare(first, extract(current), external)
-    check(now["fixed"] == ref["fixed"] and now["primary"] == ref["primary"], "conditions")
+    return delta(previous, current, ref, now, "primary", SCHEMA, REFERENCE)
+
+
+def changed_observations(ref, now, anchor):
+    """Authenticate the entire left run, then store only the new observations."""
+    check(now["fixed"] == ref["fixed"] and now["primary"] == ref[anchor], "conditions")
     old = unique(ref["inputs"], pair.key)
+    check(unique(now["inputs"], pair.key).keys() == old.keys(), "changed input cohort")
     entries = []
     for r in now["inputs"]:
         k = pair.key(r)
-        check(all(r[f] == old[k][f] for f in r if f != "repeat"), ("changed capture", k))
+        expected = dict(old[k], primary=old[k][anchor])
+        check(dict(r, repeat=old[k]["repeat"]) == expected, ("changed capture", k))
         if r["repeat"] != old[k]["repeat"]:
             entries.append(dict(suite=k[0], task=k[1], input=k[2], result=r["repeat"]))
+    return entries
+
+
+def delta(previous, current, ref, now, anchor, schema, baseline):
+    """Track both directions. A changed or absent goal never counts as a proof."""
+    entries = changed_observations(ref, now, anchor)
     before = vc.inventory(vc.records(previous))
     after = vc.inventory(vc.records(current, wanted={k[:4] for k in before}))
     # A net count can conceal new gaps on calls that were open in both runs.
@@ -189,7 +202,7 @@ def build(primary, previous, current):
     callbacks = [dict(task=r["task"], input=r["input"],
                       **{a: {"original_vcs": r[a]["original_vcs"]} for a in pair.ARMS})
                  for r in read(current.parent / "callbacks" / "callbacks.json")["inputs"]]
-    return dict(schema=SCHEMA, baseline_sha256=sha(REFERENCE), comparison_sha256=sha(COMPARISON),
+    return dict(schema=schema, baseline_sha256=sha(baseline), comparison_sha256=sha(COMPARISON),
                 run=now["repeat"], changes=entries, accounts=ledgers, reuse=reuse,
                 pending=pending, callbacks=callbacks, current_only=list(vc.compare(extra, former)),
                 previous_open=list(vc.compare(before, after)))
@@ -216,17 +229,31 @@ def summarize(data, *, table=None):
           and data["comparison_sha256"] == sha(COMPARISON), "published baseline")
     ref = read(REFERENCE)
     pair.audit(ref, ROOT, "trails")
-    check(data["run"]["manifest_sha256"] not in
-          {ref[k]["manifest_sha256"] for k in pair.RUNS}, "archive reused")
-    changes = unique(data["changes"], pair.key)
-    rows, jobs = [], defaultdict(set)
-    for old in ref["inputs"]:
+    return summarize_runs(data, ref, table=table)
+
+
+def apply_changes(inputs, changes):
+    """Advance the repeat column without losing the primary used in CN joins."""
+    changes = unique(changes, pair.key)
+    rows = []
+    for old in inputs:
         item = changes.pop(pair.key(old), None)
         new = item["result"] if item else old["repeat"]
         check(set(new) == set(pair.OBSERVED) and (not item or new != old["repeat"]), pair.key(old))
-        rows.append(dict(old, primary=old["repeat"], repeat=new))
-        jobs[old["suite"] + "/" + old["task"]].add(old["input"])
-    check(not changes and jobs.keys() == data["accounts"].keys(), "changed population")
+        rows.append(dict(old, repeat=new))
+    check(not changes, "unknown call in delta")
+    return rows
+
+
+def summarize_runs(data, ref, *, table=None):
+    check(data["run"]["manifest_sha256"] not in
+          {ref[k]["manifest_sha256"] for k in pair.RUNS}, "archive reused")
+    updated = apply_changes(ref["inputs"], data["changes"])
+    rows = [dict(r, primary=old["repeat"]) for r, old in zip(updated, ref["inputs"], strict=True)]
+    jobs = defaultdict(set)
+    for r in rows:
+        jobs[r["suite"] + "/" + r["task"]].add(r["input"])
+    check(jobs.keys() == data["accounts"].keys(), "changed population")
     admissions, post = data["reuse"]["entries"], data["reuse"]["after_entry"]
     check(admissions["inputs"] == post["inputs"] == len(rows) and post["tasks"] == len(jobs)
           and admissions["proof_requests"] == admissions["proof_compilations"] + admissions["reused_requests"]
@@ -276,11 +303,11 @@ def summarize(data, *, table=None):
                 **fixed)
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
+def run_cli(description, flags, build, summarize):
+    p = argparse.ArgumentParser(description=description)
     p.add_argument("evidence", type=Path)
     p.add_argument("--table", type=Path, help="write or check one CSV row per C call")
-    for flag in ("primary", "previous", "current"):
+    for flag in flags:
         p.add_argument("--" + flag, type=Path)
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--verify", action="store_true")
@@ -291,9 +318,9 @@ def main():
         data = read(args.evidence)
         check(data["summary"] == summarize(data, table=table), "published totals")
     else:
-        paths = (args.primary, args.previous, args.current)
-        if not all(paths) or len({f.resolve() for f in paths}) < 3:
-            p.error("supply three different directories with --primary, --previous, --current")
+        paths = [getattr(args, k) for k in flags]
+        if not all(paths) or len({f.resolve() for f in paths}) != len(paths):
+            p.error("supply different directories with " + ", ".join("--" + k for k in flags))
         data = build(*(f.resolve() for f in paths))
         data["summary"] = summarize(data, table=table)
         if args.verify:
@@ -313,6 +340,10 @@ def main():
                 writer.writeheader()
                 writer.writerows(table)
     print(json.dumps(data["summary"], indent=2))
+
+
+def main():
+    run_cli(__doc__, ("primary", "previous", "current"), build, summarize)
 
 
 if __name__ == "__main__":

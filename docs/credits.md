@@ -1,5 +1,7 @@
 # 一次 C 调用能否得到判定
 
+本文记录上一轮固定限额实验。最新的 710 次固定判定和 716 次含续跑判定见[本轮对比](schemes.md)。
+
 [逐输入对照](../paper/evidence/credit-c-main.csv) · [原始目标变化和时间记录](../paper/evidence/credits.json) · [前两轮结果](trails.md) · [复核命令](../paper/README.md#scheduling-proof-work)
 
 **固定限额下，Auto 联合判定 709 / 765（92.68%）。** 上轮复测的 708 个判定全部复现。新增 1 次双路通过。共同确认的 728 个出口，返回值和终态堆逐项一致。

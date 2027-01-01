@@ -390,6 +390,34 @@ the whole resource on some subheap. A particular interpretation may still
 admit that input. Refuting entry in every interpretation needs a separate
 argument, such as a required split with an impossible payload.
 
+## Entry values after an assertion
+
+[EntrySpecialization.v](EntrySpecialization.v) uses typed variable identifiers.
+`EntryVC.snapshot_entailment` moves closed assignments outside the
+antecedent support into the consequent. It retains the remaining input
+constraints. `encoded_remainder` allows dropping them when the antecedent
+entails them. The rewriting laws cover disjunctions and separation and
+mask local quantifier binders. `forgotten_input` shows what goes wrong
+when a fixed parameter is quantified without its binding. The generator
+is responsible for correct support, binder identity and entry evidence.
+
+## Cutting a resource at a symbolic index
+
+[IntervalTransport.v](IntervalTransport.v) models a word by a map from
+integer positions to typed slots and an encoding of its elements as
+optional integers. An uninitialized slot still carries permission.
+In module `IntervalVC`, `signed_cut` admits precisely the in-bounds cuts,
+including both endpoints. `across_checked` reduces a pointwise property
+to guarded integer indices. `across_join` accounts for the index shift on
+the right. `update_prefix` combines a length-preserving local rule and
+a suffix implication with the call semantics. Given an owned word,
+an arbitrary frame, a true guard and exact demand and production, the
+probe succeeds. Resuming preserves the frame, slot ownership and all
+observations outside the demand. The reassembled word satisfies the
+postcondition at every position. The caller supplies the encoding,
+the summary and the local rule. Each concrete use of a library lemma
+still needs a proof in the original QCP context.
+
 ## Spending time saved on checked obligations
 
 [ProofCredits.v](ProofCredits.v) considers one arm of a job. A bill records

@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/credits.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/schemes.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -24,16 +24,16 @@ Run `python3 paper/scripts/audit-observations.py --series covers` for closed pro
 driver captures, VC transitions, entry and call receipts, negative binding replays,
 retry selection, the inventory of native faults, the reconstructed pure candidate
 and control scripts, and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
-to compare the manuscript's two main tables against all six configurations.
+to compare the manuscript's two main tables against all seven configurations.
 Use `bash paper/build-popl.sh --pdf-only` to typeset the manuscript.
 
-The [unresolved inputs](evidence/trails-open.csv) list the reason on each arm,
+For Full, the [unresolved inputs](evidence/trails-open.csv) list the reason on each arm,
 the open goals submitted to Auto and the goals still waiting on arms that never
 submitted a request. Empty counts indicate missing ledgers. To reconstruct the
 inventory, run `python3 paper/scripts/audit-observations.py --series trails --open-inputs paper/evidence/trails-open.csv`.
 The audit compares an existing file byte for byte and creates a missing file.
 
-The primary table uses the first attempt. The unresolved list includes
+The primary table uses the first attempt for each configuration. The unresolved list includes
 selective deepening. Run `python3 paper/scripts/check-completion.py` to check
 the [experimental retry](evidence/trails-completion.json) against the
 original selection and reconstruct the [remaining inputs](evidence/trails-remaining.csv).
@@ -106,6 +106,64 @@ python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --ve
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
 ```
 
+## Entry scope and interval proofs
+
+The [fixed-budget table](evidence/snapshot-c-main.csv) keeps the result
+of Full, the [interval run](evidence/schemes-c-main.csv) and the scoped
+run. The last change combines two interventions. We close free entry
+parameters at a cut and check cell proposals against the requested
+resource and its equations.
+
+The [continuation table](evidence/continuation-c-main.csv) shows the first
+pass, both arms of each retry and the final selection. The retry budget
+deducts the first native charge. The extra timer covers calls to the
+paired runner. There is no second capture or best-of selection.
+
+The interval control uses only the preceding study for selection. Every
+remaining root on every unfinished arm of a call must be eligible. Both
+treatments keep the neighboring queries, disable checkpoints and use a
+single compilation per group with a 20-second limit. They differ at one
+tactic entry point. Fresh processes run both orders.
+
+The declaration audit checks an identity proof at each proposition.
+The scope audit screens the original roots and attempts to refute
+individual pure leaves. The follow-up tracks changes to those statements.
+None of these diagnostics grants a call verdict.
+
+```sh
+e=paper/evidence
+b=tools/benchmark
+python3 "$b/declaration_footprint.py" "$e/credit-declarations.json" --audit --table "$e/credit-declarations.csv"
+python3 "$b/binder_audit.py" --audit "$e/credit-binders.json"
+python3 "$b/binder_followup.py" --audit "$e/binder-followup.json"
+python3 "$b/interval_replay.py" "$e/interval-replay.json" --audit
+python3 "$b/next_study.py" "$e/schemes.json" --audit --table "$e/schemes-c-main.csv"
+python3 "$b/snapshot_study.py" "$e/snapshot.json" --audit --table "$e/snapshot-c-main.csv"
+python3 "$b/continuation_study.py" "$e/continuation.json" --first "$e/snapshot.json" --audit --table "$e/continuation-c-main.csv"
+python3 paper/scripts/check-call-tables.py
+```
+
+For the archived trials let `current` denote the credit run above,
+`intervals` the interval run and `scoped` the last fixed-budget run.
+Each refers to a separate `final` directory. The last two use the
+`frozen.sha256` inventory beside `final.log`. The executor, build
+receipt and candidate generator are tracked separately from the fixed
+protocol, support library and manifests. These commands require the
+archived baselines and an empty output directory. Repeat with `--verify`
+in place of `--run`, or add `--verify` where there is no `--run`, to
+check the raw reports.
+
+```sh
+python3 "$b/declaration_footprint.py" "$out/declarations.json" --source "$current" --run
+python3 "$b/binder_audit.py" "$out/binders.json" --source "$current" --run
+python3 "$b/binder_followup.py" "$out/followup.json" --before "$current" --after "$scoped" --run
+python3 "$b/interval_replay.py" "$out/interval.json" --source "$current" --run
+python3 "$b/next_study.py" "$out/schemes.json" --previous "$current" --current "$intervals"
+python3 "$b/snapshot_study.py" "$out/snapshot.json" --previous "$intervals" --current "$scoped"
+python3 "$b/continuation_study.py" "$out/continuation.json" --first "$out/snapshot.json" --current "$scoped" --retries "$out/retries"
+```
+
+
 The [context experiment](evidence/conditions-context/README.md) holds the
 individual tactics fixed and varies the hypotheses in scope. Run
 `python3 paper/scripts/check-context-ablation.py` for both orders.
@@ -117,6 +175,8 @@ without the alternative tactics.
 
 | Claim | Rocq sources and results |
 |---|---|
+| Scope of immutable inputs at an assertion cut | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.snapshot_entailment`, `encoded_remainder` and `forgotten_input` |
+| Preserving observations and pointwise facts across a prefix update | [IntervalTransport.v](theory/IntervalTransport.v), `IntervalVC.signed_cut`, `across_checked`, `cut_rejoin` and `update_prefix` |
 | First witness and disjoint choices under rollback of bindings and type equations | [PatternRollback.v](theory/PatternRollback.v), `failed_frame`, `rollback_first`, `rollback_legal` |
 | Transfer rules and the existence of an entry heap | [OpaqueResource.v](theory/OpaqueResource.v), `empty_transfers`, `transfers_do_not_admit` |
 | Reusing time across calls in one arm | [ProofCredits.v](theory/ProofCredits.v), `credit_conservation`, `credit_within_authorization`, `credit_maximum_count` |

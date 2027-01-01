@@ -7,7 +7,9 @@ On 169 inputs blocked at a declaration in Base, Full proposes
 (Table~\ref{tab:results}). Of 433 calls, 320 close locally, 43
 borrow a resource and three need an entry proof. The remaining
 67 require a postcondition guard. Of these, 16 also borrow and
-six need an entry proof.
+six need an entry proof. Scoped confirms all 169 inputs on both
+arms. On all 367 task inputs it has 339 successes, five exclusions
+and 23 open calls.
 
 \paragraph{How far does a concrete input go?}
 Full decides 685 of 765 inputs including seven failures. It covers
@@ -52,13 +54,11 @@ all three. Changing the body postcondition preserves all three.
 Changing the body precondition blocks the bindings.
 
 \paragraph{Cost of matching}
-We replayed both arms of twelve previously bounded inputs in both
-orders at 64 iterations, changing only the executor. All stopped
-at the same limit. On twenty arms the complete reports, including
-4,302 VC records, agree. Mean CPU time fell from 36.25 to 19.46
-seconds. The other four arms realized twelve allocation effects
-previously left symbolic. This changed the path conditions on all
-796 goals. We exclude those arms from the timing contrast.
+We replayed twelve inputs in both orders, varying only the executor.
+All reached 64 iterations. Twenty arms gave identical reports
+(4,302 VCs) and mean CPU time fell from 36.25 to 19.46 seconds.
+We exclude four arms where realizing twelve allocations changed
+path conditions on all 796 goals.
 
 \paragraph{Projection costs}
 All five Shared modules over 4 MiB time out. Projection cuts
@@ -71,41 +71,41 @@ from 48.66 to 3.25 seconds. With six calls we emit 54 VCs instead
 of 887 for 64 paths. Proof takes 24 versus 1,011 seconds. With
 one path we spend one extra VC. The kernel checks all 23 observations.
 
-\paragraph{How stable are the verdicts?}
-Full took 7,620 CPU seconds with concurrent compilations on the
-host. Repeating all 545 jobs with identical inputs, binaries and
-limits took 5,511 CPU seconds. All 685 verdicts and all 722 exits
-agreed. Another 23 FormalEval calls passed, including 20 awaiting
-only proofs. The same obstacles persisted on 52 inputs.
+\paragraph{How stable are the gains?}
+Full took 7,620 CPU seconds with competing compilations on the host.
+A repeat at the same limits took 5,511. All 685 verdicts and 722 exits
+agreed. Another 23 calls passed, 20 awaiting only proofs. Specializing
+sequences at more cuts and sharing unused time yielded 709 verdicts
+in 5,532 CPU seconds. On the added call, specialization proved thirteen
+goals against five in both orders. Time sharing recovered none of four
+interrupted arms.
 
-\paragraph{Can an unfinished call be recovered?}
-A third run adds interval cuts and shares unused proof time
-within each arm. It takes 5,532 CPU seconds, reproduces the
-708 verdicts and 728 exits of the second run and proves one
-additional contract. Of 277 previously open VCs, eight
-triggered the sequence tactic, all on this contract. We retained
-five proved goals in their batches and varied only the tactic.
-In both orders the old tactic proved five goals and the new one
-proved all thirteen. Three goals reopened on two other calls
-that remained unresolved. Four arms spent 62 seconds retrying
-interrupted proofs without gaining a verdict. Of 51 calls still
-open, 17 await proofs alone and 12 hit the loop bound.
+\paragraph{What prevents a proof?}
+For each of the 270 remaining queries $P$ we compiled the identity
+at $P\to P$ and inspected its assumptions. Eighteen lacked a definition
+and four used axioms outside the accepted basis. Ten queries fixed a
+universal absent from the premise to a constant in every alternative.
+Varying it refuted five pure subgoals in Rocq. Restoring the entry
+assignment changed all 21 affected roots and proved three across two
+queries. All four calls retained open goals.
 
-We separated interruption from proof difficulty on three jobs
-selected in hash order from 29 multi-input jobs whose external
-calls passed twice with one kernel VC per arm. We cut the first
-proof deadline on each arm to one millisecond. With time sharing
-disabled, all three interrupted calls stayed open. With sharing,
-all three passed. Reversing the order reproduced both results.
-The other nine calls passed throughout. Total elapsed time across
-orders rose from 80 to 85 seconds.
+\paragraph{Can a cut complete a call?}
+Of seventeen calls awaiting only proofs, two admitted interval search
+at every open root. We replayed four groups in both orders, changing
+only this rule and disabling checkpoints. It closed all six open
+queries on one call against zero without it. Fourteen on the other
+timed out either way. All seven neighboring proofs survived.
+
+\paragraph{Which witnesses should we offer?}
+Trying every observed cell sequence gained one verdict and lost
+three. One search offered four cells for an output of length three.
+Requiring a matching resource base and checking the equations
+restored all three. Scoped decided 710 calls in 5,671 CPU seconds.
+All 728 common exits agreed with the preceding run.
 
 \paragraph{How far should a loop run?}
-At 2,048 iterations seven of twelve previously limited tests
-pass in 606 seconds. We reran the twelve drivers at 64 iterations
-and charged the first execution against the 30-second native
-limit. Extrapolating the cost of each limited arm by a factor of
-32 selected six calls. All six passed, including the only open
-call on matching FormalEval code. The experiment took 56 seconds
-including both attempts and proofs. We keep the fixed limits
-for all comparisons.
+Twelve calls reached the bound of 64. After charging the first
+attempt, six fit a $32\times$ extrapolation of time on the limited
+arms. We reran both checks from the same binding at 2,048 iterations
+and used the new pair in full. All six passed in 29 additional seconds,
+raising coverage from 133 to 137 tasks and from 710 to 716 calls.

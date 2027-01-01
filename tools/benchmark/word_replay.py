@@ -54,7 +54,7 @@ def baseline():
     return value
 
 
-def triggered(case, raw, record):
+def triggered(case, raw, record, match=None):
     group = ad.proof_group(record)
     if group is None or group[0] not in {"exact", "frame"}:
         return []
@@ -63,6 +63,8 @@ def triggered(case, raw, record):
         return []
     names = record["vc"]["proof_roots"]
     bodies = root_bodies(raw, names)
+    if match is not None:
+        return match(names, bodies)
     return [r for r in names if word.eligible(bodies.get(r, ""))]
 
 
@@ -85,8 +87,9 @@ def archived(folder, panel):
             yield (*row["task"].split("/"), row["input"], arm), data["provenance"], case
 
 
-def select(folder):
-    panel = read(PANEL)
+def select(folder, *, panel=None, trigger=triggered):
+    if panel is None:
+        panel = read(PANEL)
     fixed = panel["fixed"]
     expected = {(r["suite"], r["task"], r["input"], a): r
                 for r in panel["inputs"] for a in ("inline", "modular")}
@@ -126,7 +129,7 @@ def select(folder):
                 stats["submitted"] += 1
                 inventory.append(((*key, i), source["kind"], source["proof_roots"],
                                   goal, digest([context, record])))
-                if hits := triggered(case, raw, record):
+                if hits := trigger(case, raw, record):
                     candidates[i] = hits
             elif status != "VALID" or item["reason"] != "original_decide_kernel_checked":
                 continue
@@ -165,6 +168,11 @@ def shape(program, tactic):
 
 
 def attempt(case, records, tactic):
+    with patch.object(word, "TACTICS", tactic):
+        return run_group(case, records, tactic, shape)
+
+
+def run_group(case, records, tactic, normalize):
     """Fresh process per treatment. Observe the actual script sent to Rocq."""
     original, resolve = ad._compile_original, compiler._decision_compiler
     seen, tools = [], []
@@ -176,13 +184,13 @@ def attempt(case, records, tactic):
 
     def observe(manifest, receipt, raw, suffix, deadline, **options):
         deps = {name: sha256(b).hexdigest() for name, b in compiler._ground_support(suffix).items()}
-        seen.append(dict(common=shape(suffix, tactic), program=checksum(suffix), support=deps,
+        seen.append(dict(common=normalize(suffix, tactic), program=checksum(suffix), support=deps,
                          goal=sha256(raw).hexdigest(), manifest=sha(Path(manifest["manifest"]))))
         return original(manifest, receipt, raw, suffix, deadline, **options)
 
     check(not coq_objects.enabled.get(), "object cache enabled")
     notes = [{} for _ in records]
-    with (patch.object(word, "TACTICS", tactic), patch.object(ad, "_compile_original", observe),
+    with (patch.object(ad, "_compile_original", observe),
           patch.object(compiler, "_decision_compiler", identify)):
         start = time.monotonic()
         proofs = ad.prove_original_batch(case, records, LIMIT, diagnostics=notes)
@@ -204,12 +212,15 @@ def attempt(case, records, tactic):
     return dict(result, seconds=seconds, compiler=tools[0], answers=answers, tactic=checksum(tactic))
 
 
-def summary(data, credits=None):
+def summary(data, credits=None, *, panel=None, schema=SCHEMA, expected_tactics=None):
     plan = data["plan"]
     counts = plan["counts"]
-    panel = read(PANEL)
+    if panel is None:
+        panel = read(PANEL)
+    if expected_tactics is None:
+        expected_tactics = {"before": BEFORE, "after": checksum(word.TACTICS)}
     inputs = {(r["suite"], r["task"], r["input"]): r for r in panel["inputs"]}
-    check(data["schema"] == SCHEMA and plan["limit_ms"] == LIMIT
+    check(data["schema"] == schema and plan["limit_ms"] == LIMIT
           and plan["archive"] == panel["repeat"]
           and counts["raw_unknown"] == counts["submitted"] + counts["unsubmitted"], "population")
     previous = None
@@ -244,7 +255,7 @@ def summary(data, credits=None):
             compilers.add(run["compiler"])
             check(run["goal"] == g["goal"] and run["manifest"] == g["manifest"]
                   and run["support"] == trials[0]["support"] and re.fullmatch("[0-9a-f]{64}", run["compiler"])
-                  and run["tactic"] == (BEFORE if t == "before" else checksum(word.TACTICS))
+                  and run["tactic"] == expected_tactics[t]
                   and run["common"] == trials[0]["common"]
                   and programs.setdefault(t, run["program"]) == run["program"]
                   and math.isfinite(run["seconds"]) and run["seconds"] > 0, "changed treatment")
@@ -262,16 +273,17 @@ def summary(data, credits=None):
     return dict(groups=len(plan["groups"]), targets=targets, other=len(seen) - targets, runs=totals)
 
 
-def replay(plan, work):
-    tactics = {"before": baseline(), "after": word.TACTICS}
-    data = dict(schema=SCHEMA, plan=plan, trials=[])
+def replay(plan, work, *, schema=SCHEMA, tactics=None, worker=attempt, summarize=summary):
+    if tactics is None:
+        tactics = {"before": baseline(), "after": word.TACTICS}
+    data = dict(schema=schema, plan=plan, trials=[])
     for case, records in work:
         trials = []
         for treatment in ORDER:
             with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
-                trials.append(pool.submit(attempt, case, records, tactics[treatment]).result())
+                trials.append(pool.submit(worker, case, records, tactics[treatment]).result())
         data["trials"].append(trials)
-    data["summary"] = summary(data)
+    data["summary"] = summarize(data)
     return data
 
 
