@@ -358,6 +358,23 @@ def joint_blockers(calls, rows, callbacks, *, ledger=None):
     }
 
 
+def check_repeat(item, original):
+    """A replay can stop before the original VC even exists."""
+    if item["result"] == "ABSENT":
+        evidence = item["entry_timeout"]
+        check(item["identity"] is None and item["proof_sha256"] is None
+              and item["target"] == original["before_identity"]
+              and item["verdicts"][item["arm"]] == "UNKNOWN"
+              and evidence["proof_roots"]
+              and all(len(evidence[k]) == 64 and all(c in "0123456789abcdef" for c in evidence[k])
+                      for k in ("goal_sha256", "proof_program_sha256")), item)
+        return
+    check("entry_timeout" not in item and item["identity"] == original["before_identity"], item)
+    check(item["result"] in {"VALID", "UNKNOWN"}, item)
+    if item["result"] == "VALID":
+        check(len(item["proof_sha256"]) == 64, item)
+
+
 def repeated_proofs(directory, calls, binary, reverse):
     """Replay jobs where a previously proved query reopens."""
     from tools.benchmark.vc_transitions import inventory
@@ -387,24 +404,30 @@ def repeated_proofs(directory, calls, binary, reverse):
                 key,
             )
     decisions = inventory(records(directory, wanted=wanted))
+    missing = {k[:4] for k in targets if k not in decisions}
+    timeouts = {}
+    if missing:
+        for k, _, case in cases(directory):
+            if k in missing:
+                check(case["reason"] == "execution_timeout_after_entry_proof"
+                      and case["status"] == "UNKNOWN" and not case.get("vc_results")
+                      and not case.get("auto_route", {}).get("results"), k)
+                timeouts[k] = checked_timeout(case)
+                check(timeouts[k], k)
     out = []
     for key in sorted(targets):
-        record = decisions[key]
-        check(record["identity"] == targets[key]["before_identity"], key)
+        record = decisions.get(key)
         suite, task, uid, arm, index = key
-        out.append(
-            {
-                "suite": suite,
-                "task": task,
-                "input": uid,
-                "arm": arm,
-                "index": index,
-                "verdicts": verdicts[key[:3]],
-                "identity": record["identity"],
-                "result": record["status"],
-                "proof_sha256": record["proof"],
-            }
-        )
+        item = dict(suite=suite, task=task, input=uid, arm=arm, index=index,
+                    verdicts=verdicts[key[:3]])
+        if record is None:
+            item.update(identity=None, proof_sha256=None, result="ABSENT",
+                        target=targets[key]["before_identity"], entry_timeout=timeouts[key[:4]])
+        else:
+            item.update(identity=record["identity"], result=record["status"],
+                        proof_sha256=record["proof"])
+        check_repeat(item, targets[key])
+        out.append(item)
     return out
 
 

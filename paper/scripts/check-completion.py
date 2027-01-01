@@ -51,15 +51,15 @@ def bottlenecks(remaining, vcs):
           sum(n for _, n in limited.most_common(2)))
 
 
-def check(folder):
+def check(folder, series):
     def rows(name):
-        with (folder / f"conditions-{name}.csv").open(newline="") as f:
+        with (folder / f"{series}-{name}.csv").open(newline="") as f:
             return list(csv.DictReader(f))
 
     primary = index(rows("c-main"))
-    result = json.loads((folder / "conditions-completion.json").read_text())
+    result = json.loads((folder / f"{series}-completion.json").read_text())
     replay = index(result["inputs"])
-    root = json.loads((folder / "conditions.json").read_text())
+    root = json.loads((folder / f"{series}.json").read_text())
     require(result["binary_sha256"] == root["binary_sha256"][-1], "binary")
     require(len(primary) == result["calls"], "population")
     jobs = {k[:2] for k in replay}
@@ -113,10 +113,12 @@ def check(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
+    parser.add_argument("--series", choices=("conditions", "trails"), default="trails")
+    parser.add_argument("--data", type=Path, default=Path(__file__).resolve().parents[2])
     args = parser.parse_args()
-    folder = Path(__file__).resolve().parents[1] / "evidence"
-    content = check(folder)
-    output = folder / "conditions-remaining.csv"
+    folder = args.data / "paper/evidence"
+    content = check(folder, args.series)
+    output = folder / f"{args.series}-remaining.csv"
     if args.write:
         output.write_bytes(content)
     else:

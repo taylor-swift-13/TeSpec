@@ -364,3 +364,28 @@ when the guard and residual test are decidable. `witness_exact` returns a
 guarded source with no acceptable target on failure. The tactic can also
 suggest values outside that fragment. Only successful proofs of the
 original QCP roots count as discharges.
+
+## Choosing resources with deferred type checks
+
+[PatternRollback.v](PatternRollback.v) compares two searches on ordered
+rows of candidates. The reference enumerates witnesses on separate copies.
+The other search records the lengths of two lists before each choice.
+Bindings have unique keys and fresh insertions. The matcher observes
+lookups and the ordered list of pending tests. Candidates can leave
+additions behind even when a match or the final type check fails.
+`failed_frame` and `rollback_first` prove that the caller recovers its
+store on failure and selects the same first witness on success.
+`rollback_legal` proves that selected candidates use distinct resources.
+These results concern observations of the abstract matcher. Layout,
+ownership of allocated C objects and the concrete hash table remain trusted.
+
+## What can supply an opaque resource?
+
+[OpaqueResource.v](OpaqueResource.v) interprets a whole resource and every
+residual resource as false on every heap. This differs from the predicate
+holding on the empty heap. `empty_transfers` checks five split, merge and
+borrow laws for any payload predicate. `transfers_do_not_admit` rules out
+deriving an entry for every model of these laws whenever the entry demands
+the whole resource on some subheap. A particular interpretation may still
+admit that input. Refuting entry in every interpretation needs a separate
+argument, such as a required split with an impossible payload.

@@ -240,7 +240,7 @@ def compare(repo, data, series):
     secondary = {}
     if series == "contexts":
         secondary["pilot"] = stability(load(archive / f"{series}-pilot.csv"), all_drivers)
-    if series in ("contexts", "conditions"):
+    if series in ("contexts", "conditions", "trails"):
         # Keep the primary endpoint and its four tests unchanged. The retry
         # plan is oblivious to CN availability and outcomes.
         scheduled = load(archive / f"{series}-scheduled.json")
@@ -292,7 +292,7 @@ def main():
     parser.add_argument(
         "--data", type=Path, help="staged evidence and comparison tables (default: repository)"
     )
-    parser.add_argument("--series", choices=("bridges", "discharge", "contexts", "conditions"), default="conditions")
+    parser.add_argument("--series", choices=("bridges", "discharge", "contexts", "conditions", "trails"), default="trails")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="recompute and verify the evidence (default)")
     mode.add_argument("--write", action="store_true", help="save recomputed evidence")

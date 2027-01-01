@@ -9,6 +9,7 @@ from tools.benchmark import receipt_replay
 from tools.benchmark.automation import (
     audit_entry_repeats,
     audit_recovered,
+    check_repeat,
     checked_timeout,
     joint_blockers,
     reopened_targets,
@@ -20,6 +21,22 @@ from tools.benchmark.effect_study import sha
 
 
 class AutomationEvidenceTests(unittest.TestCase):
+    def test_timeout_before_submission_cannot_claim_identity_or_proof(self):
+        target = {"before_identity": "a" * 64}
+        event = dict(result="ABSENT", identity=None, proof_sha256=None,
+                     target=target["before_identity"], arm="modular",
+                     verdicts={"modular": "UNKNOWN"},
+                     entry_timeout=dict(proof_roots=["entry"],
+                                        proof_program_sha256="b" * 64,
+                                        goal_sha256="c" * 64))
+        check_repeat(event, target)
+        for change in ({"target": "d" * 64}, {"proof_sha256": "e" * 64},
+                       {"verdicts": {"modular": "PASS"}}, {"identity": "a" * 64},
+                       {"result": "VALID"}, {"result": "UNKNOWN"},
+                       {"entry_timeout": dict(event["entry_timeout"], proof_roots=[])}):
+            with self.assertRaises(ValueError):
+                check_repeat(dict(event, **change), target)
+
     def test_submission_counts_only_unresolved_arms_and_no_unrelated_retry(self):
         point = dict(suite="s", task="job", input="main")
         reason = "residual_vc_requires_proof"

@@ -362,9 +362,12 @@ Split off the first witness. Every remaining key is still
 available in the residual resource. Induction supplies the other
 witnesses in the residual heap. Disjoint union adds cell counts.
 \end{proof}
-One key with an impossible local requirement rules out every
-heap. The choice of key is independent of the keys used by the
-particular C execution.
+Even a key the client never uses rules out every heap if its
+payload is impossible. Conversely, making every payload possible
+need not supply a resource. Interpret both the whole resource and
+each residual as false on every heap. The split, merge and borrow
+laws all hold because each consumes one of these resources. A driver
+that supplies only the payloads still owes an entry proof.
 
 \paragraph{Recovering a fixed entry after abstraction}
 A verifier can fold observed cells into a predicate before generating
@@ -454,14 +457,23 @@ only if it supplies a cell. Each match consumes one distinct slot.
 A read binds its value or checks a known one. Comparing the remainder
 to QCP's frame detects the loss of unrelated ownership.
 
-For a recursive demand, QCP can expose a group of cells together
-with another predicate whose arguments refer to their values.
-We match the entire group on a private copy. A successful match
-substitutes the recovered witnesses into the remaining assertion
-and invokes the strategy engine again. This is the read order
-of Theorem~\ref{thm:recovery}. The original entailment retains the
-pure constraints and the predicate interpretation. Local existential
-witnesses remain scoped to that entailment.
+For a recursive demand QCP exposes cells and a smaller demand
+whose arguments refer to their values. We substitute the recovered
+witnesses in the remaining assertion (Theorem~\ref{thm:recovery}).
+The original entailment retains the pure constraints and scopes
+the witnesses.
+
+\paragraph{Backtracking with delayed tests}
+A cell can match before we know its type. Saving bindings alone
+lets a failed choice constrain the next. We mark both the binding
+list and the pending type equations. Each step prepends new keys
+and equations and reads bindings by key. Rewinding both lists
+therefore restores every observation, even after a failed final
+type check. Induction on the demands and then on the available
+cells gives the same first witness as copying both lists at each
+choice. The search excludes previously consumed cells. A failed
+branch discards only its additions.
+
 If matching stalls on a single demand, we search a tree of observed
 cells (Proposition~\ref{prop:partition}). Each failed branch rolls back
 its bindings and heap. The search visits at most 256 nodes at depths
@@ -533,8 +545,12 @@ Each returned slot must either agree in type and location with an
 unspent consumed slot or belong to an independently fresh region.
 The check rejects partial overlaps and repeated ownership. Dropping
 a slot and returning a slot with unknown data have different effects
-on the next write. For a mixed call, we match
-the typed slots first. Entry addresses suggest which remaining
+on the next write. We check an allocation slot by slot and carry
+the unwritten region as an interval. At the next mixed call we
+expand both the remaining intervals and the demand on private
+copies. A write to slot zero, for example, leaves slots $[1,n)$
+available without supplying their values. We match the typed
+slots first. Entry addresses suggest which remaining
 resources to borrow. We propose the rest as the frame and submit
 the entire split of Proposition~\ref{prop:mixed}. When the views
 differ we subtract the exact frame and match the returned predicate
@@ -651,7 +667,9 @@ may also satisfy the equation, so an empty table cannot refute it.
 For a closed sequence $s=u\mathbin{+\!+}v$ we try each cut on the
 same residual heap (Proposition~\ref{prop:partition}). For inductive
 relations, a premise $p\geq b$ suggests $p=b$. We try constructors
-to depth five.
+to depth five. To invert a fold $f$ at the empty sequence we first
+attempt an induction proving $f(s,a)=[]\Rightarrow s=[]\land a=[]$.
+Only a successful proof lets us recover the two inputs this way.
 
 A recursive operation can occur only as an argument to another
 operation. We follow definitions from both positions to find
@@ -801,7 +819,9 @@ We cache syntax by content and resolve names at import. Threads
 share compilation for fixed paths, compiler, runtime and transitive
 sources. The arms can reuse a proof for identical tasks, ordered
 roots, layout premises, objects and source boundaries. Each audits
-assumptions and quoted terms. We keep incomplete batches private.
+assumptions and quoted terms. The arms share compiler discovery
+within one environment and check the executable digest on every
+request. We keep incomplete batches private.
 
 \paragraph{Which declarations must the proof read?}
 Consider a well-formed sequence of transparent definitions with
@@ -876,11 +896,11 @@ After Base, two by-value arguments acquire private copies. Other
 captures agree. We fix the external subset at the 169 FormalEval
 inputs where Base stopped at a symbolic external result.
 
-All versions allow two seconds per SMT query and twenty per proof
-group including preparation. Full checkpoints every sixteen roots.
-If each unfinished group made progress and none was interrupted,
-we divide the unused time equally among them for one retry, capped
-at twenty seconds per group.
+We allow two seconds per SMT query and twenty per proof group,
+including preparation. Full can checkpoint after sixteen roots.
+If every unfinished group made progress without interruption,
+we divide the unused budget among them for one retry of at most
+twenty seconds per group.
 For FormalEval the unfolding and call-depth bounds are 64, with
 30 seconds for native execution. The verifier examples use depth
 16 and an unfolding bound of 16, raised to 128 in four cases.

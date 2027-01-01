@@ -456,7 +456,7 @@ def verify_diagnostics(folder, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
-    parser.add_argument("--series", default="conditions")
+    parser.add_argument("--series", default="trails")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--runtime", type=Path, help="check the published roots in this QCP runtime")
     mode.add_argument(

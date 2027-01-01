@@ -7,7 +7,7 @@ if [[ "${1:-}" != "--pdf-only" ]]; then
     dependencies=(AffineDecision DecisionCore QCPSpatial)
     modules=(JoinedColumns FramedAccess CallEffects MixedTransfer ResourceCuts ObservationFrames LocalImplication BodyWitness CallObservations ObservationBasis MatchFamilies GuardedChoices ObservedCells ObservedPartition ObservedWords EntryObservations ResourceDomain RecordReadback
              LocalWitnesses FootprintReplay BranchProjection GroundIntervals GuardReflection DependencySlice AdaptiveCalls
-             ExactImages ContextReuse WordSpecialization)
+             ExactImages ContextReuse WordSpecialization OpaqueResource PatternRollback)
     for module in "${dependencies[@]}" "${modules[@]}"; do
         cp "theory/$module.v" "$tmp/"
     done
@@ -17,7 +17,7 @@ if [[ "${1:-}" != "--pdf-only" ]]; then
         coqchk -silent "${modules[@]}"
         {
             echo "Require Import ${modules[*]}."
-            echo "Import WordVC JoinedRows SpatialCuts Checks TraceChecks GuardChecks LocalInversion Replay NullObservation."
+            echo "Import PatternDFS WordVC JoinedRows SpatialCuts Checks TraceChecks GuardChecks LocalInversion Replay NullObservation."
             for module in "${modules[@]}"; do
                 awk '$1 ~ /^(Lemma|Theorem|Corollary|Example)$/ {print "Print Assumptions " $2 "."}' "$module.v"
             done

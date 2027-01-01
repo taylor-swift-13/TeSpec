@@ -12,11 +12,11 @@
 [![Automation](https://img.shields.io/badge/Automation-QCP%20%2B%20SMT-0E7490)](#结果解释)
 [![Core](https://img.shields.io/badge/Core-model--free-334155)](#结果解释)
 
-[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/conditions.md) · [`测试一道新题`](#测试一道新题) ·
+[`只测声明`](docs/contract-testing.md) · [`论文`](paper/popl.pdf) · [`实验`](docs/trails.md) · [`测试一道新题`](#测试一道新题) ·
 [`命令行接口`](#命令行接口) ·
 [`Binds`](#binds-输入) ·
 [`完整参考`](docs/usage-reference.md) ·
-[`与 Fulminate 对照`](docs/conditions.md#与-fulminate-对照)
+[`与 Fulminate 对照`](docs/trails.md#与-fulminate-对照)
 
 </div>
 
@@ -60,7 +60,7 @@ python3 -m spectest run cases/cav_more/source/array_reverse_in_place.c \
 | inline | 展开函数体，核对调用前后条件 | 忽略 | 在实际访问点检查，包括被调函数内部 |
 | modular | 检查调用前提，按规约允许的结果继续推演 | 检查 | 检查初始化、保持和出口 |
 
-`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。双路 Auto 默认从 64 轮开始，若只有循环深度受限且预计耗时允许，可在同一入口加深一次。指定 `--loop-unroll-limit` 会固定上限。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/conditions.md)。
+`main` 的初始化代码在受限的 wasm32 环境中执行到一次目标调用。目标函数体由 QCP 内联执行。返回值、终态和覆盖的循环头可在报告中核对。对完整执行，`results[].driver` 给出导出的 C 驱动或无法导出的原因。双路 Auto 默认从 64 轮开始，若只有循环深度受限且预计耗时允许，可在同一入口加深一次。指定 `--loop-unroll-limit` 会固定上限。详见[输入范围](docs/usage-reference.md#用-c-main-提供入口)和[双路回归](docs/trails.md)。
 
 外部函数只有声明时，可直接从规约尝试构造调用结果。这个[例子](examples/call-effects/client.c)中，`main` 传入数组中间的单元，外部函数只要求写权限。Auto 核验全称后置条件，恢复返回值 0 和终态 `[7, 0, 5]`。两边的单元仍归调用者。详见[外部调用的证据](docs/auto.md#只有声明的外部调用)。
 
@@ -437,7 +437,7 @@ python3 -m spectest check-proof .spectest/my-run/CASE/vc/manifest.json
 
 ## 基准与回归
 
-[765 个具体 C 入口](paper/evidence/conditions-c-main.csv)覆盖 398 条 QCP 规约和 FormalEval 的 147 道题。首轮联合判定 701 个（91.63%），其中 694 个通过、7 个失败。另有 5 个入口不满足前件、59 个未决。按成本选择循环加深后判定 707 个（92.42%）。另做一次实验性重试后判定 711 个（92.94%），[还剩 49 个未决](paper/evidence/conditions-remaining.csv)。最初受外部声明阻断的 169 个输入都取得确认出口并通过两路检查。见[逐项结果、耗时和 Fulminate 对照](docs/conditions.md)。
+[765 个具体 C 入口](paper/evidence/trails-c-main.csv)覆盖 398 条 QCP 规约和 FormalEval 的 147 道题。Auto 首轮联合判定 685 个（89.54%），相同限额下[独立复测](paper/evidence/trails-repeat.json)判定 708 个（92.55%）。首轮 678 个通过、7 个失败全部复现。两轮都有 5 个入口不满足前件，分别有 75、52 个未决。最初受外部声明阻断的 169 个输入中，两轮分别有 154、169 个通过双路检查。见[逐项结果、追加预算实验和 Fulminate 对照](docs/trails.md)。
 
 [固定答案的唯一性检查](benchmark/formaleval/uniqueness/README.md)无需实现即可检查同一输入是否有别的合法返回值。FormalEval 的 171 个答案中，160 个确定唯一的 C 整数，另 11 个允许同一布尔值的多种整数编码。
 

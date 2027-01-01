@@ -45,6 +45,7 @@ PREVIOUS = {
     "discharge": "bridges",
     "contexts": "discharge",
     "conditions": "contexts",
+    "trails": "conditions",
 }
 
 

@@ -15,7 +15,7 @@ CONFIGS = {
     "Shared": "modules",
     "Scalar": "streams",
     "Adaptive": "observers",
-    "Full": "conditions",
+    "Full": "trails",
 }
 DECISIONS = {"PASS", "FAIL"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
@@ -116,7 +116,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=ROOT, type=Path, help="directory for the Full run")
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
-    parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions"), default=CONFIGS["Full"])
+    parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
     args = parser.parse_args()
     CONFIGS["Full"] = args.series
     updates = {

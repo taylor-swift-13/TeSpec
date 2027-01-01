@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/conditions.md) · [comparison with Fulminate](../docs/conditions.md#与-fulminate-对照)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [comparison with Fulminate](../docs/trails.md#与-fulminate-对照)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -20,23 +20,49 @@ for Adaptive and its guard interventions. Run
 `python3 paper/scripts/audit-observations.py --series closure` for proof scheduling
 and `python3 paper/scripts/audit-observations.py --series sharing` for dependency reuse.
 Use `--series joint` for the joint analysis, `--series cuts` for the split study and `--series joins` for positional joins.
-Run `python3 paper/scripts/audit-observations.py --series covers` for closed projections, `--series segments` for mixed transfers, `--series views` for local transfer, `--series bridges` for invocation witnesses, `--series discharge` for joint partitioning, `--series contexts` for the preceding release and `--series conditions` for Full. It checks the
+Run `python3 paper/scripts/audit-observations.py --series covers` for closed projections, `--series segments` for mixed transfers, `--series views` for local transfer, `--series bridges` for invocation witnesses, `--series discharge` for joint partitioning, `--series contexts` for the earlier partition study, `--series conditions` for the preceding release and `--series trails` for Full. It checks the
 driver captures, VC transitions, entry and call receipts, negative binding replays,
 retry selection, the inventory of native faults, the reconstructed pure candidate
 and control scripts, and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
 to compare the manuscript's two main tables against all six configurations.
 Use `bash paper/build-popl.sh --pdf-only` to typeset the manuscript.
 
-The [unresolved inputs](evidence/conditions-open.csv) list the reason on each arm,
+The [unresolved inputs](evidence/trails-open.csv) list the reason on each arm,
 the open goals submitted to Auto and the goals still waiting on arms that never
 submitted a request. Empty counts indicate missing ledgers. To reconstruct the
-inventory, run `python3 paper/scripts/audit-observations.py --series conditions --open-inputs paper/evidence/conditions-open.csv`.
+inventory, run `python3 paper/scripts/audit-observations.py --series trails --open-inputs paper/evidence/trails-open.csv`.
 The audit compares an existing file byte for byte and creates a missing file.
 
 The primary table uses the first attempt. The unresolved list includes
 selective deepening. Run `python3 paper/scripts/check-completion.py` to check
-the [experimental retry](evidence/conditions-completion.json) against the
-original selection and reconstruct the [remaining inputs](evidence/conditions-remaining.csv).
+the [experimental retry](evidence/trails-completion.json) against the
+original selection and reconstruct the [remaining inputs](evidence/trails-remaining.csv).
+The [budget replay](evidence/trails-budget.json) selects jobs with unfinished
+proofs stopped by time limits. It excludes jobs selected for deepening or
+the earlier retry. The [independent repetition](evidence/trails-repeat.json)
+checks all 765 C inputs again. Its results never update the primary table.
+The breakdown fixes the stopping stage and the matching C and native
+launch cohorts before examining the second verdict.
+Use the following commands to reconstruct the selections and counts.
+
+```sh
+python3 tools/benchmark/budget_replay.py paper/evidence/trails-budget.json --audit
+python3 tools/benchmark/paired_repeat.py paper/evidence/trails-repeat.json --audit
+python3 tools/benchmark/paired_repeat.py paper/evidence/trails-repeat.json --breakdown
+```
+
+The public checks compare the published records. With both original
+study directories, regenerate the comparison and check all replayed
+goal identities, proof receipts and source files. The callback receipts
+and timing logs sit next to each main study by default.
+
+```sh
+python3 tools/benchmark/paired_repeat.py "$out/repeat.json" --primary "$primary" --repeat "$repeat"
+python3 tools/benchmark/budget_replay.py "$primary" "$budget" --run \
+  --binary "$EXE" --runtime "$RUNTIME" --qcp "$QCP" --fe "$FE"
+python3 tools/benchmark/budget_replay.py "$primary" "$budget" --verify
+```
+
 The [context experiment](evidence/conditions-context/README.md) holds the
 individual tactics fixed and varies the hypotheses in scope. Run
 `python3 paper/scripts/check-context-ablation.py` for both orders.
@@ -48,6 +74,8 @@ without the alternative tactics.
 
 | Claim | Rocq sources and results |
 |---|---|
+| First witness and disjoint choices under rollback of bindings and type equations | [PatternRollback.v](theory/PatternRollback.v), `failed_frame`, `rollback_first`, `rollback_legal` |
+| Transfer rules and the existence of an entry heap | [OpaqueResource.v](theory/OpaqueResource.v), `empty_transfers`, `transfers_do_not_admit` |
 | Source coverage, unique target decoding and a counterexample for a failed sequence test | [WordSpecialization.v](theory/WordSpecialization.v), `sources_exact`, `decode_exact`, `specialization_exact`, `witness_exact` |
 | Reading shared cells at equal length or up to a delimiter | [ObservedWords.v](theory/ObservedWords.v), `common_readback`, `same_count_readback` and `delimited_readback` |
 | From legal subheaps to input exclusion and exact recovery | [EntryObservations.v](theory/EntryObservations.v), `spatial_readback`, `exclude_all`, `fixed_word_exact` and `terminated_word_exact` |
@@ -111,17 +139,17 @@ kernel certificate. The two crossed runs measure verdicts only.
 
 The [earlier projection experiment](evidence/covers-projection.json) records
 the input bindings, proposals and perturbations for calls that stopped at
-a permission check. [Transfer receipts](evidence/conditions-transfers.json)
+a permission check. [Transfer receipts](evidence/trails-transfers.json)
 link the same inputs to the original entrance, exit and client obligations.
 Each arm checks its own precondition. Only inline supplies exit columns.
-[Negative controls](evidence/conditions-controls.json) shorten one exit column.
+[Negative controls](evidence/trails-controls.json) shorten one exit column.
 The checker verifies that every other VC and the final heap remain unchanged
 and checks the negation of the original modified guard. The [native replay](evidence/segments-native.json)
 checks the two CN runs against the archived inputs, stages and outcomes.
-The [first-access controls](../benchmark/comparison/conditions/access.json)
+The [first-access controls](../benchmark/comparison/trails/access.json)
 distinguish a pointer into the caller's frame from a cell in the callee's footprint.
 
-The [safety certificates](evidence/conditions-safety.json) cover failing arithmetic obligations
+The [safety certificates](evidence/trails-safety.json) cover failing arithmetic obligations
 under valid, disjoint placements of the local words. Each certificate also supplies
 a concrete layout. Run `python3 tools/benchmark/safety_witnesses.py --runtime "$RUNTIME"`
 with the matching compiled QCP theory to recheck the published goals. With
@@ -130,27 +158,27 @@ proofs independently from both original execution reports. The main audit
 checks the digests and the disjoint categories of safety evidence. These
 diagnostics contribute no postcondition verdicts.
 
-Full has [one row per C entry](evidence/conditions-c-main.csv), including four
-[callback drivers](evidence/conditions-callbacks.json). The [fixed comparison](evidence/conditions.json)
-retains numeric captures for those four inputs. The [binding receipts](evidence/conditions-bindings.json)
+Full has [one row per C entry](evidence/trails-c-main.csv), including four
+[callback drivers](evidence/trails-callbacks.json). The [fixed comparison](evidence/trails.json)
+retains numeric captures for those four inputs. The [binding receipts](evidence/trails-bindings.json)
 associate inferred higher-order values with checked entry scripts. They identify the
-original proof roots for proposed arguments at a call. [Negative replays](evidence/conditions-rejections.json)
+original proof roots for proposed arguments at a call. [Negative replays](evidence/trails-rejections.json)
 separate a refuted substitution from a proof excluding all compatible
-bindings. The [model controls](evidence/conditions-extern-sensitivity.json)
-test the remaining goals under opposite interpretations of missing functions. [Uniform](evidence/conditions-depth.json)
-and [scheduled](evidence/conditions-scheduled.json) retries preserve both first-run verdicts.
-See the [experimental protocol](../docs/conditions.md) and [remaining obligations](evidence/conditions-automation.json).
+bindings. The [model controls](evidence/trails-extern-sensitivity.json)
+test the remaining goals under opposite interpretations of missing functions. [Uniform](evidence/trails-depth.json)
+and [scheduled](evidence/trails-scheduled.json) retries preserve both first-run verdicts.
+See the [experimental protocol](../docs/trails.md) and [remaining obligations](evidence/trails-automation.json).
 
-[Body entries](evidence/conditions-body-entries.json) count additional checked
+[Body entries](evidence/trails-body-entries.json) count additional checked
 queries separately from the selected entries. Each replay retains the
-public postcondition. [Interventions](evidence/conditions-body-controls.json)
+public postcondition. [Interventions](evidence/trails-body-controls.json)
 conjoin a contradiction to each of three clauses in separate runs on
 all passing QCP inputs that needed a body witness. Rebuild the receipts
 from the full run with the same binary, runtime and original C drivers.
 
 ```sh
-python3 tools/benchmark/body_entries.py "$run" "$out/conditions-body-entries.json"
-python3 tools/benchmark/body_controls.py "$run" "$work" "$out/conditions-body-entries.json" "$out/conditions-body-controls.json" --run
+python3 tools/benchmark/body_entries.py "$run" "$out/trails-body-entries.json"
+python3 tools/benchmark/body_controls.py "$run" "$work" "$out/trails-body-entries.json" "$out/trails-body-controls.json" --run
 ```
 
 Omit `--run` to check existing interventions in the same work directory.
@@ -169,14 +197,14 @@ budget allocation. The comparison keeps the two runs separate.
 The [earlier partition experiment](evidence/discharge-partition.json) crosses executor versions
 and imported-lemma planners in both orders. The cohort includes every earlier
 QCP inline success with a residual modular proof and a local implication.
-The [paired analysis](evidence/conditions-paired-availability.json) reports verdict
+The [paired analysis](evidence/trails-paired-availability.json) reports verdict
 availability on matching code, the baseline external-call subset and the
 subset that launches under each comparator. The secondary FormalEval comparison applies the same retry schedule regardless of CN availability. Exploratory paired tests use
 one observation per entire task or group. Recheck these two analyses with
 
 ```sh
 python3 tools/benchmark/partition_study.py audit
-python3 paper/scripts/paired-availability.py --series conditions --check
+python3 paper/scripts/paired-availability.py --series trails --check
 ```
 
 The historical partition audit reads the two proof modules at commit
@@ -192,11 +220,42 @@ in a fresh output directory. The index identifies the checked sibling
 whose receipt retained the original two-root script. Both scripts run
 twice. Only the independent full rerun contributes to the main tables.
 
-[Compilation receipts](evidence/conditions-requests.json) match proof and quotation
+The [native comparison](evidence/trails-native.json) uses both orders on
+the 24 arms of the [previous depth cohort](evidence/conditions-depth.json)
+at their original limits. The audit separates changed paths even if the goal
+text and dispositions match. The [discovery comparison](evidence/trails-lookup.json)
+replays the compiler lookup for the 1,239 proof and quotation requests retained
+in the preceding release. It includes cache hits and excludes compilation.
+Run the offline checks from the project root.
+
+```sh
+python3 tools/benchmark/native_cost.py
+python3 paper/scripts/check-lookup.py paper/evidence/trails-lookup.json
+python3 tools/benchmark/opaque_model.py
+```
+
+To regenerate these experiments, use the archived first run of the preceding
+release, the corresponding native executables and the same QCP environment.
+The discovery experiment reads the prior Python sources at commit
+`7bf9a49436c89014279c35ce339c1db9d7c3c722`. Choose unused output paths.
+
+```sh
+python3 tools/benchmark/native_cost.py --source "$prior" --before "$old_exe" --after "$exe" --record "$out/native.json"
+python3 tools/benchmark/compiler_lookup.py "$out/lookup.json" --measure "$prior"
+python3 paper/scripts/check-lookup.py "$out/lookup.json"
+python3 tools/benchmark/opaque_model.py --run "$prior"
+```
+
+The [opaque resource replay](evidence/conditions-opaque.json) abstracts
+the predicates in the imported interface, substitutes an empty
+interpretation and checks each transfer law and each original entry in
+Rocq. It diagnoses the limits of the laws. No verdict depends on it.
+
+[Compilation receipts](evidence/trails-requests.json) match proof and quotation
 requests to their original owners. The [permission experiment](evidence/sharing-permission-cost.json)
 compares native replay at the same binding and verifies that its goal file,
-return value and final heap are unchanged. The [counterbalanced experiment](evidence/conditions-cost.json)
-varies only sharing after entry. The [dependency experiment](evidence/conditions-prefix.json)
+return value and final heap are unchanged. The [counterbalanced experiment](evidence/trails-cost.json)
+varies only sharing after entry. The [dependency experiment](evidence/trails-prefix.json)
 uses four fresh processes. It varies prefix reuse across distinct dependency
 sets and checks the compiler inputs and output digests of all eight goals.
 The [lock experiment](../benchmark/comparison/covers/lock-study/README.md)
@@ -207,7 +266,7 @@ Historical proof replays use a [frozen tactic prelude](evidence/joins-proof-prel
 The audit regenerates both proof requests for a retained exclusion using
 the prelude associated with each release, including the original guarded
 refutations in the earlier observation study.
-The [CLI replay](evidence/conditions-cli.json)
+The [CLI replay](evidence/trails-cli.json)
 recaptures each previously limited C call through the public command and
 checks the entire pair at the selected bound. The previous [proof replay](evidence/sharing-replay.json)
 compiles previous scripts for reopened targets in the new contexts. It checks

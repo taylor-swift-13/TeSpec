@@ -26,19 +26,28 @@ Calls & Reuse & Defs. & Libraries & Queries & Goals & Wall (s) & CPU (s) \\
 
 Reuse saves 45.0\% and 64.4\% of elapsed time (Table~\ref{tab:reuse}).
 Verdicts agree throughout. All 33 scripts agree on five calls.
-Four more fit the budget on eleven. In Full, caching 32 environments
-cuts 1,405 parses to 176 across 1,490 requests, saving 0.48 seconds.
+On eleven calls both settings yield 50 successful invocations.
+Reuse allows four more unsuccessful attempts. In Full, caching 32 environments
+cuts 1,405 parses to 176 across 1,490 requests, saving 0.42 seconds.
 Sharing serves 808 entry requests with 404 compilations and removes
-113 of 913 subsequent proofs and 71 of 326 successful quotations.
+113 of 890 subsequent proofs and 71 of 326 successful quotations.
 The fourteen additional body queries require seven compilations.
 
-We isolate the latter effect on the first three passing jobs per
-corpus in hash order with one checked VC per arm per input. On eleven
+We isolate post-entry reuse with a 20-second limit per group.
+We take the first three jobs per corpus in hash order where every
+input previously passed with one kernel decision per arm. On eleven
 calls both orders save six proofs, four successful quotations
 and two rejected ones. We reuse the last two only for identical
 read-only queries with the same failure location. Goal compilations
-fall from 48 to 36. Median CPU time falls from 90.85 to 81.88
-seconds. Median wall times are 64.30 and 64.41 seconds.
-Grouping dependency lists by first module, we take four distinct lists
-in hash order from each of the two largest groups. Prefix reuse cuts
-30 compilations to 23 and median wall seconds from 27.96 to 24.12.
+fall from 48 to 36. Median CPU time falls from 90.14 to 77.57
+seconds and wall time from 64.15 to 60.73 seconds.
+Within each runtime we deduplicate dependency sets and group by
+first module name and digest. We take four jobs in hash order
+from each of the two largest groups. Prefix reuse cuts
+30 compilations to 23 and median wall seconds from 28.43 to 24.73.
+
+A lookup precedes even a proof cache hit. We replayed compiler
+discovery alone in both orders on 1,239 earlier requests. Resolving
+the compiler once per job cut each of the path and version queries
+to 348 while retaining all 1,239 file digest checks. Mean discovery
+CPU time fell from 88.50 to 32.84 seconds.

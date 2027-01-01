@@ -2,23 +2,23 @@
 \input{effect-counts}
 
 \paragraph{Can a client run without its libraries?}
-On all 169 inputs blocked at a declaration in Base, Full reaches an
-exit and proves both checks (Table~\ref{tab:results}). Of 435 calls,
-322 close locally, 43 borrow an unchanged resource and three need an
-entry proof. The other 67 need a postcondition guard, including 16
-that also borrow and six that also need an entry proof.
-Scalar produces the same returns and heaps but leaves thirteen inputs open.
+Of 169 inputs blocked at a declaration in Base, Full proposes
+168 returns, confirms 165 and proves both checks on 154
+(Table~\ref{tab:results}). Of 433 calls, 320 close locally, 43
+borrow an unchanged resource and three need an entry proof.
+The other 67 need a postcondition guard, including 16 that also
+borrow and six that need an entry proof. All 165 confirmed exits
+agree with the preceding version.
 
-We toggle early proposals in both orders on all sixteen external
-inputs with a proved entry and a modular timeout. Scalar recovers
-eleven exits and seven verdicts in 431 seconds versus 567. Adaptive
-recovers the other five exits in 85 seconds versus 177. Of 295 guards,
-291 pass kernel checking. Four perturbations to the shortest passing
-traces block all four verdicts.
+Of sixteen modular checks that timed out, early proposals in
+Scalar brought eleven to VC checking. Seven passed. Adaptive
+passed the five that still timed out. Perturbing the four shortest
+passing traces blocked all four checks.
 
 \paragraph{How far does a concrete input go?}
-Full decides 701 of 765 inputs including seven failures. It decides
-every example on 131 tasks. Of 59 open inputs, 24 reach an exit.
+Full decides 685 of 765 inputs including seven failures. It covers
+369 of 398 contracts and all inputs on 124 of 147 FormalEval tasks.
+Of 75 open inputs, 37 reach an exit.
 One client asks a declaration to update three cells, one at a time,
 to integers strictly between 0 and 100. Inline writes three ones
 and passes the return check. Modular refutes the client's assertion
@@ -28,7 +28,11 @@ Four examples supply \code{\&\&} where $\req$ requires \code{and}.
 A fifth supplies negative integers. The word check excludes all five.
 Eight further entries depend on an axiom allowing a resource to
 split at any string while guaranteeing positive payload bytes.
-One zero byte contradicts the guarantee (Proposition~\ref{prop:capacity}).
+The split at a zero byte rules out every heap for that resource
+(Proposition~\ref{prop:capacity}). We also checked all five transfer
+laws and the eight failed entries under the empty interpretation.
+The laws hold and none of the entries does. We count neither
+diagnostic as a verdict.
 On two of eighteen open goals, interpreting a missing function as
 constant zero or constant one gives opposite kernel-checked answers.
 
@@ -48,57 +52,37 @@ proof search on eight blocked reads. Transfer alone reached seven
 returns. Search alone reached none. Only their combination yielded
 verdicts, six in total with 36 new goals checked by Rocq.
 
-Of nine inputs with an unbound variable, seven have a direct
-refinement edge. We bind all seven and three pass. Conjoining
-false to their selected postconditions turns all three successes
-into failures. Changing the body postcondition instead preserves
-all three. Returns and heaps agree throughout. Conjoining false to
-the body precondition blocks all three bindings.
+Seven of nine unbound calls admit a direct refinement step.
+Three pass. Conjoining false to the selected postcondition refutes
+all three. Changing the body postcondition preserves all three.
+Changing the body precondition blocks the bindings.
 
-\paragraph{When does a binding suffice?}
-We took all five examples where the previous executor left an
-inline call unbound. We crossed the two executors with two versions
-of search over imported laws, then reversed the order. Each executor
-produced identical traces and VC files across search versions.
-Search alone resolved no calls. Adding the caller's inputs to
-matching resolved three bindings. Two reached a return and one
-passed. On the other, the new search proved a local implication
-and the return VC, completing both checks. The third binding
-still had an outstanding call guard.
-
-\paragraph{Do fewer open VCs imply more verdicts?}
-Of 450 previously open obligations we discharge 164 at identical
-roots. Ten previously proved obligations reopen and two disappear
-with their execution. The new total is 294. A single client
-accounts for 123 discharges. Four proposed generalizations span
-118 instances in its inline check. Across 36 batches, replaying
-only the proposed specializations closes 152 of 414 roots, including
-all 118 in that check. Those 118 contribute to one verdict.
-Three other clients close after specializing
-sequence equations (Proposition~\ref{prop:words}).
-
-We replayed seven proof groups containing repeated columns or
-both existential quantification and integer division in both orders with and without
-clearing irrelevant hypotheses before reduction. Of 176 obligations,
-one gained a proof in both orders. Its three-goal group took
-5.8 seconds versus 9.2 and 9.6. One further gain depended on order.
-Two groups exhausted the isolated 20-second budget in both arms.
+\paragraph{Cost of matching}
+We replayed both arms of twelve previously bounded inputs in both
+orders at 64 iterations, changing only the executor. All stopped
+at the same limit. On twenty arms the complete reports, including
+4,302 VC records, agree. Mean CPU time fell from 36.25 to 19.46
+seconds. The other four arms realized twelve allocation effects
+previously left symbolic. This changed the path conditions on all
+796 goals. We exclude those arms from the timing contrast.
 
 \paragraph{When does enumeration pay?}
-At 2,048 iterations six of twelve tests pass, four time out and two
-lack entry replay. Retrying only pairs whose arms passed or hit
-64 iterations within $30/32$ seconds finds all six in 62 seconds
-versus 424 for uniform deepening. This raises task coverage to 135.
+At 2,048 iterations seven of twelve tests pass in 606 seconds.
+Retrying pairs whose arms passed or hit 64 iterations within
+$30/32$ seconds finds six in 38 seconds. The four changed paths
+above now reach a return. One passes both checks. Three still
+need return proofs.
 
-We then tested a one-retry policy motivated by the open cases.
-It selects a timeout following an entry proof, or a complete
-execution with one passing arm and one outstanding VC on the
-other. We rerun both checks from the same driver at the same
-limits. Four of five selected inputs pass in 153 seconds.
-The remaining input passes on an independent replay. We keep it
-open. Together with selective deepening, the policy gives 711
-verdicts, five exclusions and 49 open inputs. The primary
-comparison uses the first attempt throughout.
+\paragraph{Do timeouts predict a useful retry?}
+We rerun whole jobs once from the same drivers at unchanged limits.
+A timeout after entry or a single remaining VC opposite a passing
+arm selects three inputs. All pass in 29 seconds. In a separate
+experiment we select calls whose outstanding arms submitted every
+open goal and stopped only at time limits. We exclude jobs selected
+by either earlier policy. Eleven of twelve calls now pass. Rocq
+checks 79 of the 81 original obligations. Including sibling inputs,
+the experiment costs 338 seconds for 25 calls. These three policies
+together give 705 verdicts. The comparisons use first attempts.
 
 \paragraph{Projection costs}
 All five Shared modules over 4 MiB time out. Projection cuts
@@ -111,10 +95,15 @@ native time from 48.66 to 3.25 seconds. At six calls we emit 54 VCs
 versus 887 for all 64 paths. Proof takes 24 versus 1,011 seconds. An input with one path costs an extra VC.
 The kernel checks all 23 observations.
 
-\paragraph{End-to-end cost}
-All 724 common inline returns and heaps agree with the preceding
-version. Five inputs gain verdicts and four lose them. CPU time
-rises from 7,350 to 8,587 seconds. Across 545 jobs the median
-duration rises from 4.08 to 5.37 seconds. We omit a throughput
-ratio because the host clock advanced discontinuously during the
-second run. Other experiments shared the machine.
+\paragraph{Cost and repeatability}
+Relative to the preceding version, median elapsed time per job
+fell from 5.37 to 4.01 seconds and total CPU time from 8,587 to
+7,620 seconds. All 719 common exits agree. Six inputs gained
+verdicts and 22 lost them. Of 100 reopened goals, 99 passed on
+serial replay. One execution timed out before generating the goal.
+
+The host ran concurrent compilations. We repeated all 545 jobs
+with identical inputs, binaries and limits. In 5,511 CPU seconds
+Full reproduced all 685 verdicts and all 722 exits. Another 23
+FormalEval calls passed, including 20 awaiting only proofs.
+The 52 calls open in both runs stopped for the same reasons.

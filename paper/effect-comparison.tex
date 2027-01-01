@@ -13,7 +13,7 @@ Of 273 calls on 110 tasks, 209 on 82 tasks have matching code.
 Both native runs agree on all calls and controls. All 80 successes
 detect a contradictory postcondition. We retain build failures and
 stops in the denominator. The 94 calls without CN specifications
-account for 22 of the 25 open FormalEval inputs.
+account for 29 of the 46 open FormalEval inputs.
 Two calls stop at instrumentation, 149 at compilation and 36 at
 linking. Six terminate abnormally. Supplying inferable integer
 ghost arguments and repairing generated files gives 143 successes
@@ -32,31 +32,29 @@ failure on exactly these calls. The other six pass CN checks.
 \paragraph{Removing the selection on execution}
 Among 1,505 pairs (1,493 distinct QCP calls), native CN stops
 1,126 at instrumentation and seven at linking. Porting the annotations
-yields 1,093 successes and 412 failures. All 1,476 verdicts from
-\sys{} agree. The other 29 span seven CN successes and 22 failures.
+yields 1,093 successes and 412 failures. All 1,473 verdicts from
+\sys{} agree. Three further inputs with different C code remain
+open. The 29 safety diagnostics correspond to seven successes and
+22 failures under the ported annotations.
 
-What prevents a verdict on those 29 calls? Sixteen first touch a
-cell belonging to the driver (fourteen reads, two writes). The
-callee owns no bytes. Restoring the parent contract up to
-\code{Ensure} yields sixteen failures. Restoring the full contract
-makes all sixteen pass. One read targets null on an empty heap. Three
-start from an unspecified word. The precondition admits a heap
-with an uninitialized first byte, enough to defeat a guaranteed read.
+Sixteen callees own no bytes yet access a driver cell (fourteen
+reads, two writes). Restoring the parent contract up to \code{Ensure}
+yields sixteen failures. Restoring it in full makes all sixteen pass.
+One read targets null. On three calls the precondition permits an
+uninitialized first byte, precluding a guaranteed read.
 
-For the remaining nine calls, Rocq refutes the first failing safety
-VC in each arm. Local words must occupy valid nonzero addresses,
-disjoint from one another and from captured cells. We construct the
-heap for every such layout and check one concrete placement.
-Earlier VCs retain their native verdicts. Replaying the 27 distinct
-drivers under Clang's sanitizer confirms nine signed overflows
-and the null dereference. Its static analyzer flags the uninitialized
-read in one driver used three times.
+On nine calls Rocq refutes the first failing safety VC in each
+arm. We construct a heap for every legal layout of disjoint locals
+and captured cells and check one concrete placement. Earlier VCs
+retain their native verdicts. On the 27 distinct drivers Clang's
+sanitizer confirms nine signed overflows and the null dereference.
+Its analyzer flags the uninitialized read in a driver used three times.
 
-On 1,033 matching pairs we see 614 successes, 390 failures and all
-29 diagnostics. Requiring verdicts on every matching call gives
-\sys{} 29 of 36 CN groups, native CN 12 and the port 36. On FormalEval
-\sys{} covers 80 of 82 such tasks, native Fulminate 19 and supplementary
-Fulminate 39.
+On 1,033 matching pairs \sys{} reports 614 successes, 390 failures
+and all 29 diagnostics. It decides every matching call in 29 of
+36 CN groups, native CN in 12 and the port in 36. On FormalEval
+the corresponding counts are 74, 19 and 39 of 82 tasks for \sys{},
+native and supplementary Fulminate.
 
 \paragraph{What does a proposition-valued contract buy?}
 One client sorts to find the second distinct integer. Another sorts

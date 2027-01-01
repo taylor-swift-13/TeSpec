@@ -684,7 +684,7 @@ def verify_admissions(evidence, calls, binary, series="observers"):
 
 def verify_replays(data, base, folder, calls, binary, series):
     """Cross-check the controls against the released input ledgers."""
-    from tools.benchmark.automation import reopened_targets, summarize
+    from tools.benchmark.automation import check_repeat, reopened_targets, summarize
     from tools.benchmark.depth_study import cohort
     from tools.benchmark.word_controls import summary
 
@@ -762,11 +762,7 @@ def verify_replays(data, base, folder, calls, binary, series):
         targets = reopened_targets(rev)
         for item in repeated:
             key = tuple(item[k] for k in keys)
-            old = targets.pop(key)
-            check(item["identity"] == old["before_identity"], key)
-            check(item["result"] in {"VALID", "UNKNOWN"}, key)
-            if item["result"] == "VALID":
-                check(len(item["proof_sha256"]) == 64, key)
+            check_repeat(item, targets.pop(key))
         check(not targets, "all reopened proofs")
     if series in series_from("observers"):
         from tools.benchmark.depth_study import limited

@@ -91,11 +91,11 @@ FormalEval 的 5 个未判中有 4 个前件不成立，按成本加深后另一
 
 ## 复核与重跑
 
-在仓库根目录可核对发布的逐项记录、选择条件、表格与形式化结果。
+在仓库根目录可核对该版的逐项记录和选择条件。论文主表随新版本更新。要复核本版当时的主表和证明，请在提交 `7bf9a49436` 对应的版本上运行下面最后两条命令。
 
 ```sh
 python3 paper/scripts/audit-observations.py --series conditions --open-inputs paper/evidence/conditions-open.csv
-python3 paper/scripts/check-completion.py
+python3 paper/scripts/check-completion.py --series conditions
 python3 paper/scripts/check-context-ablation.py
 python3 tools/benchmark/family_replay.py
 python3 paper/scripts/paired-availability.py --series conditions --check
