@@ -11,6 +11,7 @@ from .auto_bound_entry import admit_entries, check_logic_inputs, has_logic_input
 from .auto_boundaries import audit_boundaries
 from .auto_definitions import frozen_bytes
 from .auto_owned_replay import replay_owned_entries
+from .auto_safety import audit_stops
 from .coq_objects import entry_dependency_cache
 from .core import JobError, _coq_required_modules, _run_job
 from .itp_schedule import admitted_instance
@@ -349,6 +350,7 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
         audit_boundaries(
             report, Path(native["job"]), output, smt_timeout_ms, rocq_timeout_ms
         )
+    audit_stops(report, rocq_timeout_ms)
     report["native_report"] = native["report"]
     report["layout"] = layout
     summary = report["summary"]

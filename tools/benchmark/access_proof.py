@@ -100,12 +100,16 @@ def statement(w):
     return f"replay {load} {ty} {p} emp ({' ** '.join(terms)}) false"
 
 
-def _compile_statements(runtime, statements):
+def statement_program(statements):
     lemmas = [
         f"Lemma checked_{i} : {claim}.\nProof. confirm. Unshelve. all: apart. Qed.\n"
         for i, claim in enumerate(statements)
     ]
-    proof = _audited_program(safety_witnesses.RULES + EXTRA, lemmas, len(lemmas))
+    return _audited_program(safety_witnesses.RULES + EXTRA, lemmas, len(lemmas))
+
+
+def _compile_statements(runtime, statements):
+    proof = statement_program(statements)
     # Use the same isolated compiler, prelude pins and assumption audit as Auto.
     manifest = dict(files={"goal": THEORY.name}, qcip_root=str(runtime.resolve()),
                     coq_dependencies=[], generated_coq_dependencies=[], runtime_dependencies=[])
@@ -113,7 +117,7 @@ def _compile_statements(runtime, statements):
     theory = THEORY.read_bytes()
     log = _compile_original(manifest, None, theory, proof, time.monotonic() + 60,
                             compiler_evidence=identity)
-    assumptions = _verified_assumptions(log, len(lemmas))
+    assumptions = _verified_assumptions(log, len(statements))
     check(assumptions == [], "first-access proof assumptions")
     return dict(assumptions=assumptions, prelude_sha256=identity["qcp_prelude_object_sha256"],
                 compiler_sha256=identity["sha256"], theory_sha256=sha256(theory).hexdigest(),

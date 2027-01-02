@@ -60,20 +60,29 @@ def pending(case, branch, parent, key):
     check(receipts.keys() == {i for i, v in enumerate(vcs) if "auto_decision" in v}, "query inventory")
     roots = {i: v["proof_roots"] for i, v in enumerate(vcs) if v["status"] == "UNKNOWN"}
     submitted = roots.keys() & receipts.keys()
+    diagnostics = {}
     for i in sorted(submitted):
         obj = pre.query(case, receipts[i])
         for _, receipt in pre.probes(obj):
             pre.check_receipt(receipt, pre.origin(branch, case, "positive", i, obj))
             outside.update(receipt["outside"])
-        proof = (obj.get("original_decision") or {}).get("proof") or {}
+        # One projected query can fail for a different reason from the
+        # proof of its parent. Index both by the original VC occurrence.
+        original = obj.get("original_decision") or {}
+        proof = original.get("proof") or {}
         reasons[proof.get("reason", "unrecorded")] += 1
+        diagnostics[i] = dict(query=obj["reason"], **{
+            k: result["reason"] for k, result in original.items()
+            if isinstance(result, dict) and "reason" in result
+        })
         for context in contexts(proof):
             if expected is None:
                 _, expected = prepare(case, Path(case["vc"]["files"]["goal"]).read_bytes(), roots[i])
             check(context == expected, "changed abstract context")
     return dict(pending_vcs=len(roots), pending_roots=sum(map(len, roots.values())),
                 queries=len(submitted), query_roots=sum(len(roots[i]) for i in submitted),
-                proof_reasons=compact(reasons), outside=" ".join(sorted(outside)),
+                proof_reasons=compact(reasons), vc_attempts=compact(diagnostics),
+                outside=" ".join(sorted(outside)),
                 resource_law=law, signatures=compact(expected and expected["signatures"]), vc_roots=compact(roots))
 
 
@@ -155,12 +164,18 @@ def main():
     p.add_argument("output", type=Path)
     p.add_argument("--retries", type=Path)
     p.add_argument("--write", action="store_true")
+    p.add_argument("--per-vc", action="store_true", help="include the query and original proof diagnostics for each submitted VC")
     args = p.parse_args()
     rows = extract(args.source, args.panel, args.retries)
     buf = io.StringIO()
     fields = list(INPUT)
     for arm in pair.ARMS:
         fields.extend([arm, *(arm + "_" + name for name in DETAIL)])
+        if args.per_vc:
+            fields.append(arm + "_vc_attempts")
+        else:
+            for row in rows:
+                del row[arm + "_vc_attempts"]
     writer = csv.DictWriter(buf, fields, lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)

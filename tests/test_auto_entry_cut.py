@@ -131,6 +131,32 @@ int use_box(int *p, int *q)
             auto_entry_cut._validate(self.original, self.physical, self.replay,
                                      replace(self.cut, source=self.cut.source + " "), self.candidate[2])
 
+    def test_conditional_split_cannot_hide_a_provable_entry_cut(self):
+        # Use the same proven entry and replay, but let a conjectured split
+        # take the first derivation all the way to a symbolic exit.
+        alt = deepcopy(self.physical)
+        alt.update(execution_completed=True, executor_error=None, reason="residual_vc_requires_proof", vc_results=[
+            dict(kind="partial_solve", status="UNKNOWN", binding_guard=True,
+                 proof_roots=["use_box_partial_solve_wit_1_pure"]),
+            dict(kind="return", status="VALID"),
+        ])
+        alt["instance"].update(binding_proposals=1, pending_effect_vcs=[0])
+        self.assertEqual(auto_entry_cut._blocked_entry(alt), self.physical["instance"])
+        auto_entry_cut._validate(self.original, alt, self.replay, self.cut, self.candidate[2])
+        for change in (
+            lambda c: c["instance"].update(pending_effect_vcs=[0, 1]),
+            lambda c: c["instance"].update(binding_proposals=2),
+            lambda c: c["instance"].update(complete=True),
+            lambda c: c["vc_results"][0].update(proof_roots=[]),
+            lambda c: c["vc_results"][0].update(binding_guard=False),
+            lambda c: c["vc_results"][1].update(status="INVALID"),
+            lambda c: c["instance"]["initial_memory"][0].update(value=0),
+        ):
+            other = deepcopy(alt)
+            change(other)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                auto_entry_cut._validate(self.original, other, self.replay, self.cut, self.candidate[2])
+
     def test_no_fresh_budget_and_no_promotion_of_a_failed_attempt(self):
         execute = Mock(return_value=dict(self.physical, status="FAIL", native_elapsed_seconds=4))
         for changes, deadline in (({}, 0), ({"execution_strategy": "inline"}, float("inf")),

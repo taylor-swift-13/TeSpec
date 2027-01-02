@@ -119,6 +119,30 @@ def extract(source, delta, *, shape_table=None):
             for s, t, i in sorted(plan)]
 
 
+def binding_inventory(source):
+    """Count proposed splits, including arms that never reached the proof queue."""
+    rows = {}
+    for key, prov, case in vc.cases(source):
+        guards = [g for g in case.get("vc_results", ()) if g.get("binding_guard")]
+        state = case.get("instance") or {}
+        check(len(guards) == state.get("binding_proposals", 0), "missing call guard")
+        if not guards:
+            continue
+        goal, _ = vc.context(prov, case)
+        names = [name for g in guards for name in g["proof_roots"]]
+        roots = root_bodies(Path(case["vc"]["files"]["goal"]).read_bytes(), names)
+        check(set(names) == roots.keys() and
+              all(g["kind"] == "partial_solve" and g["proof_roots"] and
+                  "SEP[" in g["path"] and "SEP[" in g["goal"] for g in guards),
+              "missing split or original proof root")
+        check(key not in rows, "duplicate call")
+        rows[key] = dict(guards=len(guards), valid=sum(g["status"] == "VALID" for g in guards),
+                         status=case["status"], goal_sha256=goal,
+                         state_sha256=digest([state.get(k) for k in
+                             ("initial_memory", "return_count", "return_value", "final_memory")]))
+    return [dict(zip(("suite", "task", "input", "arm"), k), **rows[k]) for k in sorted(rows)]
+
+
 def check_table(path, rows, write):
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=list(rows[0]), lineterminator="\n")
@@ -137,6 +161,7 @@ if __name__ == "__main__":
     p.add_argument("table", type=Path)
     p.add_argument("--shape-table", type=Path,
                    help="also compare cell and array occurrences across every alternative per arm")
+    p.add_argument("--bindings", type=Path, help="include every call split with a binding guard")
     p.add_argument("--write", action="store_true")
     args = p.parse_args()
     shapes = [] if args.shape_table else None
@@ -144,4 +169,6 @@ if __name__ == "__main__":
     check_table(args.table, rows, args.write)
     if args.shape_table:
         check_table(args.shape_table, shapes, args.write)
+    if args.bindings:
+        check_table(args.bindings, binding_inventory(args.source), args.write)
     print(len(rows), "proof-only calls")

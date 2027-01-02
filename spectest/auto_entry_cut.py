@@ -63,6 +63,33 @@ def _command(case):
     return cmd
 
 
+def _blocked_entry(case):
+    """Return the entry snapshot before an unproved speculative split.
+
+    A complete symbolic traversal can still be conditional on a call
+    permission. Only strip the obligations if *all* are binding guards.
+    They belong to the abandoned derivation, never to its replacement.
+    """
+    obs = case.get("instance") or {}
+    if (case.get("reason") == "unresolved_call_permission"
+            and case.get("execution_completed") is False):
+        return obs
+    if (case.get("reason") != "residual_vc_requires_proof"
+            or case.get("execution_completed") is not True
+            or obs.get("entry_only") is not True or obs.get("complete") is not False
+            or case.get("executor_error") or case.get("sampling_events")):
+        return None
+    records = case.get("vc_results", [])
+    guards = [i for i, r in enumerate(records) if r.get("binding_guard") is True]
+    if (not guards or obs.get("pending_effect_vcs") != guards
+            or obs.get("binding_proposals") != len(guards)
+            or any(r["status"] not in ("VALID", "UNKNOWN") for r in records)
+            or any(records[i]["kind"] != "partial_solve" or records[i]["status"] != "UNKNOWN"
+                   or not records[i].get("proof_roots") for i in guards)):
+        return None
+    return {k: v for k, v in obs.items() if k not in ("pending_effect_vcs", "binding_proposals")}
+
+
 def _validate(original, physical, replay, cut, heap):
     records = replay.get("vc_results", [])
     require(
@@ -86,8 +113,9 @@ def _validate(original, physical, replay, cut, heap):
     for key in ("id", "scope", "result_scope", "execution_strategy", "execution_semantics",
                 "call_vc", "assertion_vc", "invariant_vc", "declaration_call_policy",
                 "annotation_policy", "preconditions", "generated_inputs", "sampling_events",
-                "instance", "memory_search"):
+                "memory_search"):
         require(physical[key] == replay[key], "changed_cut_entry:" + key)
+    require(_blocked_entry(physical) == replay["instance"], "changed_cut_entry:instance")
     owners = _roots(replay)
     first = records[0]
     require(
@@ -110,8 +138,7 @@ def retry_cut(original, physical, execute, folder, candidate, owned, attempt, de
     if not (entry._eligible(original) and admitted_instance(physical)
             and physical.get("execution_strategy") == "modular"
             and physical.get("status") == "UNKNOWN"
-            and physical.get("reason") == "unresolved_call_permission"
-            and physical.get("execution_completed") is False
+            and _blocked_entry(physical) is not None
             and physical.get("memory_search", {}).get("fixed") is True
             and all(physical.get(k) is True for k in ("call_vc", "assertion_vc", "invariant_vc"))
             and obs.get("entry_confirmed") is True and obs.get("entry_only") is True

@@ -396,6 +396,12 @@ constructor 的多态实参；`type_args` 用于明确记录/校验输入意图�
 
 例如，从 `Require emp` 进入后执行 `return *p;` 可以得到 `CRASH`。调用 `free(p)` 时，若其合同要求拥有 `p` 对应的单元，而当前路径可确认缺少该资源，则报 `CRASH / missing_call_permission`。这里的权限由当前测试规约和执行策略确定，即使这个地址在宿主机器上可读，也不足以满足该规约的访问要求。
 
+Auto 对可核查的安全中断附带可选字段 `safety_evidence`。双路报告分别查看 `results[].inline.safety_evidence` 和 `results[].modular.safety_evidence`。两路独立检查，沿用原有 `status`。每路所有中断共用一份额外的 Rocq 证明时限。没有证明记录时，不能据此推断该操作安全。
+
+- `kind=denied_access` 记录请求的半开区间、当前拥有的区间与初始化状态，以及第一个阻断字节 `witness.byte`。缺权限的证明以活跃堆未超出记录范围、私有槽没有占用该字节为前提。未初始化读要求明确的 `Noninit` 字节，仅有未指定值的规约不够。
+- `kind=safety_vc` 给出原始 VC 的名称和索引、入口存储和满足对齐与分离条件的布局。Rocq 对所有符合条件的布局否证整个原始安全命题。这个结论依赖 QCP 的地址解释参数。
+- 两种证明都使用已核对的 32 位大端 QCP 内存模型，要求入口已接受且此前各 VC 均有效。涉及未解释的外部效果、抽象或采样时不生成这两类证明。证明只涉及所给状态的权限或指定 VC，执行可达性由驱动和 QCP 提供。
+
 统计整次测试时读取 `results[].status`。另一个字段 `test_result` 记录原始证明义务的三值合取。权限错误中止执行、且此前没有 VC 被反证时，它是 `UNKNOWN`。若已有 VC 被反证，它是 `FAIL`。两种情况下，已确认权限违规的整次执行都报 `CRASH`。
 
 使用外部调用提案时，原生输出中的 `spec_test.test_result` 和 `phases` 只描述当前候选下的 VC。举例来说，错误的长度提案可能使客户端的返回 VC 成为 `INVALID`。在其前提尚未证明时，原生的 `overall` 仍是 `UNKNOWN`，TeSpec 也不会把它计为规约失败。`instance.result_projections` 将每次使用的提案连到独立的 `guard_vc`。检查 `instance.pending_effect_vcs` 可以定位仍需证明的前提。中断时可能尚未生成根，缺少该列表不能证明执行成功。

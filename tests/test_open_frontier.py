@@ -37,6 +37,8 @@ class OpenFrontier(unittest.TestCase):
             self.assertEqual((d["pending_vcs"], d["pending_roots"], d["queries"], d["query_roots"]),
                              (3, 3, 1, 2))
             self.assertEqual(json.loads(d["signatures"]), ctx["signatures"])
+            self.assertEqual(json.loads(d["vc_attempts"]),
+                             {"1": dict(query="unconfirmed", proof="batch_open_root")})
             self.assertEqual(json.loads(d["vc_roots"]), {"0": [], "1": ["a", "b"], "2": ["c"]})
             with patch.object(frontier, "prepare", return_value=(None, {})), self.assertRaises(ValueError):
                 frontier.pending(case, {}, {}, ())

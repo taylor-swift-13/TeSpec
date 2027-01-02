@@ -2,32 +2,30 @@
 \input{effect-counts}
 
 \paragraph{Can a client run without its libraries?}
-Scoped passes both checks on all 169 inputs blocked at declarations
-in Base (Table~\ref{tab:results}). Full reaches 165 exits and proves
-both checks on 154 inputs. Of its 433 calls, 320 close locally,
-43 borrow a resource and three need an entry proof. Of the 67
-that require a postcondition guard, 16 also borrow a resource
-and six need an entry proof.
+Scoped passes both checks on all 169 external inputs
+(Table~\ref{tab:results}). Full reaches 165 exits and passes 154.
+It closes 320 of 433 calls locally. Of the remaining calls,
+43 borrow a resource, three need an entry proof and 67 need an
+exit guard. Sixteen guarded calls also borrow resources and six
+need entry proofs.
 
 \paragraph{How far does a concrete input go?}
-Scoped decides 383 of 398 contracts and all inputs on 133 of 147
-tasks. Nine of 38 open inputs reach an exit.
+Scoped decides 385 of 398 contracts and all inputs on 133 of 147
+tasks. Seven of 36 open inputs reach an exit.
 One client asks a declaration to update three cells, one at a time,
 to integers strictly between 0 and 100. Inline writes three ones
 and passes the return check. Modular refutes the client's assertion
 that the sum is below 255. The kernel checks the witness $(57,99,99)$.
 
-Four examples supply \code{\&\&} where $\req$ requires \code{and}.
-A fifth supplies negative integers. Nine entries depend on axioms
-outside the trusted base, one on real numbers. For the other eight,
-Auto finds a universal string split and challenges it with a one-byte
-string containing zero. The payload requires strictly positive bytes.
-Rocq excludes all eight entries under that law (Proposition~\ref{prop:capacity}).
-They remain open under our assumption policy.
+Four inputs supply \code{\&\&} where $\req$ requires \code{and}.
+A fifth supplies negative integers. Nine entries need untrusted
+axioms, one on reals. On the other eight, Auto challenges a universal
+split with a zero byte where the payload requires positive bytes.
+Rocq excludes these entries under the law
+(Proposition~\ref{prop:capacity}). We leave them open.
 
-Three tests sort pointers to borrowed strings. Both checks pass.
-Omitting the last string from the proposed permutation preserves
-returns, heaps and 75 other VCs but refutes all three call postconditions.
+Removing the last string from a proposed permutation preserves
+returns, heaps and 75 VCs but refutes all three call postconditions.
 
 \paragraph{Which change justifies the next load?}
 We crossed local transfer (Proposition~\ref{prop:transfer}) and
@@ -48,28 +46,35 @@ all 23 observations.
 On fixed goals, sharing a binding across cells proved 19 of
 162 queries in both orders. The control proved none.
 
-Of 75 open queries on ten inputs awaiting only proofs, 22 triggered
-index projection or suffix transport. Toggling these tactics at one
-second per goal gave one proof without them and the same fifteen
-with them in both orders. Two clients obtained verdicts. A third
-still needed a loop step and a proof connecting its final abstract
-state to the mathematical result.
+Index projection or suffix transport applied to 22 of 75 open
+queries on ten inputs. At one second per goal both orders gave
+one proof without these tactics and the same fifteen with them.
+Two clients obtained verdicts.
 
-Across six inline groups we proved $V_i\land R$ and toggled
-access to earlier projections of $R$. At one second per goal,
-importing projections raised coverage from 12 to 64 of 64 VCs
-in both orders. The two controls each took 112 seconds,
-compared with 100 and 97 for reuse. Two clients still had open modular checks.
+Across six inline groups we proved $V_i\land R$ with and without
+earlier projections of $R$. At one second per goal, reuse raised
+coverage from 12 to 64 of 64 VCs in both orders (112 seconds each
+against 100 and 97). Two modular checks remained open.
+
+On the sole modular regression in the preceding run, we tried
+cancellation after substitution within the first second.
+Alternating the two orders on the same six goals yielded five
+proofs in 6.81 seconds without this step and six in 2.99 with it
+(means of two runs after warmup).
 
 \paragraph{How far should a loop run?}
 For calls stopped only at depth 64, we multiply the native
 times by the largest common power of two from 2 to 32 that fits the
-remaining budgets. Six inputs ran at depth 2,048, three at 1,024
-and three at 512. All twelve passed, bringing task coverage from 133
-to 139. Two runs of the preceding version resolved nine and twelve
-on retry. Grouping and contention differed.
+remaining budgets. Six inputs ran at depth 2,048, four at 1,024
+and two at 512. All twelve passed, bringing task coverage from 133
+to 139. Scoped took 1,304 seconds plus 267 for retries. The
+preceding version took 1,352 plus 274 and left two more modular
+checks open.
 
-Scoped took 1,352 seconds plus 274 for retries, compared with
-1,357 plus 260 in the uninterrupted earlier run. Two more modular
-checks passed and one became open. That check passed on a separate
-replay at the same limits. We retain the open result.
+\paragraph{Can a proposal hinder a proof?}
+Fifteen new splits let three inline executions bind callees
+without changing their returns or heaps. All fifteen guards
+remained open. In a separate run where a conditional split
+precluded a restart from the folded entry, one modular proof
+was lost. The joint count hid this change because inline still
+lacked a loop binding.

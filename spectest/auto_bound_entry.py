@@ -1294,8 +1294,7 @@ def _admit(original, pending, timeout_ms):
                 )
                 attempt.update(owned_cells=owned.snapshot(), caller_frame=frame)
             attempt["reason"] = "exact_bound_heap"
-            if (result.get("execution_strategy") == "modular"
-                    and result.get("reason") == "unresolved_call_permission"):
+            if result.get("execution_strategy") == "modular" and result.get("status") == "UNKNOWN":
                 from .auto_entry_cut import retry_cut
 
                 result = retry_cut(case, result, execute, folder, candidate, owned, attempt, deadline)

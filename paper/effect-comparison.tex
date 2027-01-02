@@ -1,40 +1,38 @@
 \subsection{Comparison with Fulminate}
 \label{sec:cn}
 
-Fulminate instruments C with runtime checks for CN
-specifications~\cite{fulminate,cnworkflow}. We fix its runs across QCP
-versions and match inputs, object sizes and aliases. Code matches
-when signatures, bodies and local helpers have identical tokens
-after removing annotations, whitespace and preprocessing directives.
-Contracts, headers and machine arithmetic may differ.
+We fix Fulminate's runs~\cite{fulminate,cnworkflow} across QCP
+versions and match inputs, sizes and aliases. Of 273 calls on
+110 tasks, 209 on 82 tasks have identical C tokens in signatures,
+bodies and local helpers after dropping annotations and preprocessing
+directives. Contracts, headers and machine arithmetic may differ.
 
-Of 273 calls on 110 tasks, 209 on 82 tasks have matching code.
-The two native runs agree on every call and control. All 80 successes
-detect a contradictory postcondition. Other calls stop at instrumentation
-(2), compilation (149), linking (36) or execution (6). Supplying inferable
-integer ghosts and repairing generated files gives 143 successes and
-seven failures. The 14 calls open in Deeper lack CN specifications.
+Both native runs agree on all calls and controls. All 80 successes
+detect a contradictory postcondition. Instrumentation blocks two
+calls, compilation 149, linking 36 and execution six. Supplying
+inferable integer ghosts and repairing generated files gives 143
+passes and seven failures. The 14 calls open in Deeper lack CN contracts.
 \input{effect-cross-table}
 
 \paragraph{Checks on the CN suite}
 Of 1,561 pairs in 45 groups, 1,505 in 44 qualify. Instrumentation
-blocks 1,126, linking seven. Of 372 launches, 282 match on C. Here
-Fulminate decides all 282 and Full decides 259. They agree on 256.
-Specifying unsigned reduction modulo $2^{32}$ in CN resolves all
-three differences. CN flags seventeen of Full's 23 safety diagnostics.
+blocks 1,126 and linking seven. Of 372 launches, 282 match on C.
+Fulminate decides all 282 and Scoped decides 259. They agree on
+256. Explicit unsigned reduction modulo $2^{32}$ resolves the
+three differences. Adapting arithmetic and allocator linkage gives
+1,093 successes and 412 failures (1,493 distinct QCP calls).
+All 1,476 verdicts from Scoped agree.
 
-Adapting arithmetic and allocator linkage gives 1,093 successes and
-412 failures (1,493 distinct QCP calls). All 1,476 verdicts from
-Scoped agree. Its 29 diagnostics correspond to seven successes and
-22 failures under the port.
-
-Both CN versions flag fourteen reads and two writes in the caller's
-frame and one null read. Restoring the caller's precondition gives
-sixteen failures and its full contract sixteen passes. Given fresh
-locals, Rocq proves the first byte inaccessible in those seventeen
-states and unreadable in three more with an uninitialized byte.
-For nine signed overflows Rocq refutes the original safety VCs
-on both arms for every legal stack layout.
+Both CN versions flag the same first access in seventeen pairs:
+fourteen reads and two writes in the caller's frame and one null
+read. Restoring the caller's precondition gives sixteen failures
+and its full contract sixteen passes. On both arms Auto records
+the active permissions. Given fresh locals, Rocq excludes all
+seventeen accesses and, given an uninitialized byte, three reads
+(Proposition~\ref{prop:bytes}). For nine signed overflows it refutes
+the safety VCs for every legal stack layout. The port accepts four
+of these nine and all three uninitialized reads. The latter share
+one contract pair, harness and captured state.
 
 Constructed variants account for 565 of 1,033 matching pairs,
 364 of 390 failures and 26 of 29 diagnostics. Scoped, native CN and

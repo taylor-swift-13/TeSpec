@@ -44,6 +44,12 @@ class AlignedFibers(unittest.TestCase):
         search = schedule(body, both)
         self.assertTrue(search.startswith("timeout 3 (first ["))
         self.assertLess(search.index("aligned_guards fiber_fact"), search.index("fallback"))
+        self.assertNotIn("close_aligned", search)
+        joined = schedule(body, both + "\nLtac close_aligned := idtac.")
+        self.assertEqual(joined, search.replace(
+            "unshelve aligned_guards fiber_fact",
+            "first [solve [unshelve aligned_guards fiber_fact] | unshelve close_aligned]",
+        ))
 
     def test_shared_readback_and_disjunct_backtracking(self):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))

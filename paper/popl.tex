@@ -310,11 +310,25 @@ constant such as the empty heap assertion. For a ghost used only as
 the value of a typed output cell, zero is a candidate. We commit to
 the first proved entry even if the client subsequently fails.
 
-The selected subheap supplies the client's permissions. The driver
-retains the complement. A test of one element of an array cannot
-borrow its neighbor from the driver. We check disjointness on return
-and decline fresh allocation with a hidden driver frame. A final
-split alone could miss a temporary collision followed by deallocation.
+The driver keeps the complement of the selected subheap. We decline
+fresh allocation with a hidden frame. A final split would miss
+collisions followed by deallocation.
+
+\begin{proposition}[Least transfer]
+\label{prop:bytes}
+Fix disjoint byte heaps $h,f$ and requests $D$ at one program point.
+Each request needs ownership, a read also needs an initialized byte.
+A request that fails on $h\uplus f$ fails on $h\uplus b$ for every
+$b\subseteq f$. If all succeed, $h\uplus b$ meets $D$ exactly when
+$b$ contains $f$ restricted to the requested addresses.
+\end{proposition}
+\begin{proof}
+A byte in $h$ keeps its value or uninitialized status. Elsewhere
+$b$ can only omit the byte or supply it unchanged from $f$.
+\end{proof}
+The driver frame lies outside the available reserve $f$.
+An absent byte rules out access if private slots avoid it.
+Typed stores also require alignment and valid encodings.
 
 \paragraph{When no binding can work}
 Refuting one inferred valuation leaves the others open. To exclude
@@ -373,10 +387,11 @@ By cancellation, any two complements of $F$ in $H$ are the same
 up to permutation. We prove the original precondition $A_\beta$
 on this complement $D$ and expose its cells to the VC generator,
 preserving the body, postcondition, environment and control policy.
-If the next call needs a folded predicate, we insert
-$\mathsf{assert}\ A_\beta$ before the first instruction. QCP must
-justify this assertion from the cells and prove the continuation
-from $A_\beta$. Both descriptions refer to the same resource.
+A call may stop for lack of a folded predicate or continue
+conditionally on a proposed split. In either case we can restart
+with $\mathsf{assert}\ A_\beta$ before the first instruction. QCP
+must derive this assertion from the cells and prove the continuation
+from $A_\beta$. The new derivation inherits no proposed split.
 
 Let $K(d)$ collect the observations of the continuation from $d$,
 including faults and all permitted callee choices. A proof on
@@ -511,11 +526,13 @@ regardless of coverage. Without coverage, $T(7)$ may fail while
 an unobserved value satisfies all three demands. The same distinction
 applies when $f(y)=n$ and $f(x)=n$ suggest trying $x$.
 
-If an opaque $\req$ hides the sole unknown $y$, we try the unique
-closed input of its type in the immediate caller. Recursion can
-repeat names, so we consult only that frame. We restart the entire
-match on the original heap. The guard and every successor must
-use the tuple that passed the match (Proposition~\ref{prop:partition}).
+For an opaque demand we try a closed value of the required type
+from the immediate caller. Its direct arguments can also suggest
+a tuple if types determine a bijection to the remaining binders.
+This requires no injectivity. Addresses in the demand suggest
+contiguous regions to transfer. We prove the full split on the
+original heap, using the same tuple in the guard and every successor
+(Proposition~\ref{prop:partition}).
 
 A scalar equation may fix the result. A pointer may name an existing
 object or a fresh region required by a produced atom. Nonzero alone
@@ -975,35 +992,30 @@ Individual proof certificates cover goals submitted to the kernel.
 \label{sec:evaluation}
 
 \subsection{Experimental design}
-We fix one input per contract for 398 C verifier examples from
-two collections (224 and 174). Named contracts for a function
-count separately. We also extract 367 calls from 147 FormalEval
-tasks~\cite{formaleval}. Both corpora include external calls.
+We fix one input for each of 398 contracts from two C verifier
+collections (224 and 174) and 367 calls on 147 FormalEval
+tasks~\cite{formaleval}. Named contracts count separately. We
+withhold logical values, types and expected answers and retain
+six external bodies. We time 761 C drivers and four numeric callbacks.
+The final configurations also try the four function pointers in C.
+Three lack contracts and one lacks a logical interpretation.
+Two by-value arguments acquire private copies after Base.
+Other captures agree.
 
-We withhold logical values, types and expected answers. We retain
-six supplied external bodies. We time 761 C drivers and four numeric
-callbacks. For the final configurations we also run the four function
-pointers as C. Three lack a contract and one lacks a logical interpretation.
-Two by-value arguments acquire private copies after Base. Other captures
-agree. The external subset consists of the 169 FormalEval inputs
-where Base stopped at a symbolic external result.
+Base handles simple declarations. Its 169 FormalEval calls blocked
+at symbolic external results form the external subset.
+Replay adds resource matching and witnesses. Adaptive shares dependencies,
+matches nested resources and projects observations. Full adds local
+transfer and sequence specialization. Scoped shares bindings and proof
+time across cuts and solves guards on matched resources. Deeper retries
+eligible loops once. We count Auto passes and failures. A task needs
+verdicts on every input. A complete inline return can still leave client VCs open.
 
-Base handles simple declarations. Replay adds resource matching
-and witnesses. Adaptive shares dependencies, matches nested resources
-and projects observations. Full adds local transfer and sequence
-specialization. Scoped shares bindings and proof time across cuts
-within their scope and solves guards on matched resources.
-Deeper adds one budgeted loop retry. We count Auto passes and
-failures before interactive fallback. A task requires verdicts on all
-its inputs. An inline execution can return a value and final heap
-with all external guards proved while a client VC remains open.
-
-We use three workers on an Apple M5 Pro with 24\,GB. The two arms
-can run concurrently. We allow two seconds per SMT query and twenty
-per proof group including preparation. FormalEval uses depth and
-unfolding bounds of 64 and a native timeout of 30 seconds. The
-examples use depth 16, unfolding bound 16 (128 on four inputs)
-and six seconds (60 and 180 on two inputs).
+Three workers run on an Apple M5 Pro with 24\,GB. The arms can run
+concurrently. We allow two seconds per SMT query and twenty per proof
+group including preparation. FormalEval uses depth and unfolding bounds
+of 64 and a native timeout of 30 seconds. The examples use depth 16,
+unfolding bound 16 (128 on four inputs) and six seconds (60 and 180 on two).
 
 \input{effect-results}
 

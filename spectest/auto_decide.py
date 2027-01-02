@@ -306,8 +306,13 @@ def fair_search(search, roots, batch_seconds, *, body="", imported=""):
         from .auto_guard_views import propose
 
         if "Ltac aligned_guards " in imported and "EX " in body and "Znth " in body:
-            search = ("first [solve [timeout 1 (unshelve aligned_guards fiber_fact)] | "
-                      + search + "]")
+            # Use the remainder of this same second to align after substituting
+            # forced equalities. Broader search can exhaust a short root budget
+            # before it even reaches this existing cancellation rule.
+            aligned = "unshelve aligned_guards fiber_fact"
+            if "Ltac close_aligned " in imported:
+                aligned = f"first [solve [{aligned}] | unshelve close_aligned]"
+            search = f"first [solve [timeout 1 ({aligned})] | {search}]"
         # The guarded cancellation already checks every original fiber.
         # A second pass can consume the whole root deadline on the same fact.
         proposal = propose(search, body, imported)

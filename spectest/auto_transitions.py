@@ -1,6 +1,7 @@
 """Compose imported state-relation steps with a proof of their spatial frame."""
 
 import re
+from functools import lru_cache
 
 from .certificates import QUALIFIED
 
@@ -13,6 +14,44 @@ def eligible(body):
     return bool(sep and re.search(r"\bsafeExec\b", left))
 
 
+@lru_cache(maxsize=16)
+def _program_aliases(data):
+    """Parse one edge, including bare Require, without opening a new import."""
+    from .auto_imported_facts import _outer_declarations
+    from .core import _coq_required_modules
+
+    commands = _outer_declarations(data)
+    imports = {m for cmd in commands if "Require " in cmd for m in _coq_required_modules(cmd + ".")}
+    pairs = set()
+    for cmd in commands:
+        alias = re.fullmatch(
+            r"Definition \w+\s*(?::[^=]*\bprogram\b[^=]*)?:=\s*([\w.]+)\.(\w+)", cmd
+        )
+        if alias:
+            pairs.update((m, alias[2]) for m in imports if m == alias[1] or m.endswith("." + alias[1]))
+    return frozenset(pairs)
+
+
+def _alias_triples(manifest, direct):
+    """Use only frozen providers. Rocq checks the operation by conversion."""
+    from .auto_definitions import frozen_bytes
+    from .auto_imported_facts import _module_index
+
+    providers = [d for key in ("coq_dependencies", "generated_coq_dependencies", "runtime_dependencies")
+                 for d in manifest.get(key, ())]
+
+    def source(d):
+        return frozen_bytes(d.get("staged") or d["source"], d["sha256"])
+
+    aliases = {p for d in providers if d["module"] in direct for p in _program_aliases(source(d))}
+    for dep in providers:
+        ops = {op for path, op in aliases if dep["module"] == path}
+        if ops:
+            for name, _, refs in _module_index(source(dep))[1]:
+                if "Hoare" in refs and ops & refs:
+                    yield dep["module"] + "." + name
+
+
 def transition_rules(steps, manifest, direct, names):
     """Use the existing visibility index, including equations for intermediate terms."""
     from .auto_imported_facts import _suggestions
@@ -22,7 +61,9 @@ def transition_rules(steps, manifest, direct, names):
     ):
         return ""
     relations = [(n, s) for n, s in steps if len(re.findall(r"\bsafeExec\b", s)) >= 2][:16]
-    if not relations:
+    triples = [n for n, s in steps if re.search(r"\bHoare\b", s)]
+    triples.extend(_alias_triples(manifest, direct))
+    if not (relations or triples):
         return ""
     # An intermediate state transformer may not occur in the VC. Extend the
     # index one step only, never importing anything new into the proof.
@@ -36,7 +77,7 @@ def transition_rules(steps, manifest, direct, names):
     groups = {
         "steps": dict(relations),
         "frames": [n for n, s in steps if "**" in s.partition("|--")[2]],
-        "triples": [n for n, s in steps if re.search(r"\bHoare\b", s)],
+        "triples": dict.fromkeys(triples),
         "rewrites": [n for n, s in visible.items()
                      if " = " in s and "->" not in s and "|--" not in s],
         "guards": [n for n, s in visible.items() if s.count("->") == 1
@@ -112,12 +153,12 @@ Ltac unit_eta :=
     change (f a = f b); apply f_equal;
     apply Coq.Logic.FunctionalExtensionality.functional_extensionality; intros []; reflexivity
   end.
-Ltac rel_observe :=
+Ltac rel_observe use :=
   match goal with H : MonadLib.StateRelMonad.safeexec_lib.safeExec ?P ?c ?X |- _ =>
    let W := fresh in
    pose proof (MonadLib.StateRelMonad.safeexec_lib.safeExec_ret tt P X H) as W;
    let y := fresh in let E := fresh in destruct W as [y [E W]];
-   change (X tt y) in W;let T := eval hnf in (P y) in change T in E; subst y
+   change (X tt y) in W;let T := eval hnf in (P y) in change T in E; subst y; use W
   end.
 Ltac rel_hclose :=
   first [eassumption|reflexivity|discriminate|solve [repeat match goal with |- context [?a] => is_evar a; unify a tt end; assumption]
@@ -126,8 +167,37 @@ Ltac rel_hclose :=
            change (Forall R xs);
            repeat first [apply Forall_cons; [cbn; lia |] | apply Forall_nil]
           end end].
-Ltac rel_bound code :=
- eapply code;rel_hclose.
+(* Instantiate the triple with the actual transition. Only project the
+   postcondition after proving the precondition on this initial state. *)
+Ltac rel_ground_domain :=
+ first [assumption|reflexivity
+       |lazymatch goal with |- ?t =>
+        closed_fact t;let f:=eval hnf in t in
+        lazymatch f with
+        | _ /\ _ => split;rel_ground_domain
+        | ex _ => repeat eexists; reflexivity
+        | _ => vm_compute; intuition discriminate
+        end end].
+Ltac rel_project term :=
+ let rec go h depth :=
+   first [exact h | lazymatch depth with S ?d =>
+     first [go constr:(proj1 h) d|go constr:(proj2 h) d|left;go h d|right;go h d]
+   end] in go term 4%nat.
+Ltac rel_from run rule :=
+ let rec go h :=
+   lazymatch type of h with
+   | MonadLib.StateRelMonad.StateRelHoare.Hoare ?P ?c ?Q =>
+      lazymatch type of run with ?op ?x ?r ?y =>
+       unify op c;
+       let pr := constr:(ltac:(rel_ground_domain) : P x) in
+       let post := constr:(h x r y pr run) in rel_project post
+      end
+   | forall _, _ => let next := open_constr:(h _) in go next
+   end in go rule.
+Ltac rel_finish :=
+ let use run :=
+   let check rule := first [solve [eapply rule; rel_hclose]|rel_from run rule] in
+   transition_triples check in rel_observe use.
 
 (* Split a symbolic list only at a proved nonempty end. Retain the
    predecessor expression until a rule has matched its occurrence. *)
@@ -141,7 +211,7 @@ Ltac rel_last :=
         assert (E : exists l,l = rev xs) by (eexists;reflexivity);destruct E as [[|x ys] E];symmetry in E;
         apply (f_equal (@rev A)) in E; rewrite rev_involutive in E;
         cbn [rev] in E; subst xs;
-        [rewrite !Zlength_nil in *;lia|]
+        [rewrite !Zlength_nil in *;lia|pose proof (Zlength_app_cons (rev ys) x)]
       end
     end
   end.
@@ -376,7 +446,7 @@ Ltac transition_inner :=
     end
     | repeat fixed_integer;
       assignment_check_with ltac:(apply derivable1_refl)
-       ltac:(first [assumption | reflexivity | rel_observe; transition_triples rel_bound])]
+       ltac:(first [assumption | reflexivity | rel_finish])]
  end.
 Ltac transition_search :=
  lazymatch goal with

@@ -5,7 +5,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 if [[ "${1:-}" != "--pdf-only" ]]; then
     dependencies=(AffineDecision DecisionCore QCPSpatial)
-    modules=(JoinedColumns FramedAccess CallEffects MixedTransfer ResourceCuts ObservationFrames LocalImplication BodyWitness CallObservations ObservationBasis MatchFamilies GuardedChoices ObservedCells SegmentFolding ObservedPartition ObservedWords EntryObservations ResourceDomain RecordReadback
+    modules=(JoinedColumns FramedAccess ByteTransfer CallEffects MixedTransfer ResourceCuts ObservationFrames LocalImplication BodyWitness CallObservations ObservationBasis MatchFamilies GuardedChoices ObservedCells SegmentFolding ObservedPartition ObservedWords EntryObservations ResourceDomain RecordReadback
              LocalWitnesses FootprintReplay BranchProjection GroundIntervals GuardReflection DependencySlice AdaptiveCalls
              ExactImages ContextReuse WordSpecialization OpaqueResource PatternRollback ProofCredits IntervalTransport EntrySpecialization ResourceAssignment IndexedObservations WitnessFibers AttainedBounds Refolding GuardedProjection)
     for module in "${dependencies[@]}" "${modules[@]}"; do
@@ -17,7 +17,7 @@ if [[ "${1:-}" != "--pdf-only" ]]; then
         coqchk -silent "${modules[@]}"
         {
             echo "Require Import ${modules[*]}."
-            echo "Import PatternDFS WordVC JoinedRows SpatialCuts Checks TraceChecks GuardChecks LocalInversion Replay NullObservation IntervalVC EntryVC SharedViews Attained FoldedEntry PureGuards."
+            echo "Import Grants PatternDFS WordVC JoinedRows SpatialCuts Checks TraceChecks GuardChecks LocalInversion Replay NullObservation IntervalVC EntryVC SharedViews Attained FoldedEntry PureGuards."
             for module in "${modules[@]}"; do
                 awk '$1 ~ /^(Lemma|Theorem|Corollary|Example)$/ {print "Print Assumptions " $2 "."}' "$module.v"
             done

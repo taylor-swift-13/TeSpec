@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/guarded.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/boundaries.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -104,6 +104,78 @@ python3 tools/benchmark/cli_depth.py --verify "$current" paper/evidence/trails-d
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --run --credits "$out/credits.json"
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --verify --credits "$out/credits.json"
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
+```
+
+## Call boundaries and safety evidence
+
+[ByteTransfer.v](theory/ByteTransfer.v) gives a decision procedure for finite
+byte requests at one state. `sharp_boundary` returns a request that fails
+under every grant from a fixed disjoint reserve, or characterizes all
+sufficient grants by the least one. `take_union` handles overlapping
+requests. Neither lemma gives a typed store or supplies ghost arguments.
+
+[Auto](../spectest/auto_safety.py) checks permission failures on QCP's
+`Mem.mem_join`. It proves the recorded deficit conditional on a bound on the
+active heap and fresh private slots, or on an owned `Noninit` byte. A second
+route constructs a disjoint antecedent and refutes the complete original
+safety VC given a valid layout. Both arms retain their original status.
+The [independent controls](../tools/benchmark/denial_evidence.py) link
+these claims to the first access in the recorded C source or to the
+original QCP declarations. `safety_comparison.py` distinguishes raw
+pairs from distinct contracts, harnesses and actual captured states.
+
+[The alignment replay](evidence/boundaries-alignment.json) selects the
+single joint pass lost between the interfaces and guarded first passes.
+The selected batch contains every original root in that request. A
+warmup precedes four trials in ABBA order. Only the chance to cancel
+after substitution within the same one-second search changes.
+The [binding inventory](evidence/boundaries-bindings.csv) includes
+unsolved splits even on stopped arms. Compare to the
+[previous inventory](evidence/guarded-bindings.csv) by suite, task,
+input and arm. The state digest covers initial cells, return count,
+return value and final cells. An [intermediate execution](evidence/boundaries-proposals.json)
+and its [split inventory](evidence/boundaries-proposals-bindings.csv)
+retain the version where a speculative split could prevent the entry
+cut. It uses the same executor as the final run. Only the two entry
+modules differ. It contributes no final decisions. In the
+[open inventory](evidence/boundaries-frontier.csv), each arm's
+`vc_attempts` ties the query, proof and refutation diagnostics to
+the same VC index as `vc_roots`.
+
+Offline checks use the published panels and the recorded CN observations.
+
+```sh
+b=tools/benchmark
+e=paper/evidence
+s=boundaries
+python3 "$b/next_study.py" "$e/$s.json" --audit --table "$e/$s-c-main.csv"
+python3 "$b/next_study.py" "$e/$s-proposals.json" --audit --table "$e/$s-proposals-c-main.csv"
+python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --audit --table "$e/$s-resumed-c-main.csv"
+python3 "$b/alignment_replay.py" --audit "$e/$s-alignment.json"
+python3 "$b/denial_evidence.py" --series "$s"
+python3 paper/scripts/paired-availability.py --series "$s" --check
+python3 "$b/safety_comparison.py" --series "$s"
+python3 paper/scripts/check-call-tables.py --scoped-series "$s"
+```
+
+To check the archives, set `previous` and `current` to the guarded and
+boundaries driver directories, `coverage` to the new CN–QCP run and
+`runtime` to the matching QCP installation. These commands also check the
+compiler input for each safety declaration. Only the last two commands
+invoke Rocq.
+
+```sh
+python3 "$b/next_study.py" "$e/$s.json" --previous "$previous" --current "$current" --verify --table "$e/$s-c-main.csv"
+python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --current "$current" --retries "$current/../retries" --verify --table "$e/$s-resumed-c-main.csv"
+python3 "$b/proof_demand.py" "$previous" "$e/guarded.json" "$e/guarded-demand.csv" --bindings "$e/guarded-bindings.csv"
+python3 "$b/proof_demand.py" "$current" "$e/$s.json" "$e/$s-demand.csv" --shape-table "$e/$s-shapes.csv" --bindings "$e/$s-bindings.csv"
+python3 "$b/open_frontier.py" "$current" "$e/$s-resumed-c-main.csv" "$e/$s-frontier.csv" --per-vc
+python3 "$b/alignment_replay.py" --source "$previous" --verify "$e/$s-alignment.json"
+python3 "$b/denial_evidence.py" --series "$s" --coverage "$coverage"
+python3 paper/scripts/check-call-tables.py --scoped-series "$s" --drivers "$current"
+python3 paper/scripts/check-call-tables.py --phases "$s" --drivers "$current"
+python3 "$b/safety_witnesses.py" --series "$s" --coverage "$coverage"
+python3 "$b/access_proof.py" "benchmark/comparison/$s" --runtime "$runtime" | cmp - "$e/$s-access.json"
 ```
 
 ## Reading facts before cancellation
@@ -772,6 +844,7 @@ without the alternative tactics.
 | Quantification over arbitrary payloads at a known length | [GuardReflection.v](theory/GuardReflection.v), `spine_exact`, `grid_exact`, `finite_view_sound` and `finite_view_complete` |
 | Nested guard coverage and branch selection at permitted returns | [GuardReflection.v](theory/GuardReflection.v), `coverage_iff_uniform`, `negative_witnesses`, `uniform_branch` and `permitted_returns_exact` |
 | Frame-preserving spatial composition | [ResourceCuts.v](theory/ResourceCuts.v), `cuts_sound`, `frame_plan`, `compose_cuts`, `no_copy` and `hidden_base` |
+| Least sufficient byte grants and obstructions under every split | [ByteTransfer.v](theory/ByteTransfer.v), `sharp_boundary`, `take_union` and `owned_failure` |
 | Address shifts, foreign cells, absent bytes and unspecified contents | [FramedAccess.v](theory/FramedAccess.v), `shift_interval`, `foreign_access_denied`, `separating_probe_refutes`, `absent_byte_denies_access` and `unspecified_read_counterexample` |
 | Whole-row permutations with a functional key | [JoinedColumns.v](theory/JoinedColumns.v), `joint_permutation_iff`, `nonfunctional_counterexample` and `finite_table_iff` |
 | Preservation and minimality for ordered, transparent declarations | [DependencySlice.v](theory/DependencySlice.v), `project_preserves`, `project_admissible`, `project_minimal` and `replay_roots` |
