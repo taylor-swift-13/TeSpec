@@ -221,7 +221,7 @@ if __name__ == "__main__":
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
     parser.add_argument("--drivers", type=Path, help="verify the final study's matched job timings")
     parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
-    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers", "recovery"), default="recovery",
+    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers", "recovery", "refold"), default="refold",
                         help="fixed-budget study supplying the Scoped rows and timings")
     args = parser.parse_args()
     CONFIGS["Full"] = args.series

@@ -30,22 +30,22 @@ instrumentation and seven at linking. Adapting arithmetic and allocator linkage 
 agree. The 29 diagnostics correspond to seven successes and 22
 failures under the port.
 
-Sixteen calls lack ownership of a driver cell. Restoring the parent
-precondition gives sixteen failures and restoring the full contract
-gives sixteen successes. Rocq refutes nine safety VCs on both arms
-for every legal layout. On 27 drivers Clang's sanitizer confirms
-nine signed overflows and a null read. Its analyzer flags an
-uninitialized byte on one driver used three times.
+Both CN versions agree on seventeen access errors. Fourteen reads
+and two writes touch the caller's frame. One read uses a null pointer.
+Restoring the caller's precondition gives sixteen failures and its full
+contract gives sixteen passes. Rocq refutes nine safety VCs on both arms
+for every legal stack layout. Clang confirms nine signed overflows and
+flags an uninitialized read on one driver used three times.
 
-Of 1,033 matching pairs, 468 use upstream inputs and 565 use
-constructed variants. The latter account for 364 of 390 failures
-and 26 of 29 diagnostics. Scoped, native CN and the port decide every matching call
-in 29, 12 and 36 of 36 groups. Scoped covers 80 of 82 matching FormalEval
-tasks, 81 on retry. Native and supplementary Fulminate cover 19 and 39.
+Constructed variants account for 565 of 1,033 matching pairs,
+364 of 390 failures and 26 of 29 diagnostics. Scoped, native CN and
+the port cover 29, 12 and 36 entire groups out of 36. Of 82 matching
+FormalEval tasks Scoped covers 80, or 81 on retry. Native and
+supplementary Fulminate cover 19 and 39.
 
 \paragraph{What does a proposition-valued contract buy?}
-One client sorts to find the second distinct integer. Another uses
-two existential sequences to sort pointers to borrowed strings.
+Two clients find the second distinct integer and sort pointers to
+borrowed strings. The latter quantifies over two sequences.
 Both QCP checks pass on six inputs. Native CN stops at compilation
 and supplementary CN at linking. With its library a client testing
 only nullness passes all four tests in supplementary CN and \sys{}.

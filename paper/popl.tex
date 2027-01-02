@@ -362,36 +362,36 @@ each residual as false on every heap. The split, merge and borrow
 laws all hold because each consumes one of these resources. A driver
 that supplies only the payloads still owes an entry proof.
 
-\paragraph{Recovering a fixed entry after abstraction}
-A verifier can fold observed cells into a predicate before generating
-the VC for a load. This can hide a fact the driver fixed. Suppose the
-predicate describes two cells with values $a$ and $b$ but records
-only $a+b$. A client that returns the first value can have a
-different answer on another heap satisfying the same description.
-The VC for all those heaps can fail even when the result on the
-test input is correct.
+\paragraph{When does a change of heap description preserve a test?}
+A driver fixes two words to $(0,1)$. Folding them into a predicate
+that records only their sum lets a caller transfer both to a callee.
+It also admits $(1,0)$. A client returning the first word now has a
+counterexample to a result of zero.
 
-Let $A_\beta$ be the original precondition at the fixed binding,
-$H$ the capture and $F$ the driver's retained cells. Write $W(D)$
-for the modular obligation on the owned heap $D$. The test requires
-a match and checks every matching entry under that split,
-\[
- V_{H,F}(A_\beta) \ \land\
- \forall D.\ \bigl(H=D\uplus F \land A_\beta(D) \Longrightarrow W(D)\bigr).
-\]
-By cancellation this is equivalent to proving $A_\beta$ on
-$H\setminus F$ and proving $W$ on that heap in any enumeration.
-The universal quantifiers inside $W$, including those over permitted
-callee results, remain intact.
+Fix the driver's heap $H$, retained frame $F$ and binding $\beta$.
+By cancellation, any two complements of $F$ in $H$ are the same
+up to permutation. We prove the original precondition $A_\beta$
+on this complement $D$ and expose its cells to the VC generator,
+preserving the body, postcondition, environment and control policy.
+If the next call needs a folded predicate, we insert
+$\mathsf{assert}\ A_\beta$ before the first instruction. QCP must
+justify this assertion from the cells and prove the continuation
+from $A_\beta$. Both descriptions refer to the same resource.
 
-For a single confirmed entry with fully initialized cells, we can
-therefore submit a second VC generation run. We first prove the
-original entry with its bindings and the exact owned cells. The
-second run exposes those cells to the verifier. We compare the
-function body, postcondition, logical environment, control policy
-and resource transfers. This produces a proof specific to the
-driver. The earlier obligation over all heaps represented by the
-predicate may still be open.
+Let $K(d)$ collect the observations of the continuation from $d$,
+including faults and all permitted callee choices. A proof on
+$\bigcup_{d\models A_\beta}K(d)$ covers $K(D)$, restricting the union
+to heaps compatible with $F$. When can we also report a failure?
+\begin{proposition}[Reflecting failures]\label{prop:refold}
+Every failing observation test on the union fails on $D$ iff
+$K(d)\subseteq K(D)$ for each such $d$.
+\end{proposition}
+\begin{proof}
+Use the test that rejects exactly one observation. Conversely, inclusion
+supplies the same failing observation on $D$.
+\end{proof}
+We thus accept a complete proof across this cut. A failing observation
+requires independent evidence on the fixed input.
 
 \paragraph{Keeping an entry value across a cut}
 An assertion can consume the last occurrence of an input $x$.
@@ -706,6 +706,9 @@ and the product property realizes each pair of passing checks.
 
 A key determining either observation suffices. For $a\points x*b\points x$
 we match both occurrences with one $x$ before checking the guards.
+An imported rule may require $R(a,b)$ and $P(b)$ to establish $P(a)$.
+If several edges leave $a$, Auto revisits the choice of $b$ when
+the second premise fails. Transitivity requires a proof for $R$.
 At a loop head $|d|=i$ identifies the last cell of $d\mathbin{+\!\!+}[v]$.
 The invariant may require $v$ to be the greatest value attained
 over a growing domain. How much of the previous domain must we keep?

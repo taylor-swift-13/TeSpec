@@ -73,7 +73,7 @@ Ltac assignment_guard :=
        | solve [ASSIGN_QUOTIENT]
        | solve [progress repeat first [rewrite Zlength_app | rewrite Zlength_cons
                                       | rewrite Zlength_sublist by lia]; lia]
-       | apply_visible assignment_premise
+       | solve [join_relations] | apply_visible assignment_premise
        | solve [progress repeat fixed_integer; assignment_fact]
        | rewrite_visible assignment_rewrite
        | solve [assignment_closed] | solve [forward_search assignment_side]].

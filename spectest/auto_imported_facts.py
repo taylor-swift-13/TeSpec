@@ -94,7 +94,8 @@ Ltac project_updates :=
 Ltac shared_pure :=
  first [assumption | reflexivity | solve [lia] |
   solve [first [apply Z.quot_pos | apply Z.quot_le_upper_bound | apply Z.quot_lt_upper_bound]; lia] |
-  solve [imported_step] | solve [open_conjunctions; assumption] | solve [project_updates] |
+  solve [join_relations] | solve [imported_step] |
+  solve [open_conjunctions; assumption] | solve [project_updates] |
   solve [vm_compute; easy]].
 Ltac shared_conditions discharge :=
  lazymatch goal with |- ?lhs |-- ?rhs =>
@@ -141,8 +142,7 @@ Ltac close_aligned :=
    match_aligned shared_pure].
 (* Preserve symbolic indices. Prove a read at a segment boundary once and
    rewrite both guards and resources before choosing the shared witnesses. *)
-Ltac aligned_guards discharge :=
- aligned_path;
+Ltac align_reads :=
  repeat rewrite Z.sub_0_r in *;
  repeat match goal with
  | H : Zlength ?xs = ?i, K : context[Znth ?i (?xs ++ (?v :: nil)) ?d] |- _ =>
@@ -155,17 +155,20 @@ Ltac aligned_guards discharge :=
  | H : Zlength ?xs = ?i |- context[replace_Znth ?i ?w (?xs ++ (?v :: nil))] =>
    rewrite replace_Znth_app_r by lia; rewrite replace_Znth_nothing by lia;
    replace (i - Zlength xs)%Z with 0%Z by lia; change (replace_Znth 0 w (v::nil)) with (w::nil)
- end;
+ end.
+Ltac choose_aligned finish :=
  let rec choose :=
    lazymatch goal with
    | |- _ |-- naive_C_Rules.orp _ _ =>
       let inject rule := eapply derivable1_trans; [ |apply rule]; choose in
       first [solve [inject derivable1_orp_intros1] | inject derivable1_orp_intros2]
-   | _ => match_aligned discharge
+   | _ => finish
    end in choose.
+Ltac aligned_guards discharge :=
+ aligned_path; align_reads; choose_aligned ltac:(match_aligned discharge).
 """
 
-_TRANSPORT = r"""
+_RESOURCE_SLOT = r"""
 (* Matching an unchanged typed slot proposes its value. A consequent
    may mention that value in a relation with a second unknown column.
    Reuse the entire relation as a hypothesis instead of reconstructing
@@ -179,6 +182,9 @@ Ltac bind_resource_slot :=
      match source with context[f ?w] => unify v w end
    end
  end.
+"""
+
+_TRANSPORT = r"""
 Ltac bind_relation_pair :=
  lazymatch goal with
  | |- _ |-- ?target =>
@@ -531,6 +537,8 @@ def imported_tactics(manifest, raw, vc):
         rules += FIBERS
     if views:
         rules += GUARDS
+    if shared or (aligned and "EX " in vc.get("goal", "")):
+        rules += _RESOURCE_SLOT
     if shared:
         rules += _SHARED
         if views:

@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/recovery.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/refold.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -106,7 +106,58 @@ python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --ve
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
 ```
 
+## When can the caller recover a folded resource?
+
+[Refolding.v](theory/Refolding.v) fixes the frame and a permutation-invariant
+entry assertion. `cut_positive` transfers proofs from the folded description to
+the driver. `cut_reflection` characterizes transfer of failing tests by inclusion
+of continuation observations on the computed complement. `cut_composition`
+gives a sufficient condition for that inclusion one call at a time.
+`spurious_read` separates the two directions on two initialized words.
+
+The [fixed run](evidence/refold.json) and [continuation ledger](evidence/refold-resumed-c-main.csv)
+share their C captures with the preceding study. The [cut comparison](evidence/refold-cuts.json)
+follows interrupted physical runs. The [proof inventory](evidence/refold-demand.csv)
+counts calls awaiting proofs alone. The [controlled replay](evidence/refold-guards.json)
+takes its population from the preceding inventory and alternates the order
+of the two searches at one second per root. The [access comparison](../tools/benchmark/access_agreement.py)
+joins CN's reported operation and ownership depth to the recorded QCP access.
+Machine addresses have meaning only within each process.
+
+Run these checks on the published evidence from the project root.
+
+```sh
+b=tools/benchmark
+e=paper/evidence
+python3 "$b/next_study.py" "$e/refold.json" --audit --table "$e/refold-c-main.csv"
+python3 "$b/continuation_study.py" "$e/refold-resumed.json" --adaptive --first "$e/refold.json" --audit --table "$e/refold-resumed-c-main.csv"
+python3 "$b/entry_cut_study.py" "$e/refold-cuts.json" --audit
+python3 "$b/statement_preflight.py" --audit "$e/refold-preflight.json"
+python3 "$b/guard_replay.py" --reference recovery --audit "$e/refold-guards.json"
+python3 "$b/access_agreement.py" benchmark/comparison/refold --safety "$e/refold-safety.json"
+python3 paper/scripts/paired-availability.py --series refold --check
+python3 paper/scripts/check-call-tables.py --scoped-series refold
+```
+
+For a raw audit, point `previous` and `current` to the recovery and refold
+driver archives and `coverage` to the corresponding CN suite run.
+
+```sh
+python3 "$b/next_study.py" "$e/refold.json" --previous "$previous" --current "$current" --verify --table "$e/refold-c-main.csv"
+python3 "$b/continuation_study.py" "$e/refold-resumed.json" --adaptive --first "$e/refold.json" --current "$current" --retries "$current/../retries" --verify --table "$e/refold-resumed-c-main.csv"
+python3 "$b/proof_demand.py" "$current" "$e/refold.json" "$e/refold-demand.csv" --shape-table "$e/refold-shapes.csv"
+python3 "$b/entry_cut_study.py" "$e/refold-cuts.json" --previous "$previous" --current "$current" --verify
+python3 "$b/statement_preflight.py" --previous "$previous" --current "$current" --verify "$e/refold-preflight.json"
+python3 "$b/guard_replay.py" --reference recovery --source "$previous" --verify "$e/refold-guards.json"
+python3 "$b/safety_witnesses.py" --series refold --coverage "$coverage"
+python3 paper/scripts/check-call-tables.py --scoped-series refold --drivers "$current"
+```
+
 ## What crosses a loop boundary
+
+Use revision `800a5f230c` to regenerate the recovery proof programs or compare
+the recovery manuscript tables. The archived guard receipts can also be
+audited directly with the current checker.
 
 [AttainedBounds.v](theory/AttainedBounds.v) treats a domain as a predicate on
 values. A continuation can add values, observe an exact greatest element

@@ -58,18 +58,23 @@ $V_i\land R$ raised coverage from 12 to 40 of 64 VCs in both
 orders at one second per goal. All 28 gains came from four contracts
 on two related functions. Both checks passed on all four inputs.
 
-Of 148 open goals on calls awaiting only proofs in the preceding
-run, 24 reached the new guard rules. At one second per goal, enabling
-these rules raised coverage from two to fifteen in both orders.
-All thirteen gains came from one nested loop. Nine inline goals
-used the values stored in a growing segment. Four modular goals
-required reasoning about symbolic indices and the maximum of
-a prefix (Proposition~\ref{prop:attained}).
+Of 130 open goals on calls awaiting only proofs in the previous
+run, 30 reached the guard search. They belonged to 23 VCs.
+At one second per goal we toggled the guard proposals, preserving
+the remaining tactics. In both orders the control closed none.
+The proposals closed 20 goals and 13 whole VCs. Eleven were for a
+sliding window maximum, one for quicksort and one for change making.
+
+\paragraph{Can a call use the recovered predicate?}
+Three modular runs stopped at calls demanding a folded resource.
+Two reached the exit after an entry assertion. Rocq proved both
+assertions. Of 34 further VCs, QCP closed 21 and Rocq closed six.
+One modular check passed. Both inline checks still lacked a binding.
 
 \paragraph{Where can search stop early?}
-Auditing $P\to P$ identified 23 open statements in twelve calls,
-eighteen at entry. All retained their verdicts. Across the thirteen
-affected job arms, cumulative time fell from 244 to 110 seconds.
+In an earlier run, auditing $P\to P$ identified 23 open statements
+in twelve calls, eighteen at entry. Across the thirteen affected
+job arms, cumulative time fell from 244 to 110 seconds.
 The audits took 16 seconds. The arms can overlap in time.
 
 \paragraph{How far should a loop run?}
@@ -77,12 +82,10 @@ For calls stopped only at depth 64, we multiply the observed native
 times by the largest common power of two from 2 to 32 that fits the
 remaining budgets. All twelve retries passed, six at depth 2,048 and
 six at 1,024. Coverage rose from 133 to 139 of 147 tasks. The first
-pass took 1,169 seconds with three workers. The six sequential retry
-jobs took 262 seconds including proofs.
+pass took 1,184 seconds with three workers. The six sequential retry
+jobs took 267 seconds including proofs.
 
-Relative to the preceding run (1,229 seconds) we gained three
-verdicts and lost one. Typed entry witnesses account for two gains
-and the nested loop for the third. The lost VC passed in isolation
-in 6.44 seconds. Twelve open calls await proofs alone. Of their 35
-inline and 95 modular goals, respectively 30 and two replace cells by
-arrays in every branch.
+The previous run took 1,169 seconds and decided two fewer calls.
+Both gains came from closing the remaining arm. Ten calls
+still await proofs alone. Of their 34 inline and 76 modular goals,
+30 and two respectively replace cells by arrays in every branch.

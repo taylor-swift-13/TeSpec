@@ -209,6 +209,18 @@ Ltac step_premises :=
  try solve [match goal with |- ?n <= Zlength _ => is_evar n; apply Z.le_refl end];
  try solve [eassumption]; try solve [apply Z.le_refl]; simple_step.
 Ltac apply_visible discharge := LEMMAS.
+(* A call may leave several edges with the same source. Do not commit
+   to an intermediate value until all premises use that same value.
+   Delay matching until eapply has actually opened the premises. *)
+Ltac join_premise :=
+ multimatch goal with H : ?t |- ?p => unify p t; exact H end.
+Ltac join_relations :=
+ lazymatch goal with |- ?p => is_ground p end;
+ first [match goal with A : ?R ?x ?y, B : ?R ?y ?z |- ?R ?x ?z =>
+          transitivity y; [exact A | exact B] end
+       | solve [red; match goal with H : ?x = _ |- context[?x] =>
+                       rewrite H; assumption end]
+       | apply_visible ltac:(idtac; join_premise)].
 Ltac imported_step :=
  first [simple_step | apply_visible step_premises | fail].
 FORWARD_RULES

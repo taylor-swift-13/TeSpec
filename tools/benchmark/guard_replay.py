@@ -2,13 +2,16 @@
 
 Generate the production searches for every unresolved group, then retain
 exactly the roots receiving segment_assignment with guard_closed or a new
-propose alternative. The control omits these two calls. Both variants keep
+propose alternative. The control omits these two calls, retaining compact_entail
+on roots where the treatment substitutes guarded_initial. Both variants keep
 all declarations, witness extraction, shared rewrites, ordinary alternatives
 and one second of Ltac search per root. Package-only routes cannot call the
 segment guard. Never combine partial answers across trials or change a verdict.
 
 Only --run starts Rocq. --plan inventories the source, --verify regenerates
 programs and eligibility, --audit checks public membership and receipts.
+The reference names the earlier population in all four modes. Choosing
+recovery keeps the same on/off comparison as the original fibers study.
 """
 import argparse
 import csv
@@ -33,19 +36,21 @@ from spectest.coq_objects import entry_dependency_cache
 from tools.benchmark import declaration_footprint, fiber_replay as fiber, interval_replay, next_study, word_replay
 from tools.benchmark.effect_study import check, digest, read, sha, unique
 
-DEMAND = ROOT / "paper/evidence/fibers-demand.csv"
+REFERENCES = {"fibers": next_study.FIBERS, "recovery": next_study.RECOVERY}
 ORDER = fiber.ORDER
 HASH = re.compile(r"[0-9a-f]{64}")
 RULES = {"old": "omit guard_closed and propose", "new": "production"}
 CLOSED = "solve [guard_closed] | "
 
 
-def reference():
-    fingerprint = sha(next_study.FIBERS)
+def reference(series="fibers"):
+    source = REFERENCES[series]
+    ledger = source.with_name(f"{series}-demand.csv")
+    fingerprint = sha(source)
     panel, prior, _ = next_study.published(fingerprint)
     index = declaration_footprint.cohort(prior)
     calls = interval_replay.proof_only(panel, prior, index)
-    with DEMAND.open(newline="") as f:
+    with ledger.open(newline="") as f:
         demand = unique(csv.DictReader(f), next_study.pair.key)
     check(calls.keys() == demand.keys(), "proof-only calls")
     for key, keys in calls.items():
@@ -55,7 +60,7 @@ def reference():
     inventory = sorted((k, r["kind"], r["roots"].split(), r["original_goal_sha256"],
                         r["before_identity"]) for k, r in index.items())
     header = dict(schema="tespec-guard-replay/v1", reference_sha256=fingerprint,
-                  demand_sha256=sha(DEMAND), inventory_sha256=digest(inventory),
+                  demand_sha256=sha(ledger), inventory_sha256=digest(inventory),
                   seconds_per_root=1, workers=1, order=list(ORDER), rules=RULES, calls=len(calls))
     return panel, header, {k: index[k] for k in set().union(*calls.values())}
 
@@ -143,8 +148,8 @@ def scripts(group, case, rows):
     return case, raw, sizes, programs
 
 
-def select(folder):
-    panel, header, pending = reference()
+def select(folder, series="fibers"):
+    panel, header, pending = reference(series)
     plan, jobs = word_replay.select(folder, panel=panel,
                                    trigger=lambda case, raw, record: record["vc"]["proof_roots"])
     check(plan["inventory"] == header["inventory_sha256"], "archive inventory")
@@ -164,12 +169,12 @@ def select(folder):
             work[tuple(group["key"])] = scripts(group, case, rows)
     check(not pending, "missing proof-only queries")
     plan = dict(header, groups=sorted(groups, key=lambda g: g["key"]))
-    audit_plan(plan)
+    audit_plan(plan, series)
     return plan, work
 
 
-def audit_plan(plan):
-    _, header, pending = reference()
+def audit_plan(plan, series="fibers"):
+    _, header, pending = reference(series)
     groups = plan["groups"]
     check(plan == dict(header, groups=groups) and groups == sorted(groups, key=lambda g: g["key"]),
           "population or policy")
@@ -267,6 +272,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("evidence", nargs="?", type=Path)
     p.add_argument("--source", type=Path)
+    p.add_argument("--reference", choices=REFERENCES, default="fibers",
+                   help="published run and matching demand ledger (default: fibers)")
     mode = p.add_mutually_exclusive_group(required=True)
     for name in ("plan", "run", "audit", "verify"):
         mode.add_argument("--" + name, action="store_true")
@@ -274,7 +281,7 @@ def main():
     if not args.audit:
         if not args.source:
             p.error("supply --source")
-        plan, work = select(args.source.resolve())
+        plan, work = select(args.source.resolve(), args.reference)
         if args.plan:
             print(json.dumps(population(plan), indent=2))
             return
@@ -289,7 +296,7 @@ def main():
         data = read(args.evidence)
         if args.verify:
             check(data["plan"] == plan, "changed selection or scripts")
-        audit_plan(data["plan"])
+        audit_plan(data["plan"], args.reference)
         check(data["plan_sha256"] == digest(data["plan"]) and data["summary"] == summary(data), "changed evidence")
     print(json.dumps(data["summary"], indent=2))
 

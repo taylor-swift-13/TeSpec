@@ -540,7 +540,7 @@ def _matcher(values=(), *, witnesses=(), floating=False):
 
 def bound_post_program(
     roots, final, bindings, sizes, *, imported="", returned=None, check_return=True,
-    guided=False, raw=b"", batch_seconds=None, entry=None, namespace="",
+    guided=False, raw=b"", batch_seconds=None, entry=None, namespace="", refolds=(),
 ):
     """Recover witnesses from the original VC or propose terms from concrete cells."""
     from .auto_finite_views import finite_views, try_finite
@@ -636,10 +636,12 @@ Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked
         folds = {root for root in local if can_bind_fold(bodies[root])}
         if folds:
             tactics += SPATIAL_SEARCH
-    proof = proof_search(
+    schedule = dict(
         structural=True, imported=imported, observed=check_return, symbolic=True, guided=guided,
         roots=roots, batch_seconds=batch_seconds,
     )
+    proof = proof_search(**schedule)
+    refold = proof_search(**schedule, prefer_cells=True) if refolds else None
     candidates = propose_bodies(bodies)
     from .auto_interval_views import intervals, OBSERVED_FACTS
 
@@ -707,7 +709,7 @@ Ltac entry_resource ::=
         tactics += extra
     lemmas = []
     for i, root in enumerate(roots):
-        search = proof
+        search = refold if root in refolds else proof
         if pure_projection(bodies.get(root, "")):
             # Check the original proposition before spatial normalization
             # can introduce extensionality for an unchanged empty heap.
@@ -1261,6 +1263,11 @@ def _admit(original, pending, timeout_ms):
                 )
                 attempt.update(owned_cells=owned.snapshot(), caller_frame=frame)
             attempt["reason"] = "exact_bound_heap"
+            if (result.get("execution_strategy") == "modular"
+                    and result.get("reason") == "unresolved_call_permission"):
+                from .auto_entry_cut import retry_cut
+
+                result = retry_cut(case, result, execute, folder, candidate, owned, attempt, deadline)
             result["entry_match"] = {"status": "MATCHED", "attempts": attempts}
             return result
         except StatementOutsidePolicy as error:

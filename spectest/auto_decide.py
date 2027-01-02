@@ -266,7 +266,7 @@ def _root_seconds(roots, batch_seconds):
 
 def proof_search(
     *, structural, imported, observed=False, symbolic=False, guided=False,
-    roots=(), batch_seconds=None,
+    roots=(), batch_seconds=None, prefer_cells=False,
 ):
     """One schedule for the original obligation, regardless of the caller."""
     steps = []
@@ -281,7 +281,9 @@ def proof_search(
     if structural:
         steps.append((2, "structural_entailment"))
     if symbolic:
-        steps.append((4, "bound_post"))
+        # If the same concrete cells have already witnessed the entry,
+        # try that matcher first. The new VC still needs its own proof.
+        steps.insert(0 if prefer_cells else len(steps), (4, "bound_post"))
     # The last recursive search can otherwise spend the entire compiler
     # budget re-enumerating the same finite candidates on one root.
     steps.append((3, "original"))
@@ -305,9 +307,12 @@ def fair_search(search, roots, batch_seconds, *, body="", imported=""):
         if "Ltac aligned_guards " in imported and "EX " in body and "Znth " in body:
             search = ("first [solve [timeout 1 (unshelve aligned_guards fiber_fact)] | "
                       + search + "]")
-        search = propose(search, body, imported)
-        if eligible(body):
-            search = f"first [solve [timeout 1 compact_entail] | {search}]"
+        # The guarded cancellation already checks every original fiber.
+        # A second pass can consume the whole root deadline on the same fact.
+        proposal = propose(search, body, imported)
+        if proposal == search and eligible(body):
+            proposal = f"first [solve [timeout 1 compact_entail] | {search}]"
+        search = proposal
     # A cancelled disjunct has a cheap candidate proof. Check the term
     # inside this root's ordinary kernel and assumption audit, with the
     # same dependency cache and deadline as every other alternative.
@@ -502,6 +507,7 @@ def check_original_decision(
             raw=raw,
             guided=guided,
             entry=case.get("entry_match"),
+            refolds=(case.get("entry_cut") or {}).get("proof_roots", ()),
             batch_seconds=seconds,
             namespace=module.name + "." if module else "",
         )

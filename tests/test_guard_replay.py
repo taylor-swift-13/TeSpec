@@ -6,6 +6,20 @@ from tools.benchmark import guard_replay as replay
 
 
 class GuardReplayTests(unittest.TestCase):
+    def test_reference_binds_the_ledger_and_rejects_a_different_population(self):
+        _, default, _ = replay.reference()
+        _, current, queries = replay.reference("recovery")
+        self.assertEqual(default["reference_sha256"], replay.sha(replay.next_study.FIBERS))
+        self.assertEqual(current["reference_sha256"], replay.sha(replay.next_study.RECOVERY))
+        self.assertEqual(current["demand_sha256"],
+                         replay.sha(replay.next_study.RECOVERY.with_name("recovery-demand.csv")))
+        self.assertEqual(current["calls"], len({key[:3] for key in queries}))
+        self.assertEqual(current["rules"], default["rules"])
+        self.assertEqual(current["order"], default["order"])
+        self.assertEqual(current["seconds_per_root"], 1)
+        with self.assertRaisesRegex(ValueError, "population or policy"):
+            replay.audit_plan(dict(default, groups=[]), "recovery")
+
     def test_control_only_omits_the_two_guard_calls(self):
         body = "forall xs, Zlength xs = j -> p |-- “ Znth i ((@app Z) xs ys) 0 <= j ” && “ True ”"
         imported = "Ltac compact_entail := idtac. Ltac guarded_safety := idtac."
@@ -33,6 +47,17 @@ class GuardReplayTests(unittest.TestCase):
                          dict(gates=[], missing=[], packaged=True))
         self.assertEqual(replay.gates("", imported, segment, segment)["gates"], ["closed"])
         self.assertEqual(replay.gates("", "", segment, segment)["missing"], ["closed"])
+
+    def test_control_retains_the_original_cancelled_branch(self):
+        body = "forall xs, TT && emp |-- “ Znth 0 xs 0 = 1 ” && “ Zlength xs = 1 ” && emp"
+        rules = "Ltac compact_entail := idtac. Ltac guarded_safety := idtac."
+
+        def builder():
+            return replay.ad.fair_search("fallback", ["root"], None, body=body, imported=rules)
+
+        old, new = (replay.build(c, builder) for c in ("old", "new"))
+        self.assertIn("timeout 1 compact_entail", old)
+        self.assertEqual(old.replace("compact_entail", "(guarded_initial)"), new)
 
     def example(self):
         key = ["suite", "task", "entry", "modular", "exact", "return"]
@@ -69,7 +94,8 @@ class GuardReplayTests(unittest.TestCase):
         plan = self.example()["plan"]
         group, = plan["groups"]
 
-        def reference():
+        def reference(series):
+            self.assertEqual(series, "fibers")
             return None, {}, {(*group["key"][:4], i): dict(
                 kind="return", roots=roots, before_identity="1"*64, original_goal_sha256="2"*64)
                 for i, roots in enumerate(("a", "b c"))}

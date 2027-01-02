@@ -522,6 +522,10 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms, credits):
         for root, i in owners.items():
             if i not in unknown or refined[i]["status"] != "INVALID":
                 continue
+            # The extra entry assertion and its abstraction may introduce
+            # unreachable countermodels. Only a complete proof transfers.
+            if case.get("entry_cut"):
+                continue
             decision = json.loads(Path(refined[i]["auto_decision"]["artifact"]).read_bytes())
             kind = refined[i]["kind"]
             failure = "annotation" if branch_annotation(refined[i]) else kind

@@ -10,16 +10,20 @@ def propose(search, body, imported):
     if "Ltac guarded_safety " not in imported or "Znth " not in body or "forall " not in body:
         return search
     target = body.rpartition("|--")[2]
-    if "EX " not in body:
+    if eligible(body):
+        if "Znth " not in target or "Zlength " not in body:
+            return search
+        tactic = "guarded_initial"
+    elif "EX " not in body:
         if "@app " not in target or "&&" not in target:
             return search
         tactic = "guarded_safety"
     elif "Zlength " not in body or "Ltac guarded_exit " not in imported:
         return search
+    elif "||" in target and "forall " in target and "Znth " in target:
+        tactic = "unshelve guarded_aligned"
     elif "replace_Znth " in body and "@app " in body:
         tactic = "unshelve aligned_guards guarded_fact"
-    elif "Znth " in target and eligible(body):
-        tactic = "guarded_initial"
     elif r"\/" in body and "EX " in target and "||" not in body and "|->" not in body:
         tactic = "unshelve guarded_exit"
     else:
@@ -73,22 +77,69 @@ Ltac guarded_step Q v :=
    end
  end.
 
-Ltac guarded_fact :=
- first [solve [fiber_fact] | solve [eapply proj1; eassumption] |
-   open_conjunctions;
-   let rec step :=
-    first [assumption | solve [lia] |
+(* Instantiate a quantified premise at the demanded indices. All index
+   bounds, including those on a changed cell, are fresh obligations. *)
+Ltac restrict_domain :=
+  intros;
+  try lazymatch goal with
+    | |- context [Znth ?j (replace_Znth ?i ?v ?xs) ?d] =>
+      let E := fresh in destruct (Z.eq_dec i j) as [E|E];
+      [rewrite E, Znth_replace_Znth_Same by lia | rewrite Znth_replace_Znth_Diff by lia]
+  end;
+  first [assumption | reflexivity | solve [lia] | solve [instantiate_bounds]
+    (* A singleton interval needs only one representative. For a pair
+       of equivalences, both differing propositions still need proofs. *)
+    | solve [match goal with
+       | D : (?lo <= ?x < _)%Z |- _ <-> _ =>
+         is_var x; let E := fresh in assert (E : x = lo) by lia; subst x;
+         match goal with
+         | H : forall k:Z, _ -> _ |- ?A <-> ?B =>
+           let F := constr:(H lo ltac:(lia)) in
+           lazymatch type of F with A <-> _ =>
+             split; intro; [constructor | apply (proj2 F); constructor]
+           end
+         end
+      end]
+    | match goal with
+      | H : ?P |- _ =>
+        let Q := eval hnf in P in
+        lazymatch Q with forall _:Z, _ => solve [eapply H; lia] end
+      end].
+
+Ltac guard_components :=
+  let rec step :=
+    first [assumption | reflexivity | solve [lia] |
      lazymatch goal with |- ?P =>
        let Q := eval hnf in P in
        lazymatch Q with
        | _ /\ _ => change Q; split; step
+       | forall _: Z, _ => change Q; restrict_domain
+       | _ -> _ => change Q; intros; step
+       | List.Forall _ _ => change Q; constructor; step
        | exists a : Z, _ /\ a = ?v =>
           change Q;
           first [solve [exists v; split; [split; [left; reflexivity | intros ? [ ? | [ ? ? ]]; lia ] | reflexivity]]
                 | guarded_step Q v]
        end
-     end] in step].
-
+     end] in step.
+(* Equal arguments need not have identical syntax. Compare only facts
+   with the requested head and prove each index equality by arithmetic. *)
+Ltac affine_assumption :=
+ match goal with
+ | H : ?Q |- ?P =>
+   let f := get_head P in let g := get_head Q in constr_eq f g;
+   let E := fresh in
+   assert (E : P = Q) by (repeat first [solve [reflexivity|lia] | progress f_equal]);
+   rewrite E; exact H
+ end.
+Ltac guarded_fact :=
+ first [assumption | reflexivity | solve [rewrite Zlength_replace_Znth; lia]
+       | solve [progress repeat rewrite replace_Znth_Znth; guard_components]
+       | solve [match goal with |- context[(?a - ?b + ?c)%Z] =>
+                replace (a - b + c)%Z with (a + c - b)%Z by lia; apply_visible fiber_atom end]
+       | solve [fiber_check ltac:(first [fiber_atom|affine_assumption])]
+       | solve [eapply proj1; eassumption]
+       | solve [open_conjunctions; guard_components]].
 Ltac guarded_initial :=
  pure_tail_with
    ltac:(repeat match goal with H : Zlength ?xs = ?i |- context [Zlength ?xs] =>
@@ -157,6 +208,30 @@ Ltac guard_closed :=
 """
 
 ALIGNED = r"""
+(* The left endpoint is a witness only on a nonempty integer interval. *)
+Ltac interval_absurd :=
+ match goal with
+ | H : forall k : Z, ?lo <= k < ?hi -> _ |- _ =>
+   let F := fresh in pose proof (H lo ltac:(lia)) as F; exfalso; lia
+ end.
+
+(* Use the original spatial tail to bind all indices at once. If the
+   atoms are permuted, the entire rearrangement must check first. *)
+Ltac guard_frame :=
+ progress open_witnesses;
+ lazymatch goal with |- ?s |-- ?u =>
+   let rec align t :=
+     lazymatch t with
+     | naive_C_Rules.andp _ ?tail => align tail
+     | _ => first [unify s t | repeat bind_resource_slot;
+         transitivity t; [solve [sepcon_assoc_change; cancel]|]]
+     end in align u
+ end;
+ shared_conditions guarded_fact.
+Ltac guarded_aligned :=
+ aligned_path;
+ first [solve [interval_absurd] | align_reads; choose_aligned ltac:(guard_frame)].
+
 (* Rewrite forced values rather than substituting an arbitrary equality.
    This preserves the extent needed to convert a segment to a full view. *)
 Ltac guarded_exit :=

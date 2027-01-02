@@ -46,13 +46,14 @@ Ltac fiber_list :=
 
 (* Delay unfolding relations until a single missing consequence needs it.
    The other conjuncts retain the original relation for visible lemmas. *)
-Ltac fiber_fact :=
+Ltac fiber_check side :=
  first [fiber_atom
        | solve [lazymatch goal with
           | |- context [Znth _ _ _] => fiber_list
           | |- context [Zlength _] => fiber_list
           end]
-       | solve [apply_visible fiber_atom]
+       | solve [apply_visible side]
        | solve [open_conjunctions_to 64%nat; first [assumption|lia]]].
+Ltac fiber_fact := fiber_check fiber_atom.
 Ltac compact_entail := pure_tail_with ltac:(idtac) ltac:(fiber_fact).
 """

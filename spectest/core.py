@@ -2413,7 +2413,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 raise JobError(f"run input changed during execution: {path}")
 
     def execute_case(case, case_dir, *, candidate=None, replay_layout=None, replay_owned=None,
-                     replay_vc=None, probe=False, witness=None):
+                     replay_vc=None, probe=False, witness=None, entry_cut=None):
         if candidate is not None:
             check_inputs()
         if case_dir.is_symlink() or (case_dir.exists() and not case_dir.is_dir()):
@@ -2504,6 +2504,10 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
             specialized = _relocate_strategy_includes(specialized, source_path)
             annotation, guard_args = prepared_guard_activation(job, provenance["binary_sha256"])
             specialized += annotation
+            if entry_cut is not None:
+                if config.execution_strategy != "modular" or specialized != entry_cut.physical:
+                    raise JobError("changed physical source before entry cut")
+                specialized = entry_cut.source
             generated_source.write_text(specialized, encoding="utf-8")
             command = _qcp_command(
                 config,
@@ -2520,8 +2524,10 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 command.extend(["--entry-cells", cells])
             run_started = time.monotonic()
             deadline = run_started + config.timeout_seconds
-            if share_native_timeout:
+            if share_native_timeout or entry_cut is not None:
                 deadline -= native_charges.get(case.case_id, 0.0)
+                if entry_cut is not None:
+                    deadline = min(deadline, entry_cut.deadline)
                 if deadline <= run_started:
                     raise subprocess.TimeoutExpired(command, 0)
             values = {}
@@ -2558,7 +2564,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
 
             def run(command, **options):
                 remaining = max(0, deadline - time.monotonic())
-                if share_native_timeout and not remaining:
+                if (share_native_timeout or entry_cut is not None) and not remaining:
                     raise subprocess.TimeoutExpired(command, 0)
                 return _run_measured(
                     command, cwd=config.binary.parent.parent,
@@ -2821,6 +2827,7 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
 
             finalize_native_boundary(case_result, function)
         if (entry_attempts is not None and not probe and witness is None and case.spec
+                and entry_cut is None
                 and case_result.get("reason") in {"inline_unbound_annotation", "modular_unbound_annotation"}
                 and case_result.get("precondition_result") == "SAT" and memory and memory.fixed
                 and replay_owned is None):
