@@ -149,14 +149,17 @@ Ltac bound_pure :=
 (* A pointer existential may be several separating conjunctions deep.
    Probe its use as a stored value, then propose the value of the very
    same concrete slot. Exists and entailer still check every conjunct. *)
+(* Keep a fresh variable through reduction. A literal sentinel could also
+   occur as a concrete payload in a different slot. *)
 Ltac scalar_slot cells k finish :=
+  let marker := fresh in pose (marker := 0%Z);
   let probe := eval cbv beta iota zeta delta
-    [Z.add Z.mul Z.sub Z.opp Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ] in (k (-1)%Z) in
+    [Z.add Z.mul Z.sub Z.opp Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ] in (k marker) in
   match probe with
-  | context [?store ?a (-1)%Z] =>
-      is_ground a; let ty := type of store in unify ty (Z -> Z -> Assertion);
+  | context [?store ?a ?tag] =>
+      constr_eq tag marker; is_ground a; let ty := type of store in unify ty (Z -> Z -> Assertion);
       match cells with
-      | context [store ?addr ?v] => unify a addr; finish v
+      | context [store ?addr ?v] => unify a addr; clear marker; finish v
       end
   end.
 Ltac pointer_witness :=
@@ -230,9 +233,11 @@ Ltac match_entry m mem :=
   | |- @ex _ _ => eexists; match_entry m mem
   | |- @naive_C_Rules.exp Z ?k m =>
       first [LOCAL_WITNESSES solve [
-          let probe := eval cbv beta in (k (-1)%Z) in
-          lazymatch probe with
-          | context [naive_C_Rules.store_ptr _ (-1)%Z] =>
+          let marker := fresh in pose (marker := 0%Z);
+          let probe := eval cbv beta in (k marker) in
+          match probe with
+          | context [naive_C_Rules.store_ptr _ ?tag] =>
+            constr_eq tag marker; clear marker;
             let source := type of mem in
             match source with
             | context [naive_C_Rules.store_ptr _ ?v] =>
@@ -558,7 +563,7 @@ def _cell_fold(body):
     source, turnstile, target = body.partition(r"\/")[0].partition("|--")
     return bool(turnstile and "EX " not in target and "**" in target
                 and source.count("|->") > target.count("|->")
-                and re.search(r"\(\d+\) # \w+ +\|-> -?\d+", source))
+                and re.search(r"\(\d+\) # \w+ +\|-> (?:-?\d+|\(-?\d+\))", source))
 
 
 _CALL_IMAGES = r"""
