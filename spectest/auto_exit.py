@@ -28,7 +28,7 @@ def exit_tactics(stores, *, large_block=True):
             f"            slot_sequence heap naive_C_Rules.store_{name.removesuffix('Array').lower()}"
             " base start stride (@nil Z) next end"
             for name in ARRAYS
-            for kind in ("full", "seg")
+            for kind in ("full", "seg", "missing_i")
         ),
         segments_base="\n".join(
             f"      | {sort}.undef_seg =>\n"
@@ -326,6 +326,9 @@ Ltac exit_nested cells :=
              let v := open_constr:(_ : list Z) in
              let body := eval cbv beta in (k v) in
              match body with
+             | context [?arr ?base ?index ?lo ?hi v] =>
+                exit_list cells arr base lo v;
+                apply naive_C_Rules.exp_exp_right; exists v; apply derivable1_refl
              | context [?arr ?base ?size v] =>
                 exit_list cells arr base 0%Z v;
                 apply naive_C_Rules.exp_exp_right; exists v; apply derivable1_refl
@@ -1129,9 +1132,28 @@ Ltac exit_order_views :=
     first [canonical xs | canonical ys]
   end.
 
+(* A demanded store can locate an index even when the range is large.
+   A payload is not a key. Backtrack to other locations with that payload
+   unless the whole continuation, including its pure guards, is proved. *)
+Ltac exit_locate heap rhs finish :=
+  match rhs with
+  | context [?store (?base + ?x * ?stride)%Z ?v] =>
+      is_evar x; is_ground base; is_ground stride; is_ground v;
+      let t := type of (store (base + x * stride) v) in unify t Assertion;
+      let ok := eval vm_compute in (Z.ltb 0 stride) in constr_eq ok true;
+      match heap with
+      | context [store ?a ?w] =>
+          is_ground w; is_ground a; unify w v;
+          let i := eval vm_compute in ((a - base) / stride)%Z in
+          let exact_slot := eval vm_compute in (Z.eqb (base + i * stride) a) in
+          constr_eq exact_slot true; unify x i; solve [finish tt]
+      end
+  end.
+
 Ltac exit_ranges :=
   lazymatch goal with |- ?heap |-- ?rhs =>
     tryif has_evar rhs then
+      first [solve [exit_locate heap rhs ltac:(fun _ => exit_ranges)] |
       match rhs with
       | context [(?lo <= ?x)%Z] =>
          is_evar x; is_ground lo;
@@ -1143,7 +1165,7 @@ Ltac exit_ranges :=
             is_ground hi; small_width lo (hi + 1)%Z;
             try_numbers lo hi ltac:(fun k => unify x k; exit_ranges)
          end
-      end
+      end]
     else
       exit_order_views;
       let m := fresh in let h := fresh in intros m h; exit_check m h

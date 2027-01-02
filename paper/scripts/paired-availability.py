@@ -7,7 +7,7 @@ group. Report loop continuations separately, retaining both arms together.
 
 For unified, --repo supplies the published controls and --data the two new
 studies, the resumed C-main table and the unconditional CN replay.
-For resources and folds, --data supplies both fixed and resumed studies and
+For resources, folds and indices, --data supplies both fixed and resumed studies and
 C-main tables and a fresh CN-suite QCP run under benchmark/comparison/SERIES.
 The preceding fixed-budget runs in --repo supply the previous measurements.
 """
@@ -28,7 +28,7 @@ OUTCOMES = DECIDED | {"CRASH", "UNKNOWN", "INVALID", "ERROR", "NOT_RUN"}
 LAUNCHED = DECIDED | {"signal", "abnormal_exit"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
 LEGACY_ID = ("pair_id", "case_id")
-FIXED_RUNS = ("snapshot", "unified", "resources", "folds")
+FIXED_RUNS = ("snapshot", "unified", "resources", "folds", "indices")
 DELTA_PARENTS = dict(zip(FIXED_RUNS[1:], FIXED_RUNS[:-1]))
 
 

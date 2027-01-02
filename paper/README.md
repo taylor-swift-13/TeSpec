@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/folds.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/indices.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -106,9 +106,67 @@ python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --ve
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
 ```
 
+## Recovering indices from observed stores
+
+The [driver ledger](evidence/indices-resumed-c-main.csv) pairs the
+fixed limits (Scoped) with one opportunity to increase loop depth
+(Deeper). The previous release fixed the cohort and all 765 captures.
+Only eligible inputs have retry data. The CLI and the study call the
+same planner. The latter reads the measured native charges from the
+first run and records each retry job separately. Native time determines
+eligibility. Reported retry costs include proof search and exclude
+the first run and replay checks.
+
+[IndexedObservations.v](theory/IndexedObservations.v) relates an
+existential location to a disjunction over occurrences. The kernel
+checks the original entailment after witness selection. The
+[projection audit](evidence/projection-demand.json) reconstructs the
+compiler requests from the prior release. It counts a source once
+per request, including repeated submissions. It makes no timing
+estimate. No verdict comes from this replay.
+
+[Declaration origins](evidence/retry-origins.json) inventories every
+continuation arm and verifies the recorded source ranges of every
+projected module. Fresh kernel comparisons select precisely the
+modules whose full declaration stream includes a closed application
+outside the old equality and entailment grammar. The compiler must
+resolve the retained names and print the selected goals identically
+in the complete file and the projection.
+
+```sh
+b=tools/benchmark
+e=paper/evidence
+python3 "$b/next_study.py" "$e/indices.json" --audit --table "$e/indices-c-main.csv"
+python3 "$b/continuation_study.py" "$e/indices-resumed.json" --adaptive --first "$e/indices.json" --audit --table "$e/indices-resumed-c-main.csv"
+python3 "$b/projection_demand.py" "$e/projection-demand.json" --audit
+python3 "$b/retry_origins.py" "$e/retry-origins.json" --audit
+python3 "$b/safety_witnesses.py" --series indices
+python3 paper/scripts/paired-availability.py --series indices --check
+python3 paper/scripts/check-call-tables.py
+```
+
+For a raw check, `previous` and `current` point at the respective
+`final` directories. Keep the sibling timing, retry and callback
+records. Set `coverage` to the latest replay of the CN inputs in QCP.
+
+```sh
+python3 "$b/next_study.py" "$e/indices.json" --previous "$previous" --current "$current" --verify --table "$e/indices-c-main.csv"
+python3 "$b/continuation_study.py" "$e/indices-resumed.json" --adaptive --first "$e/indices.json" --current "$current" --retries "$current/../retries" --verify --table "$e/indices-resumed-c-main.csv"
+python3 "$b/projection_demand.py" "$e/projection-demand.json" --source "$previous/.." --verify
+python3 "$b/retry_origins.py" "$e/retry-origins.json" --audit --retries "$current/../retries"
+python3 "$b/retry_origins.py" "$out/retry-origins.json" --run --retries "$current/../retries" --build "$out/modules"
+python3 "$b/proof_demand.py" "$current" "$e/indices.json" "$e/indices-demand.csv" --shape-table "$e/indices-shapes.csv"
+python3 "$b/safety_witnesses.py" --series indices --coverage "$coverage"
+python3 paper/scripts/check-call-tables.py --drivers "$current"
+```
+
 ## Recovering sequences and sharing closed relations
 
-The Scoped rows use the first pass in the [paired driver table](evidence/folds-resumed-c-main.csv).
+For the original raw folding and reuse experiments use commit
+`c47ae6f7fc`. The same revision supplies the fixed-factor CLI used
+by the archived `cli_depth.py` experiment above.
+
+The previous release uses the first pass in the [paired driver table](evidence/folds-resumed-c-main.csv).
 The [earlier pass](evidence/resources-c-main.csv) fixes all inputs,
 the subset blocked at declarations and the original proof workload.
 The [CN comparison](../benchmark/comparison/folds/legacy.csv) retains the CN controls.
@@ -338,6 +396,7 @@ without the alternative tactics.
 | Claim | Rocq sources and results |
 |---|---|
 | Shared payloads and the remaining frame | [ResourceAssignment.v](theory/ResourceAssignment.v), `assign_slots_sound`, `assign_slots_complete` and `assign_slots_exact` |
+| Recovering an index without assuming distinct payloads | [IndexedObservations.v](theory/IndexedObservations.v), `trial_occurrence`, `indexed_ordered_exact` and `indexed_observations_exact` |
 | Choice of a disjunct before or after a state | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.uniform_exact`, `shared_counterstate` and `distinct_counterstates` |
 | Scope of immutable inputs at an assertion cut | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.snapshot_entailment`, `encoded_remainder` and `forgotten_input` |
 | Preserving observations and pointwise facts across a prefix update | [IntervalTransport.v](theory/IntervalTransport.v), `IntervalVC.signed_cut`, `across_checked`, `cut_rejoin` and `update_prefix` |

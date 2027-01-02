@@ -11,6 +11,45 @@ from spectest.main_export import export_driver
 
 
 class MainExportTests(unittest.TestCase):
+    def test_ambiguous_global_addresses_are_not_exportable(self):
+        from spectest.main_export import Unsupported, global_roots
+
+        goal = '"items_spec_2" "items_spec_3"'
+        cells = {0x50010000, 0x50020000}
+        with self.assertRaisesRegex(Unsupported, "ambiguous global slot"):
+            list(global_roots("int items[2];", goal, cells))
+        with self.assertRaisesRegex(Unsupported, "ambiguous global slot"):
+            list(global_roots("int items[2], extra[2];", '"items_spec_2" "extra_spec_2"', cells))
+
+    @unittest.skipUnless(
+        (shutil.which("zig") or importlib.util.find_spec("ziglang"))
+        and importlib.util.find_spec("wasmtime"), "requires the C driver extra",
+    )
+    def test_marked_array_cells_are_read_from_the_file_scope_object(self):
+        from spectest.c_driver import capture
+        from spectest.errors import JobError
+
+        self.source.write_text("""int items[2], other[2];
+        int run(void) /*@ With (xs: list Z) Require IntArray::full(items, 2, xs)
+                           Ensure emp */ { return 0; }""")
+        main = self.root / "main.c"
+        for extra, root, first in (("", "items", 0), ("", "other", 0),
+                                   ("int items[2];", "items", 0), ("", "items", 1)):
+            with self.subTest(extra=extra, root=root, first=first):
+                main.write_text(f"""int main(void) {{
+                    {extra}
+                    TESPEC_CELL(0x50030000, {root}[{first}], 1, "int");
+                    TESPEC_CELL(0x50030004, {root}[{1-first}], 1, "int");
+                    {root}[0] = -5; {root}[1] = 6;
+                    run(); {root}[1] = 77; return 0;
+                }}""")
+                if extra or root != "items" or first != 0:
+                    with self.assertRaisesRegex(JobError, "global array address mismatch"):
+                        capture(self.source, "run", main)
+                else:
+                    result = capture(self.source, "run", main)
+                    self.assertEqual([c["value"] for c in result["memory"]], [-5, 6])
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

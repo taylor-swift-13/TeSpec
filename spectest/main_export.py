@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from . import core
-from .concrete_memory import Memory
+from .concrete_memory import Memory, aggregate_address, global_declarations
 from .record_values import copy_base, storage_type
 
 PREAMBLE = """#ifndef TESPEC_CELL
@@ -61,29 +61,20 @@ def literal(v):
 
 def global_roots(source, goal, cells):
     """Decode archived scalar and aggregate slots using QCP's global symbol IDs."""
-    symbols = set(re.findall(r'"(\w+)_spec_(\d+)"', goal))
-    decls = re.findall(
-        r"^(?:static\s+)?(int|struct\s+\w+|unsigned int)\s+([^\n;(){]+);",
-        source,
-        re.MULTILINE,
-    )
-    for prefix, body in decls:
-        for decl in body.split(","):
-            match = re.fullmatch(r"\s*(\**)(\w+)\s*(?:\[(\d+)\])?\s*", decl)
-            if not match:
+    symbols = sorted(set(re.findall(r'"(\w+)_spec_(\d+)"', goal)))
+    seen, used = set(), set()
+    for t, name, n in global_declarations(source):
+        for symbol, serial in symbols:
+            if symbol != name:
                 continue
-            ptr, name, n = match.groups()
-            t = spelling(prefix + ptr)
-            for symbol, serial in sorted(symbols):
-                if symbol != name:
-                    continue
-                slot = int(serial) - 1
-                aggregate = n or (not ptr and t.startswith("struct "))
-                addr = (
-                    0x50000000 + slot * 65536 if aggregate else 0x40000000 + slot * 16
-                )
-                if addr in cells:
-                    yield addr, t, name, int(n) if n else None
+            aggregate = n is not None or (not pointee(t) and t.startswith("struct "))
+            addr = aggregate_address(serial) if aggregate else 0x40000000 + (int(serial) - 1) * 16
+            if addr in cells:
+                if addr in used or name in seen:
+                    raise Unsupported(f"ambiguous global slot for {name}")
+                seen.add(name)
+                used.add(addr)
+                yield addr, t, name, n
 
 
 class Driver:

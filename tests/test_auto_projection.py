@@ -1,14 +1,21 @@
 """Fail closed at the environment, quotation and concrete-heap boundaries."""
 
 import hashlib
+import json
+import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from spectest import qcp_import
+from spectest import auto_projection, qcp_import
 from spectest.auto_imported_facts import imported_tactics
 from spectest.auto_projection import _arguments, _decode, _instance
+from spectest.auto_vc import path_record
 from spectest.concrete_memory import Memory
+from spectest.core import bundled_qcip_root
 from spectest.errors import JobError
 from spectest.heap_encoding import Unsupported
 from spectest.layout_job import _definition_closure
@@ -91,6 +98,72 @@ class ClosureTests(unittest.TestCase):
 
 
 class ProjectionTests(unittest.TestCase):
+    def query(self, guard="z > 0", pre=""):
+        layout = dict(memory_rules="naive_C_Rules", architecture_bits=32, byte_order="big",
+                      field_address_semantics="base-plus-byte-offset/v1")
+        return path_record(layout, dict(
+            kind="entailment", path=f"PROP[{pre}] LOCAL[] SEP[observed_cell(4096, 7)]",
+            goal="EX z \nPROP[cons{Z}(7,nil{Z}) == cons{Z}(z,nil{Z}); "
+                 f"{guard}] LOCAL[] SEP[store(4096,z,signed int)]",
+        ))
+
+    def test_opaque_prop_on_either_side_skips_compilation_and_heap_search(self):
+        with (patch.object(auto_projection, "frozen_goal") as load,
+              patch.object(auto_projection, "_compile_original") as compile_goal,
+              patch.object(auto_projection, "solve_heap") as solve):
+            for record in (self.query(pre="opaque(7) == 1"), self.query("opaque(z) == 1")):
+                with self.subTest(vc=record["vc"]):
+                    plans, calls = auto_projection._plan(record, {})
+                    self.assertEqual(len(calls), 1)
+                    with self.assertRaisesRegex(Unsupported, "unsupported_finite_function"):
+                        auto_projection._check_context(record, plans)
+                    self.assertIsNone(auto_projection.project_decision({"vc": {}}, record, 1000, 1000))
+            load.assert_not_called()
+            compile_goal.assert_not_called()
+            solve.assert_not_called()
+
+    def test_import_after_substitution_preserves_guard_and_direct_store(self):
+        record = self.query("z < 0")
+        plans, _ = auto_projection._plan(record, {})
+        branch = plans[1][1]
+        self.assertEqual(branch.pure, ["7 < 0"])
+        self.assertEqual(branch.cells, ["store(4096,7,signed int)"])
+        with patch.object(auto_projection, "solve_heap") as solve:
+            auto_projection._check_context(record, plans)
+            solve.assert_not_called()
+        self.assertIn("cons{Z}(z,nil{Z})", record["vc"]["goal"])
+
+    def test_rocq_projection_retains_full_postcondition_after_import(self):
+        compiler = shutil.which(os.environ.get("COQC", "coqc"))
+        if not compiler or "version 8.20.1" not in subprocess.check_output([compiler, "-v"], text=True):
+            self.skipTest("requires the QCP Coq 8.20.1 environment")
+        with tempfile.TemporaryDirectory() as tmp:
+            goal = Path(tmp) / "CheckProjection.v"
+            goal.write_text("""From SimpleC.Verification Require Import VCPrelude.
+Import naive_C_Rules.
+Local Open Scope sac.
+Local Open Scope Z_scope.
+Definition observed_cell (p v : Z) : Assertion := p # Int |-> v.
+""")
+            manifest = goal.with_suffix(".json")
+            vc = dict(manifest=str(manifest), files={"goal": str(goal)},
+                      immutable_sha256={"goal": hashlib.sha256(goal.read_bytes()).hexdigest()},
+                      target_layout=self.query()["layout"], qcip_root=str(bundled_qcip_root()),
+                      coq_dependencies=[], generated_coq_dependencies=[], runtime_dependencies=[])
+            manifest.write_text(json.dumps(vc))
+            case = {"vc": vc}
+            valid = auto_projection.project_decision(case, self.query(), 2000, 20000)
+            self.assertIsNotNone(valid)
+            self.assertEqual(valid["status"], "VALID")
+            self.assertEqual(valid["certificate"], "NOT_CHECKED")
+            self.assertEqual(valid["decision_backend"], "rocq-reduction-and-heap")
+            self.assertEqual(valid["projection"]["witnesses"], {"z": "7"})
+            self.assertEqual(valid["projection"]["applied"], ["(observed_cell 4096 7)"])
+            with patch.object(auto_projection, "solve_heap", wraps=auto_projection.solve_heap) as solve:
+                self.assertIsNone(auto_projection.project_decision(case, self.query("z < 0"), 2000, 20000))
+                solve.assert_called_once()
+                self.assertIn("7 < 0", solve.call_args.args[0]["vc"]["goal"])
+
     def test_scoped_witnesses_and_distinct_occurrences(self):
         tokens = [
             "ex tespecE",

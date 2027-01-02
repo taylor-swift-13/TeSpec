@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import time
 import unittest
+from unittest.mock import patch
 
 from spectest.auto_bound_entry import bound_post_program
 from spectest.auto_decide import _batch_program, _batch_roots, _verified_assumptions
@@ -39,9 +40,9 @@ def _case(name, limit, op):
 """
 
 
-def _interval(name, k):
+def _interval(name, k, op="="):
     return f"""Definition {name} :=
-  forall (x : Z) (G : (x = {k})) (H : (within x)), emp |-- “ False ” && emp.
+  forall (x : Z) (G : (x {op} {k})) (H : (within x)), emp |-- “ False ” && emp.
 """
 
 
@@ -69,6 +70,17 @@ _GOALS = (
 )
 _ROOTS = [line.split()[1] for line in _GOALS.splitlines() if line.startswith("Definition ")]
 
+# within ranges over [3, 5]. Each comparison has one reachable test and
+# one refutable test, separated by exactly one integer. Repeat both polarities.
+_BOUNDS = (
+    ("below", "<", 3), ("below_again", "<", 3), ("first", "<", 4),
+    ("before", "<=", 2), ("lower", "<=", 3),
+    ("above", ">", 5), ("last", ">", 4),
+    ("beyond", ">=", 6), ("upper", ">=", 5), ("upper_again", ">=", 5),
+)
+_COMPARISONS = "".join(_interval(name, k, op) for name, op, k in _BOUNDS)
+_NAMES = [name for name, _, _ in _BOUNDS]
+
 
 class GuardProjectionTests(unittest.TestCase):
     def test_shared_lemmas_keep_aliases_and_polarity_distinct(self):
@@ -83,6 +95,31 @@ class GuardProjectionTests(unittest.TestCase):
         self.assertNotEqual(uses["outside"], uses["endpoint"])
         self.assertNotEqual(uses["negative"], uses["positive_case"])
 
+    def test_shared_and_singleton_comparisons_keep_operator_and_endpoint(self):
+        bodies = root_bodies(_COMPARISONS.encode(), _NAMES)
+        program, uses = projections(bodies)
+        self.assertEqual(program.count("Definition projected_"), 8)
+        self.assertEqual(set(uses), set(_NAMES))
+        self.assertEqual(uses["below"], uses["below_again"])
+        self.assertEqual(uses["upper"], uses["upper_again"])
+        self.assertNotEqual(uses["below"], uses["lower"])
+        self.assertNotEqual(uses["last"], uses["above"])
+        for name, op, k in _BOUNDS:
+            with self.subTest(name=name):
+                one, calls = projections({name: bodies[name]})
+                self.assertEqual(set(calls), {name})
+                self.assertIn(f"(within tespec_result) -> tespec_result {op} ({k}) -> False", one)
+        for name in ("outside", "excluded"):
+            self.assertEqual(projections(root_bodies(_GOALS.encode(), [name])), ("", {}))
+
+    def test_comparison_needs_a_typed_result_closed_limit_and_matching_relation(self):
+        body = root_bodies(_COMPARISONS.encode(), ["below"])["below"]
+        for text in (body.replace("x : Z", "x : nat"), body.replace("x < 3", "x < y"),
+                     body.replace("within x", "within 4"), body.replace("x < 3", "x < 3 + 1")):
+            with self.subTest(body=text):
+                self.assertNotEqual(text, body)
+                self.assertEqual(projections({"bad": text}), ("", {}))
+
     def test_open_terms_and_malformed_headers_propose_nothing(self):
         for replacement in ("n = x", "n = unresolved. Check True", "n = (fun t => t) 1"):
             text = _GOALS.replace("n = 1", replacement)
@@ -92,15 +129,14 @@ class GuardProjectionTests(unittest.TestCase):
             body = f"forall (x : Z) (G : ((positive {arg}) = true)), False"
             self.assertEqual(projections({"a": body, "b": body}), ("", {}))
 
-    def test_kernel_rejects_a_reachable_branch_and_a_changed_cell(self):
+    def kernel_results(self, goals, roots, *, guided=False):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
         if not compiler or "version 8.20.1" not in subprocess.check_output(
             [compiler, "-v"], text=True
         ):
             self.skipTest("requires the QCP Coq 8.20.1 environment")
-        roots = [*_ROOTS, "derived", "bad_store"]
-        raw = (_HEADER + _GOALS).encode()
-        program = bound_post_program(roots, [], {}, {}, check_return=False, raw=raw)
+        raw = (_HEADER + goals).encode()
+        program = bound_post_program(roots, [], {}, {}, check_return=False, guided=guided, raw=raw)
         self.assertEqual(program.count("Definition projected_"), 8)
         manifest = {
             "files": {"goal": "GuardProjection.v"},
@@ -113,8 +149,18 @@ class GuardProjectionTests(unittest.TestCase):
             manifest, None, raw, _batch_program(program, roots), time.monotonic() + 35
         )
         _verified_assumptions(log, len(roots))
+        return _batch_roots(log, roots)
+
+    def test_kernel_refutes_only_impossible_comparisons(self):
+        # Block the generic proof search so only applications of the projected
+        # implications can discharge these roots.
+        with patch("spectest.auto_decide.proof_search", return_value="fail"):
+            checked = self.kernel_results(_COMPARISONS, _NAMES, guided=True)
+        self.assertEqual(checked, ["below", "below_again", "before", "above", "beyond"])
+
+    def test_kernel_rejects_a_reachable_branch_and_a_changed_cell(self):
         self.assertEqual(
-            _batch_roots(log, roots),
+            self.kernel_results(_GOALS, [*_ROOTS, "derived", "bad_store"]),
             ["excluded", "excluded_again", "outside", "outside_again",
              "negative", "negative_again", "derived"],
         )

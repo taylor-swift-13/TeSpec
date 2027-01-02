@@ -709,18 +709,37 @@ Induction gives agreement on every demanded variable and the same
 remainder, so the final test has the same truth value.
 \end{proof}
 
-Auto tries this reduction on the local heap of the VC. A key can
-include a predicate, a type and an address. Matching binds the
-payloads before a guard uses them. We then try equations and visible
-relation instances for further witnesses. In a transition
-$P(i)\to R(i,x)\to R(i+1,f(x))$, matching $R$ can fix $i$ before
-we check $P(i)$. We try up to eight steps. Rocq checks the entire
-alternative, including its remaining heap. Exhaustion leaves it open.
+A key can include a predicate, a type and an address. In the other
+direction a payload can identify several keys. Consider
+$b\points v * (b+d)\points v$. If the remaining demand needs
+$b\points v$, only the second occurrence can supply the first demand.
+
+\begin{proposition}[Recovering an index]\label{prop:index}
+Fix a tag $t$, a payload $v$, a base $b$ and a positive stride $d$.
+Write $c_i=((t,b+di),v)$. For each occurrence $c=((t,a),v)$ in
+$H$, take $j=\lfloor(a-b)/d\rfloor$. If $b+dj=a$, emit
+$(j,H-\{c\})$ into $C$. For any guard $G$ and continuation $R$
+on indices and residual multisets,
+\[
+ \exists i,F.\ H=\{c_i\}\uplus F\land G(i)\land R(i,F)
+ \quad\Longleftrightarrow\quad
+ \bigvee_{(j,F)\in C}\bigl(G(j)\land R(j,F)\bigr).
+\]
+\end{proposition}
+\begin{proof}
+The address test makes every emitted occurrence exact. Conversely,
+division recovers $i$ at the occurrence used by any solution.
+Removing one copy gives the same residual multiset.
+\end{proof}
+
+Auto tries each matching store and backtracks on an open entailment.
+Even when both guards of a disjunction hold, the remaining heap can
+rule out one choice. Rocq checks the chosen branch and the entire frame.
 
 \begin{proposition}[Reading a sequence]\label{prop:readback}
 Fix a legal heap, a frame, a start and a positive stride.
 An element owns a nonempty row of typed cells inside its stride.
-Suppose the row determines the element up to cell order and the
+Suppose the row at each index determines its element up to cell order and the
 segment predicate satisfies the empty, singleton and concatenation
 laws on legal intervals. Any grouping of adjacent rows and segments
 determines the same word whenever it occupies the heap outside the
@@ -734,11 +753,10 @@ multiset to each stride. Nonempty rows determine the length and
 row injectivity determines each element. Padding may lie in the frame.
 \end{proof}
 
-Auto builds a list spine from a length constraint or segment bounds
-and introduces fields as shared variables. It tries up to 64 elements,
-reads the fields by typed address, then proves the spatial entailment
-with the proposed values. A request for uninitialized storage can
-forget a value. Reading a value requires an initialized cell.
+Auto proposes up to 64 elements from segment bounds. A captured
+array with a known extent supplies the whole word directly. For a global
+we check the marked addresses at the call, then the global symbol,
+extent and owned cells in the precondition. Reads require initialization.
 
 A loop can quantify over every split of an input and require
 one split of the updated word. The new prefix can depend on which
@@ -938,10 +956,8 @@ Each arm recovers unused time from proved batches and entries.
 We retry the same roots in increasing order of unfinished group count
 $k$, granting each group $\min(M,\lfloor B/k\rfloor)$ milliseconds
 from balance $B$ at limit $M$ if this gives at least one second.
-For a lone timeout we can check $\lambda h{:}P.h$ at $P\to P$ first
-to detect forbidden dependencies. In Rocq we show that charges,
-forfeitures and the final signed balance sum to the initial grants
-even with overruns.
+In Rocq we show that charges, forfeitures and the final signed
+balance sum to the initial grants even with overruns.
 
 \paragraph{Scope of the mechanization}
 The Rocq proofs assume resolved slots, interpreted operators, a call
@@ -959,42 +975,32 @@ Individual proof certificates cover goals submitted to the kernel.
 We fix one input per contract for 398 C verifier examples from
 two collections (224 and 174). Named contracts for a function
 count separately. We also extract 367 calls from 147 FormalEval
-tasks~\cite{formaleval}. We use their inputs and withhold expected
-answers. In both corpora a function can call a declaration.
+tasks~\cite{formaleval}. Both corpora include external calls.
 
-We withhold archived logical values and types and retain six
-supplied external bodies. Timings use 761 C drivers and four
-numeric callbacks. Full and Scoped also run all 765 C drivers. In
-both representations three callbacks lack a contract and one
-lacks a logical interpretation.
+We withhold logical values, types and expected answers. We retain
+six supplied external bodies. We time 761 C drivers and four numeric
+callbacks. For the final configurations we also run the four function
+pointers as C. Three lack a contract and one lacks a logical interpretation.
+Two by-value arguments acquire private copies after Base. Other captures
+agree. The external subset consists of the 169 FormalEval inputs
+where Base stopped at a symbolic external result.
 
-Base handles simple declarations. Replay adds resource matching,
-witnesses and checked replay. Shared projects observations and
-shares declarations. Scalar adds scalar proposals and dependency
-projection. Adaptive adds exclusions, graph queries, nested
-matching and shared entry proofs. Full combines these with the
-remaining rules, including local transfer and sequence specialization.
-Scoped retains entry values across cuts, shares time within an
-arm and reuses closed relations after reading the heap.
-Only passes and failures count as verdicts. A task or group is
-covered when every included input receives a verdict.
+Base handles simple declarations. Replay adds resource matching and
+checked witnesses. Adaptive adds dependency sharing, nested matching
+and projection of call observations. Full also uses local transfer
+and sequence specialization. Scoped keeps entry values across cuts,
+shares time within an arm and recovers indices from the heap.
+Deeper adds one budgeted loop retry. We count Auto passes and
+failures before interactive fallback. A task requires verdicts on all
+its inputs. An inline execution can return a value and final heap
+with all external guards proved while a client VC remains open.
 
-After Base, two by-value arguments acquire private copies. Other
-captures agree. We fix the external subset at the 169 FormalEval
-inputs where Base stopped at a symbolic external result.
-
-We allow two seconds per SMT query and twenty per proof group
-including preparation. Full checkpoints after sixteen roots when
-possible. Productive groups can split the unused time for one local
-retry. We evaluate sharing time across inputs separately.
-For FormalEval the unfolding and call-depth bounds are 64, with
-30 seconds for native execution. The verifier examples use depth
-16 and an unfolding bound of 16, raised to 128 in four cases.
-The time limit there is six seconds except for two inputs with
-limits of 60 and 180 seconds. We use three workers on an Apple M5 Pro with 24\,GB of memory.
-The arms can run concurrently. Completion requires an inline return,
-a final memory and every guard on external outcomes. A client VC
-can still be open. We measure Auto before interactive fallback.
+We use three workers on an Apple M5 Pro with 24\,GB. The two arms
+can run concurrently. We allow two seconds per SMT query and twenty
+per proof group including preparation. FormalEval uses depth and
+unfolding bounds of 64 and a native timeout of 30 seconds. The
+examples use depth 16, unfolding bound 16 (128 on four inputs)
+and six seconds (60 and 180 on two inputs).
 
 \input{effect-results}
 

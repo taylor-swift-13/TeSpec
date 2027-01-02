@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 from . import core
-from .concrete_memory import _STORAGE, Unrepresentable, scalar_type
+from .concrete_memory import _AGGREGATE_SLOTS, _STORAGE, Unrepresentable, required_array, scalar_type
 from .driver_storage import instrument, record_marks, record_shapes
 from .errors import JobError
 from .record_values import copy_base
@@ -40,10 +40,20 @@ def _callbacks(driver, parameters):
     return result
 
 
-def _wrapper(function, parameters, shapes, callbacks=None):
+def _wrapper(function, parameters, shapes, callbacks=None, array=None):
     callbacks = callbacks or {}
     symbols = []
     declarations, actuals, records = [], [], []
+    if array:
+        # Take the object address at file scope. A main-local variable (or
+        # a parameter) of the same name cannot authenticate an array marker.
+        root, ty, count, width = array
+        symbols.extend((
+            f'_Static_assert(__builtin_types_compatible_p(__typeof__({root}),'
+            f' {ty}[{count}]), "unexpected global array type");',
+            f"static const void *const __ts_global = &{root};",
+        ))
+        records.append(f'__ts_slot(4,{width},__ts_global,{width*count},0,"{ty}","{root}");')
     for i, p in enumerate(parameters):
         decl, name = p.declaration, p.name
         arg = f"__ts_a{i}"
@@ -241,9 +251,25 @@ def _decode(slots, snapshot, parameters, callbacks=None):
             raise JobError("pointer outside the recorded C main objects")
         return int.from_bytes(raw, "little", signed=not kind.startswith("unsigned "))
 
+    # Validate the original Wasm addresses before erasing relocation data.
+    # Only full runs of slots can be used by project_global_arrays.
+    for tag, width, base, length, _, typ, expr in slots:
+        if tag != 4:
+            continue
+        if width not in (1, 2, 4, 8) or length > _AGGREGATE_SLOTS.step or length % width:
+            raise JobError("malformed C main global array")
+        kind = label(typ)
+        mapped = {key: address for tag, key, address, size, defined, t, _ in slots
+                  if tag == 0 and defined and size == width and label(t) == kind}
+        offsets = range(0, length, width)
+        roots = [k for k in mapped if k in _AGGREGATE_SLOTS
+                 and all(k + i in mapped for i in offsets)]
+        if len(roots) == 1 and any(mapped[roots[0] + i] != base + i for i in offsets):
+            raise JobError(f"C main global array address mismatch for {label(expr)}")
+
     args, cells = {}, []
     for tag, key, address, size, defined, typ, expr in slots:
-        if tag == 1:
+        if tag in (1, 4):
             continue
         kind, name = label(typ), label(expr)
         if (kind == "callback") != (tag == 2 and name in callbacks):
@@ -315,8 +341,12 @@ def capture(
     tail = driver[end:]
     if tail.strip():
         tail = f"\n#undef {function}\n" + tail
+    array = None
+    if "::full" in candidate.body and "TESPEC_CELL" in body:
+        start, stop = core._require_span(candidate.body)
+        array = required_array(text, candidate.body[start:stop], {p.name for p in parameters})
     code = (
-        _HEADER + prefix + "\n" + _wrapper(function, parameters, shapes, callbacks) + body + tail
+        _HEADER + prefix + "\n" + _wrapper(function, parameters, shapes, callbacks, array) + body + tail
     )
     with tempfile.TemporaryDirectory(prefix="tespec-main-") as folder:
         wasm = _compile(code, [main.parent, source.parent, *include_dirs], Path(folder))

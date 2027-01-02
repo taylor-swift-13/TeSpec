@@ -282,3 +282,8 @@ class FoldsAvailability(ResourcesAvailability):
             (self.legacy / name).write_bytes((ROOT / "benchmark/comparison/unified" / name).read_bytes())
         with self.assertRaisesRegex(ValueError, "fresh CN replay"):
             study.compare(ROOT, self.root, self.series)
+
+
+class IndicesAvailability(FoldsAvailability):
+    series = "indices"
+    parent = "folds"

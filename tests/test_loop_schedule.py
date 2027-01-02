@@ -279,3 +279,37 @@ class LoopScheduleCLI(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(report["loop_schedule"]["first"]["summary"]["UNKNOWN"], 1)
         self.assertEqual(report["summary"]["FAIL"], 1)
+
+    def test_multiple_depths_keep_complete_pairs_and_call_order(self):
+        from spectest import loop_schedule
+
+        # Only control the first timing sample. Capture, retry, validation
+        # and composition run on actual C entries and native reports.
+        original = loop_schedule._measurements
+
+        def timing(first):
+            cases, measurements = original(first)
+            self.assertEqual(set(measurements), {"main_1", "main_3", "main_4"})
+            for name, samples in measurements.items():
+                duration, charge = {"main_1": (0.5, 1), "main_3": (0.25, 1),
+                                    "main_4": (4, 5)}[name]
+                for arm in (*samples.values(), *cases[name].values()):
+                    arm.update(duration_seconds=duration, native_elapsed_seconds=charge)
+            return cases, measurements
+
+        with patch.object(loop_schedule, "_measurements", side_effect=timing):
+            code, report = self.invoke([72, 1, 73, 74], "--timeout", "10")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["schema"], "qcp-spectest-scheduled-pair/v2")
+        schedule = report["loop_schedule"]
+        self.assertEqual([(j["factor"], j["inputs"]) for j in schedule["jobs"]],
+                         [(32, ["main_3"]), (16, ["main_1"])])
+        self.assertEqual([r.get("retry_job") for r in report["results"]], [2, None, 1, None])
+        self.assertEqual([r["status"] for r in report["results"]], ["PASS"] * 3 + ["UNKNOWN"])
+        self.assertEqual([e["outcome"]["return"] for e in read(report["executions"])], [72, 1, 73])
+        for job in schedule["jobs"]:
+            retry = read(job["retry"]["report"])
+            self.assertEqual([r["id"] for r in retry["results"]], job["inputs"])
+            settings = read(retry["job"])["qcp"]
+            self.assertEqual(settings["timeout_seconds"], 9)
+            self.assertEqual(settings["loop_unroll_limit"], job["factor"] * 64)

@@ -59,6 +59,49 @@ End VC_Correct.
 
 
 class GoalModuleTests(unittest.TestCase):
+    def test_projection_of_closed_pure_applications(self):
+        for atom in (
+            b"(test (-3) 2 )",
+            b"(relation ((@node Z) (9) (((@node Z) (6) ((@leaf Z))))) (-4))",
+            b"(related ((@pair Z Z) (1) (2)) ((@empty Z)))",
+        ):
+            data = FLAT.replace(b"0 = 0", atom)
+            kept = goal_module.project(data, ["call_wit_3"], [])
+            self.assertEqual(kept.names, {"call_wit_1", "call_wit_2", "call_wit_3"})
+            self.assertIn(atom, kept.data)
+            self.assertNotIn(atom, goal_module.project(data, ["call_wit_5"], []).data)
+        for atom in (
+            b"(test)", b"(test )", b"(test ())", b"(test x)", b"(test (3)",
+            b"(test 0)(nested 1)", b"(test (0)(1))", b"(test 1-2)", b"(Other.test 1)",
+            b"(test ((@K _)))", b"(test (@Other.k Z))", b"(test (@call_wit_5 Z))",
+            b"(call_wit_5 0)", b"(test (* hidden *) 1)", b"(ltac 0)",
+            b"(test (@where Z))", b"(test 1). Check 0", b"(test 1) (* comment *)",
+        ):
+            self.assertIsNone(
+                goal_module.project(FLAT.replace(b"0 = 0", atom), ["call_wit_5"], []),
+                atom,
+            )
+
+    def test_shared_syntax_rechecks_roots_dependencies_and_source_bytes(self):
+        data = FLAT.replace(b"0 = 0", b"(test 41)")
+        clone = memoryview(data).tobytes()
+        with (patch.object(goal_module, "_spine", wraps=goal_module._spine) as spine,
+              patch.object(goal_module, "_ranges", wraps=goal_module._ranges) as ranges):
+            first = goal_module.eligible(data, "First", ["call_wit_1"])
+            second = goal_module.eligible(clone, "Second", ["call_wit_2"])
+            self.assertEqual((first.name, second.name), ("First", "Second"))
+            self.assertIsNone(goal_module.eligible(clone, "Second", ["other_wit_2"]))
+            self.assertIsNone(goal_module.eligible(clone, goal_module.WRAPPER, first.roots))
+            self.assertIn(b"(test 41)", goal_module.project(data, first.roots, []).data)
+            self.assertNotIn(b"(test 41)", goal_module.project(clone, second.roots, []).data)
+            self.assertIsNone(goal_module.project(clone, first.roots, [b"Ltac trap := idtac."]))
+            self.assertIsNone(goal_module.project(clone, ["other_wit_2"], []))
+            self.assertEqual((spine.call_count, ranges.call_count), (1, 1))
+            changed = data.replace(b"41", b"42")
+            self.assertIsNotNone(goal_module.eligible(changed, "First", first.roots))
+            self.assertIn(b"(test 42)", goal_module.project(changed, first.roots, []).data)
+            self.assertEqual((spine.call_count, ranges.call_count), (2, 2))
+
     def test_projection_preserves_definition_and_interface_bytes_in_order(self):
         result = goal_module.project(FLAT, ["call_wit_4"], [])
         self.assertEqual(result.names, {f"call_wit_{n}" for n in range(1, 5)})
@@ -197,9 +240,11 @@ End VC_Correct.
               patch.object(goal_module, "worth_sharing", return_value=True)):
             source = Path(tmp, "Subject.v")
             meta = Path(tmp, "manifest.json")
+            literal = b"((@cons Z) (3) ((@nil Z)))"
             for data, solved in (
                 (SOURCE, (0, 2)), (SOURCE.replace(b":= 2.", b":= 7."), (1,)),
                 (FLAT, (0, 2)), (FLAT.replace(b"0 = 0", b"0 = 2"), ()),
+                (FLAT.replace(b"0 = 0", b"(eq " + literal + b" " + literal + b")"), (0, 2)),
             ):
                 flat = data.startswith(b"From SimpleC.")
                 first, second = ("call_wit_1", "call_wit_2") if flat else ("first_goal", "second_goal")

@@ -29,7 +29,7 @@ def _project(body):
     names = set(env)
     aliases, guards = {}, defaultdict(list)
     for name, clause in env.items():
-        guard = re.fullmatch(rf"({ID}) (=|<>) (-?\d+)", clause)
+        guard = re.fullmatch(rf"({ID}) (=|<>|<=|>=|<|>) (-?\d+)", clause)
         if guard and env.get(guard[1]) == "Z":
             guards[guard[1]].append((name, guard[2], guard[3]))
         alias = re.fullmatch(rf"({ID}) = ([\w @()]+)", clause, re.ASCII)
@@ -117,8 +117,6 @@ def projections(bodies):
         # Prove it on the original root, even if no path repeats it.
         if re.search(r"TT\s*&&\s*emp\s*\|--\s*“\s*(?:~|forall\b)", body):
             direct[name] = _DIRECT
-        if len(bodies) < 2:
-            continue
         try:
             for key, prefix, changes, args in _project(body):
                 index[key].append((name, prefix, changes, args))
@@ -130,7 +128,9 @@ def projections(bodies):
     for (term, value, op), uses in index.items():
         if len(definitions) >= 16:
             break
-        if len(uses) < 2 or len(term) > 4096:
+        # A comparison behind a branch can be the only occurrence of this
+        # relation on that side of the cut. Keep its own premises even then.
+        if len(term) > 4096 or (len(uses) < 2 and op not in ("<", "<=", ">", ">=")):
             continue
         symbol = f"projected_{len(definitions)}"
         if op is None:
@@ -205,13 +205,23 @@ Ltac guard_reject H :=
         let n := eval vm_compute in (Z.to_nat (hi+1-lo)) in
         change (Z.to_nat (hi+1-lo)) with n in K; cbn [check_points] in K; guard_reject K
     | ?x = ?y =>
-         first [is_var x; subst x; solve [apply_any_neq]
-               | is_var y; subst y; solve [apply_any_neq]]
+         first [is_var x; subst x; solve [refute_test]
+               | is_var y; subst y; solve [refute_test]]
     | ?x <> ?y => apply H; reflexivity
     | ~_ => apply H; exit_closed
     | _ => progress hnf in H; guard_reject H
     end]
-with apply_any_neq := match goal with H : _ <> _ |- _ => apply H; reflexivity end
+with refute_test :=
+  first [match goal with H : _ <> _ |- _ => apply H; reflexivity end |
+    match goal with H : ?P |- _ =>
+      is_ground P;
+      lazymatch P with
+      | ?op ?a ?b =>
+          first [constr_eq op Z.lt | constr_eq op Z.le |
+                 constr_eq op Z.gt | constr_eq op Z.ge];
+          vm_compute in H; first [discriminate H | apply H; reflexivity]
+      end
+    end]
 with guard_cover H Q lo hi :=
    is_ground lo; is_ground hi; small_width lo hi;
    refine (reject_bounded lo hi Q _ _ H);

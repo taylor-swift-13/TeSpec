@@ -290,6 +290,20 @@ def propose(
     compact = sample == 0
     names, lengths, elements, defaults = {}, {}, {}, []
     explicit = {**case.arguments, **case.values}
+    memory = None
+    if case.memory is not None:
+        from .concrete_memory import Memory, Unrepresentable
+
+        memory = Memory.from_binding(bits, case.memory)
+        missing = {k for k in info.values if k not in explicit or _is_symbolic_binding(explicit[k])}
+        try:
+            memory.project_global_arrays(source, require, params, info.values, missing)
+        except Unrepresentable as exc:
+            raise NoInstance(str(exc)) from exc
+        # A measured list is not subject to the synthetic length budget.
+        # Keep its origin visible and pin it before solving dependent hints.
+        explicit.update(memory.bindings)
+        generated.extend(memory.bindings)
     lists, indexed, literals, fp_hints = set(), set(), {}, {}
     structured, shapes = {}, {}
     pointers = []
@@ -424,13 +438,10 @@ def propose(
 
     # A struct parameter is transported by the address of its private copy.
     # Use the captured fields in pure arithmetic, before choosing With values.
-    memory = None
     fields, aliases, relations, lookups = {}, {}, [], []
-    if case.memory is not None:
-        from .concrete_memory import Memory
+    if memory is not None:
         from .record_values import projections
 
-        memory = Memory.from_binding(bits, case.memory)
         if not generated:
             if trace is not None:
                 trace["memory"] = memory

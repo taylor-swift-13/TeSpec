@@ -466,6 +466,19 @@ only on those values and the unordered frame. The bounded tactic checks
 its proposals against the original entailment in Rocq. Its search can
 leave a valid entailment open.
 
+## Recovering an index from typed slots
+
+[IndexedObservations.v](IndexedObservations.v) fixes a type tag, payload,
+base address and positive stride. Given decidable equality on tags and
+payloads, `index_at` matches both and keeps the integer quotient only when
+the address reconstructs exactly. `trial_indices` preserves repeated matches.
+Each trial removes one occurrence and tests the index guard and the remaining
+goal together. `indexed_ordered_exact` permits any goal on that index and
+the ordered remainder. `indexed_observations_exact` gives the multiset
+equivalence when permuting the remainder preserves the goal. The equivalences
+cover exhaustive trials. The bounded Ltac search proposes indices, and Rocq
+checks each successful proof against the original entailment.
+
 ## Spending time saved on checked obligations
 
 [ProofCredits.v](ProofCredits.v) considers one arm of a job. A bill records

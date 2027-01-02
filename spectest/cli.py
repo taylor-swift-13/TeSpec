@@ -231,7 +231,7 @@ def _run_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help=f"hard loop bound (default {INITIAL_LIMIT}). Paired Auto with --main "
-             f"may retry once at {INITIAL_LIMIT * FACTOR} when the estimate fits --timeout.",
+             f"may retry once per input, doubling up to {INITIAL_LIMIT * FACTOR} within the remaining native timeout.",
     )
     parser.add_argument(
         "--call-depth-limit",

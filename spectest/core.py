@@ -2647,6 +2647,12 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
                 if memory is not None and verdict.get("status") != "ERROR":
                     actual = verdict.get("instance", {}).get("initial_memory")
                     info["exact_memory_match"] = memory.matches(actual)
+                    if memory.global_arrays and verdict.get("precondition_result") == "SAT":
+                        info["global_array_match"] = memory.verified_global_arrays(
+                            vc, verdict.get("preconditions", []), actual
+                        )
+                        if not info["global_array_match"]:
+                            raise NoInstance("global array readback does not match QCP's entry")
                     if (case.memory is not None and verdict.get("precondition_result") == "SAT"
                             and not info["exact_memory_match"]):
                         if job.get("qcp", {}).get("memory_scope") != "caller":

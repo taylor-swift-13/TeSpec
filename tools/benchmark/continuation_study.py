@@ -32,7 +32,9 @@ from tools.benchmark.effect_study import check, digest, read, sha
 
 SCHEMA = "tespec-paired-continuation/v1"
 ADAPTIVE_SCHEMA = "tespec-paired-continuation/v2"
-FACTORS = (loops.FACTOR, 16, 8, 4, 2)
+FACTORS = loops.FACTORS
+adaptive_plan = loops.adaptive_plan
+spent = loops.spent
 
 
 def baseline(path):
@@ -44,6 +46,7 @@ def baseline(path):
         return snapshot_study.panel_after(delta)
     check(delta["summary"] == next_study.summarize(delta), "first study")
     panel, _, _ = next_study.published(delta["baseline_sha256"])
+    panel = next_study.extend_layouts(panel, delta.get("first_layouts"))
     return dict(panel, repeat=delta["run"], inputs=credit.apply_changes(panel["inputs"], delta["changes"]))
 
 
@@ -118,39 +121,6 @@ def auto_only(arm):
             (arm["itp_status"] == "NOT_RUN" or arm["itp_status"] == arm["auto_status"] == "UNKNOWN"))
 
 
-def spent(rows):
-    return max(a["native_elapsed_seconds"] for arms in rows.values() for a in arms.values())
-
-
-def adaptive_plan(first, timeout):
-    """Choose one ceiling per input, then share jobs without lowering it.
-
-    The input with the largest native debit needs at least that much reserve.
-    Include every same-tier input that still fits this reserve. Moving any of
-    these to this job cannot increase the reserve needed by another job.
-    """
-    tiers = defaultdict(dict)
-    for name, arms in first.items():
-        check(all("native_elapsed_seconds" in a and "batch_elapsed_seconds" not in a
-                  for a in arms.values()), "missing or altered native charge")
-        for factor in FACTORS:
-            if loops.fits(arms, factor, timeout):
-                tiers[factor][name] = arms
-                break
-    plan = []
-    for factor in FACTORS:
-        waiting = tiers[factor]
-        while waiting:
-            reserve = spent(waiting)
-            chosen = sorted(k for k, arms in waiting.items() if loops.fits(
-                {m: dict(a, batch_elapsed_seconds=reserve) for m, a in arms.items()}, factor, timeout))
-            check(chosen, "unaffordable reserve")
-            plan.append((factor, chosen))
-            for name in chosen:
-                del waiting[name]
-    return plan
-
-
 def batch(work, dest, refs, fixed, verify, *, adaptive=False):
     first = read(work / "report.json")
     loops._inventory(first, refs, paired=True)
@@ -185,8 +155,7 @@ def batch(work, dest, refs, fixed, verify, *, adaptive=False):
         folder = dest / f"retry-{i}" if adaptive else dest
         path = folder / "job.json"
         chosen = set(names)
-        retry = loops._retry_job(original, path, chosen, before)
-        retry["qcp"]["loop_unroll_limit"] = q["loop_unroll_limit"] * factor
+        retry = loops._retry_job(original, path, chosen, before, factor=factor)
         remaining = q["timeout_seconds"] - spent({k: costs[k] for k in chosen})
         check(retry["qcp"]["timeout_seconds"] == remaining > 0, "wrong debit")
         if not verify:

@@ -14,8 +14,6 @@ ROOT = PAPER.parent
 CONFIGS = {
     "Base": "effects",
     "Replay": "footprints",
-    "Shared": "modules",
-    "Scalar": "streams",
     "Adaptive": "observers",
     "Full": "trails",
 }
@@ -82,8 +80,8 @@ def compare(root, series):
         yield [counts["PASS"] + counts["FAIL"], "---", "---", counts["INVALID"], counts["UNKNOWN"], len(cohort)]
 
 
-def scoped(output, series):
-    """Use only fixed-budget first passes, checking both C-driver hashes on the CN join."""
+def scoped(output, series, stage="first"):
+    """Count one entire pair at the requested stage, preserving both C-driver hashes."""
     with (PAPER / f"evidence/{series}-resumed-c-main.csv").open(newline="") as f:
         drivers = list(csv.DictReader(f))
     if len(drivers) != 765 or len({(d["suite"], d["task"], d["input"]) for d in drivers}) != 765:
@@ -94,10 +92,10 @@ def scoped(output, series):
         for inputs, size in zip(groups, (398, 367, 169), strict=True):
             if len(inputs) != size:
                 raise ValueError("driver cohort")
-            invalid = sum(r["first_paired"] == "INVALID" for r in inputs)
-            line = [sum(int(r["first_complete"]) for r in inputs), invalid]
+            invalid = sum(r[stage + "_paired"] == "INVALID" for r in inputs)
+            line = [sum(int(r[stage + "_complete"]) for r in inputs), invalid]
             for mode in ("inline", "modular", "paired"):
-                counts = Counter(r["first_" + mode] for r in inputs)
+                counts = Counter(r[stage + "_" + mode] for r in inputs)
                 line.extend(counts[k] for k in ("PASS", "FAIL", "UNKNOWN"))
                 if sum(line[-3:]) + invalid != size:
                     raise ValueError(mode)
@@ -110,7 +108,7 @@ def scoped(output, series):
                 d = fe[r["task"], r["id"]]
                 if any(d[k] != r[k] for k in ("main_sha256", "entry_sha256")):
                     raise ValueError("different C captures")
-                rows.append(d["first_paired"])
+                rows.append(d[stage + "_paired"])
             counts = Counter(rows)
             yield [counts["PASS"] + counts["FAIL"], "---", "---", counts["INVALID"],
                    counts["UNKNOWN"], len(cohort)]
@@ -170,8 +168,8 @@ def render(table, rows, current, scoped_series, seconds_scoped):
         values["Fulminate"] = native(current, "cn")
         values["Fulminate, supplementary"] = native(current, "diagnostic")
     text = table.read_text()
-    if "Scoped &" in text:
-        values["Scoped"] = scoped(rows, scoped_series)
+    values["Scoped"] = scoped(rows, scoped_series)
+    values["Deeper"] = scoped(rows, scoped_series, "joint")
     if rows is compare:
         panel = current / "benchmark/comparison" / CONFIGS["Full"] / "formaleval.json"
         seconds = json.loads(panel.read_bytes())["costs"]["latest"]["launched_job_seconds"]
@@ -202,7 +200,7 @@ if __name__ == "__main__":
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
     parser.add_argument("--drivers", type=Path, help="verify the final study's matched job timings")
     parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
-    parser.add_argument("--scoped-series", choices=("resources", "folds"), default="folds",
+    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices"), default="indices",
                         help="fixed-budget study supplying the Scoped rows and timings")
     args = parser.parse_args()
     CONFIGS["Full"] = args.series

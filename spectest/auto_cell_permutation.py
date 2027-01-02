@@ -75,7 +75,28 @@ Proof.
   eapply derivable1_trans; [exact (exit_route_ok iseq (exit_atoms s nil))|]. rewrite E.
   exact (exit_build t nil True C).
 Qed.
-Ltac exit_permute :=
+(* A split view can guard a choice of subheaps at any depth. Construct an
+   intermediate assertion with one branch per choice. Its implication
+   into the demand is proved separately from conservation of the cells. *)
+Lemma exit_guard (P : Prop) (X Y : Assertion) :
+    P -> (X |-- Y) -> X |-- “P” && Y.
+Proof. intros E A m H; split; [exact E | exact (A m H)]. Qed.
+Lemma exit_left (X A B : Assertion) : (X |-- A) -> X |-- A || B.
+Proof. intros E m H; left; exact (E m H). Qed.
+Lemma exit_right (X A B : Assertion) : (X |-- B) -> X |-- A || B.
+Proof. intros E m H; right; exact (E m H). Qed.
+
+Ltac exit_choose :=
+  lazymatch goal with
+  | |- _ |-- naive_C_Rules.orp _ _ =>
+      (apply exit_left; exit_choose) + (apply exit_right; exit_choose)
+  | |- _ |-- naive_C_Rules.andp (naive_C_Rules.coq_prop _) _ =>
+      apply exit_guard; [solve [repeat split; ground_leaf] | exit_choose]
+  | |- _ |-- _ ** _ => eapply derivable1_sepcon_mono; exit_choose
+  | |- _ |-- _ => apply derivable1_refl
+  end.
+
+Ltac exit_permute_cells :=
   let quote h :=
     let s := quote_cell_stream h in constr:(s : @TeSpecCellStream.tree Assertion) in
   let rec select x xs :=
@@ -105,4 +126,13 @@ Ltac exit_permute :=
     refine (exit_route_sound s t indices _ _);
     [reflexivity|cbn [TeSpecCellStream.conditions]; repeat split; solve [ground_leaf]]
   end.
+
+(* Retain both alternatives until the residual heap has been checked.
+   Two true guards can impose different spatial demands. *)
+Ltac exit_permute :=
+  first [lazymatch goal with
+         | |- _ |-- ?target => lazymatch target with context [naive_C_Rules.orp _ _] =>
+           eapply derivable1_trans; [| exit_choose]; exit_permute_cells end
+         end
+        | exit_permute_cells].
 """

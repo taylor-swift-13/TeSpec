@@ -11,13 +11,65 @@ import re
 import struct
 from dataclasses import dataclass, field
 
-from .core import JobError, _consume_balanced, _list_element_type, _split_top_level
+from .core import (
+    JobError, _code_positions, _consume_balanced, _list_element_type, _split_top_level,
+)
 
 _WIDTH = {"char": 1, "short": 2, "int": 4, "long long": 8}
 _FLOAT = {"float": ">f", "double": ">d"}
 _STORAGE = {**_WIDTH, "float": 4, "double": 8, "I128": 16, "U128": 16, "long double": 16}
 _C_TYPE = {"I128": "_BitInt(128)", "U128": "unsigned _BitInt(128)"}
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul}
+
+# The concrete sac target gives each aggregate one 64 KiB slot. QCP prints
+# an address symbol whose serial is one greater than the C variable id.
+_AGGREGATE_SLOTS = range(0x50000000, 0x50000000 + 0x8000 * 0x10000, 0x10000)
+
+
+def aggregate_address(serial):
+    slot = int(serial) - 1
+    if 0 <= slot < len(_AGGREGATE_SLOTS):
+        return _AGGREGATE_SLOTS[slot]
+
+
+def global_declarations(source):
+    """Simple file-scope objects shared by driver export and entry readback."""
+    depth = 0
+    for token in re.finditer(
+        r"[{}]|^[ \t]*(?:static\s+)?((?:unsigned\s+)?(?:char|short|int|long long)|struct\s+\w+)"
+        r"\s+([^\n;(){}]+);",
+        _code_positions(source),
+        re.MULTILINE,
+    ):
+        if token[0] in ("{", "}"):
+            depth += 1 if token[0] == "{" else -1
+        elif not depth:
+            prefix, body = token.groups()
+            for decl in body.split(","):
+                m = re.fullmatch(r"\s*(\**)(\w+)\s*(?:\[\s*([1-9]\d{0,8})\s*\])?\s*", decl)
+                if m:
+                    ptr, name, n = m.groups()
+                    yield " ".join([*prefix.split(), *ptr]), name, int(n) if n else None
+
+
+def required_array(source, require, params):
+    """The one unshadowed, constant extent integer root we can identify."""
+    if "::full" not in require:
+        return
+    decls = list(global_declarations(source))
+    roots = {}
+    for op, parts in calls(require):
+        if not op.endswith("::full") or len(parts) != 3 or parts[0] in params:
+            continue
+        root, size, _ = parts
+        matches = [(t, n) for t, name, n in decls if name == root]
+        if len(matches) == 1:
+            (ty, count), = matches
+            width = _WIDTH.get(ty.removeprefix("unsigned "))
+            if width and count and str(count) == size and count * width <= _AGGREGATE_SLOTS.step:
+                roots[root] = (root, ty, count, width)
+    if len(roots) == 1:
+        return next(iter(roots.values()))
 
 
 class Unrepresentable(ValueError):
@@ -112,6 +164,8 @@ class Memory:
     # Additional logical views are tried only after rejection of the first
     # proposal. Each view refers to the same captured C cells.
     alternate_views: list = field(default_factory=list)
+    # Predicted aggregate roots must be authenticated by the same QCP run.
+    global_arrays: dict = field(default_factory=dict)
 
     @classmethod
     def from_binding(cls, bits, cells):
@@ -203,6 +257,79 @@ class Memory:
         self.sources[name] = list(
             dict.fromkeys([*self.sources.get(name, ()), *addresses])
         )
+
+    def project_global_arrays(self, source, require, params, types, missing):
+        """Propose a typed fixed array only when its captured footprint is unique."""
+        if not self.fixed or not missing or self.bits != 32 or "::full" not in require:
+            return
+        bases = [a for a in self.cells if a in _AGGREGATE_SLOTS]
+        if not bases:
+            return
+        array = required_array(source, require, params)
+        if array is None:
+            return
+        name, ty, count, width = array
+        for op, parts in calls(require):
+            if not op.endswith("::full") or len(parts) != 3:
+                continue
+            root, size, seq = parts
+            if (
+                seq not in missing or root in params or root in types
+                or _list_element_type(types.get(seq) or "") not in ("Z", "int", "nat", "A")
+            ):
+                continue
+            if root != name or str(count) != size or count > len(self.cells):
+                continue
+            candidates = []
+            for base in bases:
+                addresses = range(base, base + count * width, width)
+                if all(
+                    a in self.cells and self.cells[a][0] == ty
+                    and self.cells[a][1] is not None and a not in self.lvalues
+                    for a in addresses
+                ):
+                    candidates.append(addresses)
+            if len(candidates) == 1:
+                addresses, = candidates
+                self.bind(seq, addresses, [self.read(a, ty) for a in addresses])
+                self.global_arrays[op, root, seq] = addresses
+
+    def verified_global_arrays(self, vc, preconditions, actual):
+        """Match the raw Require's address symbols and owned cells, never a caller frame."""
+        from hashlib import sha256
+        from pathlib import Path
+        from .certificates import strip_comments
+
+        if len(preconditions) != 1 or preconditions[0].get("status") != "SAT" or actual is None:
+            return False
+        path = vc["files"].get("goal")
+        if not path:
+            return False
+        try:
+            data = Path(path).read_bytes()
+        except OSError:
+            return False
+        if sha256(data).hexdigest() != vc.get("immutable_sha256", {}).get("goal"):
+            return False
+        name = re.escape(preconditions[0]["goal"])
+        bodies = re.findall(
+            rf"^Definition\s+{name}\s*:=\s*(.*?)\.\s*$",
+            strip_comments(data.decode()), re.MULTILINE | re.DOTALL,
+        )
+        if len(bodies) != 1:
+            return False
+        owned = self._observed(actual)
+        for (op, root, seq), addresses in self.global_arrays.items():
+            symbol = rf'&\s*\(\s*"{re.escape(root)}_spec_(\d+)"\s*\)'
+            atom = (rf"(?<![\w.]){re.escape(op.replace('::', '.'))}\s+\(\s*{symbol}\s*\)"
+                    rf"\s+{len(addresses)}\s+{re.escape(seq)}\b")
+            serials = set(re.findall(symbol, bodies[0]))
+            expected = _AGGREGATE_SLOTS.index(addresses.start) + 1
+            if serials != {str(expected)} or not re.search(atom, bodies[0]):
+                return False
+            if any(owned.get(a) != self.cells[a] for a in addresses):
+                return False
+        return len(owned) == len(actual)
 
     def snapshot(self):
         return [

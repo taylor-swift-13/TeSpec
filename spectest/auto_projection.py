@@ -491,8 +491,21 @@ def frozen_goal(case, layout):
     return frozen_bytes(vc["files"]["goal"], vc["immutable_sha256"]["goal"])
 
 
+def _check_context(record, plans):
+    # Quotation can replace a spatial predicate by cells and side conditions.
+    # It cannot give a meaning to an opaque function in a remaining PROP.
+    # Test the receiving importer's syntax *after* witness substitution, before
+    # asking Rocq to elaborate the whole module. Never solve the partial VC.
+    skeleton = record["vc"].copy()
+    for side, branch, _, local, _ in plans:
+        skeleton[side] = write_branch(branch, local)
+    qcp.import_record(record | {"vc": skeleton}, check_mode=record.get("check_mode"),
+                      local_semantics=record.get("local_semantics"))
+
+
 def _project(case, record, seconds):
     plans, calls = _plan(record, case)
+    _check_context(record, plans)
     vc = case["vc"]
     raw = frozen_goal(case, record["layout"])
     # An imported constant cannot silently become an unconstrained integer.

@@ -23,9 +23,55 @@ UNIFIED = credit.EVIDENCE / "unified.json"
 RESOURCES = credit.EVIDENCE / "resources.json"
 # In publication order. Only fixed-budget runs can be parents. A continuation
 # has a different selection policy even when its C entries are unchanged.
-DELTAS = (UNIFIED, RESOURCES)
+FOLDS = credit.EVIDENCE / "folds.json"
+DELTAS = (UNIFIED, RESOURCES, FOLDS)
 SCHEMA = "tespec-paired-delta/v1"
 vc_key = itemgetter(*pair.panel.KEY, "arm", "index")
+
+
+def witnessed_layouts(panel, left, right):
+    """A new entry may be the first replay to print a layout digest.
+
+    The old native VC must have it already. Never infer an earlier ABI from
+    the later run or let a missing layout hide a change in either raw VC.
+    """
+    _, _, old, before = left
+    _, _, new, after = right
+    records = []
+    for row in panel["inputs"]:
+        key = pair.key(row)
+        for arm in pair.ARMS:
+            field = arm + "_layout_sha256"
+            if row[field] or not new[key][0][field]:
+                continue
+            digest = new[key][0][field]
+            check(not old[key][0][field] and old[key][1][arm] == "UNKNOWN"
+                  and before.get((key, arm)) == (digest, "not_required")
+                  and after.get((key, arm)) == (digest, "bound"),
+                  (key, arm, "unconfirmed first layout"))
+            old[key][0][field] = digest
+            records.append(dict(zip(pair.panel.KEY, key), arm=arm,
+                                before_target_layout_sha256=digest,
+                                after_target_layout_sha256=digest))
+    return records
+
+
+def extend_layouts(panel, records):
+    """Complete the portable comparison metadata without altering the parent."""
+    if not records:
+        return panel
+    inputs = [dict(r) for r in panel["inputs"]]
+    rows = unique(inputs, pair.key)
+    for record in records:
+        key, arm = pair.key(record), record["arm"]
+        check(key in rows and arm in pair.ARMS, "foreign layout")
+        r, field = rows[key], arm + "_layout_sha256"
+        digest = record["before_target_layout_sha256"]
+        check(not r[field] and r["repeat"][arm] == "UNKNOWN"
+              and re.fullmatch("[0-9a-f]{64}", digest)
+              and digest == record["after_target_layout_sha256"], "changed layout")
+        r[field] = digest
+    return dict(panel, inputs=inputs)
 
 
 def _lineage(fingerprint):
@@ -53,6 +99,7 @@ def _lineage(fingerprint):
         delta = read(path)
         check(delta["baseline_sha256"] == actual, "broken or cyclic study chain")
         check(delta["summary"] == _summarize(delta, panel, prior, manifests), "previous totals")
+        panel = extend_layouts(panel, delta.get("first_layouts"))
         panel = dict(panel, repeat=delta["run"], inputs=credit.apply_changes(panel["inputs"], delta["changes"]))
         manifests.append(delta["run"]["manifest_sha256"])
         prior, actual = delta, sha(path)
@@ -76,11 +123,17 @@ def build(previous, current):
     baseline, = sources
     panel, prior, _ = published(sha(baseline))
     external = {pair.key(r) for r in panel["inputs"] if r["external"]}
-    runs = pair.compare(credit.extract(previous), credit.extract(current), external)
+    left, right = credit.extract(previous), credit.extract(current)
+    layouts = witnessed_layouts(panel, left, right)
+    panel = extend_layouts(panel, layouts)
+    runs = pair.compare(left, right, external)
     check(runs["primary"] == prior["run"], "wrong previous archive")
     check(credit.accounts(previous, panel["inputs"], panel["fixed"]["binary_sha256"])
           == (prior["accounts"], prior["reuse"]), "previous proof receipts")
-    return credit.delta(previous, current, panel, runs, "repeat", SCHEMA, baseline)
+    data = credit.delta(previous, current, panel, runs, "repeat", SCHEMA, baseline)
+    if layouts:
+        data["first_layouts"] = layouts
+    return data
 
 
 def check_inventory(prior, data):
@@ -128,6 +181,7 @@ def _summarize(data, panel, prior, manifests, *, table=None):
                         json.dumps(data, ensure_ascii=False)), "nonportable evidence")
     check(data["run"]["manifest_sha256"] not in manifests, "archive reused")
     check_inventory(prior, data)
+    panel = extend_layouts(panel, data.get("first_layouts"))
     return credit.summarize_runs(data, panel, table=table)
 
 

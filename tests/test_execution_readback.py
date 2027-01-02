@@ -168,6 +168,92 @@ class FixedEntryTests(unittest.TestCase):
         self.assertEqual(heap.sources["items"], [132, 136, 140])
         self.assertTrue(heap.matches(cells))
 
+    def test_fixed_global_pins_long_list_before_solving_dependent_inputs(self):
+        src = """static short readings[73];
+          int f(void)
+          /*@ With (xs: list Z) (last: Z)
+              Require ShortArray::full(readings, 73, xs) && last == Znth(72, xs, 0)
+              Ensure emp */ { return 0; }"""
+        base = 0x50090000
+        values = [i - 83 for i in range(73)]
+        cells = [cell(base + 2 * i, v, "short") for i, v in enumerate(values)]
+        cells.reverse()
+        cells.append(cell(124, 7))
+        case, generated, heap = read(src, {}, cells)
+        self.assertCountEqual(generated, ["xs", "last"])
+        self.assertEqual(case.values, {"xs": values, "last": values[-1]})
+        self.assertEqual(heap.sources, {"xs": list(range(base, base + 146, 2))})
+        self.assertTrue(heap.matches(cells))
+        # An explicit binding is still checked by Require, even if different.
+        case, generated, heap = read(src, {}, cells, values={"xs": [12] * 73})
+        self.assertEqual(case.values, {"xs": [12] * 73, "last": 12})
+        self.assertEqual(generated, ["last"])
+        self.assertFalse(heap.global_arrays)
+
+    def test_no_global_view_from_ambiguous_or_incomplete_storage(self):
+        src = """int buffer[2];
+          int f(void) /*@ With (xs: list Z)
+              Require IntArray::full(buffer, 2, xs) Ensure emp */ { return 0; }"""
+        base = 0x500A0000
+        cells = [cell(base, 9), cell(base + 4, 14)]
+        for bad in (
+            cells[:1],
+            [cells[0], cell(base + 8, 14)],
+            [cells[0], cell(base + 4, None)],
+            [cells[0], cell(base + 4, 14, "unsigned int")],
+            [cell(128, 9), cell(132, 14)],
+            [*cells, cell(base + 65536, 8), cell(base + 65540, -1)],
+        ):
+            with self.subTest(bad=bad):
+                _, _, heap = read(src, {}, bad)
+                self.assertFalse(heap.global_arrays)
+                self.assertNotIn("xs", heap.sources)
+        for decl in ("int buffer[4];", "/* int buffer[2]; */",
+                     "struct rec {\n int buffer[2];\n};"):
+            _, _, heap = read(src.replace("int buffer[2];", decl), {}, cells)
+            self.assertFalse(heap.global_arrays)
+        case, _, heap = read(src.replace("f(void)", "f(int *buffer)"), {"buffer": 128},
+                             [*cells, cell(128, -7), cell(132, 11)])
+        self.assertEqual(case.values["xs"], [-7, 11])
+        self.assertFalse(heap.global_arrays)
+
+    def test_global_readback_requires_the_same_frozen_entry_symbol_and_heap(self):
+        from hashlib import sha256
+
+        src = """int slots[2];
+          int f(void) /*@ With (xs: list Z)
+              Require IntArray::full(slots, 2, xs) Ensure emp */ { return 0; }"""
+        base = 0x50030000
+        owned = [cell(base, 9), cell(base + 4, 14)]
+        _, _, heap = read(src, {}, [*owned, cell(120, -2)])
+        self.assertEqual(heap.bindings, {"xs": [9, 14]})
+        with tempfile.TemporaryDirectory() as tmp:
+            goal = Path(tmp) / "goal.v"
+            pre = [{"goal": "f_precondition_wit_1", "status": "SAT"}]
+            symbol = '&("slots_spec_4")'
+
+            def witness(root, payload="2 xs"):
+                goal.write_text(
+                    f"Definition f_return_wit_1 := {symbol}.\n"
+                    f"Definition f_precondition_wit_1 := IntArray.full ({root}) {payload}.\n"
+                )
+                return {"files": {"goal": str(goal)},
+                        "immutable_sha256": {"goal": sha256(goal.read_bytes()).hexdigest()}}
+
+            vc = witness(symbol)
+            self.assertTrue(heap.verified_global_arrays(vc, pre, owned))
+            goal.write_text(goal.read_text() + "(* changed *)\n")
+            self.assertFalse(heap.verified_global_arrays(vc, pre, owned))
+            vc = witness(symbol)
+            for bad in (None, owned[:1], [owned[0], cell(base + 4, 13)],
+                        [*owned, owned[0]], [owned[0], cell(base + 4, 14, "unsigned int")]):
+                self.assertFalse(heap.verified_global_arrays(vc, pre, bad))
+            for bad in ('&("slots_spec_5")', '&("other_spec_4")', f"(* {symbol} *) 0",
+                        f'{symbol} + &("slots_spec_9")'):
+                self.assertFalse(heap.verified_global_arrays(witness(bad), pre, owned))
+            for payload in ("2 other", "3 xs"):
+                self.assertFalse(heap.verified_global_arrays(witness(symbol, payload), pre, owned))
+
     def test_observed_extent_precedes_array_projection_in_either_order(self):
         src = """int f(int *a, int *size)
           /*@ With (items: list Z) (n: Z)

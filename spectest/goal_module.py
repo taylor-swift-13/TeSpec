@@ -3,6 +3,7 @@
 import hashlib
 import re
 from dataclasses import dataclass
+from functools import cached_property, lru_cache
 
 from .auto_definitions import require
 from .certificates import IDENT, QUALIFIED
@@ -94,15 +95,41 @@ class GoalModule:
         require(not positions, "unresolved_goal_reference")
 
 
-def eligible(raw, name, roots):
-    """Recognize the inert declaration spine before considering any projection.
+@dataclass(frozen=True)
+class _Syntax:
+    """Only syntax depends solely on the exact bytes of a verified source."""
 
-    Auxiliary definitions need not be obligations. Each interface member must
-    refer to a distinct definition of this module. Unknown commands retain
-    single-file checking, including their scope and notation effects.
-    """
+    raw: bytes
+
+    @cached_property
+    def spine(self):
+        return _spine(self.raw)
+
+    @cached_property
+    def ranges(self):
+        return _ranges(self.raw)
+
+
+# One active file per arm. Large outliers still use the same parser, uncached.
+_recent = lru_cache(maxsize=2)(_Syntax)
+
+
+def _syntax(raw):
+    return _recent(raw) if len(raw) <= 32 * 1024**2 else _Syntax(raw)
+
+
+def eligible(raw, name, roots):
+    """Check each requested root against the complete original interface."""
     if name == WRAPPER or not re.fullmatch(IDENT, name):
         return None
+    spine = _syntax(raw).spine
+    if spine and set(roots) <= spine[1]:
+        return GoalModule(name, spine[0], tuple(roots))
+    return None
+
+
+def _spine(raw):
+    """Every interface member must refer to a distinct definition of this module."""
     header, definitions, interface = [], set(), set()
     stream = commands(raw)
     for sentence in stream:
@@ -120,8 +147,8 @@ def eligible(raw, name, roots):
         return None
     for sentence in stream:
         if sentence == "End VC_Correct":
-            if next(stream, None) is None and set(roots) <= interface:
-                return GoalModule(name, "".join(header), tuple(roots))
+            if next(stream, None) is None:
+                return "".join(header), frozenset(interface)
             return None
         match = _AXIOM.fullmatch(sentence)
         if not match or match[1] not in definitions or match[1] in interface:
@@ -151,12 +178,43 @@ _EXTRA = re.compile(
     rb'|[^a-zA-Z0-9_ \n.,():@#*|%&+<>\\/=~-]'
 )
 _QUOTED = re.compile(rb'"[A-Za-z_]\w*"')
+_APPLICATION = re.compile(rb"\([A-Za-z]\w* +")
+_ARGUMENT = re.compile(rb" *(\(@[A-Za-z]\w*(?: +[A-Za-z]\w*)*\)|-?\d+|[()])")
+
+
+def _closed_application(body):
+    """Flat printer atoms with integers and explicit constructor applications.
+
+    The only names inside arguments occur in parentheses such as (@K T).
+    Keep local witness references on the separate, audited link grammar.
+    """
+    term = body.strip()
+    head = _APPLICATION.match(term)
+    if not head:
+        return False
+    depth, pos, need_term = 1, head.end(), True
+    while depth and pos < len(term):
+        token = _ARGUMENT.match(term, pos)
+        if not token:
+            return False
+        if token[1] == b")":
+            if need_term:
+                return False
+            depth -= 1
+        else:
+            if not need_term and token.start(1) == pos:
+                return False
+            need_term = token[1] == b"("
+            if need_term:
+                depth += 1
+        pos = token.end()
+    return depth == 0 and pos == len(term)
 
 
 def _plain_body(body):
-    # Accept only the printer's entailments or pure equality goals. In
-    # particular, an opaque constant is not an auxiliary witness.
-    if b"|--" not in body and b" = " not in body:
+    # A split pure goal can be a closed application. A bare constant is
+    # insufficient, and all accepted forms still pass the lexical checks.
+    if b"|--" not in body and b" = " not in body and not _closed_application(body):
         return False
     if b"(*" in body:
         body = _FIELD.sub(b" ", body)
@@ -221,13 +279,49 @@ def project(raw, roots, dependencies):
     Local names live in a reserved lexical class. Header, retained statements
     and interface members are literal byte ranges, in original order.
     """
-    header = _HEADER_BYTES.match(raw)
-    if not header or b"_wit_" in header[0] or not roots:
+    if not roots:
         return None
     try:
         if not all(_plain_dependency(data) for data in dependencies):
             return None
     except (UnicodeError, JobError):
+        return None
+    ranges = _syntax(raw).ranges
+    if not ranges:
+        return None
+    header_end, defs, interface, start, fields, end = ranges
+    keep = {root.encode() for root in roots}
+    if not keep.issubset(name for name, _ in fields):
+        return None
+    for name, (_, _, reads) in reversed(defs):
+        if name in keep:
+            keep.update(reads)
+    if len(keep) == len(defs):
+        return None
+    spans = []
+
+    def include(a, b):
+        if spans and spans[-1][1] == a:
+            a = spans.pop()[0]
+        spans.append((a, b))
+
+    include(0, header_end)
+    for name, (a, b, _) in defs:
+        if name in keep:
+            include(a, b)
+    include(interface, start)
+    for name, (a, b) in fields:
+        if name in keep:
+            include(a, b)
+    include(end, len(raw))
+    return Projection(b"".join(raw[a:b] for a, b in spans), tuple(spans),
+                      frozenset(name.decode() for name in keep))
+
+
+def _ranges(raw):
+    """Index literal declaration ranges. Dependency and root checks stay per use."""
+    header = _HEADER_BYTES.match(raw)
+    if not header or b"_wit_" in header[0]:
         return None
     marker = b"Module Type VC_Correct.\n"
     interface = raw.find(marker)
@@ -261,29 +355,6 @@ def project(raw, roots, dependencies):
             return None
         fields[m[1]] = (start + m.start(), start + m.end())
         end = start + m.end()
-    keep = {root.encode() for root in roots}
-    if not keep <= fields.keys():
+    if raw[end:].strip() != b"End VC_Correct.":
         return None
-    for name in reversed(defs):
-        if name in keep:
-            keep.update(defs[name][2])
-    spans = []
-
-    def include(a, b):
-        if spans and spans[-1][1] == a:
-            a = spans.pop()[0]
-        spans.append((a, b))
-
-    include(0, header.end())
-    for name, (a, b, _) in defs.items():
-        if name in keep:
-            include(a, b)
-    include(interface, start)
-    for name, (a, b) in fields.items():
-        if name in keep:
-            include(a, b)
-    if raw[end:].strip() != b"End VC_Correct." or len(keep) == len(defs):
-        return None
-    include(end, len(raw))
-    return Projection(b"".join(raw[a:b] for a, b in spans), tuple(spans),
-                      frozenset(name.decode() for name in keep))
+    return header.end(), tuple(defs.items()), interface, start, tuple(fields.items()), end

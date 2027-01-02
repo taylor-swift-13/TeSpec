@@ -14,6 +14,7 @@ from .verdict import CASE_STATUSES
 
 INITIAL_LIMIT = 64
 FACTOR = 32
+FACTORS = (FACTOR, 16, 8, 4, 2)
 
 
 def fits(arms, factor, timeout):
@@ -64,6 +65,41 @@ def fits(arms, factor, timeout):
     return limited and spent < timeout and estimate <= timeout - spent
 
 
+def spent(rows):
+    return max(a["native_elapsed_seconds"] for arms in rows.values() for a in arms.values())
+
+
+def adaptive_plan(first, timeout):
+    """Choose one ceiling per input, then share jobs without lowering it.
+
+    The input with the largest native debit needs at least that much reserve.
+    Include every same-tier input that still fits this reserve. Moving any of
+    these to this job cannot increase the reserve needed by another job.
+    """
+    tiers = {factor: {} for factor in FACTORS}
+    for name, arms in first.items():
+        if any("native_elapsed_seconds" not in a or "batch_elapsed_seconds" in a
+               for a in arms.values()):
+            raise ValueError("missing or altered native charge")
+        for factor in FACTORS:
+            if fits(arms, factor, timeout):
+                tiers[factor][name] = arms
+                break
+    plan = []
+    for factor in FACTORS:
+        waiting = tiers[factor]
+        while waiting:
+            reserve = spent(waiting)
+            chosen = sorted(k for k, arms in waiting.items() if fits(
+                {m: dict(a, batch_elapsed_seconds=reserve) for m, a in arms.items()}, factor, timeout))
+            if not chosen:
+                raise ValueError("unaffordable reserve")
+            plan.append((factor, chosen))
+            for name in chosen:
+                del waiting[name]
+    return plan
+
+
 def _environment(report):
     return {k: v for k, v in report["provenance"].items() if k != "job_sha256"}
 
@@ -95,7 +131,7 @@ def _arms(pair, names):
     return cases
 
 
-def _plan(pair, timeout):
+def _measurements(pair):
     # Use only Auto results. An ITP answer in one arm cannot authorize a retry.
     limited = [
         case["id"]
@@ -117,10 +153,15 @@ def _plan(pair, timeout):
             }
             for mode, arm in branches.items()
         }
-        plan[name] = {
-            "arms": measurements,
-            "selected": fits(measurements, FACTOR, timeout),
-        }
+        plan[name] = measurements
+    return cases, plan
+
+
+def _plan(pair, timeout):
+    """Reproduce the single fixed-factor policy for historical runs."""
+    cases, costs = _measurements(pair)
+    plan = {name: {"arms": arms, "selected": fits(arms, FACTOR, timeout)}
+            for name, arms in costs.items()}
     # All eligible inputs will share a single retry timeout. Reserve the
     # largest first charge before accepting any projection for the batch.
     eligible = [row for row in plan.values() if row["selected"]]
@@ -133,7 +174,7 @@ def _plan(pair, timeout):
     return cases, plan
 
 
-def _retry_job(job, path, selected, cases):
+def _retry_job(job, path, selected, cases, *, factor=FACTOR):
     # Retain the full caller heap, including the frame outside Require.
     # Freeze the logical choices of the first confirmed entry.
     binds = []
@@ -148,7 +189,7 @@ def _retry_job(job, path, selected, cases):
                     spec=left["spec"],
                 )
             )
-    qcp = dict(job["qcp"], loop_unroll_limit=job["qcp"]["loop_unroll_limit"] * FACTOR)
+    qcp = dict(job["qcp"], loop_unroll_limit=job["qcp"]["loop_unroll_limit"] * factor)
     if "timeout_seconds" in qcp:
         # One job supplies a single deadline length to every input and arm.
         # Deduct the largest actual first charge, including a passing arm.
@@ -210,21 +251,33 @@ def _validate(first, second, selected, before):
                 )
 
 
-def _combine(first, second, schedule, folder, started):
+def _combine(first, retries, schedule, folder, started):
     """Select one entire paired report per input, including any new failures."""
     from .routes import read, write
 
-    later = {c["id"]: c for c in second["results"]}
-    results, executions, records = [], [], {}
-    for stage, pair in (("first", first), ("retry", second)):
-        schedule[stage] = {k: pair[k] for k in ("report", "summary", "branches")}
+    chosen = {}
+    for index, pair in enumerate([first, *retries]):
+        evidence = {k: pair[k] for k in ("report", "summary", "branches")}
+        if not index:
+            schedule["first"] = evidence
+        elif len(retries) == 1:
+            schedule["retry"] = evidence
+        else:
+            schedule["jobs"][index - 1]["retry"] = evidence
         rows = read(pair["executions"]) if pair["executions"] else []
-        records[stage] = {r["id"]: r for r in rows}
+        records = {r["id"]: r for r in rows}
+        for c in pair["results"]:
+            name = c["id"]
+            entry = dict(c, stage="retry" if index else "first")
+            if index and len(retries) > 1:
+                entry["retry_job"] = index
+            chosen[name] = entry, records.get(name)
+    results, executions = [], []
     for c in first["results"]:
-        stage = "retry" if c["id"] in later else "first"
-        results.append(dict(later.get(c["id"], c), stage=stage))
-        if c["id"] in records[stage]:
-            executions.append(records[stage][c["id"]])
+        result, record = chosen[c["id"]]
+        results.append(result)
+        if record is not None:
+            executions.append(record)
     if executions:
         write(folder / "executions.json", executions)
     counts = Counter(c["status"] for c in results)
@@ -240,10 +293,11 @@ def _combine(first, second, schedule, folder, started):
         ),
         "duration_seconds": round(time.monotonic() - started, 6),
     }
-    # The constituent Auto reports belong to two different jobs. Keep their
+    # The constituent Auto reports belong to different jobs. Keep their
     # provenance and ITP statistics separate.
     return {
-        "schema": "qcp-spectest-scheduled-pair/v1",
+        "schema": ("qcp-spectest-scheduled-pair/v1" if len(retries) == 1
+                   else "qcp-spectest-scheduled-pair/v2"),
         **{k: first[k] for k in ("job", "function", "provenance", "resolved_binds")},
         "executions": str(folder / "executions.json") if executions else None,
         "loop_schedule": schedule,
@@ -267,23 +321,37 @@ def run_mains(path, output, **options):
     if sha256(raw).hexdigest() != first["provenance"]["job_sha256"]:
         raise JobError("job changed before first loop check")
     qcp = job["qcp"]
-    cases, plan = _plan(first, qcp["timeout_seconds"])
+    cases, costs = _measurements(first)
     report = dict(first)
-    if plan:
+    if costs:
+        plan = {name: {"arms": arms, "selected": False} for name, arms in costs.items()}
         schedule = {
-            "factor": FACTOR,
             "initial_limit": qcp["loop_unroll_limit"],
             "timeout_seconds": qcp["timeout_seconds"],
             "plan": plan,
         }
         report["loop_schedule"] = schedule
-        selected = {name for name, row in plan.items() if row["selected"]}
-        if selected:
-            retry = folder / "retry" / "job.json"
-            retry_job = _retry_job(job, retry, selected, cases)
-            schedule["retry_timeout_seconds"] = retry_job["qcp"]["timeout_seconds"]
+        jobs = adaptive_plan(costs, qcp["timeout_seconds"])
+        pending = []
+        for i, (factor, names) in enumerate(jobs, 1):
+            selected = set(names)
+            retry = folder / ("retry" if len(jobs) == 1 else f"retry-{i}") / "job.json"
+            retry_job = _retry_job(job, retry, selected, cases, factor=factor)
+            pending.append((selected, retry, retry_job))
+            reserve = spent({k: costs[k] for k in names})
+            for name in names:
+                plan[name].update(selected=True, factor=factor)
+                if len(names) > 1:
+                    for arm in plan[name]["arms"].values():
+                        arm["batch_elapsed_seconds"] = reserve
+            info = dict(factor=factor, retry_timeout_seconds=retry_job["qcp"]["timeout_seconds"])
+            if len(jobs) == 1:
+                schedule.update(info)
+            else:
+                schedule.setdefault("jobs", []).append(dict(info, inputs=names))
         write(folder / "plan.json", schedule)
-        if selected:
+        retries = []
+        for selected, retry, retry_job in pending:
             retry.parent.mkdir()
             write(retry, retry_job)
             expected = fingerprint(retry)
@@ -294,7 +362,9 @@ def run_mains(path, output, **options):
                 raise JobError("changed retry job")
             _inventory(second, selected, paired=True)
             _validate(first, second, selected, cases)
-            report = _combine(first, second, schedule, folder, started)
+            retries.append(second)
+        if retries:
+            report = _combine(first, retries, schedule, folder, started)
     if fingerprint(path) != first["provenance"]["job_sha256"]:
         raise JobError("job changed during execution")
     report["report"] = str(output / "report.json")

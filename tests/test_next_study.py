@@ -27,6 +27,30 @@ def unchanged(prior):
 
 
 class NextStudyTests(unittest.TestCase):
+    def test_first_replay_layout_requires_both_original_native_vcs(self):
+        digest = "8" * 64
+        r = dict(suite="set", task="task", input="call", inline_layout_sha256="",
+                 modular_layout_sha256="", repeat=dict(inline="PASS", modular="UNKNOWN"))
+        panel = dict(inputs=[r])
+        key, arm = pair.key(r), "modular"
+        prior = (None, None, {key: (dict(r), r["repeat"])}, {(key, arm): (digest, "not_required")})
+        current = (None, None, {key: (dict(r, modular_layout_sha256=digest), {})},
+                   {(key, arm): (digest, "bound")})
+        records = study.witnessed_layouts(panel, deepcopy(prior), current)
+        result = study.extend_layouts(panel, records)
+        self.assertEqual(result["inputs"][0]["modular_layout_sha256"], digest)
+        self.assertEqual(r["modular_layout_sha256"], "")
+        for pos in (0, 1):
+            for bad in (None, ("7" * 64, "bound"), (digest, "missing")):
+                args = deepcopy((prior, current))
+                args[pos][3][key, arm] = bad
+                with self.assertRaisesRegex(ValueError, "unconfirmed first layout"):
+                    study.witnessed_layouts(panel, *args)
+        for invalid in ([*records, *records], [dict(records[0], arm="inline")],
+                        [dict(records[0], after_target_layout_sha256="9" * 64)]):
+            with self.assertRaisesRegex(ValueError, "changed layout"):
+                study.extend_layouts(panel, invalid)
+
     @classmethod
     def setUpClass(cls):
         cls.panel, cls.prior, cls.older = study.published()
@@ -174,12 +198,12 @@ class FixedRepeatChainTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown published baseline"):
             study.published(sha(credit.EVIDENCE / f"{self.parent.stem}-resumed.json"))
 
-    def test_audit_folds_and_its_own_continuation(self):
+    def test_audit_successor_and_its_own_continuation(self):
         from tools.benchmark import continuation_study
 
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
-            first = Path(tmp) / "folds.json"
-            table = Path(tmp) / "folds-c-main.csv"
+            first = Path(tmp) / "successor.json"
+            table = Path(tmp) / "successor-c-main.csv"
             first.write_text(json.dumps(self.data))
             with patch("sys.argv", ["next_study", str(first), "--audit", "--table", str(table)]):
                 study.main()
@@ -187,11 +211,11 @@ class FixedRepeatChainTests(unittest.TestCase):
                 rows = list(csv.DictReader(f))
             self.assertEqual([r["previous"] for r in rows],
                              [r["repeat"]["paired"] for r in self.panel["inputs"]])
-            resumed = Path(tmp) / "folds-resumed.json"
-            after = Path(tmp) / "folds-resumed-c-main.csv"
+            resumed = Path(tmp) / "successor-resumed.json"
+            after = Path(tmp) / "successor-resumed-c-main.csv"
             retry = read(credit.EVIDENCE / f"{self.parent.stem}-resumed.json")
             resumed.write_text(json.dumps(dict(retry, first_sha256=sha(first))))
-            with patch("sys.argv", ["continuation_study", str(resumed), "--first", str(first),
+            with patch("sys.argv", ["continuation_study", str(resumed), "--adaptive", "--first", str(first),
                                     "--audit", "--table", str(after)]):
                 continuation_study.main()
             self.assertEqual(after.read_bytes(),
@@ -209,9 +233,10 @@ class FixedRepeatChainTests(unittest.TestCase):
                 return self.prior["run"]["manifest_sha256"] if path == old / "manifest.json" else sha(path)
 
             receipts = self.prior["accounts"], self.prior["reuse"]
+            extracted = {pair.key(r): (r, r["repeat"]) for r in self.panel["inputs"]}
             with (
                 patch.object(study, "sha", side_effect=fingerprint),
-                patch.object(credit, "extract"),
+                patch.object(credit, "extract", return_value=({}, {}, extracted, {})),
                 patch.object(credit, "delta") as delta,
                 patch.object(pair, "compare", return_value={"primary": self.prior["run"]}),
                 patch.object(credit, "accounts", return_value=receipts) as ledger,
@@ -224,7 +249,7 @@ class FixedRepeatChainTests(unittest.TestCase):
 
     def test_no_cyclic_or_skipped_parent_and_no_stale_vcs(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "folds.json"
+            path = Path(tmp) / "successor.json"
             with patch.object(study, "DELTAS", (*study.DELTAS, path)):
                 path.write_text(json.dumps(self.data))
                 panel, prior, older = study.published(sha(path))
