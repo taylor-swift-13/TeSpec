@@ -10,10 +10,12 @@ can change. The portable record contains no host paths.
 """
 import json
 import re
+import subprocess
 import sys
 from collections import Counter, defaultdict
 from operator import itemgetter
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -28,7 +30,8 @@ RESOURCES = credit.EVIDENCE / "resources.json"
 # has a different selection policy even when its C entries are unchanged.
 FOLDS = credit.EVIDENCE / "folds.json"
 INDICES = credit.EVIDENCE / "indices.json"
-DELTAS = (UNIFIED, RESOURCES, FOLDS, INDICES)
+FIBERS = credit.EVIDENCE / "fibers.json"
+DELTAS = (UNIFIED, RESOURCES, FOLDS, INDICES, FIBERS)
 SCHEMA = "tespec-paired-delta/v1"
 vc_key = itemgetter(*pair.panel.KEY, "arm", "index")
 MODULE = re.compile(r"spectest/[A-Za-z_]\w*\.py")
@@ -115,11 +118,67 @@ def panel_after(panel, delta):
     return result
 
 
-def witnessed_layouts(panel, left, right):
-    """A new entry may be the first replay to print a layout digest.
+PREFLIGHT = {"schema": "sac-spec-test-preflight/v1", "status": "PARSED",
+             "execution": "NOT_RUN", "precondition": "NOT_CHECKED"}
 
-    The old native VC must have it already. Never infer an earlier ABI from
-    the later run or let a missing layout hide a change in either raw VC.
+
+def archived_preflight(previous, row, arm, binary):
+    """Parse the old unspecialized C source, without invoking today's candidate search."""
+    from spectest import core
+
+    suite, task, uid = pair.key(row)
+    base = previous if row["entry"] == "C" else previous.parent / "callbacks"
+    folder = base / suite / task
+    report = read(folder / "report.json")
+    paired = read(folder / "job.json")
+    path = Path(report["branches"][arm]["report"])
+    check(path.resolve().is_relative_to(folder.resolve()), "foreign branch")
+    branch = read(path)
+    case = unique(branch["results"], itemgetter("id"))[uid]
+    job_path = path.with_name("job.json")
+    job = read(job_path)
+    expected = dict(paired["qcp"], execution=arm, call_vc=True,
+                    assertion_vc=arm == "modular", invariant_vc=True)
+    check(paired["qcp"]["execution"] == "both"
+          and {k: v for k, v in job.items() if k != "output_dir"} == dict(paired, qcp=expected),
+          "changed branch job")
+    bind = unique(job["binds"], itemgetter("id"))[uid]
+    check(branch["layout"]["status"] == "not_required" and not case.get("vc")
+          and case["reason"] == "no_concrete_candidate" and case["status"] == "UNKNOWN"
+          and not job.get("spec_file") and not bind.get("externals")
+          and job["function"] == row["function"] and job.get("spec") == row["spec"]
+          and digest(bind) == row["bind_sha256"], "not a missing candidate layout")
+    src = Path(job["source"])
+    cfg = core._parse_qcp_config(job, job_path.parent, src.parent)
+    text = core.read_source_text(src)
+    includes = core.source_with_local_includes(src, cfg.include_dirs, primary_source=text)
+    prov = core._report_provenance(src, job_path, cfg.binary, cfg.qcip_root, includes)
+    check(prov == branch["provenance"] and cfg.execution_strategy == arm
+          and prov["binary_sha256"] == binary and prov["source_sha256"] == row["source_sha256"]
+          and prov["runtime_source_sha256"] == row["runtime_sha256"], "changed layout inputs")
+    with TemporaryDirectory() as tmp:
+        source = Path(tmp) / "input.c"
+        source.write_text(core._relocate_strategy_includes(text, src))
+        cmd = core._qcp_command(cfg, source, job["function"], bind.get("spec", job.get("spec")),
+                                Path(tmp) / "vc")
+        cmd.extend(["--concrete-entry" if arm == "modular" else "--concrete-instance",
+                    "--spec-test-preflight"])
+        run = subprocess.run(cmd, cwd=cfg.binary.parent.parent, timeout=cfg.timeout_seconds,
+                             capture_output=True, check=True)
+        raw = json.loads(run.stdout)
+    check(sha(cfg.binary) == binary and sha(src) == prov["source_sha256"]
+          and core.source_with_local_includes(src, cfg.include_dirs) == includes
+          and raw["target_layout"]["schema"] == "sac-target-layout/v1"
+          and raw["target_layout"]["architecture_bits"] == cfg.architecture_bits
+          and all(raw.get(k) == v for k, v in PREFLIGHT.items()), "invalid preflight")
+    return {**PREFLIGHT, "target_layout": raw["target_layout"], "provenance": prov}
+
+
+def witnessed_layouts(panel, left, right, *, previous=None):
+    """Record the first ABI digest printed on a replay.
+
+    Use the old raw VC when present. Only an entry that never reached the
+    executor can instead supply a separate, non-executing parser receipt.
     """
     _, _, old, before = left
     _, _, new, after = right
@@ -130,15 +189,26 @@ def witnessed_layouts(panel, left, right):
             field = arm + "_layout_sha256"
             if row[field] or not new[key][0][field]:
                 continue
-            digest = new[key][0][field]
+            target = new[key][0][field]
+            record = dict(zip(pair.panel.KEY, key), arm=arm, after_target_layout_sha256=target)
             check(not old[key][0][field] and old[key][1][arm] == "UNKNOWN"
-                  and before.get((key, arm)) == (digest, "not_required")
-                  and after.get((key, arm)) == (digest, "bound"),
+                  and after.get((key, arm)) == (target, "bound"),
                   (key, arm, "unconfirmed first layout"))
-            old[key][0][field] = digest
-            records.append(dict(zip(pair.panel.KEY, key), arm=arm,
-                                before_target_layout_sha256=digest,
-                                after_target_layout_sha256=digest))
+            if (key, arm) not in before and previous is not None:
+                check(old[key][1][arm + "_reason"] == "no_concrete_candidate"
+                      and left[0]["binary_sha256"] == right[0]["binary_sha256"]
+                      == panel["fixed"]["binary_sha256"], "ineligible layout preflight")
+                proof = archived_preflight(previous, row, arm, left[0]["binary_sha256"])
+                prior = digest(proof["target_layout"])
+                record["before_preflight"] = proof
+            else:
+                check(before.get((key, arm)) == (target, "not_required"),
+                      (key, arm, "unconfirmed first layout"))
+                prior = before[key, arm][0]
+                record["before_target_layout_sha256"] = prior
+            check(prior == target, "changed preflight layout")
+            old[key][0][field] = prior
+            records.append(record)
     return records
 
 
@@ -152,11 +222,26 @@ def extend_layouts(panel, records):
         key, arm = pair.key(record), record["arm"]
         check(key in rows and arm in pair.ARMS, "foreign layout")
         r, field = rows[key], arm + "_layout_sha256"
-        digest = record["before_target_layout_sha256"]
+        if "before_preflight" in record:
+            proof = record["before_preflight"]
+            prov = proof["provenance"]
+            check("before_target_layout_sha256" not in record
+                  and r["repeat"][arm + "_reason"] == "no_concrete_candidate"
+                  and all(proof.get(k) == v for k, v in PREFLIGHT.items())
+                  and prov["binary_sha256"] == panel["fixed"]["binary_sha256"]
+                  and prov["source_sha256"] == r["source_sha256"]
+                  and prov["runtime_source_sha256"] == r["runtime_sha256"]
+                  and all(re.fullmatch("[0-9a-f]{64}", prov[k])
+                          for k in ("job_sha256", "included_source_sha256")), "invalid prior preflight")
+            prior = digest(proof["target_layout"])
+        else:
+            check(r["repeat"].get(arm + "_reason") != "no_concrete_candidate",
+                  "missing prior preflight")
+            prior = record["before_target_layout_sha256"]
         check(not r[field] and r["repeat"][arm] == "UNKNOWN"
-              and re.fullmatch("[0-9a-f]{64}", digest)
-              and digest == record["after_target_layout_sha256"], "changed layout")
-        r[field] = digest
+              and re.fullmatch("[0-9a-f]{64}", prior)
+              and prior == record["after_target_layout_sha256"], "changed layout")
+        r[field] = prior
     return dict(panel, inputs=inputs)
 
 
@@ -214,7 +299,7 @@ def build(previous, current):
         check(executors[0] == panel["fixed"]["binary_sha256"], "previous executor")
     external = {pair.key(r) for r in panel["inputs"] if r["external"]}
     left, right = credit.extract(previous), credit.extract(current)
-    layouts = witnessed_layouts(panel, left, right)
+    layouts = witnessed_layouts(panel, left, right, previous=previous)
     panel = extend_layouts(panel, layouts)
     runs = pair.compare(left, right, external, executor_pair=executors)
     check(runs["primary"] == prior["run"], "wrong previous archive")
@@ -284,6 +369,10 @@ def _summarize(data, panel, prior, manifests, *, table=None):
     summary = credit.summarize_runs(data, panel, table=table)
     if required:
         summary["versions_sha256"] = digest(data["versions"])
+    if any("before_preflight" in rec for rec in data.get("first_layouts", ())):
+        check(required and data["versions"][0]["binary_sha256"] == data["versions"][1]["binary_sha256"],
+              "ineligible layout preflight")
+        summary["first_layouts_sha256"] = digest(data["first_layouts"])
     return summary
 
 

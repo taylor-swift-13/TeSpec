@@ -17,6 +17,7 @@ from .core import JobError, _coq_required_modules, _sha256, _write_resolved_bind
 from .itp_schedule import admitted_instance
 from .layout import IDENTIFIER, generate_layout_source, target_layout_digest
 from .paired_entry import admission
+from .retry_policy import StatementOutsidePolicy, preflight
 from .resource_slots import slot_tactics
 
 _STORES = {
@@ -689,7 +690,9 @@ Ltac entry_resource ::=
             if "Ltac open_witnesses " not in imported:
                 tactics += OPEN_WITNESSES
             tactics += WITNESS_CHECK
-        tactics += auto_segments.tactics() + segment_guards(states)
+        tactics += auto_segments.tactics() + segment_guards(
+            states, closed="Ltac guard_closed " in imported
+        )
         if states:
             extra, packages = auto_segments.packages(roots, bodies, segments, namespace, facts)
             tactics += extra
@@ -1070,8 +1073,7 @@ def _eligible(case):
     )
 
 
-@admission()
-def _check(case, memory, deadline, *, bound_witnesses=()):
+def _check(case, memory, deadline, *, bound_witnesses=(), probe=True):
     layout = case["target_layout"]
     sizes = _layout_sizes(layout)
     require(memory.bits == layout["architecture_bits"], "inconsistent_address_width")
@@ -1081,6 +1083,12 @@ def _check(case, memory, deadline, *, bound_witnesses=()):
     terms = _closed_terms(case)
     finite = all(_finite_data(value) for value in case.get("bindings", {}).values())
 
+    # A failed assumption audit must stay local. Only the actual entry proof
+    # is eligible for sharing between the two execution arms.
+    if probe and _eligible(case):
+        preflight(case, record, deadline)
+
+    @admission()
     def prove(extended):
         return check_original_decision(
             case,
@@ -1232,7 +1240,7 @@ def _admit(original, pending, timeout_ms):
                     "changed_caller_memory",
                 )
                 record_inconclusive(attempt.setdefault("full_heap", {}), error)
-                attempt.update(_check(case, owned, deadline))
+                attempt.update(_check(case, owned, deadline, probe=False))
             # The first established Require commits the input. Never select
             # candidates according to the return value or the postcondition.
             result = execute(
@@ -1255,6 +1263,11 @@ def _admit(original, pending, timeout_ms):
             attempt["reason"] = "exact_bound_heap"
             result["entry_match"] = {"status": "MATCHED", "attempts": attempts}
             return result
+        except StatementOutsidePolicy as error:
+            # A later binding may even have a native match. Never transfer
+            # this diagnosis to a different declaration or candidate.
+            record_inconclusive(attempt, error)
+            continue
         except (
             JobError,
             OSError,
@@ -1278,6 +1291,7 @@ def _admit(original, pending, timeout_ms):
     generated = original.get("generated_inputs")
     if (
         remaining > 0
+        and not any(a["candidate"] == 0 and "preflight" in a for a in attempts)
         and (generated == [] or (
             generated and original.get("memory_search", {}).get("fixed") is True
             and attempts and all(a.get("reason") == "compiler_rejected" for a in attempts)
@@ -1341,12 +1355,11 @@ def admit_entries(native, pending, timeout_ms, output, *, credits=None):
             # Charge all attempts, including the native readback. A match
             # established entirely by native execution creates no allowance.
             admission = case.get("entry_match", {})
-            if credits is not None and any(
-                a.get("proof", {}).get("certificate") == "KERNEL_CHECKED"
-                for a in admission.get("attempts", ())
-            ):
+            attempts = admission.get("attempts", ())
+            proved = any(a.get("proof", {}).get("certificate") == "KERNEL_CHECKED" for a in attempts)
+            if credits is not None and (proved or any("preflight" in a for a in attempts)):
                 credits.charge(case["id"], "entry", 1, started,
-                               earned=admission["status"] == "MATCHED")
+                               earned=proved and admission["status"] == "MATCHED")
         results.append(case)
     report = {**native, "results": results, "summary": dict(native["summary"])}
     report["summary"]["concrete_executions"] = sum(

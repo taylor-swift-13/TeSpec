@@ -300,10 +300,12 @@ def fair_search(search, roots, batch_seconds, *, body="", imported=""):
     """Limit *all* alternatives of a root together, reserving one audit share."""
     if "Ltac compact_entail " in imported:
         from .auto_fibers import eligible
+        from .auto_guard_views import propose
 
         if "Ltac aligned_guards " in imported and "EX " in body and "Znth " in body:
             search = ("first [solve [timeout 1 (unshelve aligned_guards fiber_fact)] | "
                       + search + "]")
+        search = propose(search, body, imported)
         if eligible(body):
             search = f"first [solve [timeout 1 compact_entail] | {search}]"
     # A cancelled disjunct has a cheap candidate proof. Check the term
@@ -472,8 +474,12 @@ def check_original_decision(
     guided = is_return or record["vc"].get("kind") == "partial_solve"
     seconds = int(deadline - time.monotonic()) if batch else None
     module, names = None, roots
+    if seconds is not None and budget is not None and budget.pending > len(roots):
+        # All checkpoints share the original deadline. A short first unit
+        # must not absorb the time reserved for the rest of the queue.
+        seconds = min(seconds, max(1, seconds // (budget.pending + 1)) * (len(roots) + 1))
     if (program_builder is None and budget is not None
-            and goal_module.worth_sharing(len(raw), budget.groups)):
+            and goal_module.worth_sharing(len(raw), budget.consumers)):
         module = goal_module.eligible(raw, Path(manifest["files"]["goal"]).stem, roots)
     if program_builder is not None:
         program = program_builder(roots)
@@ -513,6 +519,10 @@ def check_original_decision(
     # may also compile after giving up and returning tt at one of its roots.
     request = None
     if program_builder is None and not batch and module is None:
+        if len(roots) == 1 and not sizes:
+            from .retry_policy import preflight
+
+            preflight(case, record, deadline, raw=raw)
         request = paired_entry.Original(tuple(roots), tuple(sorted(sizes.items())))
     try:
         log = _compile_original(
@@ -579,6 +589,11 @@ def check_original_decision(
 def record_inconclusive(diagnostics, error):
     if diagnostics is None:
         return
+    from .retry_policy import StatementOutsidePolicy
+
+    if isinstance(error, StatementOutsidePolicy):
+        diagnostics.update(error.evidence)
+        return
     if (
         isinstance(error, subprocess.TimeoutExpired)
         or str(error) == "original_proof_timeout"
@@ -644,7 +659,7 @@ def _checkpoint_plan(case, records, indices, width):
     from .auto_root_witnesses import root_bodies
 
     roots = {name for i in indices for name in records[i]["vc"]["proof_roots"]}
-    if not width < len(roots) <= _ROOT_LIMIT:
+    if not width <= len(roots) <= _ROOT_LIMIT:
         return indices, width
     try:
         manifest = case["vc"]
@@ -658,6 +673,21 @@ def _checkpoint_plan(case, records, indices, width):
             # deadline and the original result positions survive the sort.
             cancelled = {name for name, body in bodies.items() if eligible(body)}
             if cancelled:
+                # A heterogeneous batch has two competing costs. With a
+                # reusable declaration module, checkpoint halfway through
+                # the affordable attempts so a slow frame cannot erase
+                # every checked cancellation in the compiler process.
+                if len(cancelled) < len(roots) and goal_module.worth_sharing(len(raw), 2):
+                    from .auto_segments import eligible as readback
+
+                    directed = cancelled | {r for r, body in bodies.items() if readback(body)}
+
+                    def cost(i):
+                        names = records[i]["vc"]["proof_roots"]
+                        return not directed.issuperset(names), sum(len(bodies[r]) for r in names)
+
+                    return sorted(indices, key=cost), max(2, width // 2)
+
                 def needs_frame(i):
                     return not cancelled.issuperset(records[i]["vc"]["proof_roots"])
                 return sorted(indices, key=needs_frame), width
@@ -675,17 +705,25 @@ def _proof_units(records, groups, timeout_ms, budget=None, *, checkpoint=None, c
         limit = min(_ROOT_LIMIT, checkpoint or _ROOT_LIMIT)
         if case:
             indices, limit = _checkpoint_plan(case, records, indices, limit)
+        units = []
         group, roots = [], {}
         for i in indices:
             current = records[i]["vc"]["proof_roots"]
             extra = sum(r not in roots for r in current)
             if group and extra and len(roots) + extra > limit:
-                yield group, list(roots), deadline
+                units.append((group, list(roots)))
                 group, roots = [], {}
             group.append(i)
             roots.update(dict.fromkeys(current))
         if group:
-            yield group, list(roots), deadline
+            units.append((group, list(roots)))
+        if budget is not None:
+            budget.pending = sum(len(names) for _, names in units)
+            budget.checkpoints += max(0, len(units) - 1)
+        for group, names in units:
+            yield group, names, deadline
+            if budget is not None:
+                budget.pending -= len(names)
 
 
 def checkpoint_width(timeout_ms):

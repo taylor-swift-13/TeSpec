@@ -163,7 +163,17 @@ def launched_seconds(series, archive=None, *, write=False):
             any(not (0 < job["seconds"] < math.inf and re.fullmatch("[0-9a-f]{64}", job["report_sha256"]))
                 for job in saved["jobs"].values())):
         raise ValueError("incomplete matched timing ledger")
-    return sum(job["seconds"] for job in saved["jobs"].values())
+    continuation = json.loads((PAPER / f"evidence/{series}-resumed.json").read_bytes())
+    if continuation["first_sha256"] != sha256((PAPER / f"evidence/{series}.json").read_bytes()).hexdigest():
+        raise ValueError("retry ledger belongs to another first run")
+    retries = [(t, job) for t in tasks
+               for job in continuation["batches"].get("fe/" + t, {}).get("jobs", ())]
+    if (Counter((t, i) for t, job in retries for i in job["inputs"])
+            != Counter(k for k in keys if points[k]["retry_factor"])
+            or any(not 0 < job["timer"]["wall_s"] < math.inf for _, job in retries)):
+        raise ValueError("changed retry population or cost")
+    return (sum(job["seconds"] for job in saved["jobs"].values()),
+            sum(job["timer"]["wall_s"] for _, job in retries))
 
 
 def render(table, rows, current, scoped_series, seconds_scoped):
@@ -177,15 +187,20 @@ def render(table, rows, current, scoped_series, seconds_scoped):
     values["Scoped"] = scoped(rows, scoped_series)
     values["Deeper"] = scoped(rows, scoped_series, "joint")
     if rows is compare:
+        fixed, retry = seconds_scoped
         panel = current / "benchmark/comparison" / CONFIGS["Full"] / "formaleval.json"
         seconds = json.loads(panel.read_bytes())["costs"]["latest"]["launched_job_seconds"]
         text, replacements = re.subn(
             r"corresponding 20 jobs take [0-9]+ seconds in Full and [0-9]+ in Scoped",
-            f"corresponding 20 jobs take {seconds:.0f} seconds in Full and {seconds_scoped:.0f} in Scoped",
+            f"corresponding 20 jobs take {seconds:.0f} seconds in Full and {fixed:.0f} in Scoped",
             text,
         )
         if replacements != 1:
             raise ValueError("missing matched launch time")
+        text, replacements = re.subn(r"The retry adds [0-9]+\.[0-9]+ seconds\.",
+                                     f"The retry adds {retry:.2f} seconds.", text)
+        if replacements != 1:
+            raise ValueError("missing matched retry time")
     lines = []
     for line in text.splitlines():
         fields = [s.strip() for s in line.split("&")]
@@ -206,7 +221,7 @@ if __name__ == "__main__":
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
     parser.add_argument("--drivers", type=Path, help="verify the final study's matched job timings")
     parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
-    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers"), default="fibers",
+    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers", "recovery"), default="recovery",
                         help="fixed-budget study supplying the Scoped rows and timings")
     args = parser.parse_args()
     CONFIGS["Full"] = args.series

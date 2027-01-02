@@ -5,8 +5,13 @@ above the work cap, leaves the unrestricted original goal available.
 """
 
 
-def segment_guards(states):
-    return _GUARDS.replace("SEED ", "solve [transition_seed] | " if states else "")
+def segment_guards(states, *, closed=False):
+    attempts = []
+    if states:
+        attempts.append("solve [transition_seed]")
+    if closed:
+        attempts.append("solve [guard_closed]")
+    return _GUARDS.replace("SEED sg_facts", " | ".join([*attempts, "sg_facts"]))
 
 
 _GUARDS = r"""

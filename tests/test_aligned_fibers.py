@@ -119,3 +119,25 @@ class AlignedFibers(unittest.TestCase):
             self.assertEqual(decide._checkpoint_plan(case, rows, indices, 2), (indices, 2))
             case.update(instance={"entry_confirmed": True}, entry_match={"status": "MATCHED"})
             self.assertEqual(decide._checkpoint_plan(case, rows, indices, 2), (indices, decide._ROOT_LIMIT))
+
+    def test_large_mixed_group_prefers_direct_readback_and_charges_the_same_deadline(self):
+        # The declaration module is large enough to reuse across objects.
+        # One cheap conjunct cannot promote the whole two-root VC.
+        bodies = dict(a=STEP, b="emp |-- emp", c=STEP,
+                      d="p # Int |-> 0 |-- EX v, A.seg p 0 1 v")
+        rows = records(["a", "b"], ["c"], ["d"])
+        with TemporaryDirectory() as temp:
+            case = frozen_case(Path(temp) / "Mixed.v", bodies)
+            with patch.object(decide.goal_module, "worth_sharing", return_value=True):
+                self.assertEqual(decide._checkpoint_plan(case, rows, range(3), 4), ([2, 1, 0], 2))
+                budget = decide.goal_module.GroupBudget(1)
+                batches = decide._proof_units(rows, [range(3)], 5000, budget, checkpoint=4, case=case)
+                first = next(batches)
+                self.assertEqual(first[:2], ([2, 1], ["d", "c"]))
+                self.assertEqual((budget.pending, budget.consumers, budget.groups), (4, 2, 1))
+                self.assertEqual(budget.share(1.5), 0)
+                second = next(batches)
+                self.assertEqual(second, ([0], ["a", "b"], first[2]))
+                self.assertEqual(budget.pending, 2)
+                self.assertEqual(list(batches), [])
+                self.assertEqual(budget.pending, 0)

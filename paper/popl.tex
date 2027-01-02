@@ -304,11 +304,11 @@ ground pairs and stops after twelve. A separate induction proves
 closure under every constructor and the prover checks the required
 property on each member. Finding no new pair alone proves nothing.
 
-Two pointers may delimit a closed or a half-open segment. A function
-may have no representation in memory. For a result type with one
-nullary constructor we try the corresponding constant function.
-We keep the first match that passes the entry check, even if the
-client later fails.
+A logical function need not occur in memory. We infer its type from
+the predicate signature and explicitly typed arguments, then try a
+constant such as the empty heap assertion. For a ghost used only as
+the value of a typed output cell, zero is a candidate. We commit to
+the first proved entry even if the client subsequently fails.
 
 The selected subheap supplies the client's permissions. The driver
 retains the complement. A test of one element of an array cannot
@@ -705,11 +705,28 @@ and the product property realizes each pair of passing checks.
 \end{proof}
 
 A key determining either observation suffices. For $a\points x*b\points x$
-we match both occurrences with one $x$, then check the guards.
-At a loop head, $|d|=i$ lets Rocq rewrite a read at $i$ in
-$d\mathbin{+\!\!+}[v]$ to $v$ in both a cell and its guard. We
-try each spatial alternative with the resulting binding, retaining
-the index equality for the next premise.
+we match both occurrences with one $x$ before checking the guards.
+At a loop head $|d|=i$ identifies the last cell of $d\mathbin{+\!\!+}[v]$.
+The invariant may require $v$ to be the greatest value attained
+over a growing domain. How much of the previous domain must we keep?
+
+\begin{proposition}[Extending a domain]\label{prop:attained}
+For a preorder, replacing $S$ by $T$ preserves the greatest elements
+of $S\cup D$ for every extension $D$ iff $S,T$ have the same upper
+bounds and the same attained upper bounds.
+\end{proposition}
+\begin{proof}
+Take $D=\emptyset$ for attainment and $D=\{x\}$ to test whether $x$
+bounds the old domain. Conversely, $x$ is greatest in the union iff
+it bounds both sets and is greatest in at least one of them.
+\end{proof}
+
+In a partial order one greatest element thus suffices. Keeping only
+the winners fails in general. Two incomparable elements and the
+empty set have none, but adding one of those elements distinguishes
+the sets. For an integer maximum, Auto uses the old bound for earlier
+indices and proves membership at the new index. The witness must
+match the cell. Reversing the order handles minima.
 
 A payload can identify several keys. Consider
 $b\points v * (b+d)\points v$. If the remaining demand needs
@@ -796,69 +813,43 @@ their contents preserves legality and the index of each cell of $y$.
 Apply the local rule before the cut and the implication after it.
 \end{proof}
 
-We rank cuts by agreement with observed payloads. We try the leading
-tuple against the residual heap before unfolding other candidates.
-Rocq checks the original entailment with its frame.
+\paragraph{Computing observations between calls}
+Auto ranks cuts by observed payloads and tests each tuple against
+the residual heap. A call may supply the operand of a later
+application. For up to 128 closed terms per batch we try to prove
+$f(a)=b$ without caller hypotheses, or $f(a)\ne c$ to exclude a
+branch requiring $c$. For a relational result we prove membership
+and uniqueness. We fold integer operations after emitting safety VCs.
 
-\paragraph{Computing an observation before opening the next call}
-Testing a return $r=f(a)$ can double the state count even for ground $a$.
-We collect operands from inputs, integer cells and counted loops and
-evaluate up to 128 closed terms per batch. Replacing an integer result
-requires $f(a)=b$ without caller hypotheses. Pruning a branch requires
-$f(a)\ne c$ for the integer or Boolean $c$ it demands. For relations
-defining one integer coordinate from the others we evaluate that
-application and prove membership and uniqueness in the original relation.
+For up to 512 queries with at most eight integer or sequence arguments
+of length at most 128, a partial evaluator may suggest a false
+conjunct in an alternative. Rocq must prove its negation. With one
+integer input open, we compute the image in Proposition~\ref{prop:bit},
+limiting each interval and exception set to 128 points. To add a path
+fact QCP emits its justification on an empty heap without the fact
+itself. The original relation, range and frame remain available.
 
-Successive calls can produce operands absent from the input.
-For a disjunction we inspect the conjuncts of each instantiated
-alternative. A partial evaluator can propose that a closed
-conjunct is false. We generate its negation as a proof obligation,
-preserving the polarity of the original test. We allow up to 512 queries with
-at most eight integer or sequence arguments of length at most 128.
-With one integer argument left open, we compute the image in
-Proposition~\ref{prop:bit}. We limit each interval and exception
-set to 128 points. A unique test result suggests a new path fact.
-QCP emits its justification on an empty heap without the fact itself.
-We retain the original relation, range and frame. An unanswered
-query leaves all alternatives available.
-Theorem~\ref{thm:guard-projection} explains why this works even
-when the proposal determines which application we evaluate next.
-
-To bound term growth in loops we evaluate integer operations on known
-literals after emitting their safety obligations. We omit only integer
-order tests implied by earlier premises. Spatial rules may match explicit
-pointer tests before the arithmetic solver sees them.
-
-\paragraph{Using a symbolic result}
-To replace a symbolic result by $b$ we require agreement across
-the permutation cover (Theorem~\ref{thm:guard-projection}).
-Each leaf must yield $b$ or refute its guard. To refute a
-universal we try observed indices under up to two binders. We
-preserve any leaf without a checked exclusion. For a hidden
-existential we match typed cells by address, sharing variables
-across fields and recursive calls. We try four constructors per
-node to depth 32.
+Replacing a symbolic result by $b$ requires each leaf of the
+permutation cover to yield $b$ or refute its guard (Theorem~\ref{thm:guard-projection}). To refute a universal
+we try observed indices under up to two binders. For an existential
+we match cells by address, sharing variables across fields and
+recursive calls. We try four constructors per node to depth 32.
 
 \paragraph{Sharing proofs across iterations}
-A proof of $V_i=\forall s.\,B_i(s)$ may establish a useful relation
-$R$ under a path condition on $s$. Reusing $R$ at the next iteration
-would lose that condition. Instead we ask Rocq for a pair of type
-$V_i\land R$, with $R$ and its proof scoped outside the binders of
-$V_i$. The first projection certifies the VC. The second supplies a
-premise for the next transition. We try the preceding three positions.
-At symbolic cuts we match a local predecessor with a visible
-transition lemma and discharge its side conditions in that VC.
-For repeated numeric tests we can also abstract a varying literal,
-prove $\forall z:\mathbb Z.\;0\le z\Rightarrow P(z)$ and check
-each specialization at its original type.
+A fact $R$ proved inside $V_i=\forall s.\,B_i(s)$ may depend on
+a path condition on $s$. To use it at a later iteration we ask Rocq
+for $V_i\land R$, with $R$ outside the binder. One projection certifies
+the VC. The other supplies a premise for the next transition. We try
+the preceding three positions. At a symbolic cut we apply a visible
+transition lemma to the local predecessor and prove its premises.
+For repeated numeric tests we can prove $\forall z:\mathbb Z.\;
+0\le z\Rightarrow P(z)$ once and check each specialization.
 
 \paragraph{Missing interpretations}
-A signature alone can suffice. For each missing first-order mathematical
-symbol we bind a variable of its declared type around the original
-goals and discharge the variable by universal introduction. Conversely,
-if two interpretations make the same VC true and false, no Boolean verdict
-based on the signature can be sound for both. We seek certificates of
-both polarities using constant functions.
+We universally quantify missing first-order symbols at their declared
+types. If two interpretations disagree on a VC, no Boolean verdict
+from the signature holds for both. We try to exhibit the disagreement
+using constant functions.
 
 \paragraph{When a proof exposes a load}
 A client holds $S$ and must read a cell hidden in a predicate.
@@ -905,12 +896,11 @@ interactive prover.
 
 \subsection{Sharing the fixed part of a proof}
 
-We cache syntax by content and resolve names at import. A cancelled
-disjunct enters the same compilation as the spatial goals, with one
-deadline and an assumption audit. Reuse requires identical paths,
-compiler, runtime, sources, ordered roots, layout premises and objects.
-Each arm checks the compiler digest, assumptions and quoted terms.
-We keep incomplete batches private.
+Both arms can reuse proofs with identical paths, compiler, runtime,
+sources, ordered roots, layout premises and objects. Each checks the
+compiler digest, assumptions and quoted terms. A name in the dependency
+graph may trigger an audit of $P\to P$. A forbidden assumption in
+this proof leaves $P$ open even before search.
 
 \paragraph{Which declarations must the proof read?}
 Consider a well-formed sequence of transparent definitions with
@@ -940,13 +930,11 @@ update is monotone. If only the competitor retains it, removing its
 destination cannot remove any slot required by the scan.
 \end{proof}
 
-For $g$ groups on $s$ bytes of source, we compile a separate
-module if $(g-1)s\geq256$ KiB or $s\geq1$ MiB. We project only
-generated facts with known backward dependencies, preserving
-imports, scopes and source order. We check how the compiler resolves
-local references and proof targets at their original locations.
-Unknown dependencies force retention of the entire module.
-The evaluation also checks omitted declarations.
+For $g$ planned compilations of $s$ bytes, we share a module if
+$(g-1)s\geq256$ KiB or $s\geq1$ MiB. Only generated facts with known
+dependencies admit projection. The compiler resolves references at
+their original locations. Large groups can save audited proofs before
+a slower VC times out. All parts share one deadline.
 
 \paragraph{Which call gets another attempt?}
 Each arm recovers unused time from proved batches and entries.

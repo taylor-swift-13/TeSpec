@@ -754,6 +754,7 @@ class _LogicSignatures(dict):
     def __init__(self, builtins):
         super().__init__(builtins)
         self.generic: set[tuple[str, int]] = set()
+        self.parameters: dict[str, frozenset[str]] = {}
         self.producers: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
 
 
@@ -797,6 +798,10 @@ def _extern_logic_signatures(source: str) -> _LogicSignatures:
             for name in names:
                 if len(arrows) >= 2:
                     signatures[name] = arguments
+                    if parameters:
+                        signatures.parameters[name] = frozenset(parameters)
+                    else:
+                        signatures.parameters.pop(name, None)
                     for i, typ in enumerate(arguments):
                         key = (name, i)
                         if parameters.intersection(re.findall(r"\w+", typ)):
@@ -952,6 +957,8 @@ def _derived_with_bindings(
 def _with_analysis(
     spec_body: str,
     signatures: dict[str, tuple[str, ...]] | None = None,
+    *,
+    infer: bool = True,
 ) -> WithAnalysis:
     require_match = re.search(r"\bRequire\b", spec_body)
     if require_match is None:
@@ -1003,7 +1010,7 @@ def _with_analysis(
         variables[name] = None
         index += len(name)
 
-    if None in variables.values():
+    if infer and None in variables.values():
         inferred = _logic_argument_types(spec_body, signatures or {})
         for name, logic_type in variables.items():
             if logic_type is None:

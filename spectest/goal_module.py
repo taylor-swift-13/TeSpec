@@ -37,6 +37,13 @@ class GroupBudget:
     debit: float = 0.0
     index: int = 0
     roots: tuple = ()
+    pending: int = 0
+    checkpoints: int = 0
+
+    @property
+    def consumers(self):
+        """Checkpoint reuse affects build cost, never the number of deadlines."""
+        return self.groups + self.checkpoints
 
     def adjustment(self):
         return self.debit * (self.groups - 1) if self.index == 0 else -self.debit

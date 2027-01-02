@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/fibers.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/recovery.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -24,7 +24,7 @@ Run `python3 paper/scripts/audit-observations.py --series covers` for closed pro
 driver captures, VC transitions, entry and call receipts, negative binding replays,
 retry selection, the inventory of native faults, the reconstructed pure candidate
 and control scripts, and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
-to compare the manuscript's two main tables against all seven configurations.
+to compare the manuscript's two main tables against the recorded configurations.
 Use `bash paper/build-popl.sh --pdf-only` to typeset the manuscript.
 
 For Full, the [unresolved inputs](evidence/trails-open.csv) list the reason on each arm,
@@ -106,7 +106,83 @@ python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --ve
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
 ```
 
+## What crosses a loop boundary
+
+[AttainedBounds.v](theory/AttainedBounds.v) treats a domain as a predicate on
+values. A continuation can add values, observe an exact greatest element
+and impose a guard at the same key. `Attained.keyed_exact` characterizes
+interchangeable domains by equality of their upper bounds and of the bounds
+they attain. With antisymmetry, `retain_best` reduces a domain with a greatest
+element to one value. `stream_exact` applies this result to arbitrary sequences
+of updates, including those following a symbolic prefix. The Rocq development
+also exhibits two domains that agree on all their current winners and
+disagree after one more insertion.
+
+Use the [fixed study](evidence/recovery.json) for the default limits and
+[the continuation ledger](evidence/recovery-resumed-c-main.csv) for loop
+retries. The row key is the suite, task and input. The four callback rows
+use their C captures. The [proof inventory](evidence/recovery-demand.csv)
+counts only calls waiting exclusively on proof. A VC with several roots
+needs a proof of each root. A reported assumption outside the accepted set
+leaves the root open.
+
+The [layout comparison](../tools/benchmark/next_study.py) distinguishes the
+first reported layout from a layout change. When an earlier run could not
+construct a candidate and emitted no VC, the raw audit invokes that run's
+executable on the original job and source for a parse-only layout check.
+It checks the original binary, inputs, includes and runtime provenance,
+requires that neither precondition checking nor execution ran, and compares
+the resulting layout to the new bound VC. This extra check is outside
+the timed experiment. The earlier report stays unchanged.
+
+Run the portable checks from the project root.
+
+```sh
+b=tools/benchmark
+e=paper/evidence
+python3 "$b/next_study.py" "$e/recovery.json" --audit --table "$e/recovery-c-main.csv"
+python3 "$b/continuation_study.py" "$e/recovery-resumed.json" --adaptive --first "$e/recovery.json" --audit --table "$e/recovery-resumed-c-main.csv"
+python3 "$b/statement_preflight.py" --audit "$e/recovery-preflight.json"
+python3 "$b/guard_replay.py" --audit "$e/recovery-guards.json"
+python3 "$b/safety_witnesses.py" --series recovery
+python3 paper/scripts/paired-availability.py --series recovery --check
+python3 paper/scripts/check-call-tables.py --scoped-series recovery
+```
+
+For a raw audit, set `previous` to the fibers main archive, `current` to the
+recovery main archive and `coverage` to its CN run. Keep the callbacks,
+retries, time logs and source digests alongside the main archives.
+
+```sh
+python3 "$b/next_study.py" "$e/recovery.json" --previous "$previous" --current "$current" --verify --table "$e/recovery-c-main.csv"
+python3 "$b/continuation_study.py" "$e/recovery-resumed.json" --adaptive --first "$e/recovery.json" --current "$current" --retries "$current/../retries" --verify --table "$e/recovery-resumed-c-main.csv"
+python3 "$b/proof_demand.py" "$current" "$e/recovery.json" "$e/recovery-demand.csv" --shape-table "$e/recovery-shapes.csv"
+python3 "$b/guard_replay.py" --source "$previous" --verify "$e/recovery-guards.json"
+python3 "$b/statement_preflight.py" --previous "$previous" --current "$current" --verify "$e/recovery-preflight.json"
+python3 "$b/safety_witnesses.py" --series recovery --coverage "$coverage"
+python3 paper/scripts/check-call-tables.py --scoped-series recovery --drivers "$current"
+```
+
+The [controlled replay](evidence/recovery-guards.json) uses the previous
+proof inventory. To repeat the timed experiment, use a fresh output path
+with `python3 tools/benchmark/guard_replay.py --source "$previous" --run "$output"`.
+The two orders share the original VC texts and declarations. The control
+omits the new closed guard and symbolic proposals. The treatment enables
+them under the same per-root timeout. The selection and proof texts can be
+regenerated with `--verify` without rerunning proof search.
+
+The [statement audit](evidence/recovery-preflight.json) compares only arms
+that invoked the early dependency check. It counts the duration of each
+paired job's arm once, even when the arm contains several inputs. These
+totals can overlap in time. The diagnostic checks the assumptions of
+`fun h : P => h`, which mentions the original proposition in its type.
+It leaves the verdict open whenever the assumption policy excludes this
+statement.
+
 ## Sharing observations across guards
+
+The commands below concern the earlier fibers release. For its manuscript
+tables use commit `3417b5b1`. The current tables refer to recovery.
 
 [WitnessFibers.v](theory/WitnessFibers.v) gives a necessary and sufficient
 condition for checking two guards separately. The tables must retain each
@@ -464,6 +540,7 @@ without the alternative tactics.
 |---|---|
 | Shared payloads and the remaining frame | [ResourceAssignment.v](theory/ResourceAssignment.v), `assign_slots_sound`, `assign_slots_complete` and `assign_slots_exact` |
 | Sharing observations across pure conditions | [WitnessFibers.v](theory/WitnessFibers.v), `split_exact`, `determined_left` and `check_exact` |
+| Preserving extrema under arbitrary domain extensions at a shared key | [AttainedBounds.v](theory/AttainedBounds.v), `Attained.keyed_exact`, `singleton_exact` and `stream_exact` |
 | Recovering an index without assuming distinct payloads | [IndexedObservations.v](theory/IndexedObservations.v), `trial_occurrence`, `indexed_ordered_exact` and `indexed_observations_exact` |
 | Choice of a disjunct before or after a state | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.uniform_exact`, `shared_counterstate` and `distinct_counterstates` |
 | Scope of immutable inputs at an assertion cut | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.snapshot_entailment`, `encoded_remainder` and `forgotten_input` |

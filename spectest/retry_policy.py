@@ -1,7 +1,9 @@
-"""Avoid repeating a timed-out search when the statement itself fails policy."""
+"""Avoid searching a statement whose own assumptions fail the proof policy."""
 
 import json
+import re
 import subprocess
+from hashlib import sha256
 from pathlib import Path
 from time import monotonic_ns
 
@@ -11,6 +13,49 @@ from .auto_post_views import checked_sizes
 from .certificates import assumption_audit_from_output, goal_interface
 from .core import JobError
 from .heap_encoding import Unsupported
+
+
+class StatementOutsidePolicy(Unsupported):
+    """A checked dependency diagnostic, never a decision about the root."""
+
+    def __init__(self, evidence):
+        super().__init__(evidence["reason"])
+        self.evidence = evidence
+
+
+def _at_risk(manifest, raw, root):
+    """Only a scheduling hint. Imports alone say nothing about a particular VC."""
+    from .auto_imported_facts import _module_index, _outer_declarations
+    from .auto_root_witnesses import root_bodies
+
+    deps = manifest.get("coq_dependencies", ())
+    if not deps and b"%R" not in raw:
+        return False
+    body = root_bodies(raw, [root]).get(root, "")
+    if "%R" in body:
+        return True
+    # Follow references through transparent definitions. Abstract declarations
+    # and real literals may introduce obligations absent from the printed goal.
+    sources = [frozen_bytes(d["staged"], d["sha256"]) for d in deps]
+    markers = (b"Parameter", b"Axiom", b"%R")
+    if not any(m in source for source in sources for m in markers):
+        return False
+    graph, suspects = {}, set()
+    for source in sources:
+        for name, references in _module_index(source)[0].items():
+            graph.setdefault(name, set()).update(references)
+        for command in _outer_declarations(source):
+            decl = re.match(r"(?:Parameter|Axiom)\s+(\w+)", command)
+            if decl or ("%R" in command and
+                        (decl := re.match(r"(?:Definition|Fixpoint)\s+(\w+)", command))):
+                suspects.add(decl[1])
+    seen, todo = set(), set(re.findall(r"\b\w+\b", body))
+    while todo:
+        if todo & suspects:
+            return True
+        seen.update(todo)
+        todo = set().union(*(graph[n] for n in todo if n in graph)) - seen
+    return False
 
 
 def _outside(log):
@@ -31,7 +76,7 @@ def _outside(log):
     return []
 
 
-def _probe(case, record, deadline):
+def _probe(case, record, deadline, *, receipt=None):
     manifest = case["vc"]
     root, = record["vc"]["proof_roots"]
     frozen = json.loads(Path(manifest["manifest"]).read_bytes())
@@ -51,8 +96,40 @@ def _probe(case, record, deadline):
     compiler = {}
     log = ad._compile_original(manifest, None, raw, suffix, deadline, compiler_evidence=compiler)
     if outside := _outside(log):
+        if receipt is not None:
+            receipt.update(program_sha256=sha256(suffix.encode()).hexdigest(),
+                           audit_sha256=sha256(log.encode()).hexdigest())
         return dict(reason="original_statement_outside_policy", outside=outside,
                     root=root, goal_sha256=sha, compiler_sha256=compiler["sha256"])
+
+
+def preflight(case, record, deadline, *, raw=None):
+    """Spend part of the original deadline. Only a complete negative audit stops search."""
+    start = monotonic_ns()
+    remaining = int((deadline - start / 1e9) * 1000)
+    if remaining < 8000 or case.get("entry_scope") or case.get("auto_guard_recheck"):
+        return
+    limit = min(3000, remaining // 4)
+    end = start + limit * 1_000_000
+    try:
+        manifest = case["vc"]
+        roots = record["vc"]["proof_roots"]
+        if (manifest.get("generated_coq_dependencies") or manifest.get("opaque_imports")
+                or not ad._valid_roots(roots) or len(roots) != 1):
+            return
+        if raw is None:
+            raw = frozen_bytes(manifest["files"]["goal"], manifest["immutable_sha256"]["goal"])
+        if goal_module.worth_sharing(len(raw), 1) or not _at_risk(manifest, raw, roots[0]):
+            return
+        receipt = {}
+        blocked = _probe(case, record, end / 1e9, receipt=receipt)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, JobError,
+            subprocess.SubprocessError):
+        return
+    stop = monotonic_ns()
+    if blocked and stop <= end:
+        receipt.update(limit_ms=limit, cost_ms=(stop - start + 999_999) // 1_000_000)
+        raise StatementOutsidePolicy(dict(blocked, preflight=receipt))
 
 
 def retry_budget(case, gaps, limit_ms, notes):

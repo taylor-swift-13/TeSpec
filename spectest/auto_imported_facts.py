@@ -9,6 +9,7 @@ from functools import lru_cache
 
 from .auto_definitions import _REQUIRE, PRELUDE, _modules, frozen_bytes
 from .auto_fibers import TACTICS as FIBERS
+from .auto_guard_views import ALIGNED, GUARDS
 from .auto_induction import induction_tactics
 from .auto_spatial_rules import spatial_tactics
 from .certificates import strip_comments
@@ -149,6 +150,11 @@ Ltac aligned_guards discharge :=
    assert (E : Znth i (xs ++ (v :: nil)) d = v) by
     (rewrite app_Znth2 by lia; replace (i - Zlength xs)%Z with 0%Z by lia; reflexivity);
    rewrite E in *; clear E
+ end;
+ repeat match goal with
+ | H : Zlength ?xs = ?i |- context[replace_Znth ?i ?w (?xs ++ (?v :: nil))] =>
+   rewrite replace_Znth_app_r by lia; rewrite replace_Znth_nothing by lia;
+   replace (i - Zlength xs)%Z with 0%Z by lia; change (replace_Znth 0 w (v::nil)) with (w::nil)
  end;
  let rec choose :=
    lazymatch goal with
@@ -520,10 +526,15 @@ def imported_tactics(manifest, raw, vc):
         else:
             priority = "solve [timeout 2 seed_model] | " + priority
     shared = bool(steps) and "EX " in vc.get("goal", "")
-    if (shared and b"Znth" in raw) or (b"TT" in raw and re.search(rb"\bTT\s*&&\s*emp\s*\|--", raw)):
+    views = b"Znth" in raw and b"Zlength" in raw
+    if views or (shared and b"Znth" in raw) or (b"TT" in raw and re.search(rb"\bTT\s*&&\s*emp\s*\|--", raw)):
         rules += FIBERS
+    if views:
+        rules += GUARDS
     if shared:
         rules += _SHARED
+        if views:
+            rules += ALIGNED
         search = "solve [timeout 1 (unshelve close_aligned)] | " + search
     if aligned and "EX " in vc.get("goal", ""):
         rules += _TRANSPORT

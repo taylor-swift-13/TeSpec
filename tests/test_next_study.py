@@ -94,6 +94,78 @@ class ReleaseTests(unittest.TestCase):
 
 
 class NextStudyTests(unittest.TestCase):
+    def test_missing_candidate_layout_needs_an_independent_parser_receipt(self):
+        from spectest import core
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(study.subprocess, "run") as run:
+            root = Path(tmp).resolve()
+            work = root / "suite/task"
+            arm = work / "inline"
+            arm.mkdir(parents=True)
+            src, binary = root / "test.c", root / "executor"
+            src.write_text("void f(void) /*@ With g Require emp Ensure emp */ {}")
+            binary.write_bytes(b"test executable")
+            bind = {"id": "call", "memory": [], "args": {}}
+            paired = {"source": str(src), "function": "f", "binds": [bind],
+                      "qcp": {"binary": str(binary), "qcip_root": str(root), "execution": "both"}}
+            (work / "job.json").write_text(json.dumps(paired))
+            job = dict(paired, qcp=dict(paired["qcp"], execution="inline", assertion_vc=False,
+                                        call_vc=True, invariant_vc=True))
+            path = arm / "job.json"
+            path.write_text(json.dumps(job))
+            meta = core._report_provenance(src, path, binary, root, core.source_with_local_includes(src))
+            branch = {"results": [{"id": "call", "status": "UNKNOWN", "reason": "no_concrete_candidate"}],
+                      "layout": {"status": "not_required"}, "provenance": meta}
+            (arm / "report.json").write_text(json.dumps(branch))
+            refs = {"inline": {"report": str(arm / "report.json")}}
+            (work / "report.json").write_text(json.dumps({"branches": refs}))
+            row = {"suite": "suite", "task": "task", "input": "call", "entry": "C",
+                   "function": "f", "spec": None, "bind_sha256": study.digest(bind),
+                   "source_sha256": sha(src), "runtime_sha256": meta["runtime_source_sha256"],
+                   "inline_layout_sha256": "", "modular_layout_sha256": "",
+                   "repeat": {"inline": "UNKNOWN", "inline_reason": "no_concrete_candidate"}}
+            fixed = {"binary_sha256": sha(binary)}
+            panel = {"inputs": [row], "fixed": fixed}
+            layout = {"schema": "sac-target-layout/v1", "architecture_bits": 32}
+            target = study.digest(layout)
+            key = pair.key(row)
+            left = (fixed, {}, {key: (dict(row), row["repeat"])}, {})
+            right = (fixed, {}, {key: (dict(row, inline_layout_sha256=target), {})},
+                     {(key, "inline"): (target, "bound")})
+            run.return_value.stdout = json.dumps(dict(study.PREFLIGHT, target_layout=layout))
+            receipts = study.witnessed_layouts(panel, deepcopy(left), right, previous=root)
+            self.assertIn("--spec-test-preflight", run.call_args.args[0])
+            self.assertNotIn("before_target_layout_sha256", receipts[0])
+            self.assertEqual(study.extend_layouts(panel, receipts)["inputs"][0]["inline_layout_sha256"], target)
+            self.assertEqual(row["inline_layout_sha256"], "")
+            altered = deepcopy(receipts)
+            del altered[0]["before_preflight"]
+            altered[0]["before_target_layout_sha256"] = target
+            with self.assertRaisesRegex(ValueError, "missing prior preflight"):
+                study.extend_layouts(panel, altered)
+            for change in ({"execution": "RUN"}, {"target_layout": {"architecture_bits": 64}},
+                           {"provenance": dict(meta, binary_sha256="0" * 64)}):
+                altered = deepcopy(receipts)
+                altered[0]["before_preflight"].update(change)
+                with self.assertRaises(ValueError):
+                    study.extend_layouts(panel, altered)
+            old = deepcopy(left)
+            old[3][key, "inline"] = ("0" * 64, "not_required")
+            with self.assertRaisesRegex(ValueError, "unconfirmed first layout"):
+                study.witnessed_layouts(panel, old, right, previous=root)
+            run.assert_called_once()
+            layout["other_abi"] = True
+            run.return_value.stdout = json.dumps(dict(study.PREFLIGHT, target_layout=layout))
+            with self.assertRaisesRegex(ValueError, "changed preflight layout"):
+                study.witnessed_layouts(panel, left, right, previous=root)
+            src.write_text("changed source")
+            with self.assertRaisesRegex(ValueError, "changed layout inputs"):
+                study.witnessed_layouts(panel, left, right, previous=root)
+            job["qcp"]["architecture_bits"] = 64
+            path.write_text(json.dumps(job))
+            with self.assertRaisesRegex(ValueError, "changed branch job"):
+                study.witnessed_layouts(panel, left, right, previous=root)
+
     def test_first_replay_layout_requires_both_original_native_vcs(self):
         digest = "8" * 64
         r = dict(suite="set", task="task", input="call", inline_layout_sha256="",
@@ -247,7 +319,8 @@ class FixedRepeatChainTests(unittest.TestCase):
         cls.parent = study.DELTAS[-1]
         cls.key = sha(cls.parent)
         cls.panel, cls.prior, cls.older = study.published(cls.key)
-        cls.data = dict(unchanged(cls.prior), baseline_sha256=cls.key, versions=version_pair())
+        old = cls.prior["versions"][1]
+        cls.data = dict(unchanged(cls.prior), baseline_sha256=cls.key, versions=[old, deepcopy(old)])
         cls.data["summary"] = study.summarize(cls.data)
 
     def test_fixed_parent_preserves_cn_anchor_and_executor(self):
@@ -257,7 +330,7 @@ class FixedRepeatChainTests(unittest.TestCase):
         self.assertEqual(self.older, read(study.DELTAS[-2])["run"]["manifest_sha256"])
         self.assertEqual(self.panel, continuation_study.baseline(self.parent))
         self.assertEqual(self.panel["fixed"]["binary_sha256"],
-                         read(study.SNAPSHOT)["releases"][1]["binary_sha256"])
+                         self.prior["versions"][1]["binary_sha256"])
         self.assertEqual([r["primary"] for r in self.panel["inputs"]],
                          [r["primary"] for r in read(credit.REFERENCE)["inputs"]])
         self.assertEqual(self.data["summary"]["matching_c"]["primary"],
@@ -306,14 +379,14 @@ class FixedRepeatChainTests(unittest.TestCase):
             extracted = {pair.key(r): (r, r["repeat"]) for r in self.panel["inputs"]}
             with (
                 patch.object(study, "sha", side_effect=fingerprint),
-                patch.object(study, "release", side_effect=version_pair() * 2),
+                patch.object(study, "release", side_effect=self.data["versions"] * 2),
                 patch.object(credit, "extract", return_value=({}, {}, extracted, {})),
                 patch.object(credit, "delta") as delta,
                 patch.object(pair, "compare", return_value={"primary": self.prior["run"]}) as compare,
                 patch.object(credit, "accounts", return_value=receipts) as ledger,
             ):
                 study.build(old, new)
-                left, right = [r["binary_sha256"] for r in version_pair()]
+                left, right = [r["binary_sha256"] for r in self.data["versions"]]
                 self.assertEqual(compare.call_args.kwargs["executor_pair"], (left, right))
                 self.assertEqual(ledger.call_args.args[-1], left)
                 self.assertEqual(delta.call_args.args[2]["fixed"]["binary_sha256"], right)

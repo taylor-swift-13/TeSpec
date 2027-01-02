@@ -143,6 +143,87 @@ def _structured_value(ty, signatures, dimensions=()):
     return build(ty, dimensions, (), 1)
 
 
+def _lambda(ty, args, body):
+    term = "".join(f"fun _ : {arg} => " for arg in args) + body
+    return {"type": ty, "rocq": f"({term})"}
+
+
+def _arrow_type(name, body, require, signatures):
+    """Specialize each Extern application in its own type-variable scope."""
+    from .core import (
+        _consume_balanced,
+        _split_top_level,
+        _strip_outer_parentheses,
+        _with_analysis,
+    )
+
+    declared = _with_analysis(body, infer=False).values
+    if declared.get(name):
+        return declared[name]
+    if re.search(r'\b(?:exists|forall|With)\b|\|=|"|//', require):
+        return None
+    types = set()
+    for match in re.finditer(r"\b([A-Za-z_]\w*(?:::\w+)*)\s*\(", require):
+        sig = signatures.get(match[1])
+        if not sig:
+            continue
+        try:
+            text, _ = _consume_balanced(require, match.end() - 1, "(", ")")
+        except JobError:
+            return None
+        actuals = [_strip_outer_parentheses(t) for t in _split_top_level(text, ",")]
+        if name not in actuals:
+            continue
+        if len(actuals) != len(sig):
+            return None
+        # Only direct, explicitly typed siblings pin a type parameter. A
+        # same-spelled With parameter or a weak argument hint is insufficient.
+        params = getattr(signatures, "parameters", {}).get(match[1], ())
+        subst = {}
+        for arg, formal in zip(actuals, sig):
+            if not declared.get(arg):
+                continue
+            left, right = (re.findall(r"\w+|\S", _strip_outer_parentheses(t))
+                           for t in (formal, declared[arg]))
+            if len(left) != len(right):
+                return None
+            for a, b in zip(left, right):
+                if (subst.setdefault(a, b) if a in params else a) != b:
+                    return None
+        for arg, formal in zip(actuals, sig):
+            if arg == name:
+                if any(v in params and v not in subst for v in re.findall(r"\w+", formal)):
+                    return None
+                types.add(re.sub(r"\w+", lambda m, env=subst: env.get(m[0], m[0]), formal))
+    return types.pop() if len(types) == 1 else None
+
+
+def _post_cell_witness(name, post):
+    """Offer zero only when every occurrence is a direct, unshadowed typed slot."""
+    from .core import _consume_balanced, _split_top_level, _strip_outer_parentheses
+
+    if re.search(r'\b(?:exists|forall|With|Require)\b|\|=|"|//', post):
+        return None
+    kinds = []
+    for match in re.finditer(r"(?<![\w:])data_at\s*\(", post):
+        try:
+            text, _ = _consume_balanced(post, match.end() - 1, "(", ")")
+        except JobError:
+            return None
+        args = _split_top_level(text, ",")
+        if len(args) == 3 and _strip_outer_parentheses(args[2]) == name:
+            kinds.append(" ".join(args[1].split()))
+    if len(set(kinds)) != 1 or len(kinds) != len(re.findall(rf"\b{re.escape(name)}\b", post)):
+        return None
+    kind = kinds[0]
+    fp = {"float": "fp32", "double": "fp64", "long double": "fp128"}.get(kind)
+    if fp:
+        return {"type": fp, "qcp": f"{fp}(0.0)"}
+    if re.fullmatch(r"(?:(?:un)?signed )?(?:char|short|int|long long)", kind):
+        return 0
+    return None
+
+
 def _constant_function(ty, env):
     """Propose a closed lambda for a transparent, monomorphic function type."""
     from .auto_definitions import ID
@@ -176,8 +257,7 @@ def _constant_function(ty, env):
         if len(roots) != 1 or roots[0] not in env.exported:
             return None
         body = roots[0]
-    term = "".join(f"fun _ : {arg} => " for arg in args) + body
-    return {"type": ty, "rocq": f"({term})"}
+    return _lambda(ty, args, body)
 
 
 def _libraries(context):
@@ -305,6 +385,21 @@ def propose(
         explicit.update(memory.bindings)
         generated.extend(memory.bindings)
     lists, indexed, literals, fp_hints = set(), set(), {}, {}
+    if memory is not None:
+        for key in missing - memory.bindings.keys():
+            if "->" not in (info.values[key] or ""):
+                continue
+            arrow = _arrow_type(key, body, require, signatures)
+            if not arrow:
+                continue
+            *args, result = _split_top_level(_strip_outer_parentheses(arrow), "->")
+            leaf = {"Z": "0", "bool": "false", "nat": "O", "Assertion": "emp"}.get(result)
+            if args and leaf and set(args) <= {"Z", "bool", "nat"}:
+                literals[key] = _lambda(" -> ".join([*args, result]), args, leaf)
+        # For a new higher-order candidate on an empty heap, prefer the
+        # smallest sequence. Length constraints and observed cells take priority.
+        if literals and not memory.cells and sample is None:
+            length_hint = 0
     structured, shapes = {}, {}
     pointers = []
     addresses = set(
@@ -359,6 +454,8 @@ def propose(
                 default = 0
         else:
             ty = info.values[name]
+            if name in literals:
+                continue
             if (
                 fixed
                 and isinstance(explicit[name], dict)
@@ -374,6 +471,10 @@ def propose(
                 and ty is None
                 and not re.search(rf"\b{re.escape(name)}\b", require)
             ):
+                witness = _post_cell_witness(name, body[end:])
+                if witness is not None:
+                    literals[name] = witness
+                    continue
                 raise NoInstance(f"untyped With variable absent from Require: {name}")
             if ty == "option Z" and not fixed:
                 some = re.search(
