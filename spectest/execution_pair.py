@@ -136,7 +136,7 @@ def _arm(case, verdicts):
     return {
         **{
             k: case[k]
-            for k in ("safety_evidence", "safety_realization", "safety_refutation")
+            for k in ("safety_evidence", "safety_realization", "safety_refutation", "safety_check")
             if k in case
         },
         "auto_status": auto,
@@ -292,6 +292,10 @@ def run_pair(path, raw, job, output, smt_ms, rocq_ms):
             replays[name] = replay = _replay(instance, outcomes.get(name))
         status, reason = _verdict(left, right, same, instance, replay)
         driver = {}
+        if status == "CRASH":
+            from .auto_first_event import paired
+
+            driver["prefix_safety"] = paired(left, right, same)
         if instance.get("complete") and status != "ERROR":
             driver["driver"] = export_driver(work / "drivers", job, case)
             executions.append(

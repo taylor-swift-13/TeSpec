@@ -57,6 +57,11 @@ Proof.
   rewrite Coq.Lists.List.existsb_exists. intros [i [W E]]; apply Coq.Lists.List.in_seq in W.
   exists (lo+Z.of_nat i); split; [lia|exact (proj2_sig (d _) E)].
 Defined.
+(* Move a bound to its own witness. The dependency check in the
+   pattern rejects a guard that mentions the following binder. *)
+Lemma sg_pull (A B : Type) (D : A -> Prop) (P : A -> B -> Prop) :
+  (exists x, D x /\ exists y, P x y) -> exists x y, D x /\ P x y.
+Proof. intros [x [d [y p]]]. exists x, y; split; assumption. Qed.
 (* Reflect the positive fragment only. Each nested interval checks its
    own extent after instantiation, before allocating unary indices. A
    negative flag gives no evidence about the negation. *)
@@ -82,9 +87,12 @@ Ltac segment_reflect :=
     apply (proj2_sig d); vm_compute; reflexivity
  end.
 Ltac sg_facts :=
-  first [assumption | reflexivity | solve [segment_reflect] | solve [lia] |
+  first [assumption | reflexivity | solve [hnf; finite_permutation]
+    | solve [segment_reflect] | solve [lia] |
     solve [hnf; lazymatch goal with
       | |- _ \/ _ => first [solve [left; sg_facts] | right; sg_facts]
+      | |- exists x y, @?D x /\ @?P x y =>
+        apply (sg_pull _ _ D P); segment_reflect
       | |- List.Forall _ _ => constructor; sg_facts
       | |- _ /\ _ => split; sg_facts
       | |- forall _, _ => intros; normalize_context;

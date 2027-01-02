@@ -66,6 +66,14 @@ Local Open Scope sac.
 Local Open Scope Z_scope.
 """
         library = (header + r"""
+Definition at_list (xs : list Z) := fun s : list Z => s = xs.
+Definition reading (i : Z) : program (list Z) unit := StateRelMonad.ret tt.
+Definition moving (xs : list Z) := reading (Zlength xs).
+Lemma cross_view : forall (xs : list Z) X,
+  safeExec (at_list (rev xs)) (reading 2) X ->
+  safeExec (at_list (rev xs)) (moving xs) X.
+Proof. unfold moving, reading. intros. assumption. Qed.
+Global Opaque moving.
 Definition label (i : Z) : program Z Z := StateRelMonad.ret i.
 Definition dispatch (i : Z) := if Z.eq_dec i 0 then label 0 else label (i+1).
 Lemma step : forall (i : Z) P X, i <> 0 ->
@@ -114,6 +122,9 @@ Definition run_prefix (R : program Z Z) (r t : Z) :=
 
         right = (f"(False) \\/ (forall x : Z, x = 3 -> TT && emp |-- "
                  f"“ safeExec {domain} (dispatch 4) ({image}) ” && “ x = 3 ” && emp)")
+        target = "(reading 2 (2 :: 7 :: nil))"
+        state = f"safeExec (at_list (2 :: 7 :: nil)) (reading 2) {target}"
+        move = f"safeExec (at_list (rev (7 :: 2 :: nil))) (moving (7 :: 2 :: nil)) {target}"
         cases = {
             "copy_cut": right,
             "bad_cut": right.replace("“ x = 3 ”", "“ x = 4 ”"),
@@ -142,6 +153,9 @@ Definition run_prefix (R : program Z Z) (r t : Z) :=
             # A valid proof under a binder cannot export its local relation.
             "local_package": "forall z : Z, " + folded(seed.replace("7", "z")),
             "wrong_package": folded(seed.replace("s = 7", "s = 3")),
+            "prior_list": folded(state),
+            "next_view": folded(move),
+            "bad_view": folded(move.replace("7 :: 2", "7 :: 3")),
         }
         raw = (header + "Require Import Channels.\n" + "".join(
             f"Definition {name} := {goal}.\n" for name, goal in cases.items()
@@ -171,6 +185,8 @@ Definition run_prefix (R : program Z Z) (r t : Z) :=
             roots = list(cases)
             hints = {"path": "safeExec(P,dispatch(i),X) && safeExec(P,resumed(i),X)",
                      "goal": "safeExec(P,label(i+1),X) && safeExec(P,shifted(i),X) && safeExec(P,finished(i),X)"}
+            hints["path"] += " && safeExec(P,reading(2),X)"
+            hints["goal"] += " && safeExec(P,moving(xs),X)"
             imported = imported_tactics(manifest, raw, hints)
             self.assertIn("use Channels.step", imported)
 
@@ -198,5 +214,5 @@ Definition run_prefix (R : program Z Z) (r t : Z) :=
             )
             self.assertEqual(auto_decide._batch_roots(log, roots),
                              ["copy_cut", "image", "residual", "member", "advance", "init", "closed_package",
-                              "renamed", "continued", "unreachable"])
+                              "renamed", "continued", "unreachable", "prior_list", "next_view"])
             auto_decide._verified_assumptions(log, len(roots))

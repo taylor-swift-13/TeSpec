@@ -867,12 +867,19 @@ Ltac entry_resource ::=
     from . import auto_segments, auto_transitions
 
     segments = {r for r in local if auto_segments.eligible(bodies[r])}
+    # A fully instantiated split can require exactly the same typed
+    # cell conversion as an existential segment. Reuse that proof only
+    # where the batch already supplies the spatial tactics.
+    closed_segments = {
+        r for r, b in bodies.items()
+        if needs_exit and "EX " not in b and auto_segments.eligible(b, require_witness=False)
+    }
     states = bool(assignments) and "Ltac transition_steps " in imported
     transitions, packages = set(), {}
     if states:
         transitions = {r for r, b in bodies.items() if auto_transitions.eligible(b)}
         tactics += auto_transitions.TRANSITIONS
-    if segments:
+    if segments or closed_segments:
         from .auto_segment_guards import segment_guards
 
         if not shared_frame:
@@ -1030,6 +1037,7 @@ Ltac entry_resource ::=
             (root in images and "TT && emp" in bodies[root], "image_cut"),
             (indexed_first, "unshelve assign_indexed"),
             (root in replay, "array_replay"),
+            (root in closed_segments, "unshelve segment_assignment"),
             (root in reading, "unshelve reconstruct_rows"),
             (root in products, "unshelve product_replay"),
             (root in paths, "unshelve image_path"),

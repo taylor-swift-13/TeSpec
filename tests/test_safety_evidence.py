@@ -91,9 +91,13 @@ class CheckedStops(unittest.TestCase):
             report = run_job(p / "job.json", p / "work")
             result, = report["results"]
             self.assertEqual(result["status"], "CRASH")
+            self.assertEqual(result["prefix_safety"]["status"], "REFUTED")
+            self.assertEqual(result["prefix_safety"]["claim"], "denied_local_access")
             receipts = []
             for arm in ("inline", "modular"):
                 case, = json.loads(Path(report["branches"][arm]["report"]).read_bytes())["results"]
+                self.assertEqual(result[arm]["safety_check"], case["safety_check"])
+                self.assertEqual(case["safety_check"]["assumptions"], [])
                 r = result[arm]["safety_evidence"]
                 self.assertEqual(r, case["safety_evidence"])
                 self.assertEqual((r["kind"], r["witness"]["byte"]), ("denied_access", 8192))

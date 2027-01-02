@@ -23,11 +23,9 @@ no entry sharing). Median time fell from 91 to 50 seconds for five
 calls and from 334 to 119 for eleven. Verdicts agreed.
 Across four distinct clients of one runtime selected in hash order,
 reusing the runtime alone cut median build time for all four from
-8.84 to 5.90 seconds. Each run compiled every client and a fresh importer.
+7.27 to 5.35 seconds. Each run compiled every client and a fresh importer.
 
-We replayed 3,746 requests for 3,810 roots, toggling syntax and
-path reuse in both orders. All four runs returned identical results
-for each query. Median time for loading definitions, scanning paths
-and finding roots fell from 45.74 to 16.37 seconds. These timings
-exclude proof search and compilation. A separate syntax cache
-cut definition parses from 1,412 to 177 (1.67 to 1.21 seconds).
+On 3,746 requests for 3,810 roots, caching syntax and paths cut
+median lookup time from 43.09 to 15.54 seconds. Both orders gave
+identical answers. Caching definitions alone cut parses from 1,412
+to 177 (1.26 to 0.89 seconds). These timings exclude proof search.

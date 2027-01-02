@@ -329,27 +329,29 @@ $b$ can only omit the byte or supply it unchanged from $f$.
 The driver frame lies outside the available reserve $f$.
 Typed stores also require alignment and valid encodings.
 
-\begin{proposition}[First request]\label{prop:first-request}
-Consider the first statement of a callee with a word pointer.
-Its return expression or local initializer has one dereference
-and otherwise closed, total arithmetic, or the statement stores
-a closed value of the destination type through a nonnull pointer.
-Let $Q$ request this word. If the caller frame supplies it,
-initialized for a read, every compatible stack layout permits
-$Q$ globally and forbids it locally.
+\begin{proposition}[First event]\label{prop:first-request}
+A finite prefix tree returns a word, stops at an event, or
+evaluates two pure operands in either order before entering a
+continuation on their values. A stop ends evaluation. The following
+summary returns a result iff every run gives that result.
 \end{proposition}
 \begin{proof}
-By induction on the expression, either operand order reaches the
-same request. A store requests the destination after computing its
-value. Separation preserves the caller's word on the whole heap
-and excludes its first byte from the callee's heap and stack.
+Keep a leaf. Summarize both operands. Propagate disagreement.
+For two words, summarize the continuation. Keep a single stop
+or two equal stops, and report disagreement for distinct stops.
+By induction, disagreement always has two runs with different
+stops. Run the disagreeing operand first, or start once on each
+side. Conversely each retained result has a run and excludes
+every other result by the operand and continuation hypotheses.
 \end{proof}
 
-A read also fails when its first byte is uninitialized in the
-callee's heap or absent from both heap and stack. An unspecified
-word in $\req$ allows either initialization status. We recover the
-mask from the driver. A null read needs the additional fact that
-no stack slot covers zero.
+We sequence local bindings and tests with a constant second operand.
+Events record the denied access or overflowing operation and operands.
+An unsupported effect ends the fragment without a certificate.
+A word in the caller frame is available globally if initialized
+for a read, yet separation excludes it from the callee's heap and
+stack. Unspecified words need the driver's initialization mask.
+Null reads assume that no allocation covers zero.
 
 \paragraph{When no binding can work}
 Refuting one inferred valuation leaves the others open. To exclude
@@ -886,11 +888,12 @@ refute its guard (Theorem~\ref{thm:guard-projection}). We generate
 safety VCs before folding arithmetic. To exclude a branch we try
 to refute one conjunct, using Proposition~\ref{prop:bit} for a
 symbolic integer. To refute a universal we try observed indices.
-For an existential we share variables across fields and recursive
-calls and match cells by address. When a prefix represents every
-element of a duplicate-free permutation by equality, its length
-must equal the total length. Otherwise its next element would
-duplicate an earlier one. Auto uses this fact to close the frame.
+A mutable array can change between calls. We keep the element
+constructor from entry, read its fields at the current typed
+addresses in the requested interval and check the resulting list
+and leftover cells against the original split. If the prefix of a
+duplicate-free permutation represents every element by equality,
+it is the full list. Otherwise the next element repeats an earlier one.
 
 \paragraph{Sharing proofs across iterations}
 Suppose a loop body leaves an abstract computation $k$ to execute.
@@ -1047,10 +1050,9 @@ unfolding bound 16 (128 on four inputs) and six seconds (60 and 180 on two).
 \input{effect-related}
 
 \section{Conclusion}
-Even with a fixed heap and arguments, a call can have many outcomes.
-One witness suffices for a path. A modular check must preserve every
-distinction the continuation observes, from an entire region for
-a load to one bit for a branch.
+One outcome can witness a path. A modular check must preserve each
+distinction the continuation observes, from the region needed by a
+load to a single bit deciding a branch.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{effect-related}

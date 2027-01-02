@@ -1,11 +1,10 @@
 \subsection{Comparison with Fulminate}
 \label{sec:cn}
 
-We fix Fulminate's runs~\cite{fulminate,cnworkflow} across QCP
-versions and match inputs, sizes and aliases. Of 273 calls on
-110 tasks, 209 on 82 tasks have identical C tokens in signatures,
-bodies and local helpers after dropping annotations and preprocessing
-directives. Contracts, headers and machine arithmetic may differ.
+We match inputs, sizes and aliases to fixed Fulminate
+runs~\cite{fulminate,cnworkflow}. Of 273 calls on 110 tasks, 209 on
+82 tasks match C tokens in signatures, bodies and helpers modulo
+annotations and directives. Contracts, headers and arithmetic can differ.
 
 Both native runs agree on all calls and controls. All 80 successes
 detect a contradictory postcondition. Instrumentation blocks two
@@ -23,17 +22,13 @@ three differences. Adapting arithmetic and allocator linkage gives
 1,093 successes and 412 failures (1,493 distinct QCP calls).
 All 1,476 verdicts from Scoped agree.
 
-For 20 access diagnostics we reconstructed the drivers from the
-paired inputs and checked the first request on the same split as
-$\req$ (Proposition~\ref{prop:first-request}). Fourteen reads and
-two writes need the caller's permission. Restoring the original
-preconditions yields sixteen failures. Restoring the entire contracts
-yields sixteen passes. Three tests repeat one uninitialized read.
-One dereferences null.
-For nine signed overflows
-Rocq witnesses the original precondition, checks that the replayed
-operands fit signed 32 bits while the result does not, and refutes
-the safety VC under every legal stack layout. The port accepts four of the nine
+On all 29 stops, both arms prove the same first event for every
+operand order in the translated prefix (Proposition~\ref{prop:first-request}).
+Fourteen reads and two writes need the caller's frame. Restoring only the
+preconditions gives sixteen failures. Restoring the full contracts
+gives sixteen passes. Three tests repeat an uninitialized read. One reads
+null. Nine overflow on legal operands. Rocq refutes each safety VC
+under every legal stack layout. The port accepts four overflows
 and all three unspecified reads.
 
 Constructed variants account for 565 of 1,033 matching pairs,

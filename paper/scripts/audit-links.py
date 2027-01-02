@@ -121,7 +121,7 @@ def report(reference, series):
 
 
 if __name__ == "__main__":
-    report("scopes", ("scopes", "links", "markers", "scheduling"))
-    variations("scopes", ("links", "markers", "scheduling"))
-    for series in ("links", "scheduling"):
+    report("scopes", ("scopes", "links", "markers", "scheduling", "events"))
+    variations("scopes", ("links", "markers", "scheduling", "events"))
+    for series in ("links", "scheduling", "events"):
         audit("scopes", series)

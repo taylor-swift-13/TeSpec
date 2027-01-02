@@ -11,13 +11,15 @@ if [[ "${1:-}" != "--pdf-only" ]]; then
     for module in "${dependencies[@]}" "${modules[@]}"; do
         cp "theory/$module.v" "$tmp/"
     done
+    cp ../spectest/FirstEvent.v "$tmp/"
+    modules+=(FirstEvent)
     (
         cd "$tmp"
         for module in "${dependencies[@]}" "${modules[@]}"; do coqc -q "$module.v"; done
         coqchk -silent "${modules[@]}"
         {
             echo "Require Import ${modules[*]}."
-            echo "Import Grants PatternDFS WordVC JoinedRows SpatialCuts Checks TraceChecks GuardChecks LocalInversion Replay NullObservation IntervalVC EntryVC SharedViews Attained FoldedEntry PureGuards SliceSearch ArmSharing."
+            echo "Import PrefixOrder Grants PatternDFS WordVC JoinedRows SpatialCuts Checks TraceChecks GuardChecks LocalInversion Replay NullObservation IntervalVC EntryVC SharedViews Attained FoldedEntry PureGuards SliceSearch ArmSharing."
             for module in "${modules[@]}"; do
                 awk '$1 ~ /^(Lemma|Theorem|Corollary|Example)$/ {print "Print Assumptions " $2 "."}' "$module.v"
             done

@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/scheduling.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/events.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -127,7 +127,16 @@ observation. For first requests the [prefix checker](../tools/benchmark/check_pr
 translates a restricted C statement and its driver to a term of
 [AccessPrefix](../tools/benchmark/AccessPrefix.v). It checks the first
 operation on the same split. The translator, ABI and allocation conventions
-are trusted. The theory build checks 554 named results with closed assumptions.
+are trusted.
+
+[FirstEvent.v](../spectest/FirstEvent.v) is also the theory loaded by Auto.
+For a finite prefix with pure operands, `PrefixOrder.complete` characterizes
+when the first result is independent of evaluation order. The
+[translator](../spectest/auto_first_event.py) uses the captured arguments
+and split. It takes the expected event from a separate replay. The two proofs must
+agree on the input and event for a paired claim. The original safety VC
+or the Require and permission proofs retain their own assumptions.
+The theory build checks 558 named results with closed assumptions.
 The generated QCP proofs have their own dependency audit.
 
 The [invocation comparison](evidence/scopes-activation.json) selects
@@ -139,12 +148,12 @@ by invocation.
 
 [ContinuationLinks.v](theory/ContinuationLinks.v) gives an exact condition
 for transferring a guarantee to a residual computation. The
-[matched goals](evidence/scheduling-recheck.csv) cover all original VCs still pending on the Scopes
-inputs without a joint verdict. The [replay](evidence/scheduling-recheck.json) records fresh
+[matched goals](evidence/events-recheck.csv) cover all original VCs still pending on the Scopes
+inputs without a joint verdict. The [replay](evidence/events-recheck.json) records fresh
 kernel checks separately from the timed runs. The
-[integer variations](evidence/scheduling-payloads.json) change initializers
+[integer variations](evidence/events-payloads.json) change initializers
 in C before capture. They are outside the primary panel.
-The [goal scan control](evidence/scheduling-goals.json)
+The [goal scan control](evidence/events-goals.json)
 repeats the submitted queries in both orders, comparing the output
 digests. It excludes proof compilation and solving.
 
@@ -156,7 +165,7 @@ to extract both reports and regenerate the QCP preconditions.
 ```sh
 b=tools/benchmark
 e=paper/evidence
-s=scheduling
+s=events
 python3 paper/scripts/audit-links.py
 python3 "$b/next_study.py" "$e/$s.json" --audit --table "$e/$s-c-main.csv"
 python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --audit --table "$e/$s-resumed-c-main.csv"
@@ -166,6 +175,7 @@ python3 "$b/runtime_prefix.py" "$e/$s-libraries.json"
 python3 "$b/denial_evidence.py" --series "$s"
 python3 "$b/realization_evidence.py" --series "$s"
 python3 "$b/access_refutations.py" --series "$s"
+python3 "$b/event_evidence.py" --series "$s"
 python3 paper/scripts/paired-availability.py --series "$s" --check
 python3 "$b/safety_comparison.py" --series "$s"
 python3 paper/scripts/check-call-tables.py
@@ -174,11 +184,20 @@ python3 paper/scripts/check-call-tables.py
 To check the first requests without the archived runs, build the QCP
 runtime and run `python3 "$b/check_prefix.py" --series "$s" --runtime "$runtime"`.
 Compare the certificates and the summary against
-[the published results](evidence/scheduling-prefix.json). The optional executor
+[the published results](evidence/events-prefix.json). The optional executor
 probe and wall times are run specific.
 
-In the replay below, `previous` is the Links archive, `current` the
-Scheduling archive and `reference` the Scopes archive. The main delta
+The [event archive](evidence/events-first.json) links each stop to two
+proofs on the same capture. The portable audit regenerates the drivers
+and reconstructs proof statements from earlier receipts and C syntax.
+It takes the target layout and batch order from the archive.
+Add `--runtime "$runtime"` to `event_evidence.py` to compile the distinct
+event proofs. Add `--coverage "$coverage" --executor "$EXE" --check "$e/$s-first.json"`
+as well to verify batch provenance from both reports, recompile the
+prerequisites and run the original Require probes.
+
+In the replay below, `previous` is the Scheduling archive, `current` the
+Events archive and `reference` the Scopes archive. The main delta
 compares consecutive releases. The separate kernel check starts from
 the fixed frontier before relation sharing. The
 [concurrent trials](../docs/links.md) keep their own timers, driver

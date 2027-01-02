@@ -512,6 +512,8 @@ def audit_stops(report, timeout_ms):
     deadline = time.monotonic() + timeout_ms / 1000
     accesses, arithmetic = [], []
     for case in report["results"]:
+        for field in ("safety_check", "safety_evidence", "safety_realization", "safety_refutation"):
+            case.pop(field, None)
         if case["status"] != "CRASH" or time.monotonic() >= deadline:
             continue
         try:
@@ -536,3 +538,7 @@ def audit_stops(report, timeout_ms):
         from .safety_entry import audit_access
 
         audit_access(report, deadline)
+    if accesses or arithmetic:
+        from .auto_first_event import audit
+
+        audit(report, deadline)

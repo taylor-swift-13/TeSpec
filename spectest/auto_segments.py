@@ -9,18 +9,18 @@ from string import Template
 from .qcp_import import ARRAYS
 
 
-def eligible(body):
+def eligible(body, *, require_witness=True):
     """Spend a root's first attempt only on a net conversion of cells.
 
     Ignore pure material and consider alternatives independently. A view
     already present on both sides often denotes an unchanged frame.
     """
-    if "|->" not in body or "EX " not in body:
+    if "|->" not in body or (require_witness and "EX " not in body):
         return False
     heap = re.sub(r'"[^"]*"|“[^”]*”', " ", body)
     for arm in heap.split(r"\/"):
         left, _, post = arm.partition("|--")
-        if "EX " not in post:
+        if require_witness and "EX " not in post:
             continue
         before = len(re.findall(r"\.(?:seg|full)\b", left))
         for choice in post.split("||"):
@@ -188,7 +188,21 @@ _CARRY = r"""
    before searching for proofs of their side conditions. *)
 Ltac pack_step rule :=
   let select h := let u := type of h in lazymatch goal with |- ?t => unify u t end in
-  rel_advance_using select rule.
+  first [rel_advance_using select rule |
+    (* A preceding transition can expose a constructor spine where the
+       next premise has a reversed view. Recover that view once from the
+       concrete state. Conversion checks the entire substitution before
+       any rule or side condition may use it. *)
+    match goal with
+    | H : MonadLib.StateRelMonad.safeexec_lib.safeExec (?p ?xs) _ _ |-
+          MonadLib.StateRelMonad.safeexec_lib.safeExec (?p (List.rev _)) _ _ =>
+        let A := type of xs in lazymatch A with list _ =>
+          small_extent (Zlength xs);
+          let ys := eval vm_compute in (List.rev xs) in
+          change (p xs) with (p (List.rev ys)) in H;
+          rel_advance_using select rule
+        end
+    end].
 Ltac pack_use :=
   first [assumption |
     match goal with H : ?r ?p ?c ?q |- ?r ?p ?d ?q =>

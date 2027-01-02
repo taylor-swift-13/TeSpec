@@ -18,6 +18,8 @@ class SegmentChecks(unittest.TestCase):
         self.assertTrue(eligible("x |-> v |-- EX l, A.seg p 0 i l"))
         self.assertFalse(eligible("A.full p i l |-- EX x, p |-> x"))
         self.assertFalse(eligible("x |-> v |-- A.seg p 0 i l"))
+        self.assertTrue(eligible("x |-> v |-- A.seg p 0 i l", require_witness=False))
+        self.assertFalse(eligible("x |-> v |-- “ A.full p 1 a ” && emp", require_witness=False))
         self.assertFalse(eligible("x |-> v |-- EX l, q |-> l"))
         self.assertFalse(eligible("x |-> v ** A.full p i a |-- EX l, x |-> v ** A.full p i l"))
         self.assertFalse(eligible("x |-> v |-- EX l, “ A.seg p 0 i l ” && emp"))
@@ -45,12 +47,13 @@ class SegmentChecks(unittest.TestCase):
         if not compiler or "version 8.20.1" not in subprocess.check_output([compiler, "-v"], text=True):
             self.skipTest("requires QCP Coq 8.20.1")
         head = """From SimpleC.Verification Require Import VCPrelude.
-Import naive_C_Rules.
+Import naive_C_Rules ListNotations.
 Local Open Scope sac.
 Local Open Scope Z_scope.
 (* Imported models may use their own sequence operations. *)
 Definition existsb {A : Type} (_ : A -> bool) (_ : list A) := false.
 Definition forallb {A : Type} (_ : A -> bool) (_ : list A) := false.
+Definition shuffled (xs ys : list Z) := Coq.Sorting.Permutation.Permutation xs ys.
 Definition scan (xs : list Z) : Prop :=
   forall i, 0 <= i < Zlength xs ->
     exists j, 0 <= j < i+1 /\\
@@ -59,8 +62,14 @@ Definition scan (xs : list Z) : Prop :=
 """
         cells = "(12 # Int |-> 42) ** (8 # Int |-> 17)"
         post = "EX (xs : list Z), “ scan xs ” && “ Znth 1 xs 0 = 42 ” && IntArray.full 8 2 xs"
+        order = "“ shuffled (42::17::42::nil) (17::42::42::nil) ” && IntArray.full 8 2 (17::42::nil)"
         cases = {
+            "shuffle": f"{cells} |-- {order}",
+            "wrong_count": f"{cells} |-- {order.replace('17::42::42', '17::17::42')}",
             "reversed_cells": f"{cells} |-- {post}",
+            "dependent": f"{cells} |-- “ exists i j : Z, 0<=i<2 /\\ 0<=j<i /\\ j+1=i ” && IntArray.full 8 2 (17::42::nil)",
+            "no_pair": f"{cells} |-- “ exists i j : Z, 0<=i<1 /\\ 0<=j<i /\\ j+1=i ” && IntArray.full 8 2 (17::42::nil)",
+            "wrong_cell": f"{cells} |-- IntArray.full 8 2 (17::41::nil)",
             "too_short": f"(8 # Int |-> 17) |-- {post}",
             "surplus": f"(16 # Int |-> 1) ** {cells} |-- {post}",
             "wrong_guard": f"{cells} |-- {post.replace('= 42', '= 43')}",
@@ -77,12 +86,12 @@ Definition scan (xs : list Z) : Prop :=
         names = list(cases)
 
         def isolate(search, *args, **kwargs):
-            self.assertIn("unshelve segment_assignment", search)
+            self.assertIn("unshelve segment_assignment", search + kwargs.get("preferred", ""))
             return "timeout 2 (unshelve segment_assignment)"
 
         with patch.object(auto_decide, "fair_search", isolate):
             program = bound_post_program(names, [], {}, {}, raw=raw)
         log = _compile_original(manifest, None, raw, auto_decide._batch_program(program, names),
                                 time.monotonic() + 45)
-        self.assertEqual(auto_decide._batch_roots(log, names), ["reversed_cells", "backtrack"])
+        self.assertEqual(auto_decide._batch_roots(log, names), ["shuffle", "reversed_cells", "dependent", "backtrack"])
         auto_decide._verified_assumptions(log, len(names))
