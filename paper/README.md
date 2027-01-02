@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/premises.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/realizations.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -104,6 +104,77 @@ python3 tools/benchmark/cli_depth.py --verify "$current" paper/evidence/trails-d
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --run --credits "$out/credits.json"
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --verify --credits "$out/credits.json"
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
+```
+
+## Sharing a disjunct across original goals
+
+[ArmCover.v](theory/ArmCover.v) treats a key as the ordered binders and the
+complete antecedent. An arm packages a predicate with its existential
+witnesses on one heap. `ArmSharing.inject_rows` justifies injecting a proof at
+a different position in each goal. `parametric_cover` shows necessity for a
+rule that is uniform over interpretations. `cover_reflect` decides coverage
+of a finite table with decidable keys. `essential` identifies when deleting a
+pair breaks coverage. `state_dependent` gives a valid goal for which neither
+branch works on every state.
+
+Auto uses a multiset distance on spatial atoms to suggest one arm. It
+compiles a proof of the entire arm under the original binders and checks each
+injection. An unsuccessful suggestion leaves the ordinary search available.
+The [ablation](evidence/realizations-branches.json) selects every pending
+proof group in the preceding study that contains a shared disjunct. The two
+bits control sharing with its batch schedule and projection of guards with
+spatial witness search. Both orders start each measurement with the same
+audited dependencies. All treatments permit reuse of identical propositions.
+Results count a VC only if the kernel checks all its original roots.
+
+[AccessReplay.v](../spectest/AccessReplay.v) and
+[AccessSplit.v](../spectest/AccessSplit.v) use QCP's own heap model.
+Given a captured entry, Auto constructs the owned argument heap, live
+stack and caller frame. The kernel checks both joins and excludes every
+way of carving out the requested typed access on that active heap.
+An unspecified integer can contain an initialized value. Selecting
+`Noninit` supplies one counterexample. For arithmetic the kernel checks
+the original entry assertion, the split of its heap from live locals,
+representability of each operand and failure of the result range check.
+The denial of the original safety root requires a legal assignment to
+QCP's address parameter. The concrete layout witness proves that the
+layout conditions are consistent. Parsing, specialization and recovering
+the operation from the C prefix remain outside these proofs.
+
+The following commands check the [driver delta](evidence/realizations.json),
+[depth retries](evidence/realizations-resumed.json), proof controls and
+[paired safety receipts](evidence/realizations-realized.json). Set
+`runtime` to a compiled QCP installation for the last command. Without
+`--runtime` the audit reconstructs the statements and proof hashes offline.
+
+```sh
+b=tools/benchmark
+e=paper/evidence
+s=realizations
+python3 "$b/next_study.py" "$e/$s-floor.json" --audit --table "$e/$s-floor-c-main.csv"
+python3 "$b/next_study.py" "$e/$s.json" --audit --table "$e/$s-c-main.csv"
+python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --audit --table "$e/$s-resumed-c-main.csv"
+python3 "$b/branch_ablation.py" --audit "$e/$s-branches.json"
+python3 "$b/runtime_prefix.py" "$e/$s-libraries.json"
+python3 "$b/denial_evidence.py" --series "$s"
+python3 "$b/realization_evidence.py" --series "$s"
+python3 paper/scripts/paired-availability.py --series "$s" --check
+python3 "$b/safety_comparison.py" --series "$s"
+python3 paper/scripts/check-call-tables.py
+python3 "$b/realization_evidence.py" --series "$s" --runtime "$runtime"
+```
+
+Given the two driver archives `previous` (Premises) and `current`
+(Realizations), use the driver checks in the following section with
+`s=realizations`. Supply the corresponding CN coverage directory to
+`realization_evidence.py --coverage` to check both original reports.
+To repeat the timing controls in a fresh output directory `out`, run
+
+```sh
+python3 "$b/branch_ablation.py" --source "$previous" --order both --run "$out/branches.json"
+python3 "$b/branch_ablation.py" --source "$previous" --verify "$out/branches.json"
+python3 "$b/runtime_prefix.py" "$out/libraries.json" --source "$current" --write
+python3 "$b/definition_reuse.py" "$current" "$out/definitions.json"
 ```
 
 ## Search under a shared binding
@@ -316,7 +387,7 @@ parametric in the resource vocabulary and the assumptions needed to apply
 it at the original entry. The second proof is conditional. It leaves the
 entry verdict open.
 
-[AccessReplay.v](theory/AccessReplay.v) imports QCP's VCPrelude. The
+[AccessReplay.v](../spectest/AccessReplay.v) imports QCP's VCPrelude. The
 standalone build checks the abstract results. The command below separately
 builds the access lemmas and their applications against the same compiled
 QCP runtime as Auto. It requires fresh local storage at the requested byte.
@@ -867,6 +938,7 @@ without the alternative tactics.
 | Sharing observations across pure conditions | [WitnessFibers.v](theory/WitnessFibers.v), `split_exact`, `determined_left` and `check_exact` |
 | Preserving extrema under arbitrary domain extensions at a shared key | [AttainedBounds.v](theory/AttainedBounds.v), `Attained.keyed_exact`, `singleton_exact` and `stream_exact` |
 | Recovering an index without assuming distinct payloads | [IndexedObservations.v](theory/IndexedObservations.v), `trial_occurrence`, `indexed_ordered_exact` and `indexed_observations_exact` |
+| Reuse of complete disjuncts on one heap | [ArmCover.v](theory/ArmCover.v), `ArmSharing.parametric_cover`, `cover_reflect`, `essential` |
 | Premise search on a finite set of unresolved atoms | [PremiseSearch.v](theory/PremiseSearch.v), `SliceSearch.check_exact`, `group_sound`, `group_exact` |
 | A common witness for all interpretations of projected facts | [GuardedProjection.v](theory/GuardedProjection.v), `PureGuards.choice_iff_least`, `live_iff_no_conflict` and `one_indexed_witness` |
 | Choice of a disjunct before or after a state | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.uniform_exact`, `shared_counterstate` and `distinct_counterstates` |

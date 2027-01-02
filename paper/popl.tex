@@ -949,45 +949,44 @@ interactive prover.
 
 \subsection{Sharing the fixed part of a proof}
 
-Both arms can share a compilation with identical requests, compiler,
-environment, sources, ordered roots, layout premises and objects.
-We also share the transcript of a rule lookup or an audit of $P\to P$.
-The latter exposes dependencies of the statement before search.
-Each arm checks assumptions and applies the rule in its own context.
+\paragraph{When can different goals share a proof?}
+Consider $P_k\vdash\bigvee_{b\in B}\exists w.\,Q_{kb}(w)$.
+The key $k$ fixes the binders and antecedent. A proof for $(k,b)$
+establishes the entailment to that arm alone. These proofs suffice
+for every interpretation of the predicates iff each goal contains
+a proved pair. Sufficiency follows by injection, keeping the heap
+and witness. For necessity take one state, make every $P_k$ true
+and let $Q_{kb}$ hold exactly for proved pairs. Any uncovered goal
+fails. A particular goal may still hold by choosing $b$ by state.
+
+We try the arm with uniquely fewest unmatched resources, counting
+multiplicity on both sides. Rocq checks each injection at its original
+position. Two executions can also share a compilation with identical
+sources, compiler, environment, layout, objects and ordered requests.
 
 \paragraph{Which declarations must the proof read?}
-Consider a well-formed sequence of transparent definitions with
-resolved names. Each definition $d$ writes a slot $x$ and reads a set
-$D_d$. Agreement on $D_d$ must suffice to give the same value to
-the body of $d$. Start with the union $L$ of the proof roots of
-all groups. Scan the definitions backwards. If $x\notin L$, omit
-$d$. Otherwise keep $d$ and replace $L$ by
-$(L\setminus\{x\})\cup D_d$. A definition can read the previous
-value of its own slot.
+A transparent definition writes slot $x$ and reads $D$. Its value
+depends only on those reads. Scan backwards from the set $L$ of
+proof roots. If $x\in L$, retain the definition and set
+$L\gets(L\setminus\{x\})\cup D$. Otherwise omit it.
 
 \begin{proposition}[Proof dependencies]
-If two initial environments agree on the final set of required
-inputs, the full and retained sequences give identical denotations
-to the ordered list of roots. Among passes that can omit a definition
-only when its destination is unused by the retained suffix and
-the requested outputs, the scan retains the fewest definitions.
+Agreement on the resulting inputs suffices for the full and retained
+sequences to agree on every root. The scan is minimal among passes
+that omit only writes unused by the retained suffix and the roots.
 \end{proposition}
 \begin{proof}
-Induct from the end of the sequence. A retained assignment gives
-equal values by agreement on its reads. Every other required slot
-is unchanged. An omitted assignment leaves all required slots
-unchanged. For minimality, the set required by our scan is contained
-in that of any competing pass after each suffix. When the scan
-retains a definition, the competitor must also retain it and the
-update is monotone. If only the competitor retains it, removing its
-destination cannot remove any slot required by the scan.
+Induct backwards. A retained write agrees by agreement on its reads.
+An omitted write leaves the required slots unchanged. Our required
+set stays inside any competitor's set. Each mandatory update is
+monotone. Any extra write removes only a slot we do not need.
 \end{proof}
 
-For $g$ planned compilations of $s$ bytes, we share a module if
-$(g-1)s\geq256$ KiB or $s\geq1$ MiB. Only generated facts with known
-dependencies admit projection. The compiler resolves references at
-their original locations. Large groups can save audited proofs before
-a slower VC times out. All parts share one deadline.
+We project generated declarations with resolved references.
+For $g$ planned compilations of $s$ bytes we share a module if
+$(g-1)s\geq256$ KiB or $s\geq1$ MiB. A closed set of runtime
+libraries can serve several local modules. We audit its imports
+before exposing any local object. Groups share one deadline.
 
 \paragraph{Which call gets another attempt?}
 Each arm recovers unused time from proved batches and entries.
@@ -1001,9 +1000,9 @@ balance sum to the initial grants even with overruns.
 The Rocq proofs assume resolved slots, interpreted operators, a call
 relation and a continuation. A path requires inclusion of realized
 outcomes in that relation. A universal guarantee also requires coverage.
-The dependency theorem assumes correct read sets. We trust the driver
-for captured values, the translation to typed spans, and QCP for
-C semantics, layout, branch routing, matching and VC generation.
+We assume correct read sets and trust the driver, the translation
+of C prefixes to operations and typed spans, and QCP's C semantics,
+layout, branch routing, matching and VC generation.
 Individual proof certificates cover goals submitted to the kernel.
 
 \section{Evaluation}
@@ -1024,7 +1023,7 @@ at symbolic external results form the external subset.
 Replay adds resource matching and witnesses. Adaptive shares dependencies,
 matches nested resources and projects observations. Full adds local
 transfer and sequence specialization. Scoped shares bindings and proof
-time across cuts and solves guards on matched resources. Deeper retries
+time across cuts and proves whole arms on matched resources. Deeper retries
 eligible loops once. We count Auto passes and failures. A task needs
 verdicts on every input. A complete inline return can still leave client VCs open.
 

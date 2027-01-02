@@ -73,6 +73,18 @@ class ResourceRelationTests(unittest.TestCase):
         self.assertTrue(_prove(lhs + "“ (w = q) ” && " + rhs, {}, set(), 500))
         self.assertFalse(_prove(lhs + "“ (w = p) ” && " + rhs, {}, set(), 500))
 
+    def test_integer_retry_shares_stay_local(self):
+        from spectest.auto_decide import _root_seconds, last_attempt
+        roots = ["a", "b", "c", "d"]
+        self.assertEqual(_root_seconds(roots, 8), 1)
+        with last_attempt():
+            self.assertEqual(_root_seconds(roots, 8), 2)
+            self.assertEqual(_root_seconds(roots, 10), 2)
+            self.assertEqual(_root_seconds(roots, 2), 1)
+            self.assertIsNone(_root_seconds(roots[:1], 8))
+            self.assertIsNone(_root_seconds(roots, None))
+        self.assertEqual(_root_seconds(roots, 8), 1)
+
     def test_reuse_only_unspent_group_time_on_remaining_roots(self):
         records = [
             {"vc": {"proof_roots": [root], "kind": kind}}

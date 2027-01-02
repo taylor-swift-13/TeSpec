@@ -537,6 +537,10 @@ def imported_tactics(manifest, raw, vc):
         rules += FIBERS
     if views:
         rules += GUARDS
+        if shared:
+            from .auto_domain_steps import registrations
+
+            rules += registrations(steps)
     if shared or (aligned and "EX " in vc.get("goal", "")):
         rules += _RESOURCE_SLOT
     if shared:

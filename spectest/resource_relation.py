@@ -60,7 +60,7 @@ def valid_accounting(events, transfers):
 
 def _prove_with_slack(case, records, timeout_ms, diagnostics):
     """Reinvest unspent group time once, only after a productive checkpoint."""
-    from .auto_decide import proof_group, prove_original_batch
+    from .auto_decide import last_attempt, proof_group, prove_original_batch
 
     groups = [proof_group(r) for r in records]
     deadline = monotonic() + len(set(groups) - {None}) * timeout_ms / 1000
@@ -82,7 +82,8 @@ def _prove_with_slack(case, records, timeout_ms, diagnostics):
     if remaining < 1000:
         return proofs
     notes = [{} for _ in gaps]
-    extra = prove_original_batch(case, [records[i] for i in gaps], remaining, diagnostics=notes)
+    with last_attempt():
+        extra = prove_original_batch(case, [records[i] for i in gaps], remaining, diagnostics=notes)
     for i, proof, note in zip(gaps, extra, notes, strict=True):
         if proof is not None:
             proofs[i] = dict(proof, recovered_with_slack_ms=remaining)

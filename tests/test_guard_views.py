@@ -73,6 +73,14 @@ class GuardViews(unittest.TestCase):
             self.assertEqual(propose("fallback", goal, ""), "fallback")
         self.assertEqual(propose("fallback", UPDATE, "Ltac guarded_safety := idtac."), "fallback")
 
+    def test_indexed_disjunction_tries_guard_before_heap_search(self):
+        rules = "Ltac compact_entail := idtac. Ltac guarded_safety := idtac. Ltac guarded_exit := idtac."
+        result = decide.fair_search("fallback", ["a", "b"], 4, body=REORDER, imported=rules,
+                                    preferred="deep_search")
+        self.assertLess(result.index("guarded_aligned"), result.index("deep_search"))
+        self.assertLess(result.index("deep_search"), result.index("fallback"))
+        self.assertEqual(result.count("deep_search"), 1)
+
     def test_guarded_cancellation_reuses_the_existing_search_once(self):
         rules = "Ltac compact_entail := idtac. Ltac guarded_safety := idtac."
         result = decide.fair_search("fallback", ["a", "b"], 4, body=SLICE, imported=rules)

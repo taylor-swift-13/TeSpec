@@ -140,7 +140,7 @@ def footprint(path, args, initial):
     return cells
 
 
-def proof(root, cells):
+def proof(root, cells, *, operation=None, precondition=None, bindings=None):
     """Represent the path once. Conversion checks *every* disjunct of the parent."""
     check(re.fullmatch(r"[A-Za-z_]\w*_safety_wit_\d+", root), "invalid safety root")
     names, fixed, stores = [], [], []
@@ -179,7 +179,14 @@ def proof(root, cells):
 Definition layout ({parameters} : Z) := {bounds}.
 Definition footprint ({parameters} : Z) := {" ** ".join(stores)}.
 
-Lemma checked_0 : forall {parameters}, layout {parameters} ->
+"""
+    if operation is not None:
+        from .safety_obstruction import obstruction
+
+        program += obstruction(root, cells, witness, stores, operation, precondition, bindings)
+        return _audited_program(RULES, [program], 3), witness
+    check(precondition is None and bindings is None, "incomplete arithmetic claim")
+    program += rf"""Lemma checked_0 : forall {parameters}, layout {parameters} ->
   ~ (footprint {parameters} |-- “ False ”).
 Proof.
   intros {parameters} HL H. unfold layout in HL.
@@ -405,6 +412,12 @@ def checked_diagnostic(case, function, deadline):
         goal, program = HEADER.encode(), access_program(witness)
         vc = dict(files={"goal": "Denial.v"}, qcip_root=vc["qcip_root"], target_layout=case["target_layout"],
                   coq_dependencies=[], generated_coq_dependencies=[], runtime_dependencies=[])
+    check_info = _verify(vc, goal, program, count, expected, deadline)
+    return dict(schema="tespec-safety-evidence/v1", kind=kind, reason=reason, witness=witness,
+                source_sha256=case["generated_source_sha256"], **check_info)
+
+
+def _verify(vc, goal, program, count, expected, deadline):
     compiler = {}
     roots = tuple(f"checked_{i}" for i in range(count))
     output = _compile_original(
@@ -418,22 +431,104 @@ def checked_diagnostic(case, function, deadline):
         "unexpected safety proof assumptions",
     )
     return dict(
-        schema="tespec-safety-evidence/v1", kind=kind, reason=reason, witness=witness,
-        assumptions=expected, source_sha256=case["generated_source_sha256"],
+        assumptions=expected,
         goal_sha256=sha256(goal).hexdigest(), program_sha256=digest(program),
         prelude_sha256=compiler["qcp_prelude_object_sha256"], compiler_sha256=compiler["sha256"],
     )
 
 
+def _recover(case, function, source):
+    """Validate an independently replayed stop against the original diagnostic."""
+    from .core import specialize_entry_source
+    from .safety_prefix import recover
+
+    receipt = case["safety_evidence"]
+    raw = _context(case, function)
+    unit, _ = specialize_entry_source(Path(source).read_text(), function, case["bindings"],
+                                      case["spec"], argument_bindings=case["arguments"])
+    check(not case["type_bindings"] and
+          digest(unit) == receipt["source_sha256"] == case["generated_source_sha256"],
+          "different specialization")
+    return recover(case, function, raw["spec_test"])
+
+
+def _record(case, replay, result, context, batch):
+    receipt = case["safety_evidence"]
+    check(all(result[k] == receipt[k] for k in ("goal_sha256", "compiler_sha256", "prelude_sha256")),
+          "changed proof context")
+    case["safety_realization"] = dict(
+        schema="tespec-safety-realization/v1", replay=replay, entry=context, batch=batch,
+        source_sha256=receipt["source_sha256"], diagnostic_sha256=receipt["program_sha256"],
+        **result,
+    )
+
+
+def _arithmetic(case, replay, deadline):
+    from .safety_obstruction import entry_context
+    from .safety_prefix import align_layout
+
+    goal = frozen_goal(case, case["target_layout"])
+    witness = case["safety_evidence"]["witness"]
+    align_layout(replay, witness)
+    context = entry_context(case, goal, witness["root"])
+    program, layout = proof(witness["root"], witness["cells"],
+                            operation=replay["operation"], **context)
+    check(layout == witness["layout"], "inconsistent stack")
+    result = _verify(case["vc"], goal, program, 3, [PARAMETER], deadline)
+    _record(case, replay, result, context, [case["id"]])
+
+
+_RECOVERABLE = (ValueError, KeyError, TypeError, OSError, JobError, subprocess.SubprocessError,
+                AttributeError, RecursionError, z3.Z3Exception)
+
+
+def _access_batch(group, deadline):
+    """Share one fixed library import. Audit a separate closed lemma per access."""
+    from .safety_access import realization_program
+
+    if not group or time.monotonic() >= deadline:
+        return
+    try:
+        first = group[0][0]
+        vc = dict(files={"goal": "Realization.v"}, qcip_root=first["vc"]["qcip_root"],
+                  target_layout=first["target_layout"], coq_dependencies=[],
+                  generated_coq_dependencies=[], runtime_dependencies=[])
+        check(all(c["vc"]["qcip_root"] == vc["qcip_root"] and c["target_layout"] == vc["target_layout"]
+                  for c, _ in group), "mixed access environment")
+        program = realization_program([r for _, r in group])
+        result = _verify(vc, HEADER.encode(), program, len(group), [], deadline)
+        batch = [c["id"] for c, _ in group]
+        for case, replay in group:
+            _record(case, replay, result, {}, batch)
+    except _RECOVERABLE:
+        if len(group) > 1:
+            mid = len(group) // 2
+            _access_batch(group[:mid], deadline)
+            _access_batch(group[mid:], deadline)
+
+
 def audit_stops(report, timeout_ms):
     """Spend at most one additional proof budget across all diagnostics in this job."""
     deadline = time.monotonic() + timeout_ms / 1000
+    accesses, arithmetic = [], []
     for case in report["results"]:
         if case["status"] != "CRASH" or time.monotonic() >= deadline:
             continue
         try:
-            case["safety_evidence"] = checked_diagnostic(case, report["function"], deadline)
-        except (ValueError, KeyError, TypeError, OSError, JobError, subprocess.SubprocessError,
-                AttributeError, RecursionError, z3.Z3Exception):
+            receipt = checked_diagnostic(case, report["function"], deadline)
+            case["safety_evidence"] = receipt
+            replay = _recover(case, report["function"], report["source"])
+            queue = arithmetic if receipt["kind"] == "safety_vc" else accesses
+            queue.append((case, replay))
+        except _RECOVERABLE:
             # Absence of a receipt leaves the original diagnostic intact.
+            continue
+    for start in range(0, len(accesses), 16):
+        _access_batch(accesses[start:start + 16], deadline)
+    for case, replay in arithmetic:
+        if time.monotonic() >= deadline:
+            break
+        try:
+            _arithmetic(case, replay, deadline)
+        except _RECOVERABLE:
             continue

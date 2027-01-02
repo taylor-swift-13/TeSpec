@@ -3,58 +3,36 @@
 
 \paragraph{Can a client run without its libraries?}
 Scoped passes both checks on all 169 external inputs
-(Table~\ref{tab:results}). Full passes 154. It closes 320 of 433
-calls locally. Another 43 borrow a resource, three need an entry
-proof and 67 need an exit guard. Of those 67, sixteen borrow
-resources and six also need entry proofs.
+(Table~\ref{tab:results}). Full passes 154. Of 433 calls it closes
+320 locally. Another 43 borrow resources, three need entry proofs and
+67 need exit guards. Of these 67, sixteen borrow resources and six
+also need entry proofs.
 
 \paragraph{How far does a concrete input go?}
-Scoped decides 386 of 398 contracts and all inputs on 133 of 147
-tasks. Six of 35 open inputs reach an exit.
-One client asks a declaration to update three cells, one at a time,
-to integers strictly between 0 and 100. Inline writes three ones
-and passes the return check. Modular refutes the client's assertion
-that the sum is below 255. The kernel checks the witness $(57,99,99)$.
+Scoped decides 387 of 398 contracts and all tests on 133 of 147 tasks.
+Five of 34 open inputs reach an exit. Missing permissions and unbound
+logical variables on four inputs block all 91 unsubmitted VCs.
 
-Four inputs supply \code{\&\&} where $\req$ requires \code{and}.
-A fifth supplies negative integers. Nine entries need untrusted
-axioms, one on reals. On the other eight, Auto challenges a universal
-split with a zero byte where the payload requires positive bytes.
-Rocq excludes these entries under the law
-(Proposition~\ref{prop:capacity}). We leave them open.
+One client makes three calls, each writing an integer in $(0,100)$.
+Inline writes three ones and passes. Modular refutes the asserted sum
+bound of 254 with $(57,99,99)$. In another test, removing the last
+string from a proposed permutation preserves returns, heaps and
+75 VCs but refutes three call postconditions.
 
-Removing the last string from a proposed permutation preserves
-returns, heaps and 75 VCs but refutes all three call postconditions.
+Four inputs supply \code{\&\&} where $\req$ expects \code{and}.
+A fifth supplies negative integers. Nine entries remain open on
+untrusted axioms, one on reals. The other eight admit a zero byte
+in a positive payload under a universal split law. Rocq rules out
+entry under that law (Proposition~\ref{prop:capacity}).
 
 \paragraph{Which change justifies the next load?}
-We crossed local transfer (Proposition~\ref{prop:transfer}) with proof
-search on eight blocked reads. Transfer alone reached seven returns,
-search alone none. Together they yielded six verdicts after Rocq
-checked 36 new goals.
-
-\paragraph{What does projection save?}
-Five proof modules over 4 MiB timed out. Projection reduced 59.95 MB
-to 6.17 MB and proved 351 of 471 VCs in both orders. Longer runs
-confirmed identical bindings and notation on 917,465 retained references.
-Projecting zero tests on six modular checks reduced mean native time
-from 48.66 to 3.25 seconds.
-
-Across six inline groups, reusing earlier proofs of $R$ in $V_i\land R$
-raised coverage from 12 to 64 of 64 VCs in both orders at one second
-per goal. Two modular checks stayed open.
-
-\paragraph{Does lemma selection suffice?}
-On the one input whose eleven open VCs all matched the successor rule,
-we replayed the whole group of sixteen in both orders. With cold
-dependencies both variants timed out at twenty seconds. With warm
-dependencies both retained five proofs. Backward search added seven
-in both runs. Scoped recovered the other four with unused proof time.
+On eight blocked reads, local transfer (Proposition~\ref{prop:transfer})
+alone reached seven returns, proof search alone none. Together they
+gave six verdicts after Rocq checked 36 new goals.
 
 \paragraph{How far should a loop run?}
-For calls stopped only at depth 64, we multiply the native
-times by the largest common power of two from 2 to 32 that fits the
-remaining budgets. Six inputs ran at depth 2,048, four at 1,024
-and two at 512. All twelve passed, bringing task coverage from 133
-to 139. Scoped took 1,320 seconds plus 260 for retries. The
-preceding version took 1,304 plus 267 and left one more modular
-check open.
+After a depth stop we multiply native times by the largest common
+power of two from 2 to 32 within budget. Six inputs ran at depth
+2,048, four at 1,024 and two at 512. All passed, raising task
+coverage to 139. Scoped took 1,274 seconds plus 263 for retries.
+Its predecessor took 1,320 plus 260 with one more modular check open.

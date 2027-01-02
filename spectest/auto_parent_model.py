@@ -32,15 +32,11 @@ _ARRAY_RUNTIME = {
 
 
 def _code(text):
-    return re.sub(_C_COMMENT_PATTERN, lambda m: "\n" * m[0].count("\n"), text, flags=re.S)
+    return re.sub(_C_COMMENT_PATTERN, lambda m: " " + "\n" * m[0].count("\n"), text, flags=re.S)
 
 
-def _objects(case, function, source, bits, *, bound_parameters=False):
-    """Check an acyclic, straight-line entry with absent or bound parameters.
-
-    This only gates execution reachability. The original parent and its guards
-    supply the actual values; C array initializer values are never assumed.
-    """
+def parsed_functions(case, source):
+    """Parse a translation unit whose includes contribute only annotations."""
     from pycparser import c_ast, c_parser, plyparser
 
     directories = [Path(case["generated_source"]).parent]
@@ -79,6 +75,18 @@ def _objects(case, function, source, bits, *, bound_parameters=False):
             require(isinstance(node, c_ast.Decl) and isinstance(node.type, c_ast.FuncDecl),
                     "unsupported_c_global")
             declared.add(node.name)
+    return functions, declared
+
+
+def _objects(case, function, source, bits, *, bound_parameters=False):
+    """Check an acyclic, straight-line entry with absent or bound parameters.
+
+    This only gates execution reachability. The original parent and its guards
+    supply the actual values; C array initializer values are never assumed.
+    """
+    from pycparser import c_ast
+
+    functions, declared = parsed_functions(case, source)
     require(function in functions, "missing_c_function")
     selected = functions[function]
     params = selected.decl.type.args

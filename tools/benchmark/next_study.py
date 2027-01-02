@@ -37,10 +37,11 @@ INTERFACES = credit.EVIDENCE / "interfaces.json"
 GUARDED = credit.EVIDENCE / "guarded.json"
 BOUNDARIES = credit.EVIDENCE / "boundaries.json"
 PREMISES = credit.EVIDENCE / "premises.json"
-DELTAS = (UNIFIED, RESOURCES, FOLDS, INDICES, FIBERS, RECOVERY, REFOLD, INTERFACES, GUARDED, BOUNDARIES, PREMISES)
+REALIZATIONS = credit.EVIDENCE / "realizations.json"
+DELTAS = (UNIFIED, RESOURCES, FOLDS, INDICES, FIBERS, RECOVERY, REFOLD, INTERFACES, GUARDED, BOUNDARIES, PREMISES, REALIZATIONS)
 SCHEMA = "tespec-paired-delta/v1"
 vc_key = itemgetter(*pair.panel.KEY, "arm", "index")
-MODULE = re.compile(r"spectest/[A-Za-z_]\w*\.py")
+MODULE = re.compile(r"spectest/[A-Za-z_]\w*\.(?:py|v)")
 
 
 def release(folder, *, live=False):
@@ -65,7 +66,8 @@ def release(folder, *, live=False):
     check("tools/benchmark/main_study.py" in frozen and "spectest/__init__.py" in modules,
           "incomplete frozen inventory")
     if live:
-        check(modules == {f"spectest/{p.name}": sha(p) for p in (ROOT / "spectest").glob("*.py")},
+        check(modules == {f"spectest/{p.name}": sha(p) for p in (ROOT / "spectest").iterdir()
+                          if MODULE.fullmatch(f"spectest/{p.name}")},
               "changed continuation frontend")
         check(all(sha(ROOT / p) == h for p, h in frozen.items()), "changed experiment control")
     # Compare build settings independently of the machine, build time and revision.

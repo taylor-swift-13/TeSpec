@@ -9,6 +9,8 @@ import re
 import time
 import threading
 
+import z3
+
 from .core import JobError, _consume_balanced, _safe_case_id
 from .itp_schedule import (
     admitted_instance, bind_proof_roots, completed_boundary_residual, decision_goals,
@@ -26,6 +28,10 @@ DEFAULT_SMT_TIMEOUT_MS = 2000
 DEFAULT_ROCQ_TIMEOUT_MS = 20000
 # Z3's default context is shared by the path, entry and parent solvers.
 _solver_lock = threading.Lock()
+# Python may reclaim a cycle on the other arm while a solver call has
+# released the GIL. The lock serializes explicit queries, not AST finalizers.
+# Let Z3 queue concurrent decrements on its default reference-counted context.
+z3.Z3_enable_concurrent_dec_ref(z3.main_ctx().ref())
 
 
 @contextmanager

@@ -388,10 +388,10 @@ def _compile_original(
                             load_paths[name] = ("-R", str(directory), prefix)
                 prerequisites[name] = imports & pending.keys()
 
-            def compile_dependency(name):
+            def compile_dependency(name, allowed):
                 compile_source(
                     Path(*name.split(".")).with_suffix(".v"), pending[name],
-                    load_path=load_paths.get(name, ()),
+                    load_path=load_paths.get(name, ()), support_imports=allowed,
                 )
 
             # An ordered prefix sees only the already compiled objects, the
@@ -420,22 +420,42 @@ def _compile_original(
                     built.append((name, source, digest(wd / path)))
                     del pending[name]
 
-            # Independent libraries can build concurrently within one deadline.
-            workers = 3 if runtime_sources else 1
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                running = {}
-                while pending:
-                    for name in pending:
-                        if len(running) == workers:
-                            break
-                        if name in running.values() or prerequisites[name] & pending.keys():
-                            continue
-                        running[pool.submit(compile_dependency, name)] = name
-                    require(running, "cyclic_original_dependencies")
-                    completed, _ = wait(running, return_when=FIRST_COMPLETED)
-                    for future in completed:
-                        future.result()
-                        del pending[running.pop(future)]
+            def build(names, allowed=None):
+                todo = dict.fromkeys(names)
+                workers = 3 if runtime_sources else 1
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    running = {}
+                    while todo:
+                        for name in todo:
+                            if len(running) == workers:
+                                break
+                            if name in running.values() or prerequisites[name] & todo.keys():
+                                continue
+                            running[pool.submit(compile_dependency, name, allowed)] = name
+                        require(running, "cyclic_original_dependencies")
+                        completed, _ = wait(running, return_when=FIRST_COMPLETED)
+                        for future in completed:
+                            future.result()
+                            del todo[running.pop(future)]
+
+            # Use precisely the closure key for a job with no local modules.
+            # No local object exists at this point. The compiler's resolved
+            # imports must also stay within that smaller namespace.
+            if cache and coq_objects.runtime_prefix(prerequisites, runtime_sources):
+                prefix = coq_objects.dependency_key(
+                    qcip, prelude, context, runtime_sources, runtime_sources,
+                    manifest["runtime_dependencies"],
+                )
+                libs = [Path(*n.split(".")).with_suffix(".vo") for n in runtime_sources]
+                with coq_objects.checked_build(prefix, wd, libs, deadline) as found:
+                    if not found:
+                        build(runtime_sources, PRELUDE | {d["module"] for d in manifest["runtime_dependencies"]})
+                        audit_build()
+                if compiler_evidence is not None:
+                    compiler_evidence["runtime_prefix_hit"] = found
+                for name in runtime_sources:
+                    del pending[name]
+            build(pending)
 
         reuse = coq_objects.enabled.get()
         cache = reuse and bool(pending)

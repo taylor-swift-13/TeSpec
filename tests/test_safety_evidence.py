@@ -98,6 +98,11 @@ class CheckedStops(unittest.TestCase):
                 self.assertEqual(r, case["safety_evidence"])
                 self.assertEqual((r["kind"], r["witness"]["byte"]), ("denied_access", 8192))
                 self.assertEqual((r["witness"]["spans"], r["assumptions"]), ([], []))
+                replay = result[arm]["safety_realization"]
+                self.assertEqual(replay, case["safety_realization"])
+                self.assertEqual(replay["diagnostic_sha256"], r["program_sha256"])
+                self.assertEqual(replay["replay"]["operation"]["kind"], "Foreign")
+                self.assertEqual(replay["assumptions"], [])
                 receipts.append(r)
                 altered = dict(case, generated_source_sha256="0"*64)
                 with self.assertRaises(ValueError):

@@ -743,6 +743,27 @@ Ltac entry_resource ::=
         others = bodies.keys() - instances.keys() - quotients
         extra, observations, cuts = observations_first(bodies, others, cuts)
         tactics += extra
+    alternatives = {}
+    if shared_frame and "Ltac derived_scalar " in imported:
+        from .auto_domain_steps import expand
+
+        extra, alternatives = expand(bodies)
+        if alternatives:
+            tactics += extra
+    reuse = {}
+    if batch_seconds is not None and len(roots) > 1:
+        if (shared_frame and b"||" in raw and "Ltac apply_visible " in imported
+                and "Ltac open_conjunctions_to " in imported):
+            from .auto_branches import proposals as branch_proposals
+
+            extra, reuse = branch_proposals(bodies, namespace)
+            tactics += extra
+        seen = {}
+        for i, root in enumerate(roots):
+            if body := bodies.get(root):
+                previous = seen.setdefault(body, i)
+                if previous != i:
+                    reuse[root] = f"exact checked_{previous}"
     lemmas = []
     for i, root in enumerate(roots):
         search = refold if root in refolds else proof
@@ -817,7 +838,20 @@ Ltac entry_resource ::=
             search = f"first [solve [timeout 1 (unshelve assign_premises)] | {search}]"
         if direct:
             search = f"first [solve [timeout 1 ({direct})] | {search}]"
-        search = fair_search(search, roots, batch_seconds, body=bodies.get(root, ""), imported=imported)
+        preferred = ""
+        if root in alternatives and root not in reuse:
+            from .auto_fibers import eligible as cancelled
+
+            if cancelled(bodies[root]):
+                # Existing cancellation handles a pure tail before projecting
+                # more facts. A residual heap needs a joint assignment first.
+                search = f"first [solve [timeout 1 ({alternatives[root]})] | {search}]"
+            else:
+                preferred = alternatives[root]
+        search = fair_search(search, roots, batch_seconds, body=bodies.get(root, ""),
+                             imported=imported, preferred=preferred)
+        if root in reuse:
+            search = f"first [solve [{reuse[root]}] | {search}]"
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
 

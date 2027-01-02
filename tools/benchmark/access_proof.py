@@ -19,53 +19,11 @@ from spectest.auto_decide import _audited_program, _verified_assumptions
 from spectest.auto_original_arm import _compile_original
 from spectest.concrete_memory import Memory
 from spectest.core import bundled_qcip_root
+from spectest.safety_access import EXTRA, THEORY
 from tools.benchmark import access_audit, safety_witnesses
 from tools.benchmark.effects_comparison import check, read
 
-THEORY = ROOT / "paper/theory/AccessReplay.v"
 TYPES = {"int": "int", "unsigned int": "uint"}
-
-# Reuse the byte constructors and QCP joins from the safety countermodels.
-# The extra witness chooses Noninit for uninitialized storage. All addresses
-# in the frame are closed, so each disjointness check reduces by computation.
-EXTRA = r"""
-Import AccessReplay.
-
-Lemma raw_byte p : store_byte_noninit p (wrap (Mem.single_Noninit_mem p)).
-Proof. split; [reflexivity|]. split; [reflexivity|]. left; reflexivity. Qed.
-
-Lemma raw_word p : CommonAssertion.isvalidptr_int p ->
-  undef_store_int p
-    (wrap (Mem.merge (Mem.single_Noninit_mem p)
-      (Mem.merge (Mem.single_Noninit_mem (p+1))
-        (Mem.merge (Mem.single_Noninit_mem (p+2)) (Mem.single_Noninit_mem (p+3)))))).
-Proof.
-  intro H. split; [exact H|].
-  unfold store_4byte_noninit.
-  repeat first [apply raw_byte | eapply combine; [shelve | | ]].
-  Unshelve. all: unfold Mem.single_Noninit_mem; separate.
-Qed.
-
-Ltac frame :=
-  lazymatch goal with
-  | |- naive_C_Rules.emp _ => apply ConAssertion.empty_state_is_empty
-  | |- naive_C_Rules.sepcon _ _ _ => eapply combine; [shelve | frame | frame]
-  | |- _ => first [apply raw_word; vm_compute; repeat split; congruence | make_heap]
-  end.
-Ltac confirm :=
-  first [apply empty_entry | apply uninitialized_entry];
-  [unfold word; auto|];
-  eexists; split; [frame | vm_compute; congruence].
-Ltac apart :=
-  cbv beta delta [Mem.disjoint Mem.merge Mem.single_byte_mem Mem.single_Noninit_mem];
-  let i := fresh in intro i;
-  repeat lazymatch goal with
-  | |- context [Mem.addr_eqb i ?p] =>
-    let H := fresh in destruct (Mem.addr_eqb i p) eqn:H;
-    [apply Mem.addr_eqb_eq in H; subst i; vm_compute; exact I |]
-  | _ => exact I
-  end.
-"""
 
 
 def statement(w):

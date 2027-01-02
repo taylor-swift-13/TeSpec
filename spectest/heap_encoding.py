@@ -147,7 +147,13 @@ class Expressions:
                     left=right
                 return z3.And(*parts)
             raise Unsupported(f'unsupported_expression_node:{type(n).__name__}')
-        return visit(root)
+        try:
+            return visit(root)
+        finally:
+            # Break the recursive closure's self-reference while the solver
+            # lock is still held. Otherwise it retains the entire Z3 environment
+            # until cyclic collection, possibly on the other execution arm.
+            del visit
 
 
 def integer(v):

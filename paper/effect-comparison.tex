@@ -11,7 +11,7 @@ Both native runs agree on all calls and controls. All 80 successes
 detect a contradictory postcondition. Instrumentation blocks two
 calls, compilation 149, linking 36 and execution six. Supplying
 inferable integer ghosts and repairing generated files gives 143
-passes and seven failures. The 14 calls open in Deeper lack CN contracts.
+passes and seven failures. All 11 open task inputs in Deeper lack CN contracts.
 \input{effect-cross-table}
 
 \paragraph{Checks on the CN suite}
@@ -23,16 +23,17 @@ three differences. Adapting arithmetic and allocator linkage gives
 1,093 successes and 412 failures (1,493 distinct QCP calls).
 All 1,476 verdicts from Scoped agree.
 
-Both CN versions flag the same first access in seventeen pairs:
-fourteen reads and two writes in the caller's frame and one null
-read. Restoring the caller's precondition gives sixteen failures
-and its full contract sixteen passes. On both arms Auto records
-the active permissions. Given fresh locals, Rocq excludes all
-seventeen accesses and, given an uninitialized byte, three reads
-(Proposition~\ref{prop:bytes}). For nine signed overflows it refutes
-the safety VCs for every legal stack layout. The port accepts four
-of these nine and all three uninitialized reads. The latter share
-one contract pair, harness and captured state.
+Both CN versions flag the same fourteen reads and two writes
+in the caller's frame and one null read. Restoring the caller's
+precondition gives sixteen failures and its full contract sixteen
+passes. On both arms we replay the C prefix. For twenty accesses
+Rocq constructs separated argument, stack and caller heaps in which
+one byte rules out the request (Proposition~\ref{prop:bytes}).
+Three choose an uninitialized byte. For nine signed overflows
+Rocq witnesses the original precondition, checks that the replayed
+operands fit signed 32 bits while the result does not, and refutes
+the safety VC under every legal stack layout. The port accepts four of the nine
+and all three unspecified reads.
 
 Constructed variants account for 565 of 1,033 matching pairs,
 364 of 390 failures and 26 of 29 diagnostics. Scoped, native CN and

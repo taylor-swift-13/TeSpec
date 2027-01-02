@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from spectest.coq_objects import entry_dependency_cache, runtime_prefix
 from spectest.auto_decide import prove_original_decide
 from spectest.auto_original_arm import _check_runtime_prelude
 from spectest.heap_encoding import Unsupported
@@ -125,6 +126,15 @@ Global Opaque ok.
             ).hexdigest(),
         )
 
+    def test_runtime_cut_respects_local_dependencies(self):
+        runtime = {"A", "B"}
+        graph = {"A": set(), "B": {"A"}, "C": {"B"}, "D": {"C"}}
+        self.assertTrue(runtime_prefix(graph, runtime))
+        self.assertFalse(runtime_prefix(graph, set()))
+        self.assertFalse(runtime_prefix(graph, set(graph)))
+        self.assertFalse(runtime_prefix(graph | {"B": {"D"}}, runtime))
+        self.assertFalse(runtime_prefix(graph | {"D": set()}, runtime))
+
     def test_source_only_runtime_is_compiled_privately_and_rechecked(self):
         runtime = Path(__file__).resolve().parents[1] / "runtime/qcip/SeparationLogic"
         with tempfile.TemporaryDirectory() as tmp:
@@ -143,13 +153,24 @@ Global Opaque ok.
                 "compiled": None, "compiled_sha256": None,
             }
 
-            def check(record):
+            def check(record, suffix=""):
                 return self.decide(
-                    "Require Import SimpleC.EE.DomainSource.\nDefinition n := answer.\n",
+                    "Require Import SimpleC.EE.DomainSource.\nDefinition n := answer.\n" + suffix,
                     "n = 42%nat", runtime_dependencies=[record], qcip_root=qcip,
                 )
 
-            evidence = check(dep)
+            with entry_dependency_cache():
+                evidence = check(dep)
+                self.assertFalse(evidence["compiler"]["runtime_prefix_hit"])
+                second = check(dep, "Definition local2 := answer.\n")
+                self.assertTrue(second["compiler"]["runtime_prefix_hit"])
+                self.assertFalse(second["compiler"]["dependency_cache_hit"])
+                # The same checked runtime may be used by a local source
+                # whose proposition is false. Its goal must still be checked.
+                self.assertIsNone(self.decide(
+                    "Require Import SimpleC.EE.DomainSource.\nDefinition n := S answer.\n",
+                    "n = 42%nat", runtime_dependencies=[dep], qcip_root=qcip,
+                ))
             self.assertIsNotNone(evidence)
             self.assertEqual(evidence["compiler"]["compiled_runtime_sources"], {name: dep["sha256"]})
             self.assertFalse(source.with_suffix(".vo").exists())

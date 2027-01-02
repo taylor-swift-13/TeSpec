@@ -5,6 +5,8 @@ import json
 import re
 import subprocess
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from . import goal_module, paired_entry
@@ -259,10 +261,28 @@ def _audited_program(tactics, lemmas, count, *, extra_names=()):
     return "".join(parts)
 
 
+_last_attempt = ContextVar("last_proof_attempt", default=False)
+
+
+@contextmanager
+def last_attempt(enabled=True):
+    """Distinguish the final use of unspent time from a first checkpoint."""
+    token = _last_attempt.set(enabled)
+    try:
+        yield
+    finally:
+        _last_attempt.reset(token)
+
+
 def _root_seconds(roots, batch_seconds):
     if batch_seconds is None or len(roots) < 2:
         return None
-    return max(1, batch_seconds // (len(roots) + 1))
+    # Ltac only accepts whole seconds. Round down while a productive
+    # checkpoint can fund another pass. On the last pass let a search use
+    # the next second instead of repeating the same truncated attempt.
+    # The outer compiler deadline still includes every search and audit.
+    share, remainder = divmod(batch_seconds, len(roots) + 1)
+    return max(1, share + int(_last_attempt.get() and bool(remainder)))
 
 
 def proof_search(
@@ -299,7 +319,7 @@ def proof_search(
     return "first [" + " | ".join(calls) + "]"
 
 
-def fair_search(search, roots, batch_seconds, *, body="", imported=""):
+def fair_search(search, roots, batch_seconds, *, body="", imported="", preferred=""):
     """Limit *all* alternatives of a root together, reserving one audit share."""
     if "Ltac compact_entail " in imported:
         from .auto_fibers import eligible
@@ -315,6 +335,12 @@ def fair_search(search, roots, batch_seconds, *, body="", imported=""):
             search = f"first [solve [timeout 1 ({aligned})] | {search}]"
         # The guarded cancellation already checks every original fiber.
         # A second pass can consume the whole root deadline on the same fact.
+        # A direct proof of a guarded disjunction fixes the indexed reads
+        # before choosing an arm. Try that cheaper rule before constructing
+        # a new heap witness, within the same per-root time slice.
+        if preferred and "||" in body.rpartition("|--")[2]:
+            search = f"first [solve [timeout 1 ({preferred})] | {search}]"
+            preferred = ""
         proposal = propose(search, body, imported)
         if proposal == search and eligible(body):
             proposal = f"first [solve [timeout 1 compact_entail] | {search}]"
@@ -329,6 +355,9 @@ def fair_search(search, roots, batch_seconds, *, body="", imported=""):
             term = None
         if term:
             search = f"first [solve [timeout 1 (exact {term})] | {search}]"
+    if preferred:
+        # A complete projected proof competes inside the root's existing share.
+        search = f"first [solve [timeout 1 ({preferred})] | {search}]"
     share = _root_seconds(roots, batch_seconds)
     if share is None:
         return search
@@ -698,6 +727,11 @@ def _checkpoint_plan(case, records, indices, width):
                 if (b"safeExec" in raw and len(package_roots(roots, bodies)) >= 2
                         or compact(bodies, width)):
                     return indices, _ROOT_LIMIT
+                if b"||" in raw:
+                    from .auto_branches import checkpoint
+
+                    if plan := checkpoint(bodies, records, indices, width):
+                        return plan
             # Schedule whole VCs, never individual conjuncts. The same
             # deadline and the original result positions survive the sort.
             cancelled = {name for name, body in bodies.items() if eligible(body)}

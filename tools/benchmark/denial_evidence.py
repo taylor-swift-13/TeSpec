@@ -121,7 +121,7 @@ def paired_receipt(point, branches):
     return item
 
 
-def collect(run, rows, binary):
+def collect(run, rows, binary, *, inspect=None):
     summary = read(run / "summary.json")
     check(summary["native_inputs_sha256"] is None and summary["binary_sha256"] == binary,
           "coverage executor")
@@ -149,7 +149,10 @@ def collect(run, rows, binary):
         for point in report["results"]:
             key = point["id"]
             if points[key]["paired"] == "CRASH":
-                result[key] = paired_receipt(point, branches)
+                receipt = paired_receipt(point, branches)
+                result[key] = receipt if inspect is None else inspect(
+                    work, report, point, branches, receipt
+                )
     return result
 
 

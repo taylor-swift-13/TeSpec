@@ -28,6 +28,19 @@ if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_after_fork)
 
 
+def runtime_prefix(prerequisites, runtime):
+    """A proper closed subgraph with no immediately ready local module.
+
+    All initially ready sources belong to the runtime. When cold, this
+    barrier can defer local modules waiting on just part of the runtime.
+    """
+    names = frozenset(runtime)
+    local = prerequisites.keys() - names
+    return bool(names and local and names < prerequisites.keys()
+                and all(prerequisites[n] <= names for n in names)
+                and all(prerequisites[n] for n in local))
+
+
 def dependency_key(qcip, prelude, compiler, pending, runtime_sources, runtime):
     """Use the logical load paths and contents, independent of staging order."""
     return (
