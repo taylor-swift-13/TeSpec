@@ -85,6 +85,10 @@ Lemma finish_index : forall (i : Z) P X,
   safeExec P (shifted (i+1)) X -> safeExec P (finished (i+1)) X.
 Proof. intros. exact H. Qed.
 Global Opaque shifted finished.
+Definition run_prefix (R : program Z Z) (r t : Z) :=
+  exists n : nat, Init.Nat.iter n
+    (fun _ : Z -> Z -> Prop => fun a u => exists z : Z, z = a /\ R 7 z u)
+    (fun _ _ => False) r t.
 """).encode()
         step = """forall (i : Z) (P : Z -> Prop) (X Y : Z -> Z -> Prop),
           0 < i -> safeExec P (dispatch i) X -> TT && emp |--
@@ -100,7 +104,28 @@ Global Opaque shifted finished.
         advance = seed.replace("(label 4)", "(shifted 5)", 1)
         finish = seed.replace("(label 4)", "(finished 5)", 1)
         pair = folded(f"{advance} ” && “ 5 <= 5 -> {finish}")
+        domain = "(fun s : Z => s = 7)"
+        image = f"{_STATE}.result_state {domain} (dispatch 4)"
+        post = "(fun b t : Z => b = 11 /\\ t = 1)"
+        continuation = f"(fun a s b t => {image} a s -> {post} b t)"
+        residual = f"safeExec {domain} (StateRelMonad.bind (dispatch 4) {continuation}) {post}"
+        def obligation(claim):
+            return f"(8 # Int |-> 3) |-- “ {claim} ” && (8 # Int |-> 3)"
+
+        right = (f"(False) \\/ (forall x : Z, x = 3 -> TT && emp |-- "
+                 f"“ safeExec {domain} (dispatch 4) ({image}) ” && “ x = 3 ” && emp)")
         cases = {
+            "copy_cut": right,
+            "bad_cut": right.replace("“ x = 3 ”", "“ x = 4 ”"),
+            "moved_cut": right.replace("&& emp)", "&& (12 # Int |-> 1))"),
+            "empty_cut": right.replace("s = 7", "False"),
+            "image": obligation(f"safeExec {domain} (dispatch 4) ({image})"),
+            "residual": obligation(residual),
+            "member": obligation(f"safeExec {domain} (dispatch 4) (run_prefix (dispatch 4))"),
+            "wrong_member": obligation(f"safeExec {domain} (label 4) (run_prefix (label 3))"),
+            "empty_domain": obligation(residual.replace("s = 7", "False")),
+            "wrong_domain": obligation(residual.replace("s = 7", "s = 6", 1)),
+            "lost_frame": obligation(residual).replace("&& (8 # Int |-> 3)", "&& emp"),
             "advance": step,
             "bad_guard": step.replace("0 < i", "i = 0"),
             "bad_output": step.replace("i+1", "i+2"),
@@ -150,6 +175,12 @@ Global Opaque shifted finished.
             self.assertIn("use Channels.step", imported)
 
             def isolate(search, *args, body, **kwargs):
+                if "safeexec_lib.result_state" in body and "TT && emp" in body:
+                    self.assertIn("image_cut", kwargs["preferred"])
+                    return "timeout 1 image_cut"
+                if "safeexec_lib.result_state" in body or "run_prefix" in body:
+                    self.assertIn("timeout 1 bound_post", search)
+                    return "timeout 1 bound_post"
                 if "IntArray.full" in body:
                     step = re.search(r"let k := constr:\(tespec_package_\d+\) in exact \(proj1 k\)", search)
                     self.assertIsNotNone(step)
@@ -166,5 +197,6 @@ Global Opaque shifted finished.
                 time.monotonic() + 35,
             )
             self.assertEqual(auto_decide._batch_roots(log, roots),
-                             ["advance", "init", "closed_package", "renamed", "continued", "unreachable"])
+                             ["copy_cut", "image", "residual", "member", "advance", "init", "closed_package",
+                              "renamed", "continued", "unreachable"])
             auto_decide._verified_assumptions(log, len(roots))

@@ -5,8 +5,8 @@ import re
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 
-from .auto_definitions import require
-from .certificates import IDENT, QUALIFIED
+from .auto_definitions import ID, require
+from .certificates import IDENT, QUALIFIED, strip_comments
 from .errors import JobError
 from .predicate_imports import commands
 
@@ -109,6 +109,23 @@ class _Syntax:
     raw: bytes
 
     @cached_property
+    def clean(self):
+        return strip_comments(self.raw.decode())
+
+    @cached_property
+    def proposals(self):
+        # Syntactic hints have a weaker grammar than the checked projection.
+        # Never use their spans for slicing the proof module.
+        return tuple(
+            (m[1], m.span(2))
+            for m in re.finditer(
+                rf"^Definition ({ID})\s*:=\s*(.*?)\.(?=\s|$)",
+                self.clean,
+                re.MULTILINE | re.DOTALL,
+            )
+        )
+
+    @cached_property
     def spine(self):
         return _spine(self.raw)
 
@@ -123,6 +140,26 @@ _recent = lru_cache(maxsize=2)(_Syntax)
 
 def _syntax(raw):
     return _recent(raw) if len(raw) <= 32 * 1024**2 else _Syntax(raw)
+
+
+def _lookup(raw):
+    # Avoid retaining a second decoded copy of unusually large interfaces.
+    return _syntax(raw) if len(raw) <= 2 * 1024**2 else _Syntax(raw)
+
+
+def goal_text(raw):
+    """Comment-free text shared by statement lookup and definition loading."""
+    return _lookup(raw).clean
+
+
+def root_bodies(raw, roots):
+    """Keep declarations in source order and return a private result map."""
+    wanted = set(roots)
+    source = _lookup(raw)
+    return {
+        name: source.clean[start:end]
+        for name, (start, end) in source.proposals if name in wanted
+    }
 
 
 def eligible(raw, name, roots):

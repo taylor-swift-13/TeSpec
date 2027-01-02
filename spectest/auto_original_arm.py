@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -183,6 +184,16 @@ def _discover_compiler(deadline, cwd, env):
 
 
 def _fixed_load_paths(source):
+    # Share only a successful syntactic scan. Check the compiler, load paths,
+    # source hashes and resolved imports on every use, including object hits.
+    if len(source) <= 128 * 1024:
+        return _library_paths(source)
+    if len(source) <= 2 * 1024**2:
+        return _goal_paths(source)
+    return _scan_load_paths(source)
+
+
+def _scan_load_paths(source):
     # The proof and every domain dependency share the manifest's logical paths.
     require(
         not re.search(
@@ -192,6 +203,10 @@ def _fixed_load_paths(source):
         ),
         "modified_checker_environment",
     )
+
+
+_library_paths = lru_cache(maxsize=32)(_scan_load_paths)
+_goal_paths = lru_cache(maxsize=2)(_scan_load_paths)
 
 
 _GROUND_MODULES = ("GroundIntervals", "GroundRelations", "OutputWitnesses")

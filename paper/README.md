@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/realizations.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/scopes.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -104,6 +104,69 @@ python3 tools/benchmark/cli_depth.py --verify "$current" paper/evidence/trails-d
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --run --credits "$out/credits.json"
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --verify --credits "$out/credits.json"
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
+```
+
+## Choosing a relation at a call
+
+[CallImages.v](theory/CallImages.v) orders postconditions by reverse
+inclusion and continuations by inclusion. `simultaneous_choice` eliminates
+both unknowns for constraints closed under this order. For a precondition
+with several possible starts, `shared_start_choice` reduces a cut to one
+start. Two independent safety assertions require two choices
+(`independent_start_choice`). The implementation can propose the union
+image without deciding either existential. Only proofs of the resulting
+original obligations count. None of these partial correctness statements
+implies a return.
+
+[AccessOrigin.v](theory/AccessOrigin.v) separates refuting a local
+access rule from reaching its site. `access_origin` keeps the pointer
+slots, callee heap and caller frame on one split. `access_transfer`
+requires a reachable split with the relevant observation.
+`access_cover_exact` characterizes transfer for all predicates on that
+observation. The local access proofs leave this reachability question
+open. The theory build checks 546 named results with closed assumptions.
+The generated QCP proofs have their own dependency audit.
+
+The [invocation comparison](evidence/scopes-activation.json) selects
+every arm that previously had pending obligations missing from Auto.
+It matches arguments, logical inputs, layout and heap, and compares the
+inline result and final heap. A newly instantiated annotation can change
+the number and meaning of VCs. We report new submissions and decisions
+by invocation. The [goal scan control](evidence/scopes-goals.json)
+repeats the submitted queries in both orders, comparing the output
+digests. It excludes proof compilation and solving.
+
+Run the following checks from the project root. They read portable
+evidence. To recompile the local access proofs, pass `--runtime "$runtime"`
+to `access_refutations.py`. Add `--coverage "$coverage" --executor "$EXE"`
+to extract both reports and regenerate the QCP preconditions.
+
+```sh
+b=tools/benchmark
+e=paper/evidence
+s=scopes
+python3 "$b/next_study.py" "$e/$s.json" --audit --table "$e/$s-c-main.csv"
+python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --audit --table "$e/$s-resumed-c-main.csv"
+python3 "$b/scoped_calls.py" "$e/realizations.json" "$e/$s.json" "$e/$s-activation.json"
+python3 "$b/goal_reuse.py" "$e/$s.json" "$e/$s-goals.json" --audit
+python3 "$b/runtime_prefix.py" "$e/$s-libraries.json"
+python3 "$b/denial_evidence.py" --series "$s"
+python3 "$b/realization_evidence.py" --series "$s"
+python3 "$b/access_refutations.py" --series "$s"
+python3 paper/scripts/paired-availability.py --series "$s" --check
+python3 "$b/safety_comparison.py" --series "$s"
+python3 paper/scripts/check-call-tables.py
+```
+
+For the original driver archives, set `previous` to Realizations and
+`current` to Scopes. Use a fresh output directory `out` for the controls.
+
+```sh
+python3 "$b/next_study.py" "$e/$s.json" --previous "$previous" --current "$current" --table "$e/$s-c-main.csv" --verify
+python3 "$b/scoped_calls.py" "$e/realizations.json" "$e/$s.json" "$e/$s-activation.json" --previous-run "$previous" --current-run "$current"
+python3 "$b/runtime_prefix.py" "$out/libraries.json" --source "$current" --write
+python3 "$b/definition_reuse.py" "$current" "$out/definitions.json"
+python3 "$b/goal_reuse.py" "$current" "$out/goals.json"
 ```
 
 ## Sharing a disjunct across original goals
@@ -943,6 +1006,8 @@ without the alternative tactics.
 | Sharing observations across pure conditions | [WitnessFibers.v](theory/WitnessFibers.v), `split_exact`, `determined_left` and `check_exact` |
 | Preserving extrema under arbitrary domain extensions at a shared key | [AttainedBounds.v](theory/AttainedBounds.v), `Attained.keyed_exact`, `singleton_exact` and `stream_exact` |
 | Recovering an index without assuming distinct payloads | [IndexedObservations.v](theory/IndexedObservations.v), `trial_occurrence`, `indexed_ordered_exact` and `indexed_observations_exact` |
+| Simultaneous relation witnesses and choice of start | [CallImages.v](theory/CallImages.v), `simultaneous_choice`, `shared_start_choice`, `independent_start_choice` |
+| From local access to reachable observation | [AccessOrigin.v](theory/AccessOrigin.v), `access_origin`, `access_cover_exact`, `access_transfer` |
 | Reuse of complete disjuncts on one heap | [ArmCover.v](theory/ArmCover.v), `ArmSharing.parametric_cover`, `cover_reflect`, `essential` |
 | Premise search on a finite set of unresolved atoms | [PremiseSearch.v](theory/PremiseSearch.v), `SliceSearch.check_exact`, `group_sound`, `group_exact` |
 | A common witness for all interpretations of projected facts | [GuardedProjection.v](theory/GuardedProjection.v), `PureGuards.choice_iff_least`, `live_iff_no_conflict` and `one_indexed_witness` |

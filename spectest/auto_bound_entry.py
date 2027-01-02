@@ -149,26 +149,22 @@ Ltac bound_pure :=
 (* A pointer existential may be several separating conjunctions deep.
    Probe its use as a stored value, then propose the value of the very
    same concrete slot. Exists and entailer still check every conjunct. *)
+Ltac scalar_slot cells k finish :=
+  let probe := eval cbv beta iota zeta delta
+    [Z.add Z.mul Z.sub Z.opp Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ] in (k (-1)%Z) in
+  match probe with
+  | context [?store ?a (-1)%Z] =>
+      is_ground a; let ty := type of store in unify ty (Z -> Z -> Assertion);
+      match cells with
+      | context [store ?addr ?v] => unify a addr; finish v
+      end
+  end.
 Ltac pointer_witness :=
   match goal with
-  | |- ?lh |-- ?rhs =>
-    match rhs with
-    | context [@naive_C_Rules.exp _ ?k] =>
-      let probe := eval cbv beta iota zeta delta
-        [Z.add Z.mul Z.sub Z.opp Z.pos_sub Z.double Z.succ_double Z.pred_double Pos.sub Pos.add Pos.mul Pos.succ] in (k (-1)%Z) in
-      match probe with
-      | context [naive_C_Rules.store_ptr ?a (-1)%Z] =>
-        is_ground a;
-        match lh with
-        | context [naive_C_Rules.store_ptr a ?v] => Exists v
-        end
-      | context [naive_C_Rules.store_int ?a (-1)%Z] =>
-        is_ground a;
-        match lh with
-        | context [naive_C_Rules.store_int a ?v] => Exists v
-        end
+  | |- ?lh |-- ?rh =>
+      match rh with
+      | context [@naive_C_Rules.exp _ ?k] => scalar_slot lh k ltac:(fun v => Exists v)
       end
-    end
   end.
 Ltac list_witness :=
   lazymatch goal with
@@ -219,7 +215,8 @@ Ltac constructor_view :=
     | H : _ /\ _ |- _ => destruct H
     end; first [contradiction | discriminate | reflexivity | lia]
   end.
-Ltac entry_fact := bound_pure.
+Ltac entry_leaf := bound_pure.
+Ltac entry_fact := entry_leaf.
 Ltac entry_guard parts := entry_fact.
 Ltac fold_observed_cells := fail.
 Ltac entry_resource := fold_observed_cells.
@@ -263,8 +260,7 @@ Ltac match_entry m mem :=
       let source := type of mem in
       lazymatch source with
       | ?cells m =>
-      let H := fresh in assert (H : cells |-- p) by
-        (first [solve [entry_resource] | solve [constructor_view] |
+      let unfold_cells u :=
          let q := eval cbv beta iota zeta delta
            -[Z.add Z.mul Z.sub Z.opp sizeof_front_end_type naive_C_Rules.sepcon
              naive_C_Rules.emp naive_C_Rules.andp naive_C_Rules.exp naive_C_Rules.coq_prop STORES] in p in
@@ -276,7 +272,15 @@ Ltac match_entry m mem :=
                | solve [cancel_ordered]
                | solve [repeat pointer_witness;
                  try (list_witness; cbv beta iota; repeat pointer_witness);
-                 entailer!; try solve [discriminate]]]]); exact (H m mem)
+                 entailer!; try solve [discriminate]]] in
+      let H := fresh in assert (H : cells |-- p) by
+        (* Transparent reduction cannot compute sizes of opaque layout aliases.
+           Try the checked width equations before flattening a concrete fold. *)
+        (first [solve [constructor_view]
+               | solve [lazymatch goal with _ : sizeof_front_end_type _ = _ |- _ =>
+                        timeout 2 (unfold_cells tt) end]
+               | solve [entry_resource] | unfold_cells tt]);
+      exact (H m mem)
       end
   end.
 """
@@ -430,6 +434,10 @@ Ltac consume_cells :=
   | |- ?cells |-- (@naive_C_Rules.exp (list Z) ?k) ** _ =>
       let finish xs := apply tespec_exists with (x:=xs); reduce_head; consume_cells in
       first [solve [sequence_witness cells k finish] | finish (@nil Z)]
+  | |- ?cells |-- (@naive_C_Rules.exp ?T ?k) ** _ =>
+      unify T Z;
+      scalar_slot cells k ltac:(fun v =>
+        apply tespec_exists with (x:=v); reduce_head; consume_cells)
   | |- _ |-- (naive_C_Rules.andp (naive_C_Rules.coq_prop _) _) ** _ => apply tespec_require; [entry_fact | consume_cells]
   | |- _ |-- (naive_C_Rules.andp _ _) ** _ => apply tespec_guard; [let m := fresh in let e := fresh in intros m e; empty_view m e | consume_cells]
   | |- _ |-- TT ** _ => apply tespec_guard; [apply derivable1_truep_intros | consume_cells]
@@ -447,8 +455,12 @@ Ltac permute_observed := fail.
 Ltac fold_observed_cells ::=
   lazymatch goal with
   | |- _ |-- ?q => is_ground q;
-      timeout 4 (reduce_view; first [solve [checked_stream] | solve [permute_observed]
-                                   | apply tespec_suffix; consume_cells])
+      timeout 4 (reduce_view;
+        first [solve [checked_stream] | solve [permute_observed]
+              | cbv beta iota zeta delta
+                 [Z.add Z.mul Z.sub Z.opp Z.pos_sub Z.double Z.succ_double Z.pred_double
+                  Pos.sub Pos.add Pos.mul Pos.succ];
+                apply tespec_suffix; consume_cells])
   end.
 """
 
@@ -549,9 +561,84 @@ def _cell_fold(body):
                 and re.search(r"\(\d+\) # \w+ +\|-> -?\d+", source))
 
 
+_CALL_IMAGES = r"""
+(* safeExec chooses one initial state, even for a relation with no successors. *)
+Lemma tespec_residual {S A B : Type}
+    (P : S -> Prop) (m : S -> A -> S -> Prop) (X : B -> S -> Prop) :
+  (exists s, P s) ->
+  MonadLib.StateRelMonad.safeexec_lib.safeExec P
+    (MonadLib.StateRelMonad.StateRelBasic.StateRelMonad.bind m
+      (fun a s b t => MonadLib.StateRelMonad.safeexec_lib.result_state P m a s -> X b t)) X.
+Proof.
+  intros [v Hv]. exists v. split; [assumption|].
+  intros b t [a [s [H K]]]. apply K. now exists v.
+Qed.
+Ltac call_image :=
+  lazymatch goal with
+  | |- MonadLib.StateRelMonad.safeexec_lib.safeExec ?P ?m ?X =>
+    lazymatch X with
+    | MonadLib.StateRelMonad.safeexec_lib.result_state _ _ =>
+        apply MonadLib.StateRelMonad.safeexec_lib.safeExec_result_state
+    | _ => lazymatch m with
+           | _ ?prefix _ => apply (tespec_residual P prefix X)
+           end
+    end;
+    first [solve [exists tt; exact I] | solve [eexists; reflexivity]
+          | solve [eexists; eassumption]]
+  end.
+(* A least relation is an indexed union. Choose one finite approximant
+   on the positive side only. The abstract source run must still be used
+   at its original state and result, or the target proved independently. *)
+Ltac relation_member edge fuel :=
+  lazymatch fuel with
+  | S ?k =>
+    first [solve [exact edge] |
+      hnf; lazymatch goal with
+      | |- @eq _ _ _ => reflexivity
+      | |- exists _ : nat, _ =>
+          lazymatch goal with |- context [Init.Nat.iter _ _ _] =>
+            exists 8%nat; relation_member edge k end
+      | |- exists _ : unit, _ => exists tt; relation_member edge k
+      | |- exists _, _ => eexists; relation_member edge k
+      | |- _ /\ _ => split; relation_member edge k
+      | |- _ \/ _ => first [solve [left; relation_member edge k] | right; relation_member edge k]
+      | _ => solve [exact I | assumption | discriminate | lia]
+      end]
+  end.
+Ltac construct_observation :=
+  let r := fresh in let t := fresh in let edge := fresh in
+  first [exists tt; split; [exact I|] | eexists; split; [solve [reflexivity | eassumption]|]];
+  intros r t edge; relation_member edge 96%nat.
+Ltac image_cut :=
+ let check tt :=
+   intros;
+   lazymatch goal with
+   | |- ?p |-- ?q =>
+       let h := fresh in let F := fresh in intros h F;
+       repeat lazymatch goal with
+       | |- naive_C_Rules.andp _ _ h => split
+       | |- naive_C_Rules.coq_prop ?P h => change P; first [assumption | reflexivity | call_image]
+       | |- _ h => first [exact F | exact (proj2 F)]
+       end
+   end in
+ first [solve [right; check tt] | solve [left; check tt] | check tt].
+Ltac image_step := fail.
+Ltac entry_fact ::= first [
+  solve [lazymatch goal with
+         | |- MonadLib.StateRelMonad.safeexec_lib.safeExec _ _ ?X =>
+              first [solve [call_image] | lazymatch X with
+                | MonadLib.StateRelMonad.safeexec_lib.result_state _ _ =>
+                    first [solve [image_step] | construct_observation]
+                | _ => first [solve [construct_observation] | image_step]
+              end]
+         end]
+  | entry_leaf].
+"""
+
+
 def bound_post_program(
     roots, final, bindings, sizes, *, imported="", returned=None, check_return=True,
-    guided=False, raw=b"", batch_seconds=None, entry=None, namespace="", refolds=(),
+    guided=False, raw=b"", batch_seconds=None, entry=None, namespace="", refolds=(), manifest=None,
 ):
     """Recover witnesses from the original VC or propose terms from concrete cells."""
     from .auto_finite_views import finite_views, try_finite
@@ -581,12 +668,25 @@ Ltac bound_post :=
 
     tactics += observed_tactics(final, bindings, returned, _store_symbols())
     tactics += SYMBOLIC + imported + frame_rules(raw)
-    from .auto_decide import fair_search, proof_search
+    from .auto_decide import _last_attempt, fair_search, proof_search
 
     # The left-hand heap of a local entailment is also a source of
     # witnesses. Its own cells may differ from both ends of the trace.
     inspect = guided or any(marker in raw for marker in (b"TT", b"EX ", b"naive_C_Rules.truep", b"|->"))
     bodies = root_bodies(raw, roots) if inspect else {}
+    state_library = b"MonadLib.StateRelMonad.safeexec_lib.result_state" in raw
+    images = {
+        r for r, b in bodies.items()
+        if state_library and re.search(r"\bsafeExec\b", b.partition("|--")[2])
+    }
+    if images:
+        tactics += _CALL_IMAGES
+        via = [
+            f"solve [{step} ltac:(solve [call_image])]"
+            for step in ("apply_visible", "graph_source") if f"Ltac {step} " in imported
+        ]
+        if via:
+            tactics += "\nLtac image_step ::= first [" + " | ".join(via) + "].\n"
     finite_tactics, finite = finite_views(raw, roots, bodies)
     tactics += finite_tactics
     local = {
@@ -764,6 +864,14 @@ Ltac entry_resource ::=
                 previous = seen.setdefault(body, i)
                 if previous != i:
                     reuse[root] = f"exact checked_{previous}"
+    from .auto_array_views import proposals as array_views, readback
+
+    reading = set()
+    if _last_attempt.get() and b"Import naive_C_Rules." in raw:
+        rule, reading = readback(bodies, _store_symbols())
+        tactics += rule
+    extra, replay = array_views(manifest, bodies, sizes, _TACTICS)
+    tactics += extra
     lemmas = []
     for i, root in enumerate(roots):
         search = refold if root in refolds else proof
@@ -820,7 +928,10 @@ Ltac entry_resource ::=
                 search = f"first [{search} | {proposal}]"
             else:
                 search = f"first [{proposal} | {search}]"
-        if root in indexed:
+        # Guard projection can consume the first slice before relational
+        # assignment even starts. Rotate candidates on the last funded pass.
+        indexed_first = root in indexed and _last_attempt.get()
+        if root in indexed and not indexed_first:
             search = f"first [solve [timeout 1 (unshelve assign_indexed)] | {search}]"
         if root in transitions:
             search = f"first [solve [timeout 2 (unshelve transition_search)] | {search}]"
@@ -848,8 +959,23 @@ Ltac entry_resource ::=
                 search = f"first [solve [timeout 1 ({alternatives[root]})] | {search}]"
             else:
                 preferred = alternatives[root]
-        search = fair_search(search, roots, batch_seconds, body=bodies.get(root, ""),
-                             imported=imported, preferred=preferred)
+        if root in images and root not in local:
+            # Check the proposed relation before searching for alternative witnesses.
+            search = f"first [solve [timeout 1 bound_post] | {search}]"
+        for enabled, tactic in (
+            # An unchanged heap can discharge a pure image guard directly.
+            (root in images and "TT && emp" in bodies[root], "image_cut"),
+            (indexed_first, "unshelve assign_indexed"),
+            (root in replay, "array_replay"),
+            (root in reading, "unshelve reconstruct_rows"),
+        ):
+            if enabled:
+                preferred = f"first [solve [{tactic}] | {preferred}]" if preferred else tactic
+        search = fair_search(
+            search, roots, batch_seconds, body=bodies.get(root, ""),
+            imported=imported, preferred=preferred,
+            preferred_seconds=2 if root in replay or root in reading else 1,
+        )
         if root in reuse:
             search = f"first [solve [{reuse[root]}] | {search}]"
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")

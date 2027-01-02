@@ -532,3 +532,7 @@ def audit_stops(report, timeout_ms):
             _arithmetic(case, replay, deadline)
         except _RECOVERABLE:
             continue
+    if accesses:
+        from .safety_entry import audit_access
+
+        audit_access(report, deadline)

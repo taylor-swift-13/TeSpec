@@ -91,12 +91,12 @@ of the union of their outcomes. Transferring a guarantee requires a
 single match whose outcomes all satisfy it. We characterize path
 transfer in general and guarantee transfer when each source match
 has a finite observation basis.
-We derive two proof rules. Fixing the caller's frame lets us check
-independently that two predicates describe the same region. Projecting
-a relation onto the value a branch reads lets us exclude paths or
-replace a symbolic observation while keeping the other witnesses
-local. For guards with alternating quantifiers we identify the
-two coverage conditions that preserve the branch decision.
+We use this distinction to infer logical inputs at a call. A body
+can ask for a postcondition on an abstract computation. Its caller
+can ask for the computation that runs next. Under a variance condition
+we eliminate both unknowns, even over infinite relations. We also show
+when a fixed frame makes resource matching local and when projecting
+a quantified guard onto a single observation preserves the branch.
 We prove these results in Rocq for resolved assertions and
 finite call trees. Our implementation specializes QCP's separation-logic
 VCs~\cite{qcp}. We measure how often it reaches a check, how often it
@@ -327,8 +327,18 @@ A byte in $h$ keeps its value or uninitialized status. Elsewhere
 $b$ can only omit the byte or supply it unchanged from $f$.
 \end{proof}
 The driver frame lies outside the available reserve $f$.
-An absent byte rules out access if private slots avoid it.
 Typed stores also require alignment and valid encodings.
+
+\paragraph{Where the fault occurs}
+Fix an access site, arguments, owned heap $h$ and caller frame.
+Let $S$ describe live slots $s$ holding the pointer. If $h\uplus s$
+lacks a required byte or leaves a read byte uninitialized, then
+$\req(h)$ and $S(s)$ refute $\req * S\vdash Q*\top$ for the requested
+access $Q$. A reachable split preserving the pointer and the slot
+observation at that byte suffices to transfer the fault. Covering
+all replay observations this way is necessary and sufficient to
+transfer every predicate from runs to replays. For necessity take
+membership in the reachable image.
 
 \paragraph{When no binding can work}
 Refuting one inferred valuation leaves the others open. To exclude
@@ -647,15 +657,54 @@ A stack address may survive a call without its old contents. A cell
 whose contents equal its address still needs a spatial match.
 
 \paragraph{Two contracts on one call}
-For an explicit refinement edge, let $P$ describe the selected
-entry and $B$ the body entry. We check $P(a,h)$ and $B(a,w,h)$
-on the \emph{same} arguments and heap. Their common logical inputs
-are fixed in $a$. We extend the private entry with equations fixing
-$w$ for the entire invocation (Proposition~\ref{prop:body}).
-Only those equations enter execution. The selected postcondition
-remains the exit obligation. If a projected resource has index
-$s$ and the path proves $s=t$, a hidden model at exit can use $t$.
-We check its pure relations and cancel the entire demanded heap.
+A declaration may expose a contract with fewer logical inputs than
+the contract used to check the body. On an explicit refinement edge
+we recover the private inputs anew at each invocation. Equalities
+between slots propagate until no more slots become determined.
+The original heap must entail the body precondition with these
+values and the very frame chosen at the call. The body receives the
+bindings. The caller still checks the selected postcondition.
+
+\paragraph{When the missing argument is a relation}
+Suppose the body computes $m$ from a state satisfying $P$, then
+runs $k$ on the result. Write $m(s,a,t)$ for a transition from $s$
+yielding $a$ in state $t$. A proof at the cut can need both a
+postcondition $Y$ for $m$ and a continuation $k$ preserving $X$.
+Even one concrete call can leave infinitely many choices for each.
+Define
+\[
+ I(a,t)\equiv\exists s.\ P(s)\land m(s,a,t)
+ \qquad D(a,t,b,u)\equiv I(a,t)\Rightarrow X(b,u).
+\]
+\begin{proposition}[Simultaneous choice]\label{prop:images}
+Write $Y;k$ for the results reached by $k$ from a pair in $Y$.
+Call $(Y,k)$ compatible if $I\subseteq Y$ and $Y;k\subseteq X$.
+If $C$ survives shrinking its first argument and enlarging its
+second, some compatible pair satisfies $C$ iff $C(I,D)$ holds.
+\end{proposition}
+\begin{proof}
+Modus ponens gives $I;D\subseteq X$. For any compatible
+pair, take a step of $k$ and assume $I(a,t)$. Inclusion gives
+$Y(a,t)$, hence $X(b,u)$. Thus $k\subseteq D$.
+\end{proof}
+
+Requiring $k$ to permit observed steps has this variance.
+Requiring $Y$ to contain a specified result does not.
+Auto proposes $(I,D)$ in either case. It checks the original VC,
+using finite unfoldings to witness recursive membership.
+
+The library predicate $\mathsf{safeExec}$ chooses a start in $P$
+and quantifies over its results. For inhabited $P$, the union image
+satisfies $\mathsf{safeExec}(P,m,I)$ and its residual satisfies
+$\mathsf{safeExec}(P,m;D,X)$. But a computation preserving a Boolean
+state can guarantee a true final state by choosing true, while $I$
+includes false. For an exact test put $I_s=m(s,\cdot,\cdot)$ and
+form $D_s$ from $I_s$. With a single cut $Y;k\subseteq X$,
+apply Proposition~\ref{prop:images} at the chosen start to obtain
+$\exists s\in P.\ C(I_s,D_s)$. With two independent safety
+assertions for $m$ and $m;k$ the same proof gives
+$\exists s,r\in P.\ C(I_s,D_r)$. Neither test requires a result.
+Equation~\eqref{eq:game} does.
 
 An inline observation of a partial invariant checks
 $P\sigma\vdash \top * Q\sigma$. The split can change as a segment
@@ -755,54 +804,19 @@ to occur together. Conversely, coverage preserves each solution
 and the product property realizes each pair of passing checks.
 \end{proof}
 
-A key determining either observation suffices. For $a\points x*b\points x$
-we match both occurrences with one $x$ before checking the guards.
-An imported rule may require $R(a,b)$ and $P(b)$ to establish $P(a)$.
-If several edges leave $a$, Auto revisits the choice of $b$ when
-the second premise fails. Transitivity requires a proof for $R$.
-At a loop head $|d|=i$ identifies the last cell of $d\mathbin{+\!\!+}[v]$.
-The invariant may require $v$ to be the greatest value attained
-over a growing domain. How much of the previous domain must we keep?
+A key determining either observation suffices. In
+$a\points x*b\points x$, both matches must agree on $x$.
+If an imported rule uses $R(a,b)$ and $P(b)$ to establish $P(a)$,
+Auto revisits the choice of $b$ when the second premise fails.
 
-\begin{proposition}[Extending a domain]\label{prop:attained}
-For a preorder, replacing $S$ by $T$ preserves the greatest elements
-of $S\cup D$ for every extension $D$ iff $S,T$ have the same upper
-bounds and the same attained upper bounds.
-\end{proposition}
-\begin{proof}
-Take $D=\emptyset$ for attainment and $D=\{x\}$ to test whether $x$
-bounds the old domain. Conversely, $x$ is greatest in the union iff
-it bounds both sets and is greatest in at least one of them.
-\end{proof}
-
-In a partial order one greatest element thus suffices. Keeping only
-the winners fails in general. Two incomparable elements and the
-empty set have none, but adding one of those elements distinguishes
-the sets. For an integer maximum, Auto uses the old bound for earlier
-indices and proves membership at the new index. The witness must
-match the cell. Reversing the order handles minima.
-
-A payload can identify several keys. Consider
-$b\points v * (b+d)\points v$. If the remaining demand needs
+\paragraph{Recovering a word from a frame}
+Repeated values make a payload a poor key. In
+$b\points v * (b+d)\points v$, if the remaining demand needs
 $b\points v$, only the second occurrence can supply the first demand.
-
-\begin{proposition}[Recovering an index]\label{prop:index}
-Fix a tag $t$, a payload $v$, a base $b$ and a positive stride $d$.
-Write $c_i=((t,b+di),v)$. For each occurrence $c=((t,a),v)$ in
-$H$, take $j=\lfloor(a-b)/d\rfloor$. If $b+dj=a$, emit
-$(j,H-\{c\})$ into $C$. For any guard $G$ and continuation $R$
-on indices and residual multisets,
-\[
- \exists i,F.\ H=\{c_i\}\uplus F\land G(i)\land R(i,F)
- \quad\Longleftrightarrow\quad
- \bigvee_{(j,F)\in C}\bigl(G(j)\land R(j,F)\bigr).
-\]
-\end{proposition}
-\begin{proof}
-The address test makes every emitted occurrence exact. Conversely,
-division recovers $i$ at the occurrence used by any solution.
-Removing one copy gives the same residual multiset.
-\end{proof}
+For stride $d>0$, each typed cell at $a$ suggests
+$i=\lfloor(a-b)/d\rfloor$. Check $a=b+di$ and remove exactly that
+occurrence before matching the rest. Division recovers the index
+of every legal match, so the search covers every residual frame.
 
 \begin{proposition}[Reading a sequence]\label{prop:readback}
 Fix a legal heap, a frame, a start and a positive stride.
@@ -821,35 +835,20 @@ multiset to each stride. Nonempty rows determine the length and
 row injectivity determines each element. Padding may lie in the frame.
 \end{proof}
 
-Auto proposes up to 64 elements from segment bounds. A captured
-array with a known extent supplies the whole word directly. For a global
-we check the marked addresses at the call, then the global symbol,
-extent and owned cells in the precondition. Reads require initialization.
+A known length suggests a word of up to 64 rows. Auto takes
+the constructor from a term of the element type, gives each field
+a fresh variable and fills it from a cell matching the address and
+store type. It then checks the entire heap and guard. For a global
+we check the captured addresses, symbol, extent and owned cells.
 
-A loop can quantify over every split of an input and require
-one split of the updated word. The new prefix can depend on which
-input split reached the store.
-
-\begin{proposition}[Sequence specialization]\label{prop:words}
-Let $s$ range over partitions of permutations of a finite word at
-a fixed number of cuts. Each $s$ determines a target word and the
-signed lengths of all but its last piece. For decidable $G,R$ we
-can decide whether every $s$ with $G(s)$ admits a target partition
-$t$ with $R(s,t)$, and return a violating $s$ on failure.
-\end{proposition}
-\begin{proof}
-Insert the head into every gap of each rearrangement of the tail.
-Removing one occurrence proves coverage even with duplicates.
-Each cut ranges from zero to the remaining length. At the target,
-a length outside this range is impossible. Otherwise take the
-specified prefix and recurse on the suffix. Induction gives the
-unique partition, so failure at a guarded source refutes the VC.
-\end{proof}
-
+A loop can quantify over every partition of a permutation of the
+input word. We insert each element into every gap and enumerate
+cuts from zero through the remaining length. Removing one occurrence
+shows coverage even with duplicates. If each source fixes the target
+word and all but the last piece length, successive prefix cuts give
+the only possible target. Failure on a guarded source refutes the VC.
 We expand up to four elements for loops and five for closed guards.
-A symbolic word admits a different reduction. A demand for $[0,i)$
-determines a cut of $[0,n)$ exactly when $0\le i\le n$. The cut
-determines the index used in the suffix, even after a call.
+With symbolic lengths the key is instead the cut itself.
 
 \begin{proposition}[Transport across a cut]\label{prop:transport}
 Let a legal heap own $x\,y$ and a frame $F$, with a fixed slot
@@ -1022,8 +1021,8 @@ Base handles simple declarations. Its 169 FormalEval calls blocked
 at symbolic external results form the external subset.
 Replay adds resource matching and witnesses. Adaptive shares dependencies,
 matches nested resources and projects observations. Full adds local
-transfer and sequence specialization. Scoped shares bindings and proof
-time across cuts and proves whole arms on matched resources. Deeper retries
+transfer and sequence specialization. Scoped infers relations at
+recursive calls, reads witnesses from cells and shares proof budgets. Deeper retries
 eligible loops once. We count Auto passes and failures. A task needs
 verdicts on every input. A complete inline return can still leave client VCs open.
 

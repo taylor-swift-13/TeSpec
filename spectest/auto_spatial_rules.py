@@ -254,14 +254,14 @@ Ltac view_reduce law :=
       cbv beta iota zeta delta [body]; try rewrite StepOp.bind_ret_left
     end
   end.
-Ltac view_from_graph law :=
+Ltac view_from_graph law discharge :=
   lazymatch type of law with
   | ?rel ?f (?body ?g) =>
     constr_eq f g;
     lazymatch goal with |- SafeStep.safeExec ?P ?dst ?X =>
       match X with context[f ?x] =>
         refine (SafeStep.safeExec_proequiv (f x) dst P X _ _);
-        [view_reduce law; first [reflexivity | GRAPH_STEP] | view_graph]
+        [view_reduce law; first [reflexivity | GRAPH_STEP] | discharge]
       end
     end
   end.
@@ -562,8 +562,9 @@ def _chains(laws, vc, *, fold, runtime, lemmas):
     if equations:
         reduce = " | ".join(f"solve [view_reduce {law}; reflexivity]" for law in equations)
         graph = _EQUATION.replace("GRAPH_STEP", f"first [{reduce}]")
-        finish += "solve [view_graph] | "
-        finish += "".join(f"solve [view_from_graph {law}] | " for law in equations)
+        routes = " | ".join(f"solve [view_from_graph {law} discharge]" for law in equations)
+        graph += f"\nLtac graph_source discharge := first [{routes}].\n"
+        finish += "solve [view_graph] | solve [graph_source ltac:(solve [view_graph])] | "
         if transition:
             finish += "solve [view_return] | "
         finish += "".join(f"solve [view_equation {law}] | " for law in equations)

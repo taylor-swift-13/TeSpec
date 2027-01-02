@@ -12,7 +12,7 @@ from .auto_fibers import TACTICS as FIBERS
 from .auto_guard_views import ALIGNED, GUARDS
 from .auto_induction import induction_tactics
 from .auto_spatial_rules import spatial_tactics
-from .certificates import strip_comments
+from .goal_module import goal_text
 from .lemma_index import applied_symbols, ranked
 from .predicate_imports import _normalized_commands
 
@@ -482,7 +482,7 @@ def _shared_fold(folds, terms):
 
 def imported_tactics(manifest, raw, vc):
     """Suggest only qualified lemmas from the frozen goal's import scope."""
-    header = strip_comments(raw.decode()).split("Definition ", 1)[0]
+    header = goal_text(raw).split("Definition ", 1)[0]
     if "From SimpleC.Verification Require Import VCPrelude." not in header:
         return ""
     if not re.search(r"(?m)^Import naive_C_Rules\.\s*$", header):

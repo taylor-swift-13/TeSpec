@@ -134,7 +134,11 @@ def _arm(case, verdicts):
     auto = case["status"]
     itp = verdicts.get(case["id"])
     return {
-        **{k: case[k] for k in ("safety_evidence", "safety_realization") if k in case},
+        **{
+            k: case[k]
+            for k in ("safety_evidence", "safety_realization", "safety_refutation")
+            if k in case
+        },
         "auto_status": auto,
         "itp_status": itp or "NOT_RUN",
         "status": itp or auto,

@@ -11,7 +11,7 @@ import re
 from itertools import islice
 
 from .auto_definitions import ID, list_application_parts, split_operator, typ, unparen
-from .certificates import strip_comments
+from .goal_module import root_bodies
 from .core import JobError
 from .heap_encoding import CONSTANTS, Unsupported
 from .rocq_predicates import _application_parts
@@ -218,20 +218,6 @@ def _propose(lhs, rhs, aliases):
             choices.append(contents)
         for word in choices:
             yield from _solutions(equations, names, {name: word}, [512], observations)
-
-
-def root_bodies(raw, roots):
-    """Index the requested definitions once for syntactic proof proposals."""
-    wanted = set(roots)
-    return {
-        m[1]: m[2]
-        for m in re.finditer(
-            rf"^Definition ({ID})\s*:=\s*(.*?)\.(?=\s|$)",
-            strip_comments(raw.decode()),
-            re.MULTILINE | re.DOTALL,
-        )
-        if m[1] in wanted
-    }
 
 
 def pure_projection(body):

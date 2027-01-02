@@ -83,6 +83,13 @@ Global Opaque live.
                 return "timeout 2 (unshelve assign_indexed)"
             with patch.object(auto_decide, "fair_search", isolate):
                 program = bound_post_program(roots, [], {}, {}, raw=raw, imported=imported)
+            # Reinvest only the last pass. Move the entire indexed attempt
+            # instead of invoking it twice inside the same root budget.
+            with auto_decide.last_attempt():
+                retry = bound_post_program(["inside"], [], {}, {}, raw=raw, imported=imported)
+            statement = retry.split("Proof. unfold inside. ")[1].split("Qed.")[0]
+            self.assertEqual(statement.count("unshelve assign_indexed"), 1)
+            self.assertTrue(statement.startswith("first [solve [timeout 1 (unshelve assign_indexed)"))
             log = _compile_original(manifest, None, raw, auto_decide._batch_program(program, roots),
                                     time.monotonic() + 45)
             self.assertEqual(auto_decide._batch_roots(log, roots),

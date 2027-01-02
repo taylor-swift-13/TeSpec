@@ -9,9 +9,12 @@ Scoped passes both checks on all 169 external inputs
 also need entry proofs.
 
 \paragraph{How far does a concrete input go?}
-Scoped decides 387 of 398 contracts and all tests on 133 of 147 tasks.
-Five of 34 open inputs reach an exit. Missing permissions and unbound
-logical variables on four inputs block all 91 unsubmitted VCs.
+Scoped decides 388 of 398 contracts and all tests on 133 of 147 tasks.
+In the preceding run four inputs left 91 VCs outside proof search.
+The two runs agree on parameters, heaps and inline results. With
+relation witnesses and checked splits all four executions complete. Rocq validated all 43 binding conditions. All four inline
+return checks pass, but only one input passes both arms. On the other
+three, 54 annotation goals and two modular return goals remain open.
 
 One client makes three calls, each writing an integer in $(0,100)$.
 Inline writes three ones and passes. Modular refutes the asserted sum
@@ -33,6 +36,8 @@ gave six verdicts after Rocq checked 36 new goals.
 \paragraph{How far should a loop run?}
 After a depth stop we multiply native times by the largest common
 power of two from 2 to 32 within budget. Six inputs ran at depth
-2,048, four at 1,024 and two at 512. All passed, raising task
-coverage to 139. Scoped took 1,274 seconds plus 263 for retries.
-Its predecessor took 1,320 plus 260 with one more modular check open.
+2,048, three at 1,024 and three at 512. All passed, raising task
+coverage to 139. Scoped took 1,341 seconds plus 271 for retries.
+The preceding run took 1,274 plus 263. Summed over the five arms
+that gained access to proof search, time in Auto after entry rose
+from 3 milliseconds to 169 seconds. Arm times overlap.

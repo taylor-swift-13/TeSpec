@@ -21,7 +21,7 @@ Ltac observation_guard :=
           end].
 Ltac observation_premise :=
  first [solve [assumption | reflexivity | lia] | solve [observation_guard] | bound_pure].
-Ltac entry_fact ::=
+Ltac entry_leaf ::=
  first [solve [observation_guard] | solve [apply_visible observation_premise] | bound_pure].
 """
 

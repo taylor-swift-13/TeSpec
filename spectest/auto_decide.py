@@ -319,7 +319,7 @@ def proof_search(
     return "first [" + " | ".join(calls) + "]"
 
 
-def fair_search(search, roots, batch_seconds, *, body="", imported="", preferred=""):
+def fair_search(search, roots, batch_seconds, *, body="", imported="", preferred="", preferred_seconds=1):
     """Limit *all* alternatives of a root together, reserving one audit share."""
     if "Ltac compact_entail " in imported:
         from .auto_fibers import eligible
@@ -339,7 +339,7 @@ def fair_search(search, roots, batch_seconds, *, body="", imported="", preferred
         # before choosing an arm. Try that cheaper rule before constructing
         # a new heap witness, within the same per-root time slice.
         if preferred and "||" in body.rpartition("|--")[2]:
-            search = f"first [solve [timeout 1 ({preferred})] | {search}]"
+            search = f"first [solve [timeout {preferred_seconds} ({preferred})] | {search}]"
             preferred = ""
         proposal = propose(search, body, imported)
         if proposal == search and eligible(body):
@@ -357,7 +357,7 @@ def fair_search(search, roots, batch_seconds, *, body="", imported="", preferred
             search = f"first [solve [timeout 1 (exact {term})] | {search}]"
     if preferred:
         # A complete projected proof competes inside the root's existing share.
-        search = f"first [solve [timeout 1 ({preferred})] | {search}]"
+        search = f"first [solve [timeout {preferred_seconds} ({preferred})] | {search}]"
     share = _root_seconds(roots, batch_seconds)
     if share is None:
         return search
@@ -555,6 +555,7 @@ def check_original_decision(
             raw=raw,
             guided=guided,
             entry=case.get("entry_match"),
+            manifest=manifest,
             refolds=(case.get("entry_cut") or {}).get("proof_roots", ()),
             batch_seconds=seconds,
             namespace=module.name + "." if module else "",

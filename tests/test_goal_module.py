@@ -59,6 +59,37 @@ End VC_Correct.
 
 
 class GoalModuleTests(unittest.TestCase):
+    def test_syntax_lookup_is_private_and_byte_sensitive(self):
+        from spectest.certificates import strip_comments
+
+        source = b"(*\nDefinition masked := (* nested *) 4.\n*)\n" + SOURCE
+        with patch.object(goal_module, "strip_comments", wraps=strip_comments) as scan:
+            text = goal_module.goal_text(source)
+            self.assertNotIn("masked", text)
+            subset = goal_module.root_bodies(bytes(bytearray(source)), ["masked", "aux"])
+            self.assertEqual(subset, {"aux": "2"})
+            subset.clear()
+            self.assertEqual(
+                list(goal_module.root_bodies(source, ["first_goal", "aux"])),
+                ["aux", "first_goal"],
+            )
+            self.assertEqual(scan.call_count, 1)
+            updated = source.replace(b":= 2.", b":= 3.")
+            self.assertEqual(goal_module.root_bodies(updated, ["aux"]), {"aux": "3"})
+            with self.assertRaises(JobError):
+                goal_module.goal_text(source + b"(*")
+
+    def test_library_path_scan_never_authorizes_modified_source(self):
+        from spectest.auto_original_arm import _fixed_load_paths, _library_paths
+
+        source = 'Definition text := "Add LoadPath".'
+        _fixed_load_paths(source)
+        hits = _library_paths.cache_info().hits
+        _fixed_load_paths(source)
+        self.assertEqual(_library_paths.cache_info().hits, hits + 1)
+        with self.assertRaisesRegex(Unsupported, "modified_checker_environment"):
+            _fixed_load_paths(source + ' Add LoadPath "here".')
+
     def test_projection_of_closed_pure_applications(self):
         for atom in (
             b"(test (-3) 2 )",

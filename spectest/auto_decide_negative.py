@@ -20,7 +20,7 @@ from .auto_definitions import (
     split_operator,
     unparen,
 )
-from .certificates import strip_comments
+from .goal_module import goal_text
 from .core import JobError, _consume_balanced
 from .heap_encoding import Expressions, Unsupported, boolean
 from .qcp_import import assertion_parts
@@ -248,7 +248,7 @@ def refute_original_decide(case, record, timeout_ms, *, diagnostics=None):
         raw = frozen_bytes(
             manifest["files"]["goal"], manifest["immutable_sha256"]["goal"]
         )
-        source = strip_comments(raw.decode())
+        source = goal_text(raw)
         bindings = []
 
         def program(roots):

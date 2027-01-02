@@ -507,6 +507,8 @@ def runtime_module(dep, raw, qcip_root, modules):
 
 
 def definitions_for(case):
+    from .goal_module import goal_text
+
     vc = case["vc"]
     layout = vc["target_layout"]
     frozen = json.loads(Path(vc["manifest"]).read_bytes())
@@ -639,8 +641,8 @@ def definitions_for(case):
                     for n in names
                 }
             register(name, parsed, raw)
-    goal = frozen_bytes(vc["files"]["goal"], vc["immutable_sha256"]["goal"]).decode()
-    header = re.split(r"(?m)^Definition\s", strip_comments(goal), maxsplit=1)[0]
+    goal = frozen_bytes(vc["files"]["goal"], vc["immutable_sha256"]["goal"])
+    header = re.split(r"(?m)^Definition\s", goal_text(goal), maxsplit=1)[0]
     visible = set()
     for original in re.split(r"\.(?=\s|$)", header):
         command = " ".join(original.split())
