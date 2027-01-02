@@ -153,7 +153,7 @@ class Expressions:
             # Break the recursive closure's self-reference while the solver
             # lock is still held. Otherwise it retains the entire Z3 environment
             # until cyclic collection, possibly on the other execution arm.
-            del visit
+            visit = None
 
 
 def integer(v):

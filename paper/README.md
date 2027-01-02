@@ -141,6 +141,11 @@ QCP's address parameter. The concrete layout witness proves that the
 layout conditions are consistent. Parsing, specialization and recovering
 the operation from the C prefix remain outside these proofs.
 
+The timed runs use revision `929a3353e01658d36fb4cb9f6d39883e93e0ff55`.
+The subsequent cleanup clears the recursive parser binding by assigning
+`None` in the same `finally` block. Use the timed revision to reproduce
+the exact frontend hashes.
+
 The following commands check the [driver delta](evidence/realizations.json),
 [depth retries](evidence/realizations-resumed.json), proof controls and
 [paired safety receipts](evidence/realizations-realized.json). Set
