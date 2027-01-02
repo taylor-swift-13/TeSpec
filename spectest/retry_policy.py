@@ -13,6 +13,7 @@ from .auto_post_views import checked_sizes
 from .certificates import assumption_audit_from_output, goal_interface
 from .core import JobError
 from .heap_encoding import Unsupported
+from .paired_entry import Inspection
 
 
 class StatementOutsidePolicy(Unsupported):
@@ -88,16 +89,12 @@ def _probe(case, record, deadline, *, receipt=None):
     if (goal_module.worth_sharing(len(raw), 1)
             or dict(goal_interface(raw.decode())).get("proof_of_" + root) != root):
         return
-    # Print Assumptions traverses the declared type as well as the body.
-    # This identity mentions the original P and requires no proof of P.
-    suffix = ad._audited_program("\nModule TeSpecAutoDecide.\n", [
-        f"Definition checked_0 : ({root} -> {root}) := fun h => h.\n"
-    ], 1)
+    query = Inspection(root=root)
     compiler = {}
-    log = ad._compile_original(manifest, None, raw, suffix, deadline, compiler_evidence=compiler)
+    log = query.compile(manifest, raw, deadline, compiler)
     if outside := _outside(log):
         if receipt is not None:
-            receipt.update(program_sha256=sha256(suffix.encode()).hexdigest(),
+            receipt.update(program_sha256=sha256(query.program().encode()).hexdigest(),
                            audit_sha256=sha256(log.encode()).hexdigest())
         return dict(reason="original_statement_outside_policy", outside=outside,
                     root=root, goal_sha256=sha, compiler_sha256=compiler["sha256"])

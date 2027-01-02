@@ -12,6 +12,12 @@ Only --run starts Rocq. --plan inventories the source, --verify regenerates
 programs and eligibility, --audit checks public membership and receipts.
 The reference names the earlier population in all four modes. Choosing
 recovery keeps the same on/off comparison as the original fibers study.
+
+--ranges instead ablates the calls to assign_indexed and rel_slice. Keep
+their declarations, the other transition rules, lemma ranking and the same
+fallbacks. Include every root of a VC if one receives assign_indexed or
+receives transition_search on a proposition containing sublist. Eligibility
+depends on the emitted search, never on whether the tactic succeeds.
 """
 import argparse
 import csv
@@ -36,11 +42,15 @@ from spectest.coq_objects import entry_dependency_cache
 from tools.benchmark import declaration_footprint, fiber_replay as fiber, interval_replay, next_study, word_replay
 from tools.benchmark.effect_study import check, digest, read, sha, unique
 
-REFERENCES = {"fibers": next_study.FIBERS, "recovery": next_study.RECOVERY}
+REFERENCES = {"fibers": next_study.FIBERS, "recovery": next_study.RECOVERY,
+              "interfaces": next_study.INTERFACES}
 ORDER = fiber.ORDER
 HASH = re.compile(r"[0-9a-f]{64}")
 RULES = {"old": "omit guard_closed and propose", "new": "production"}
 CLOSED = "solve [guard_closed] | "
+RANGES = {"old": "replace calls to assign_indexed and rel_slice with fail", "new": "production"}
+INDEX_CALL = "unshelve assign_indexed"
+SLICE_CALL = "solve [rel_slice]"
 
 
 def reference(series="fibers"):
@@ -101,7 +111,37 @@ def gates(body, imported, old, new):
     return dict(gates=offers, missing=missing, packaged="constr:(tespec_package_" in new)
 
 
-def scripts(group, case, rows):
+def range_arms(program, names):
+    """Edit just the two invocations in a single production script."""
+    shared, proofs = parts(program, names)
+    control = shared.replace(SLICE_CALL, "solve [fail]")
+    old = {n: p.replace(INDEX_CALL, "fail") for n, p in proofs.items()}
+    check(control.count("rel_slice") == shared.count("Ltac rel_slice :=") == shared.count(SLICE_CALL)
+          and shared.count("assign_indexed") == shared.count("Ltac assign_indexed :=")
+          and all("assign_indexed" not in p and "rel_slice" not in p for p in old.values()),
+          "unexpected range call")
+    return {"old": (control, old), "new": (shared, proofs)}
+
+
+def range_roots(names, bodies, shared, proofs):
+    result = []
+    for n in names:
+        text, offers = proofs[n], []
+        if INDEX_CALL in text:
+            check("Ltac assign_indexed :=" in shared, "missing index tactic")
+            offers.append("indexed")
+        if "unshelve transition_search" in text and re.search(r"\bsublist\b", bodies[n]):
+            check(SLICE_CALL in shared, "missing suffix tactic")
+            offers.append("suffix")
+        result.append(dict(name=n, gates=offers, missing=[], packaged="constr:(tespec_package_" in text))
+    if any(r["gates"] for r in result):
+        for r in result:
+            if not r["gates"]:
+                r["gates"] = ["companion"]
+    return result
+
+
+def scripts(group, case, rows, *, ranges=False):
     """Generate once per treatment, sharing the complete unresolved import scope."""
     raw = Path(case["vc"]["files"]["goal"]).read_bytes()
     check(sha256(raw).hexdigest() == group["goal_sha256"], "original goal")
@@ -131,11 +171,18 @@ def scripts(group, case, rows):
             guided=guided, batch_seconds=len(names) + 1,
         )
 
-    staged = {c: parts(build(c, builder), names) for c in RULES}
+    if ranges:
+        staged = range_arms(build("new", builder), names)
+    else:
+        staged = {c: parts(build(c, builder), names) for c in RULES}
     (before, old), (after, new) = staged.values()
-    check(before == after.replace(CLOSED, "") and CLOSED not in before, "uncontrolled context change")
+    if not ranges:
+        check(before == after.replace(CLOSED, "") and CLOSED not in before, "uncontrolled context change")
     for row, _ in rows:
-        roots = [dict(name=n, **gates(bodies[n], imported, old[n], new[n])) for n in row["roots"]]
+        if ranges:
+            roots = range_roots(row["roots"], bodies, after, new)
+        else:
+            roots = [dict(name=n, **gates(bodies[n], imported, old[n], new[n])) for n in row["roots"]]
         group["queries"].append(dict(index=row["index"], identity=row["identity"], context=True, roots=roots))
     keep = [r["name"] for r in fiber.selected(group)]
     programs = {}
@@ -144,12 +191,17 @@ def scripts(group, case, rows):
             lemmas = [f"Lemma checked_{i} : {n}.\nProof. {proofs[n]}. Qed.\n" for i, n in enumerate(keep)]
             script = ad._audited_program(prefix, lemmas, len(keep), extra_names=sizes)
             programs[c] = ad._batch_program(script, keep)
+        if ranges:
+            check(programs["old"] == programs["new"].replace(SLICE_CALL, "solve [fail]").replace(
+                INDEX_CALL, "fail"), "uncontrolled range replay difference")
         group["programs"] = {c: word_replay.checksum(p) for c, p in programs.items()}
     return case, raw, sizes, programs
 
 
-def select(folder, series="fibers"):
+def select(folder, series="fibers", *, ranges=False):
     panel, header, pending = reference(series)
+    if ranges:
+        header.update(rules=RANGES)
     plan, jobs = word_replay.select(folder, panel=panel,
                                    trigger=lambda case, raw, record: record["vc"]["proof_roots"])
     check(plan["inventory"] == header["inventory_sha256"], "archive inventory")
@@ -166,15 +218,17 @@ def select(folder, series="fibers"):
             group = dict(key=[*key, *batch["group"]], goal_sha256=batch["goal"],
                          manifest_sha256=batch["manifest"], queries=[])
             groups.append(group)
-            work[tuple(group["key"])] = scripts(group, case, rows)
+            work[tuple(group["key"])] = scripts(group, case, rows, ranges=ranges)
     check(not pending, "missing proof-only queries")
     plan = dict(header, groups=sorted(groups, key=lambda g: g["key"]))
-    audit_plan(plan, series)
+    audit_plan(plan, series, ranges=ranges)
     return plan, work
 
 
-def audit_plan(plan, series="fibers"):
+def audit_plan(plan, series="fibers", *, ranges=False):
     _, header, pending = reference(series)
+    if ranges:
+        header.update(rules=RANGES)
     groups = plan["groups"]
     check(plan == dict(header, groups=groups) and groups == sorted(groups, key=lambda g: g["key"]),
           "population or policy")
@@ -191,6 +245,14 @@ def audit_plan(plan, series="fibers"):
             check(row and row["kind"] == kind and q["context"] is True
                   and q["identity"] == row["before_identity"] and g["goal_sha256"] == row["original_goal_sha256"]
                   and [r["name"] for r in q["roots"]] == row["roots"].split(), "archived query")
+            if ranges:
+                offers = [r["gates"] for r in q["roots"]]
+                direct = (["indexed"], ["suffix"], ["indexed", "suffix"])
+                check(all(r["missing"] == [] and isinstance(r["packaged"], bool) for r in q["roots"])
+                      and (all(o == [] for o in offers) or any(o in direct for o in offers)
+                           and all(o in direct or o == ["companion"] for o in offers)),
+                      "range gates or incomplete VC")
+                continue
             for r in q["roots"]:
                 check(isinstance(r["packaged"], bool)
                       and all(r[k] in ([], ["closed"], ["proposal"], ["closed", "proposal"])
@@ -274,6 +336,7 @@ def main():
     p.add_argument("--source", type=Path)
     p.add_argument("--reference", choices=REFERENCES, default="fibers",
                    help="published run and matching demand ledger (default: fibers)")
+    p.add_argument("--ranges", action="store_true", help="ablate indexed resources and suffix transitions")
     mode = p.add_mutually_exclusive_group(required=True)
     for name in ("plan", "run", "audit", "verify"):
         mode.add_argument("--" + name, action="store_true")
@@ -281,9 +344,14 @@ def main():
     if not args.audit:
         if not args.source:
             p.error("supply --source")
-        plan, work = select(args.source.resolve(), args.reference)
+        plan, work = select(args.source.resolve(), args.reference, ranges=args.ranges)
         if args.plan:
-            print(json.dumps(population(plan), indent=2))
+            stats = population(plan)
+            if args.ranges:
+                stats.update(selected_queries=sum(any(r["gates"] for r in q["roots"])
+                                                  for g in plan["groups"] for q in g["queries"]),
+                             selected_roots=sum(len(fiber.selected(g)) for g in plan["groups"]))
+            print(json.dumps(stats, indent=2))
             return
     if not args.evidence:
         p.error("supply evidence path")
@@ -296,7 +364,7 @@ def main():
         data = read(args.evidence)
         if args.verify:
             check(data["plan"] == plan, "changed selection or scripts")
-        audit_plan(data["plan"], args.reference)
+        audit_plan(data["plan"], args.reference, ranges=args.ranges)
         check(data["plan_sha256"] == digest(data["plan"]) and data["summary"] == summary(data), "changed evidence")
     print(json.dumps(data["summary"], indent=2))
 

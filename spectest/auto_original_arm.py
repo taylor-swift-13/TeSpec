@@ -237,6 +237,12 @@ def _compile_original(
     require(re.fullmatch(ID + r"\.v", source_name), "invalid_goal_module")
     if deadline is None:
         raise Unsupported("missing_proof_deadline")
+    inspection = isinstance(request, paired_entry.Inspection)
+    if inspection:
+        require(receipt is None and goal_module is None and not namespace_probe
+                and dependency_output is None and suffix == request.program()
+                and hashlib.sha256(raw).hexdigest() == manifest["immutable_sha256"]["goal"],
+                "invalid_inspection")
     qcip = Path(manifest["qcip_root"]).resolve()
     _fixed_load_paths(raw.decode())
     pending = {}
@@ -565,6 +571,7 @@ def _compile_original(
                 type(None): "paired_entry",
                 paired_entry.Original: "paired_original",
                 paired_entry.Projection: "paired_projection",
+                paired_entry.Inspection: "paired_inspection",
             }[type(request)]
             # Both stages have checked the immutable manifest and prepared
             # their own objects. Pin the goal/suffix boundary as well as the
@@ -595,6 +602,13 @@ def _compile_original(
                     _verified_assumptions(
                         output.decode(), len(request.roots), sizes=dict(request.sizes)
                     )
+                elif inspection:
+                    # Only the transcript is shared. Each arm checks the policy
+                    # and proves any proposed specialization on its own VC.
+                    from .retry_policy import _outside
+
+                    if request.root and not _outside(output.decode()):
+                        _verified_assumptions(output.decode(), 1)
                 else:
                     # These goals end in Abort. Only share complete quotation
                     # transcripts, never a decision or a solver expression.

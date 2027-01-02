@@ -152,13 +152,15 @@ Ltac assignment_arm_with check :=
 """
 
 
-ASSIGNMENT = _GUARDS + WITNESS_CHECK + r"""
-Ltac assignment_check :=
- assignment_check_with
-   ltac:(first [lazymatch goal with |- ?src |-- ?dst => unify dst src; reflexivity end
-            | apply derivable1_andp_elim2
-            | solve [apply tespec_suffix; local_spatial]])
-   ltac:(assignment_guard).
+FRAME_CHECK = WITNESS_CHECK + r"""
+Ltac assignment_frame :=
+ first [lazymatch goal with |- ?src |-- ?dst => unify dst src; reflexivity end
+       | apply derivable1_andp_elim2
+       | solve [apply tespec_suffix; local_spatial]].
+"""
+
+ASSIGNMENT = _GUARDS + FRAME_CHECK + r"""
+Ltac assignment_check := assignment_check_with assignment_frame assignment_guard.
 
 Ltac assignment_arm := assignment_arm_with ltac:(assignment_check).
 Ltac assign_resources :=

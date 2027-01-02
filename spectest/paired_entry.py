@@ -45,6 +45,38 @@ class Original:
 
 
 @dataclass(frozen=True)
+class Inspection:
+    """Observe a statement's dependencies or look up rules, never prove the statement."""
+
+    root: str = ""
+    names: tuple = ()
+
+    def program(self):
+        from . import auto_decide as ad
+        from .auto_definitions import require
+        from .certificates import QUALIFIED
+
+        if self.root:
+            require(not self.names and ad._valid_roots([self.root]), "invalid_inspection_root")
+            # Print Assumptions traverses the type as well as the body of the identity.
+            return ad._audited_program("\nModule TeSpecAutoDecide.\n", [
+                f"Definition checked_0 : ({self.root} -> {self.root}) := fun h => h.\n"
+            ], 1)
+        require(0 < len(self.names) <= 6 and all(re.fullmatch(QUALIFIED, n) for n in self.names),
+                "invalid_inspection_symbols")
+        return "Set Printing Width 1000000.\n" + "".join(
+            f"Search {n} (_ |-- _).\n" for n in self.names
+        )
+
+    def compile(self, manifest, raw, deadline, compiler):
+        from .auto_decide import _compile_original
+
+        options = {"request": self} if active_pair() else {}
+        return _compile_original(manifest, None, raw, self.program(), deadline,
+                                 compiler_evidence=compiler, **options)
+
+
+@dataclass(frozen=True)
 class Projection:
     """Share an audited transcript or a located diagnostic, never a solver term."""
 
@@ -123,7 +155,7 @@ def native_ledger():
 
 
 def current(request=None):
-    if _entry.get() or isinstance(request, (Original, Projection)):
+    if _entry.get() or isinstance(request, (Original, Projection, Inspection)):
         return active_pair()
     return None
 

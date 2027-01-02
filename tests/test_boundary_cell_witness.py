@@ -26,7 +26,7 @@ int target(struct record *p)
 
 
 class BoundaryCellWitnessTests(unittest.TestCase):
-    def check(self, source, cells=CELLS):
+    def check(self, source, cells=CELLS, *, roots="entailment", mode="modular"):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "input.c").write_text(source)
             reply = subprocess.run([
@@ -34,19 +34,56 @@ class BoundaryCellWitnessTests(unittest.TestCase):
                 "--Json-output", "--emit-residual-vc", "--no-strategy-gen",
                 "--coq-output-dir", "vc", "--no-logic-path", "--disable-solver-info",
                 "--no-exec-info", "--function", "target", "--concrete-bindings",
-                "--execution-strategy", "modular", "--call-vc", "--assertion-vc",
-                "--invariant-vc", "--concrete-entry", "--entry-cells", cells,
+                "--execution-strategy", mode, "--call-vc", "--invariant-vc",
+                *(["--assertion-vc", "--concrete-entry"] if mode == "modular"
+                  else ["--concrete-instance"]), "--entry-cells", cells,
             ], cwd=tmp, capture_output=True, timeout=12, check=True)
             case = json.loads(reply.stdout)["spec_test"]
             self.assertEqual(case["precondition_result"], "SAT")
             self.assertTrue(case["completed"])
-            cuts = [v for v in case["vc_results"] if v["kind"] == "entailment"]
             exits = [v for v in case["vc_results"] if v["kind"] == "return"]
-            names = [n for v in cuts for n in v["proof_roots"]]
+            names = [n for v in case["vc_results"] if v["kind"] == roots for n in v["proof_roots"]]
             self.assertTrue(names)
             goals = root_bodies(Path(tmp, "vc", "input_goal.v").read_bytes(), names)
             self.assertEqual(set(names), goals.keys())
             return case, "\n".join(goals.values()), exits
+
+    def test_heap_cell_is_not_a_local_when_its_value_equals_its_address(self):
+        for mode in ("inline", "modular"):
+            for value in (4096, 4097):
+                with self.subTest(mode=mode, value=value):
+                    cell = f"data_at(4096,int,{value})"
+                    source = ("int target(void) /*@ Require " + cell +
+                              " Ensure __return == 1 && emp */ { return 1; }")
+                    case, goal, _ = self.check(source, f"4096:I32:{value}",
+                                               roots="return", mode=mode)
+                    self.assertNotEqual(case["overall"], "PASS")
+                    self.assertIn(f"(4096) # Int  |-> {value}", goal.partition("|--")[0])
+
+    def test_frozen_inputs_after_a_complete_cut(self):
+        source = """/*@ Extern Coq (observed : Z -> Z -> Z -> Prop) */
+/*@ Extern Coq (part : Z -> Z -> Assertion) */
+int target(int k)
+ /*@ With (g : Z)
+     Require k == 17 && g == 23 && data_at(4096,int,5)
+     Ensure observed(k, g, __return) && part(4096,1) * part(4096,2) */
+{
+ /*@ Assert exists t, observed(t,k,g) && t == k && k == k@pre &&
+                     t == g - 6 && part(4096,1) * part(4096,2) */
+ return 7;
+}
+"""
+        case, goal, exits = self.check(source, "4096:I32:5", roots="return")
+        self.assertEqual(case["overall"], "UNKNOWN")
+        self.assertIn("observed 17 23 7 ", goal)
+        self.assertIn("observed t 17 23 ", goal)
+        self.assertNotIn("observed k g 7 ", goal)
+        self.assertTrue(all("observed(17, 23, 7)" in e["goal"] for e in exits))
+        # An output binder can use the same spelling as an input.
+        shadowed = source.replace("Ensure observed", "Ensure exists g, g == 9 && observed")
+        _, goal, _ = self.check(shadowed, "4096:I32:5", roots="return")
+        self.assertRegex(goal, r"EX \(g(?:_\d+)?: Z\)")
+        self.assertRegex(goal, r"observed 17 g(?:_\d+)? 7 ")
 
     def test_opaque_guard_and_neighbor_survive_concrete_projection(self):
         for text in (SOURCE, SOURCE.replace("int right;", "struct { int right; } inner;")

@@ -48,6 +48,26 @@ class GuardReplayTests(unittest.TestCase):
         self.assertEqual(replay.gates("", imported, segment, segment)["gates"], ["closed"])
         self.assertEqual(replay.gates("", "", segment, segment)["missing"], ["closed"])
 
+    def test_ranges_keep_declarations_budget_and_fallbacks(self):
+        prefix = ("Ltac assign_indexed := idtac.\nLtac rel_slice := idtac.\n"
+                  "Ltac transition_guard := first [solve [rel_slice] | fallback].\n")
+        program = prefix + (
+            "Lemma checked_0 : a.\nProof. timeout 1 (first [solve [timeout 1 "
+            "(unshelve assign_indexed)] | fallback]). Qed.\n"
+            "Lemma checked_1 : b.\nProof. timeout 1 (unshelve transition_search). Qed.\n"
+            "Lemma checked_2 : c.\nProof. timeout 1 (fallback). Qed.\n")
+        old, new = replay.range_arms(program, list("abc")).values()
+        self.assertEqual(new[0], prefix)
+        self.assertEqual(old[0], prefix.replace("solve [rel_slice]", "solve [fail]"))
+        self.assertEqual(old[1], dict(new[1], a=new[1]["a"].replace("unshelve assign_indexed", "fail")))
+        bodies = dict(a="heap", b="(@sublist Z)", c="sublist")
+        self.assertEqual([r["gates"] for r in replay.range_roots("abc", bodies, *new)],
+                         [["indexed"], ["suffix"], ["companion"]])
+        self.assertEqual(replay.range_roots("c", bodies, *new)[0]["gates"], [])
+        self.assertEqual(replay.range_roots("b", {"b": "sublist_other"}, *new)[0]["gates"], [])
+        with self.assertRaisesRegex(ValueError, "unexpected range call"):
+            replay.range_arms("Ltac other := rel_slice.\n" + program, list("abc"))
+
     def test_control_retains_the_original_cancelled_branch(self):
         body = "forall xs, TT && emp |-- “ Znth 0 xs 0 = 1 ” && “ Zlength xs = 1 ” && emp"
         rules = "Ltac compact_entail := idtac. Ltac guarded_safety := idtac."
@@ -102,6 +122,16 @@ class GuardReplayTests(unittest.TestCase):
 
         with patch.object(replay, "reference", reference):
             replay.audit_plan(plan)
+            multi = group["queries"][1]["roots"]
+            for r in group["queries"][0]["roots"] + multi:
+                r.update(gates=["indexed"], missing=[])
+            multi[-1].update(gates=["companion"])
+            ablation = dict(plan, rules=replay.RANGES)
+            replay.audit_plan(ablation, ranges=True)
+            multi[-1].update(gates=[])
+            with self.assertRaisesRegex(ValueError, "incomplete VC"):
+                replay.audit_plan(ablation, ranges=True)
+            group["queries"][0]["roots"][0].update(gates=["closed"])
             group["queries"].pop()
             with self.assertRaisesRegex(ValueError, "missing proof-only"):
                 replay.audit_plan(plan)

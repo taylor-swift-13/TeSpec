@@ -1,4 +1,5 @@
 """A split can exclude every entry while the resource still has an empty model."""
+import json
 import os
 import shutil
 import subprocess
@@ -9,9 +10,10 @@ from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
-from spectest import auto_job, auto_resource_laws as laws
+from spectest import auto_job, auto_resource_laws as laws, retry_policy
 from spectest.coq_objects import entry_dependency_cache
 from spectest.core import bundled_qcip_root
+from spectest.paired_entry import Admissions, Inspection
 from tests.test_pure_fibers import HEADER
 
 
@@ -29,6 +31,23 @@ class LawTests(unittest.TestCase):
             laws.explain({}, [{"candidate": 1, "preflight": True}], time.monotonic() + 10)
             laws.explain({}, [{"candidate": 0}], time.monotonic() + 10)
             diagnose.assert_not_called()
+
+    def test_read_only_requests_cannot_contain_an_arbitrary_proof(self):
+        probe = Inspection(root="entry")
+        self.assertNotIn("Search", probe.program())
+        self.assertIn("(entry -> entry)", probe.program())
+        for bad in (Inspection(), Inspection(root="entry", names=("pool",)),
+                    Inspection(root="entry. Axiom u : False"), Inspection(names=("x. Abort",)),
+                    Inspection(names=("pool",) * 7)):
+            with self.assertRaises(ValueError):
+                bad.program()
+        raw = b"Definition entry := True."
+        manifest = dict(files={"goal": "Task.v"}, immutable_sha256={"goal": sha256(raw).hexdigest()})
+        for changed, script in ((raw, probe.program() + "Goal True. exact I. Qed."),
+                                (raw + b" ", probe.program())):
+            with self.assertRaisesRegex(ValueError, "invalid_inspection"):
+                laws.ad._compile_original(manifest, None, changed, script,
+                                          time.monotonic() + 1, request=probe)
 
     def test_conditional_split_on_integer_keys(self):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
@@ -60,15 +79,29 @@ End VC_Correct.
                        sha256=sha256(facts.read_bytes()).hexdigest())
             manifest = dict(files={"goal": str(goal)}, immutable_sha256={"goal": fingerprint},
                             coq_dependencies=[dep], generated_coq_dependencies=[],
-                            runtime_dependencies=[], qcip_root=str(bundled_qcip_root()))
+                            runtime_dependencies=[], target_layout={},
+                            qcip_root=os.environ.get("TESPEC_TEST_RUNTIME") or str(bundled_qcip_root()))
+            path = folder / "manifest.json"
+            path.write_text(json.dumps(manifest))
+            manifest["manifest"] = str(path)
             deadline = time.monotonic() + 45
             case = dict(vc=manifest, preconditions=[dict(goal="request")])
-            compiler_info = {}
-            laws.ad._compile_original(manifest, None, raw, "Check request.", deadline,
-                                      compiler_evidence=compiler_info)
-            attempt = dict(root="request", outside=["quota"], goal_sha256=fingerprint,
-                           compiler_sha256=compiler_info["sha256"])
-            result = laws.diagnose(case, attempt, deadline)
+            record = dict(layout={}, vc={"proof_roots": ["request"]})
+            pair, results = Admissions(), []
+            with patch.object(laws.ad, "_compile_original", wraps=laws.ad._compile_original) as calls:
+                for arm in ("modular", "inline"):
+                    with pair.arm(arm):
+                        attempt = retry_policy._probe(case, record, deadline)
+                        self.assertIn("quota", attempt["outside"])
+                        results.append(laws.diagnose(case, attempt, deadline))
+            inspections = [c.kwargs["compiler_evidence"]["paired_inspection"]
+                           for c in calls.call_args_list if isinstance(c.kwargs.get("request"), Inspection)]
+            self.assertEqual([i["shared"] for i in inspections], [False, False, True, True])
+            self.assertNotEqual(inspections[0]["request_sha256"], inspections[1]["request_sha256"])
+            for owner, reader in zip(inspections[:2], inspections[2:]):
+                self.assertEqual(dict(owner, shared=True), reader)
+            self.assertEqual(*results)
+            result = results[0]
             self.assertEqual(result["rule"], "take_any")
             self.assertNotIn("take_any", result["universal_assumptions"])
             self.assertIn("take_any", result["specialized_assumptions"])
@@ -79,6 +112,8 @@ End VC_Correct.
                         laws.program("request", rule, ["balance", "quota"]), deadline)
             with self.assertRaises(ValueError):
                 laws.diagnose(case, dict(attempt, goal_sha256="0" * 64), deadline)
+            with self.assertRaisesRegex(ValueError, "changed_law_compiler"):
+                laws.diagnose(case, dict(attempt, compiler_sha256="0" * 64), deadline)
 
     def test_report_includes_discarded_probe(self):
         def execute(path, folder, *, native_charges, **options):

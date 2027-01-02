@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/interfaces.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/guarded.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -104,6 +104,71 @@ python3 tools/benchmark/cli_depth.py --verify "$current" paper/evidence/trails-d
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --run --credits "$out/credits.json"
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --verify --credits "$out/credits.json"
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
+```
+
+## Reading facts before cancellation
+
+[GuardedProjection.v](theory/GuardedProjection.v) fixes a spatial match
+problem and varies the interpretation of the pure facts available to a
+guard. Every positive demand admits a common witness whenever it admits a
+witness in each interpretation iff the family has a least interpretation.
+For Horn implications and forbidden conjunctions, the closure of the
+projected facts is that least interpretation on every live path.
+The proof uses one full binding across all indices. It does not require
+an enumeration of the indices or of the models. Auto checks instances of
+the implications on the original VC, with a finite search budget.
+
+The [driver study](evidence/guarded.json) uses the interfaces archive as
+its predecessor. For elapsed time use its [uninterrupted repeat](evidence/uninterrupted.json).
+The two previous archives have identical first-pass outcomes. A continuation
+starts from a single archive and retains its initial decisions. `--phases`
+sums elapsed times by arm on the 541 direct jobs. Four numeric fallbacks
+do not enter that profile. The headline timer includes them.
+
+Two experiments hold the inputs fixed at the previous version.
+The [range experiment](evidence/guarded-indexed.json) selects queries by
+the proof code generated before search. Both treatments import the same
+declarations. The control replaces only calls to the two new tactics by
+failure. The [inspection experiment](evidence/guarded-inspections.json)
+compares independent and shared compilation of identity proofs and rule
+lookups with warm dependencies. Both treatments share the conditional
+proof. Neither experiment supplies a verdict to the driver study.
+
+Check the portable evidence from the project root.
+
+```sh
+b=tools/benchmark
+e=paper/evidence
+python3 "$b/next_study.py" "$e/guarded.json" --audit --table "$e/guarded-c-main.csv"
+python3 "$b/continuation_study.py" "$e/guarded-resumed.json" --adaptive --first "$e/guarded.json" --audit --table "$e/guarded-resumed-c-main.csv"
+python3 "$b/guard_replay.py" --reference interfaces --ranges --audit "$e/guarded-indexed.json"
+python3 "$b/inspection_replay.py" --audit "$e/guarded-inspections.json"
+python3 "$b/access_agreement.py" benchmark/comparison/guarded --safety "$e/guarded-safety.json"
+python3 paper/scripts/paired-availability.py --series guarded --check
+python3 paper/scripts/check-call-tables.py --scoped-series guarded
+```
+
+For raw replay use the original first-pass directories `previous`
+(interfaces), `again` (uninterrupted) and `current` (guarded), together
+with the new CN coverage archive `coverage`, the compiled QCP
+`runtime` and an empty working directory `work`. The timing and digest checks require the original files.
+For new crossover experiments replace `--verify` by `--run` and write to
+unused output paths. Use `--cold` in place of `--verify` to rebuild the
+inspection reference without sharing.
+
+```sh
+python3 "$b/next_study.py" "$e/guarded.json" --previous "$previous" --current "$current" --verify --table "$e/guarded-c-main.csv"
+python3 "$b/continuation_study.py" "$e/guarded-resumed.json" --adaptive --first "$e/guarded.json" --current "$current" --retries "$current/../retries" --verify --table "$e/guarded-resumed-c-main.csv"
+python3 "$b/proof_demand.py" "$current" "$e/guarded.json" "$e/guarded-demand.csv" --shape-table "$e/guarded-shapes.csv"
+python3 "$b/open_frontier.py" "$current" "$e/guarded-resumed-c-main.csv" "$e/guarded-frontier.csv"
+python3 "$b/guard_replay.py" --reference interfaces --ranges --source "$previous" --verify "$e/guarded-indexed.json"
+python3 "$b/inspection_replay.py" --source "$previous" --verify "$e/guarded-inspections.json"
+python3 "$b/safety_witnesses.py" --series guarded --coverage "$coverage"
+python3 "$b/access_proof.py" benchmark/comparison/guarded --runtime "$runtime" >"$work/access.json"
+cmp "$work/access.json" "$e/guarded-access.json"
+python3 paper/scripts/check-call-tables.py --scoped-series guarded --drivers "$current"
+python3 paper/scripts/check-call-tables.py --phases uninterrupted --drivers "$again"
+python3 paper/scripts/check-call-tables.py --phases guarded --drivers "$current"
 ```
 
 ## What can one observation justify?
@@ -668,8 +733,9 @@ without the alternative tactics.
 | Sharing observations across pure conditions | [WitnessFibers.v](theory/WitnessFibers.v), `split_exact`, `determined_left` and `check_exact` |
 | Preserving extrema under arbitrary domain extensions at a shared key | [AttainedBounds.v](theory/AttainedBounds.v), `Attained.keyed_exact`, `singleton_exact` and `stream_exact` |
 | Recovering an index without assuming distinct payloads | [IndexedObservations.v](theory/IndexedObservations.v), `trial_occurrence`, `indexed_ordered_exact` and `indexed_observations_exact` |
+| A common witness for all interpretations of projected facts | [GuardedProjection.v](theory/GuardedProjection.v), `PureGuards.choice_iff_least`, `live_iff_no_conflict` and `one_indexed_witness` |
 | Choice of a disjunct before or after a state | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.uniform_exact`, `shared_counterstate` and `distinct_counterstates` |
-| Scope of immutable inputs at an assertion cut | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.snapshot_entailment`, `encoded_remainder` and `forgotten_input` |
+| Scope of immutable inputs at assertion cuts and returns | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.snapshot_entailment`, `encoded_remainder` and `forgotten_input` |
 | Preserving observations and pointwise facts across a prefix update | [IntervalTransport.v](theory/IntervalTransport.v), `IntervalVC.signed_cut`, `across_checked`, `cut_rejoin` and `update_prefix` |
 | First witness and disjoint choices under rollback of bindings and type equations | [PatternRollback.v](theory/PatternRollback.v), `failed_frame`, `rollback_first`, `rollback_legal` |
 | Transfer rules and the existence of an entry heap | [OpaqueResource.v](theory/OpaqueResource.v), `empty_transfers`, `transfers_do_not_admit` |

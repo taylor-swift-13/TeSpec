@@ -148,6 +148,42 @@ def check_profile(jobs):
                 raise ValueError("invalid phase times")
 
 
+def phase_totals(series, archive):
+    """Sum each measured phase over arms of direct C jobs. Numeric fallbacks can omit an arm."""
+    run = json.loads((PAPER / f"evidence/{series}.json").read_bytes())
+    raw = (archive / "manifest.json").read_bytes()
+    if sha256(raw).hexdigest() != run["run"]["manifest_sha256"]:
+        raise ValueError("wrong timing archive")
+    expected = {}
+    with (PAPER / f"evidence/{series}-c-main.csv").open(newline="") as stream:
+        for r in csv.DictReader(stream):
+            expected.setdefault(r["suite"] + "/" + r["task"], set()).add(r["input"])
+    jobs, totals, fallbacks = {}, {}, []
+    for rec in json.loads(raw):
+        task = rec["task"]
+        folder = (archive if "paired" in rec else archive / "fallback") / task
+        data = json.loads((folder / "report.json").read_bytes())
+        if (data["provenance"]["binary_sha256"] != run["versions"][1]["binary_sha256"]
+                or data["provenance"]["job_sha256"] != (rec.get("paired") or rec["fallback"])["job_sha256"]
+                or {r["id"] for r in data["results"]} != expected.pop(task)
+                or len(data["results"]) != len(rec["inputs"])):
+            raise ValueError("changed timed job")
+        if "fallback" in rec:
+            fallbacks.append(task)
+            continue
+        arms = arm_profile(data, folder)
+        jobs[task] = dict(arms=arms)
+        for name, row in arms.items():
+            count = totals.setdefault(task.split("/")[0] + "/" + name, Counter())
+            count.update(jobs=1, **{k: round(1e6 * row[k])
+                                    for k in ("native", "entry", "after_entry", "total")})
+    if expected:
+        raise ValueError("missing timed job")
+    check_profile(jobs)
+    return dict(manifest_sha256=run["run"]["manifest_sha256"],
+                excluded_fallbacks=sorted(fallbacks), arm_microseconds=totals)
+
+
 def launched_seconds(series, archive=None, *, write=False):
     """Sum paired runner times only for whole jobs covered by native CN launches."""
     panel = ROOT / "benchmark/comparison/trails/formaleval.json"
@@ -262,10 +298,17 @@ if __name__ == "__main__":
     parser.add_argument("--data", default=ROOT, type=Path, help="directory for the Full run")
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
     parser.add_argument("--drivers", type=Path, help="verify the final study's matched job timings")
+    parser.add_argument("--phases", choices=("uninterrupted", "guarded"),
+                        help="recompute direct C first-pass arm timings from --drivers and exit")
     parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
-    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers", "recovery", "refold", "interfaces"), default="interfaces",
+    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers", "recovery", "refold", "interfaces", "guarded"), default="guarded",
                         help="fixed-budget study supplying the Scoped rows and timings")
     args = parser.parse_args()
+    if args.phases:
+        if not args.drivers or args.write:
+            parser.error("--phases needs --drivers and cannot update tables")
+        print(json.dumps(phase_totals(args.phases, args.drivers), sort_keys=True, indent=2))
+        raise SystemExit
     CONFIGS["Full"] = args.series
     seconds_scoped = launched_seconds(args.scoped_series, args.drivers, write=args.write)
     updates = {

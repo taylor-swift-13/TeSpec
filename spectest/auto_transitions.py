@@ -26,8 +26,12 @@ def transition_rules(steps, manifest, direct, names):
         return ""
     # An intermediate state transformer may not occur in the VC. Extend the
     # index one step only, never importing anything new into the proof.
-    operators = set(re.findall(r"\(\s*(\w+)", " ".join(s for _, s in relations)))
-    extra, *_ = _suggestions(manifest, direct, operators)
+    predicates = " ".join(s for _, s in relations)
+    operators = set(re.findall(r"\(\s*(\w+)", predicates))
+    # A negative premise can hide a relation that never occurs in the
+    # printed VC. Rank its introduction rules before truncating the index.
+    negative = set(re.findall(r"~\s*(\w+)", predicates))
+    extra, *_ = _suggestions(manifest, direct, operators | negative)
     visible = dict([*steps, *extra])
     groups = {
         "steps": dict(relations),
@@ -38,6 +42,12 @@ def transition_rules(steps, manifest, direct, names):
         "guards": [n for n, s in visible.items() if s.count("->") == 1
                    and "|--" not in s and re.search(r" (?:<|>|<=|>=) ", s)],
     }
+    if negative:
+        def needed(name):
+            conclusion = visible[name].rpartition("->")[2]
+            return bool(negative.intersection(re.findall(r"~\s*(\w+)", conclusion)))
+
+        groups["guards"].sort(key=needed, reverse=True)
     rules = []
     for family, candidates in groups.items():
         qualified = [n for n in candidates if re.fullmatch(QUALIFIED + "'*", n)][:20]
@@ -137,6 +147,7 @@ Ltac rel_last :=
   end.
 Ltac rel_len :=
  repeat first [rewrite Zlength_app in *|rewrite Zlength_cons in *|rewrite Zlength_nil in *].
+Ltac rel_bounds := first [lia | rel_len; lia].
 Ltac prefix_facts :=
  multimatch goal with
  | H : ?p (?xs ++ ?ys) |- _ =>
@@ -146,13 +157,15 @@ Ltac prefix_facts :=
    end
  end.
 Ltac rel_read_last :=
-  repeat first [rewrite app_Znth1 by (rel_len;lia) |rewrite app_Znth2 by (rel_len;lia)];
+  repeat first [rewrite app_Znth1 by rel_bounds |rewrite app_Znth2 by rel_bounds];
   lazymatch goal with |- Znth ?i (_ :: nil) _ = _ =>
-    replace i with 0%Z by (rel_len;lia); reflexivity end.
+    replace i with 0%Z by rel_bounds; reflexivity end.
 Ltac rel_eq :=
  match goal with
- | |- Znth ?i ?xs ?d = Znth ?i ?xs ?e => apply Znth_indep;rel_len;lia
- | |- _ => first [reflexivity | lia | solve [rel_read_last] | progress f_equal; rel_eq]
+ | |- Znth ?i ?xs ?d = Znth ?j ?xs ?e =>
+    first [constr_eq i j | replace i with j by rel_bounds]; apply Znth_indep; rel_bounds
+ | |- _ => first [reflexivity | lia | solve [rel_read_last]
+                 | progress rewrite app_Znth1 by rel_bounds; rel_eq | progress f_equal; rel_eq]
  end.
 Ltac rel_bridge :=
  let check rule :=
@@ -170,18 +183,41 @@ Qed.
 Ltac rel_ranges :=
   repeat first [rewrite rel_suffix_snoc by lia
                | rewrite sublist_self by (rel_len; lia)].
+(* Updates at a right boundary commute with restricting the view to
+   a suffix. The prefix is stable only when the split stays in range. *)
+Lemma rel_suffix_append {A : Type} (xs ys : list A) i :
+ 0 <= i <= Zlength xs ->
+ sublist i (Zlength (xs ++ ys)) (xs ++ ys) = sublist i (Zlength xs) xs ++ ys.
+Proof.
+ intro H. rewrite sublist_split with (mid:=Zlength xs)
+   by (rewrite ?Zlength_app; pose proof (Zlength_nonneg ys); lia).
+ rewrite sublist_split_app_l by lia. rewrite rel_suffix_snoc by reflexivity. reflexivity.
+Qed.
+Lemma rel_singleton_slice {A : Type} (xs : list A) (d : A) i :
+ 0 <= i -> i + 1 = Zlength xs ->
+ sublist i (Zlength xs) xs = (Znth i xs d :: nil)%list.
+Proof. intros H E. rewrite <- E. apply sublist_single. lia. Qed.
+Lemma rel_suffix_head {A : Type} (xs : list A) (d : A) i :
+ 0 <= i < Zlength xs ->
+ rev (sublist i (Zlength xs) xs) =
+ (Znth (Zlength xs - 1) xs d :: rev (sublist i (Zlength xs - 1) xs))%list.
+Proof.
+ intro H. rewrite sublist_split with (mid:=Zlength xs - 1) by lia.
+ rewrite (rel_singleton_slice xs d (Zlength xs - 1)) by lia.
+ rewrite rev_app_distr. reflexivity.
+Qed.
 Ltac rel_align_right H :=
  let t := type of H in
  match t with context [Znth ?i ?xs ?d] =>
    match goal with |- context [Znth i xs ?e] =>
-    progress rewrite (Znth_indep xs i e d) by (try rel_len;lia)
+    progress rewrite (Znth_indep xs i e d) by rel_bounds
    end end.
 Ltac rel_align_left H next :=
  let t := type of H in
  match t with context [Znth ?i ?xs ?d] =>
    let signature := type of next in
    match signature with context [Znth _ _ ?e] =>
-    is_ground e; progress rewrite (Znth_indep xs i d e) in H by (try rel_len;lia)
+    is_ground e; progress rewrite (Znth_indep xs i d e) in H by rel_bounds
    end end.
 Ltac rel_equality w :=
  lazymatch type of w with ?a = ?b =>
@@ -206,13 +242,16 @@ Ltac starts_in :=
       [first [eassumption|apply_visible ltac:(solve [assumption|lia])|starts_in]|constructor]]
     end end.
 Ltac rel_premise :=
+  rewrite ?Z.add_simpl_r; repeat rewrite Zlength_sublist by lia; repeat rewrite Znth_sublist by lia;
   first [eassumption | reflexivity | lia
        | lazymatch goal with |- ?p => closed_fact p;
            vm_compute; solve [easy | intuition discriminate] end
        | solve [rel_bridge]
        | transition_guards ltac:(fun rule => eapply rule; rel_bridge)].
 Ltac rel_out h :=
- first [exact h | solve [rel_align_right h;exact h] | let use eqn := rewrite eqn in h; exact h in transition_rewrites use].
+ let align := first [exact h | rel_align_right h; try rel_align_right h; exact h] in
+ first [solve [align] | rewrite !Z.add_simpl_r in h; align
+       | let use eqn := rewrite eqn in h; exact h in transition_rewrites use].
 
 (* A late relational premise determines the earlier indices. Instantiate
    from that premise, try the remaining equalities, then check every guard. *)
@@ -235,6 +274,27 @@ Ltac rel_advance_using select rule :=
      end in go rule ltac:(fun k=>idtac) ltac:(fun k => idtac)
  end.
 Ltac rel_advance rule := rel_advance_using ltac:(fun h => idtac) rule.
+(* A shared prefix and changed suffix can occur in separate arguments of
+   one operation. Normalize both in the same local proof. Expose the end
+   element only with a checked nonempty suffix and an observed default. *)
+Ltac rel_slice :=
+ match goal with
+ | H : MonadLib.StateRelMonad.safeexec_lib.safeExec _ _ ?X
+   |- MonadLib.StateRelMonad.safeexec_lib.safeExec _ _ ?X =>
+   rewrite ?Z.sub_add;
+   first [rewrite rel_suffix_append by lia; rewrite ?sublist_split_app_l by lia;
+          try match goal with |- context[Znth _ _ ?def] =>
+            rewrite (rel_singleton_slice _ def) in H |- * by lia end
+         |match type of H with context[Zlength (?xs ++ ?v :: nil)] =>
+            pose proof (Zlength_app_cons xs v) end;
+          rewrite rel_suffix_append in H by lia; rewrite ?sublist_split_app_l in H by lia;
+          rewrite rev_app_distr in H;
+          match goal with
+          | B : context[Znth _ _ ?def] |- context[rev (sublist ?i (Zlength ?xs) ?xs)] =>
+            rewrite (rel_suffix_head xs def i) in H |- * by lia
+          end];
+   cbn [rev List.app] in H |- *; transition_steps rel_advance
+ end.
 Ltac zero_bound :=
  repeat match goal with H : MonadLib.StateRelMonad.safeexec_lib.safeExec _ (?op ?x) _ |- _ =>
    let z := type of x in constr_eq z Z;
@@ -279,14 +339,15 @@ Ltac rel_profile :=
  try rewrite Z.sub_add; open_witnesses; bind_orientation;cbn [rev] in *;rel_len.
 
 Ltac transition_guard :=
- first [eassumption | reflexivity | solve [lia] | solve [rel_len; lia]
+ first [eassumption | reflexivity | solve [lia] | solve [rel_slice]
+       | lazymatch goal with |- ?u =>
+         let t := eval hnf in u in
+         lazymatch t with _ /\ _ => solve [split; transition_guard] end end
+       | solve [rel_len; lia]
        | solve [starts_in] | solve [prefix_facts; eassumption]
        | solve [intros; rel_ranges; transition_steps rel_advance]
        | solve [rel_spine]
-       | solve [apply_visible ltac:(solve [assumption | reflexivity | lia])]
-       | lazymatch goal with |- ?u =>
-         let t := eval hnf in u in
-         lazymatch t with _ /\ _ => split; transition_guard end end].
+       | solve [apply_visible ltac:(solve [assumption | reflexivity | lia])]].
 Ltac rel_rep rule :=
  eapply derivable1_trans;[|eapply rule; solve [assumption|lia]];
  match goal with |- ?src |-- ?u ** ?tail =>

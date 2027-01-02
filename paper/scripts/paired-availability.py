@@ -28,7 +28,7 @@ OUTCOMES = DECIDED | {"CRASH", "UNKNOWN", "INVALID", "ERROR", "NOT_RUN"}
 LAUNCHED = DECIDED | {"signal", "abnormal_exit"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
 LEGACY_ID = ("pair_id", "case_id")
-FIXED_RUNS = ("snapshot", "unified", "resources", "folds", "indices", "fibers", "recovery", "refold", "interfaces")
+FIXED_RUNS = ("snapshot", "unified", "resources", "folds", "indices", "fibers", "recovery", "refold", "interfaces", "guarded")
 DELTA_PARENTS = dict(zip(FIXED_RUNS[1:], FIXED_RUNS[:-1]))
 
 

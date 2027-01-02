@@ -596,6 +596,9 @@ Ltac bound_post :=
     from .auto_word_constraints import TACTICS as word_tactics, eligible as word_goal
 
     words = {root for root, body in bodies.items() if word_goal(body)}
+    from .auto_indexed import proposals as index_proposals
+
+    indexed_rules, indexed = index_proposals(bodies, imported)
     assignments = set()
     if "Ltac forward_chain " in imported:
         from .auto_assignment import applicable
@@ -607,7 +610,7 @@ Ltac bound_post :=
     refolds = set(refolds) | observed
     support = ""
     needs_exit = guided or local or words or assignments
-    if observed or needs_exit:
+    if observed or needs_exit or indexed:
         from .auto_exit import SUPPORT, exit_tactics
 
         support = SUPPORT
@@ -691,14 +694,15 @@ Ltac entry_resource ::=
         definitions, instances = family_proposals(bodies, namespace)
         if instances or quotients:
             tactics += TACTICS + definitions
-    if assignments:
-        from .auto_assignment import ASSIGNMENT
+    if assignments or indexed:
+        from .auto_assignment import ASSIGNMENT, FRAME_CHECK
         from .auto_spatial_search import SPATIAL_MATCH
 
         if not folds:
             tactics += SPATIAL_MATCH
         quotient = "tespec_symbolic_quot; lia" if quotients else "fail"
-        tactics += ASSIGNMENT.replace("ASSIGN_QUOTIENT", quotient)
+        tactics += ASSIGNMENT.replace("ASSIGN_QUOTIENT", quotient) if assignments else FRAME_CHECK
+        tactics += indexed_rules
     from . import auto_segments, auto_transitions
 
     segments = {r for r in local if auto_segments.eligible(bodies[r])}
@@ -710,7 +714,7 @@ Ltac entry_resource ::=
     if segments:
         from .auto_segment_guards import segment_guards
 
-        if not assignments:
+        if not (assignments or indexed):
             from .auto_assignment import WITNESS_CHECK
             from .auto_imported_facts import OPEN_WITNESSES
 
@@ -788,6 +792,8 @@ Ltac entry_resource ::=
                 search = f"first [{search} | {proposal}]"
             else:
                 search = f"first [{proposal} | {search}]"
+        if root in indexed:
+            search = f"first [solve [timeout 1 (unshelve assign_indexed)] | {search}]"
         if root in transitions:
             search = f"first [solve [timeout 2 (unshelve transition_search)] | {search}]"
         if root in packages:
@@ -1110,8 +1116,8 @@ def _check(case, memory, deadline, *, bound_witnesses=(), probe=True):
     terms = _closed_terms(case)
     finite = all(_finite_data(value) for value in case.get("bindings", {}).values())
 
-    # A failed assumption audit must stay local. Only the actual entry proof
-    # is eligible for sharing between the two execution arms.
+    # Each arm classifies the preflight transcript independently. A blocked
+    # statement never produces an entry proof.
     if probe and _eligible(case):
         preflight(case, record, deadline)
 

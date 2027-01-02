@@ -313,14 +313,14 @@ def induction_tactics(lemmas, names):
         return "first [" + " | ".join([*arms[:28], "fail"]) + "]"
 
     from .auto_assignment import equations
+    from .auto_indexed import projectors
 
     forward = _forward_tactics(lemmas, names)
-    if forward:
-        forward += "\n" + equations(lemmas)
+    indexed = equations(lemmas) + projectors(lemmas)
     return (
         _RULES.replace("SUM_RULES", _SUM if "sum" in names else "Ltac const_prefix := fail.")
         .replace("LEMMAS", choices(pure))
-        .replace("FORWARD_RULES", forward)
+        .replace("FORWARD_RULES", forward + "\n" + indexed)
         .replace("FORWARD_STEP ", "solve [forward_chain] | " if forward else "")
         .replace("NULL_RULES", choices(null))
         .replace("SPATIAL_RULES", choices(spatial))

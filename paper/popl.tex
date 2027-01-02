@@ -623,10 +623,11 @@ Indeed, evaluating a specialized assertion at a residual valuation
 amounts to overriding that valuation with $\sigma$. Induction
 preserves the same split at a star and the same fresh witness at
 an existential. The overrides range over exactly the extensions
-of $\sigma$. We first cancel identical resources, then retry under
-this common substitution. This order matters when a local implication
-already names the concrete argument. Opening an unrelated predicate
-in the frame can discard a guard needed to fold it at the loop head.
+of $\sigma$. After an assertion consumes the last occurrence of an
+entry variable, its value still specializes the return VC. We use
+the slot identity even if an exit binder has the same name.
+A stack address may survive a call without its old contents. A cell
+whose contents equal its address still needs a spatial match.
 
 \paragraph{Two contracts on one call}
 For an explicit refinement edge, let $P$ describe the selected
@@ -658,31 +659,46 @@ a failure while the other remains open.
 \subsection{Closing the remaining propositions}
 
 A VC $\bigvee_i\forall s.\,B_i(s)$ fixes one alternative across
-states $s$. Witnesses in $B_i$ can depend on $s$. The tests
-$b=0$ and $b=1$ cover a bit, yet neither holds for every bit.
+states. For a finite family, moving the choice inside preserves
+validity for every subfamily exactly when some state refutes every
+refutable alternative. Apply the equivalence to the subfamily of
+refutable alternatives. Conversely, any cover of that state contains
+a valid alternative. The tests $b=0$ and $b=1$ show why this matters.
 
-\begin{proposition}[Uniform choice]\label{prop:uniform}
-On finite domains, exchanging $\bigvee$ and $\forall$ preserves
-validity for every subfamily iff some state refutes every
-refutable alternative.
+\paragraph{What should we read before cancellation?}
+Cancelling an array segment can hide the equation $|x|=h-l$ needed
+to justify a read. Fix a spatial match problem. Write $W$ for the
+bindings that satisfy it, including the frame. Each $w\in W$ needs
+a set $D(w)$ of pure facts, possibly one per index satisfying a guard.
+Let $\mathcal M$ be the family of possible sets of true facts.
+
+\begin{proposition}[One binding across interpretations]\label{prop:uniform}
+The family $\mathcal M$ has a least member under inclusion iff
+the following implication holds for all $W,D$.
+\[
+  (\forall M\in\mathcal M.\,\exists w\in W.\,D(w)\subseteq M)
+  \implies \exists w\in W.\,\forall M\in\mathcal M.\,D(w)\subseteq M.
+\]
 \end{proposition}
 \begin{proof}
-Take the subfamily of refutable alternatives. Its outer disjunction
-fails, so the inner one must fail at some state. Conversely, every
-family covering that state contains a universally valid alternative.
+Use the witness for the least member. Conversely, take
+$W=\mathcal M$ and $D(w)=w$. A common witness is a least member.
 \end{proof}
 
-When cancellation leaves only pure facts, Auto tries the chosen
-alternative at the parent VC. Refutation requires all alternatives.
-For $l\leq i\land e(i)<u$ Auto tries $[l,u-e(0))$ and proves that
-the guard implies membership. Thus $i+3\leq9$ gives the exclusive
-bound $7$, while $1-i\leq9$ defeats any finite upper bound.
-We check coverage at each quantifier (Theorem~\ref{thm:alternating}).
-For positive guards such as $\forall i<n.\,\exists j<i+1.\,R(i,j)$
-over natural indices, we can defer the width test to each $i$.
-Each subcheck returns a bit and a proof that a set bit implies
-the proposition. A range wider than 128 clears its bit. A disjunction
-can still succeed through the other operand.
+For facts read from the heap, Horn implications and forbidden
+conjunctions, close the facts under the implications. Induction
+on derivations puts the closure in every model. A forbidden
+conjunction in it refutes the path. Otherwise the closure itself
+is a model. Auto proves the required instances before releasing
+the cells, using the index of a read or an arbitrary index under its
+guard. It checks each bound and the full spatial match with one
+binding. Search need not enumerate the closure.
+
+For $l\leq i\land e(i)<u$ Auto also tries $[l,u-e(0))$ and proves
+coverage. Thus $i+3\leq9$ gives the exclusive bound $7$, while
+$1-i\leq9$ defeats any finite upper bound. For nested quantifiers
+we check coverage at each binder (Theorem~\ref{thm:alternating}).
+When a range exceeds 128, another disjunct may still suffice.
 
 \paragraph{When can guards use separate witnesses?}
 Suppose a heap admits bindings $(0,0)$ and $(1,1)$. Checking
@@ -887,12 +903,9 @@ every legal subheap at its index. A missing component $A$ can
 occupy the empty piece if $\mathsf{emp}\vdash A$. We try four
 rules per predicate head and eight packing or joining steps.
 
-For a proved length $n\le8$ we specialize two-index premises on
-$[0,n)^2$. A universal conclusion needs a proof that its guard
-implies both bounds. A blocked match on a symbolic value triggers
-constructor search (64 steps, one second). For a cost bound
-$d(y)\ge k$ with $k\le128$ we stop unfolding when $k$ steps have
-been exposed.
+For $n\le8$ we try pairs of indices in $[0,n)^2$ and prove the bounds.
+Constructor search gets 64 steps and one second. For $d(y)\ge k$
+with $k\le128$ we stop after exposing $k$ steps.
 
 A refuted return requires a confirmed entry, complete path and
 all prerequisite VCs. Refuting a candidate discards that path.
@@ -901,11 +914,11 @@ interactive prover.
 
 \subsection{Sharing the fixed part of a proof}
 
-Both arms can reuse proofs with identical paths, compiler, runtime,
-sources, ordered roots, layout premises and objects. Each checks the
-compiler digest, assumptions and quoted terms. A name in the dependency
-graph may trigger an audit of $P\to P$. A forbidden assumption in
-this proof leaves $P$ open even before search.
+Both arms can share a compilation with identical requests, compiler,
+environment, sources, ordered roots, layout premises and objects.
+We also share the transcript of a rule lookup or an audit of $P\to P$.
+The latter exposes dependencies of the statement before search.
+Each arm checks assumptions and applies the rule in its own context.
 
 \paragraph{Which declarations must the proof read?}
 Consider a well-formed sequence of transparent definitions with

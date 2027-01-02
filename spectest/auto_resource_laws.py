@@ -145,8 +145,9 @@ def diagnose(case, attempt, deadline):
     names = heads(root_bodies(raw, [root])[root], attempt["outside"])
     if not names or len(names) > 6 or any(not re.fullmatch(QUALIFIED, n) for n in names):
         return
-    query = "Set Printing Width 1000000.\n" + "".join(f"Search {n} (_ |-- _).\n" for n in names)
-    index = ad._compile_original(manifest, None, raw, query, deadline)
+    compiler = {}
+    index = paired_entry.Inspection(names=tuple(names)).compile(manifest, raw, deadline, compiler)
+    require(compiler["sha256"] == attempt["compiler_sha256"], "changed_law_compiler")
     for rule, parameters in list(dict.fromkeys(offers(index, names)))[:4]:
         script = program(root, rule, parameters)
         compiler = {}
