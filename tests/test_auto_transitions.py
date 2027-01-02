@@ -22,6 +22,21 @@ _STATE = "MonadLib.StateRelMonad.safeexec_lib"
 
 
 class RelationalSteps(unittest.TestCase):
+    def test_shared_observations_do_not_lose_their_predecessors_at_a_checkpoint(self):
+        view = "x |-> 0 |-- EX vs, “ safeExec P C Q ” && IntArray.full x 1 vs"
+        names = ["first", "other", "last"]
+        rows = [{"vc": {"proof_roots": [r]}} for r in names]
+        indices = [0, 1, 2]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "Goals.v"
+            for prior, width in ((view, auto_decide._ROOT_LIMIT), ("safeExec P C Q -> " + view, 2)):
+                path.write_text(f"Definition first := {prior}.\nDefinition other := emp |-- emp.\n"
+                                f"Definition last := {view}.\n")
+                case = dict(vc=dict(files={"goal": str(path)},
+                                    immutable_sha256={"goal": sha256(path.read_bytes()).hexdigest()}),
+                            instance={"entry_confirmed": True}, entry_match={"status": "MATCHED"})
+                self.assertEqual(auto_decide._checkpoint_plan(case, rows, indices, 2), (indices, width))
+
     def test_index_only_predecessors_and_visible_steps(self):
         self.assertTrue(eligible("safeExec P c Q -> emp |-- emp"))
         self.assertFalse(eligible("emp |-- safeExec P c Q"))
@@ -50,13 +65,26 @@ Require Import MonadLib.StateRelMonad.StateRelMonad.
 Local Open Scope sac.
 Local Open Scope Z_scope.
 """
-        library = (header + """
+        library = (header + r"""
 Definition label (i : Z) : program Z Z := StateRelMonad.ret i.
 Definition dispatch (i : Z) := if Z.eq_dec i 0 then label 0 else label (i+1).
 Lemma step : forall (i : Z) P X, i <> 0 ->
   safeExec P (dispatch i) X -> safeExec P (label (i+1)) X.
 Proof. intros. unfold dispatch in *. destruct (Z.eq_dec i 0); auto. contradiction. Qed.
 Global Opaque dispatch.
+Definition resumed (i : Z) := label i.
+Definition shifted (i : Z) : program Z Z := fun s r t => label (i-1) s r t /\ True.
+Definition finished (i : Z) := shifted i.
+Lemma advance_index : forall (i k : Z) P X, k = i+1 -> 0 < k ->
+  safeExec P (resumed i) X -> safeExec P (shifted (i+1)) X.
+Proof.
+  intros i k P X _ _ [s [H E]]. exists s. split; [exact H|].
+  intros r t [R _]. replace (i+1-1) with i in R by lia. exact (E r t R).
+Qed.
+Lemma finish_index : forall (i : Z) P X,
+  safeExec P (shifted (i+1)) X -> safeExec P (finished (i+1)) X.
+Proof. intros. exact H. Qed.
+Global Opaque shifted finished.
 """).encode()
         step = """forall (i : Z) (P : Z -> Prop) (X Y : Z -> Z -> Prop),
           0 < i -> safeExec P (dispatch i) X -> TT && emp |--
@@ -67,6 +95,11 @@ Global Opaque dispatch.
             return ("(8 # Int |-> 3) |-- EX (xs : list Z), "
                     f"“ {guard} ” && IntArray.full 8 1 xs")
 
+        # The first transition infers k by equality. Its observed index
+        # is 5, but the next rule consumes the expression (i+1).
+        advance = seed.replace("(label 4)", "(shifted 5)", 1)
+        finish = seed.replace("(label 4)", "(finished 5)", 1)
+        pair = folded(f"{advance} ” && “ 5 <= 5 -> {finish}")
         cases = {
             "advance": step,
             "bad_guard": step.replace("0 < i", "i = 0"),
@@ -76,6 +109,11 @@ Global Opaque dispatch.
             "init": seed,
             "bad_init": seed.replace("s = 7", "s = 3"),
             "closed_package": folded(seed),
+            # A definitionally equal program still has its own visible rules.
+            "renamed": folded(seed.replace("(label 4)", "(resumed 4)", 1)),
+            "continued": pair,
+            "bad_continuation": pair.replace("finished 5", "finished 6"),
+            "unreachable": pair.replace("finished 5", "finished 6").replace("5 <= 5", "6 <= 5"),
             # A valid proof under a binder cannot export its local relation.
             "local_package": "forall z : Z, " + folded(seed.replace("7", "z")),
             "wrong_package": folded(seed.replace("s = 7", "s = 3")),
@@ -106,7 +144,8 @@ Global Opaque dispatch.
                 "qcip_root": str(root),
             }
             roots = list(cases)
-            hints = {"path": "safeExec(P,dispatch(i),X)", "goal": "safeExec(P,label(i+1),X)"}
+            hints = {"path": "safeExec(P,dispatch(i),X) && safeExec(P,resumed(i),X)",
+                     "goal": "safeExec(P,label(i+1),X) && safeExec(P,shifted(i),X) && safeExec(P,finished(i),X)"}
             imported = imported_tactics(manifest, raw, hints)
             self.assertIn("use Channels.step", imported)
 
@@ -126,5 +165,6 @@ Global Opaque dispatch.
                 manifest, None, raw, auto_decide._batch_program(proof, roots),
                 time.monotonic() + 35,
             )
-            self.assertEqual(auto_decide._batch_roots(log, roots), ["advance", "init", "closed_package"])
+            self.assertEqual(auto_decide._batch_roots(log, roots),
+                             ["advance", "init", "closed_package", "renamed", "continued", "unreachable"])
             auto_decide._verified_assumptions(log, len(roots))

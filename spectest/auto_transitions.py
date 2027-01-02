@@ -184,9 +184,11 @@ Ltac rel_align_left H next :=
     is_ground e; progress rewrite (Znth_indep xs i d e) in H by (try rel_len;lia)
    end end.
 Ltac rel_equality w :=
- lazymatch type of w with _ = _ =>
+ lazymatch type of w with ?a = ?b =>
+  (* A local equation can determine the symbolic index. Without one,
+     constrain the index by conversion and let rel_premise prove it. *)
   let tp := type of w in
-  match goal with H : ?t |- _ => unify t tp; unify H w end
+  first [match goal with H : ?t |- _ => unify t tp; unify H w end | unify a b]
  end.
 Ltac starts_in :=
   match goal with
@@ -214,7 +216,7 @@ Ltac rel_out h :=
 
 (* A late relational premise determines the earlier indices. Instantiate
    from that premise, try the remaining equalities, then check every guard. *)
-Ltac rel_advance rule :=
+Ltac rel_advance_using select rule :=
  match goal with
  | H : MonadLib.StateRelMonad.safeexec_lib.safeExec ?s ?c ?q |- MonadLib.StateRelMonad.safeexec_lib.safeExec ?t ?d ?q =>
    let rec go h prev todo :=
@@ -229,9 +231,10 @@ Ltac rel_advance rule :=
      | forall _, _ => let next := open_constr:(h _) in go next prev todo
      | MonadLib.StateRelMonad.safeexec_lib.safeExec _ ?op _ =>
        let f := get_head op in let g := get_head d in constr_eq f g;
-       prev tt;todo tt; let u := fresh in pose proof h as u; rel_out u
+       prev tt;select h;todo tt; let u := fresh in pose proof h as u; rel_out u
      end in go rule ltac:(fun k=>idtac) ltac:(fun k => idtac)
  end.
+Ltac rel_advance rule := rel_advance_using ltac:(fun h => idtac) rule.
 Ltac zero_bound :=
  repeat match goal with H : MonadLib.StateRelMonad.safeexec_lib.safeExec _ (?op ?x) _ |- _ =>
    let z := type of x in constr_eq z Z;

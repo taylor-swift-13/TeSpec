@@ -9,8 +9,7 @@ frames~\cite{fulminate}. Later work checks loop invariants, lemma
 applications and explicit ghost arguments~\cite{cnworkflow}.
 SLICK transfers permissions by recoloring Java objects~\cite{slick}.
 \citet{heapshape} use cells as linear hypotheses in proofs of shape
-assertions. In QCP, reading every cell can still leave quantifiers.
-For example, reading $n=4$ in $\forall x,y.\,x+y=n\Rightarrow Q(x,y)$
+assertions. In QCP, reading $n=4$ in $\forall x,y.\,x+y=n\Rightarrow Q(x,y)$
 leaves both binders in the specialized VC.
 
 \paragraph{Generating inputs and modeling callees}
@@ -19,17 +18,15 @@ path constraints and Lucas refines abstract values during
 sampling~\cite{bennet,cnworkflow,lucas}. Kiasan/KUnit synthesizes
 contract-based mocks for successive calls~\cite{kunit}.
 \citet{contractvalues} model unknown higher-order components with
-symbolic contracts. Here, a load distinguishes equal returns with
-different read permissions.
+symbolic contracts. Our loads distinguish equal returns with different permissions.
 
 \paragraph{Reasoning from a call contract}
 StaDy assigns nondeterministic results and permitted writes,
 then assumes the postcondition~\cite{stady}. Why3's giant-step
 checker tests model values at calls and loops~\cite{giantstep}.
 Gillian gives separate conditions for path coverage and reachability
-in compositional symbolic execution~\cite{gillian}. We fix the
-frame at each precondition match. Our coverage theorem characterizes
-which outcomes a modular check needs beyond the realized path.
+in compositional symbolic execution~\cite{gillian}. Our theorem identifies the outcomes needed
+for each precondition match, with its own frame.
 
 \paragraph{Instantiating and reusing proof obligations}
 \citet{dynamicinst} instantiate quantifiers with terms from symbolic

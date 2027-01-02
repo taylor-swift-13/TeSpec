@@ -74,8 +74,18 @@ def scripts(group, case, raw, names):
     return list(uses), isolate(program, packages, uses, sizes)
 
 
+def cohort(plan):
+    # Folding produces a different comparison script on a new prover. Those
+    # scripts are never run here. Pin every selection field and original goal,
+    # then hash both newly generated package scripts independently.
+    return dict(plan, groups=[{k: v for k, v in group.items() if k != "program_sha256"}
+                              for group in plan["groups"]])
+
+
 def select(folder):
-    prior, jobs = folding.select(folder)
+    reconstructed, jobs = folding.select(folder)
+    prior = read(FOLDING)["plan"]
+    check(cohort(reconstructed) == cohort(prior), "different spatial cohort")
     plan = dict(reference=digest(prior), eligible=[], groups=[])
     work = []
     for group, (case, raw, names) in zip(prior["groups"], jobs, strict=True):

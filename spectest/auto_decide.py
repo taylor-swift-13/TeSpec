@@ -212,9 +212,10 @@ _STRUCTURAL = r"""(* Constructor injectivity identifies the payload of a frozen 
    actually produce a contradiction in the imported predicate. *)
 Ltac structural_entailment :=
   try left; intros; normalize_context;
-  repeat match goal with
-  | H : _ = _ |- _ => progress injection H as ? ?; normalize_context
-  end;
+  let peel u := match goal with
+  | H : _ = _ |- _ => progress (injection H as ?); normalize_context
+  end in
+  try (peel tt; repeat (peel tt); try solve [entailer!; try reflexivity]);
   first [reflexivity |
     match goal with
     | |- context [?p 0%Z ?l] =>
@@ -659,10 +660,11 @@ def _batch_roots(log, roots):
 
 
 def _checkpoint_plan(case, records, indices, width):
-    """Keep a repeated family together. Otherwise run cancelled branches first."""
+    """Keep related roots together. Otherwise run cancelled branches first."""
     from .auto_fibers import eligible
     from .auto_parametric import compact
     from .auto_root_witnesses import root_bodies
+    from .auto_segments import package_roots
 
     roots = {name for i in indices for name in records[i]["vc"]["proof_roots"]}
     if not width <= len(roots) <= _ROOT_LIMIT:
@@ -672,9 +674,12 @@ def _checkpoint_plan(case, records, indices, width):
         raw = frozen_bytes(manifest["files"]["goal"], manifest["immutable_sha256"]["goal"])
         bodies = root_bodies(raw, roots)
         if bodies.keys() == roots:
-            if (b"EX " in raw and _use_post_views(case, raw, is_return=False)
-                    and compact(bodies, width)):
-                return indices, _ROOT_LIMIT
+            if b"EX " in raw and _use_post_views(case, raw, is_return=False):
+                # Only roots compiled in the same object can import a
+                # continuation established by an earlier observation.
+                if (b"safeExec" in raw and len(package_roots(roots, bodies)) >= 2
+                        or compact(bodies, width)):
+                    return indices, _ROOT_LIMIT
             # Schedule whole VCs, never individual conjuncts. The same
             # deadline and the original result positions survive the sort.
             cancelled = {name for name, body in bodies.items() if eligible(body)}

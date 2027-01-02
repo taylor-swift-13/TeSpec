@@ -216,7 +216,10 @@ class ExitTests(unittest.TestCase):
         )
         self.assertIn("Ltac guided_return :=", local)
         self.assertNotIn("Ltac entry_resource ::=", local)
-        self.assertIn("Ltac entry_resource ::=\n", bound_post_program(["g"], [], {}, {}, guided=True))
+        self.assertNotIn("Ltac fold_observed_cells ::=", local)
+        guided = bound_post_program(["g"], [], {}, {}, guided=True)
+        self.assertIn("Ltac entry_resource := fold_observed_cells.", guided)
+        self.assertIn("Ltac fold_observed_cells ::=\n", guided)
 
     def test_spatial_reads_precede_unfolding_a_model_equation(self):
         program = bound_post_program(["result"], [], {}, {}, guided=True)

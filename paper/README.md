@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/refold.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/interfaces.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -106,7 +106,82 @@ python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --ve
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
 ```
 
+## What can one observation justify?
+
+[ResourceDomain.v](theory/ResourceDomain.v) proves a depth bound for an
+abstract resource constrained only by its recursive split rule.
+`shared_split_model` quantifies over a family of demands. Its witness
+interprets the resource once for all of them. The [entry replay](evidence/interfaces-laws.json)
+uses a one-step exclusion in the concrete QCP logic. It records a proof
+parametric in the resource vocabulary and the assumptions needed to apply
+it at the original entry. The second proof is conditional. It leaves the
+entry verdict open.
+
+[AccessReplay.v](theory/AccessReplay.v) imports QCP's VCPrelude. The
+standalone build checks the abstract results. The command below separately
+builds the access lemmas and their applications against the same compiled
+QCP runtime as Auto. It requires fresh local storage at the requested byte.
+An uninitialized read also requires an explicit Noninit byte. The access
+statements concern the frozen inputs and the first operation, without
+changing any contract verdict.
+
+The first timed batch spanned two host suspensions. The independent
+[fixed-limit repeat](evidence/uninterrupted.json) holds the compiler, release,
+drivers, definitions and budgets fixed. The two continuation studies start
+from their respective first passes. All verdicts from both runs are retained.
+The [matched timing ledger](evidence/interfaces-launches.json) also records
+nonoverlapping phases within each arm. The two arms may run concurrently.
+Initial execution excludes retries performed by the entry matcher.
+
+From the project root, check the published evidence offline.
+
+```sh
+e=paper/evidence
+b=tools/benchmark
+python3 "$b/next_study.py" "$e/interfaces.json" --audit --table "$e/interfaces-c-main.csv"
+python3 "$b/continuation_study.py" "$e/interfaces-resumed.json" --adaptive --first "$e/interfaces.json" --audit --table "$e/interfaces-resumed-c-main.csv"
+python3 "$b/next_study.py" "$e/uninterrupted.json" --audit --table "$e/uninterrupted-c-main.csv"
+python3 "$b/continuation_study.py" "$e/uninterrupted-resumed.json" --adaptive --first "$e/uninterrupted.json" --audit --table "$e/uninterrupted-resumed-c-main.csv"
+python3 "$b/package_replay.py" "$e/interfaces-packages.json" --audit
+python3 "$b/statement_preflight.py" --audit "$e/interfaces-preflight.json"
+python3 "$b/resource_law_study.py" --audit "$e/interfaces-laws.json"
+python3 "$b/access_agreement.py" benchmark/comparison/interfaces --safety "$e/interfaces-safety.json"
+python3 paper/scripts/paired-availability.py --series interfaces --check
+python3 paper/scripts/check-call-tables.py --scoped-series interfaces
+```
+
+For raw replay, set `previous` and `current` to the refold and interfaces
+driver archives, `again` to the independent repeat, `joined` to the earlier
+resources archive and `runtime` to
+the matching compiled QCP tree. Each driver archive ends in `final`.
+The reuse intervention repeats the six groups in the
+[original selection](evidence/package-replay.json). It pins the original
+modules, dependency manifests, indices and order. The old spatial search
+script is unused. The comparison records new hashes for both treatments.
+Use `--run` with a fresh destination to execute them. The `--verify`
+invocation regenerates the scripts and checks the receipts.
+
+```sh
+python3 "$b/next_study.py" "$e/interfaces.json" --previous "$previous" --current "$current" --verify --table "$e/interfaces-c-main.csv"
+python3 "$b/continuation_study.py" "$e/interfaces-resumed.json" --adaptive --first "$e/interfaces.json" --current "$current" --retries "$current/../retries" --verify --table "$e/interfaces-resumed-c-main.csv"
+python3 "$b/next_study.py" "$e/uninterrupted.json" --previous "$current" --current "$again" --verify --table "$e/uninterrupted-c-main.csv"
+python3 "$b/continuation_study.py" "$e/uninterrupted-resumed.json" --adaptive --first "$e/uninterrupted.json" --current "$again" --retries "$again/../retries" --verify --table "$e/uninterrupted-resumed-c-main.csv"
+python3 "$b/open_frontier.py" "$again" "$e/uninterrupted-resumed-c-main.csv" "$e/uninterrupted-frontier.csv"
+python3 "$b/proof_demand.py" "$current" "$e/interfaces.json" "$e/interfaces-demand.csv" --shape-table "$e/interfaces-shapes.csv"
+python3 "$b/open_frontier.py" "$current" "$e/interfaces-resumed-c-main.csv" "$e/interfaces-frontier.csv"
+python3 "$b/statement_preflight.py" --previous "$previous" --current "$current" --verify "$e/interfaces-preflight.json"
+python3 "$b/package_replay.py" "$e/interfaces-packages.json" --source "$joined" --verify
+work=$(mktemp -d)
+python3 "$b/resource_law_study.py" "$current" --replay --output "$work/entries.json"
+cmp "$work/entries.json" "$e/interfaces-laws.json"
+python3 "$b/access_proof.py" benchmark/comparison/interfaces --runtime "$runtime" >"$work/access.json"
+cmp "$work/access.json" "$e/interfaces-access.json"
+python3 paper/scripts/check-call-tables.py --scoped-series interfaces --drivers "$current"
+```
+
 ## When can the caller recover a folded resource?
+
+Use revision `2804ac1ebc` to reproduce the refold proof programs and manuscript tables.
 
 [Refolding.v](theory/Refolding.v) fixes the frame and a permutation-invariant
 entry assertion. `cut_positive` transfers proofs from the folded description to

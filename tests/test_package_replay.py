@@ -6,6 +6,16 @@ from tools.benchmark import package_replay as replay
 
 
 class PackageReplayTests(unittest.TestCase):
+    def test_separate_selection_from_unused_folding_script(self):
+        def plan(script="unused", goal="goal", manifest="original"):
+            return dict(groups=[dict(roots=["a"], program_sha256=script, goal_sha256=goal,
+                                     manifest_sha256=manifest)])
+
+        original = replay.cohort(plan())
+        self.assertEqual(original, replay.cohort(plan(script="other")))
+        self.assertNotEqual(original, replay.cohort(plan(goal="other")))
+        self.assertNotEqual(original, replay.cohort(plan(manifest="other")))
+
     def setUp(self):
         names = ["start", "local", "step"]
         body = "x |-> 1 |-- EX ys, “ safeExec p c q ” && IntArray.full x 1 ys"

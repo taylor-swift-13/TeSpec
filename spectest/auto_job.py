@@ -155,7 +155,7 @@ def _entry_scope(case, audit):
     return scope
 
 
-def _resolve_predicates(job, output, native, pending, layout):
+def _resolve_predicates(job, output, native, pending, layout, native_charges=None):
     """Resolve missing imports for pending entries and concrete residual VCs."""
     if layout["status"] != "not_required":
         return native, pending
@@ -225,6 +225,7 @@ def _resolve_predicates(job, output, native, pending, layout):
             folder / "native",
             backend="native",
             entry_attempts=retry,
+            native_charges=native_charges,
         )
         if any(
             staged["provenance"][key] != native["provenance"][key]
@@ -299,6 +300,8 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
 
     pending = {}
     owned = {}
+    from .paired_entry import native_ledger
+    native_charges, _ = native_ledger()
 
     def execute(path, folder, stage):
         pending.clear()
@@ -308,6 +311,7 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
         return _run_job(
             path, folder, backend="native", entry_attempts=attempts,
             owned_attempts=owned if attempts is not None and stage == "native" else None,
+            native_charges=native_charges,
         ), {}
 
     native, costs = execute_native(active, output, execute, guards=True)
@@ -318,13 +322,17 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
     if evidence.exists():
         evidence = Path(tempfile.mkdtemp(dir=output, prefix="auto-"))
     match_started = time.monotonic()
-    resolved, attempts = _resolve_predicates(job, output, native, pending, layout)
+    resolved, attempts = _resolve_predicates(job, output, native, pending, layout, native_charges)
     credits = ProofCredits(rocq_timeout_ms)
     checked = admit_entries(resolved, attempts, rocq_timeout_ms, output, credits=credits)
     if (owned and not layout.get("predicate_error") and not layout.get("resolved_report")
             and layout.get("predicate_imports", {}).get("eligible", True)):
         checked = replay_owned_entries(checked, owned, rocq_timeout_ms)
     for case in checked["results"]:
+        # A failed replay can return the earlier case. Charge the attempts
+        # discarded in that branch as well as the one supplying the verdict.
+        if case["id"] in native_charges:
+            case["native_elapsed_seconds"] = native_charges[case["id"]]
         check_logic_inputs(case, rocq_timeout_ms)
     match_seconds = time.monotonic() - match_started
     report = auto_route.run_auto(

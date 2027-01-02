@@ -134,6 +134,16 @@ Ltac pack_segments :=
 """)
 
 
+def package_roots(roots, bodies, segments=None):
+    """Keep the original order of observations with an exportable continuation."""
+    if segments is None:
+        segments = {r for r, body in bodies.items() if eligible(body)}
+    return [
+        r for r in roots if r in segments and re.search(r"\bsafeExec\b", bodies[r])
+        and not re.search(r"\bsafeExec\b", bodies[r].partition("|--")[0])
+    ]
+
+
 def packages(roots, bodies, segments, namespace, facts):
     """Publish a proven VC together with one closed continuation fact.
 
@@ -141,10 +151,7 @@ def packages(roots, bodies, segments, namespace, facts):
     tt, and cannot supply a predecessor or authorize an original obligation.
     The ordinary batch audit follows all transitive proof dependencies.
     """
-    active = [
-        r for r in roots if r in segments and re.search(r"\bsafeExec\b", bodies[r])
-        and not re.search(r"\bsafeExec\b", bodies[r].partition("|--")[0])
-    ]
+    active = package_roots(roots, bodies, segments)
     if len(active) < 2:
         return "", {}
     steps, uses, recent = [_CARRY], {}, []
@@ -170,11 +177,16 @@ def packages(roots, bodies, segments, namespace, facts):
 
 
 _CARRY = r"""
+(* The observation fixes the result. Reject incompatible transitions
+   before searching for proofs of their side conditions. *)
+Ltac pack_step rule :=
+  let select h := let u := type of h in lazymatch goal with |- ?t => unify u t end in
+  rel_advance_using select rule.
 Ltac pack_use :=
   first [assumption |
     match goal with H : ?r ?p ?c ?q |- ?r ?p ?d ?q =>
       replace d with c; [assumption | first [reflexivity | rel_norm_step; unit_eta]] end
-    | solve [transition_steps rel_advance]
+    | solve [transition_steps pack_step]
     | solve [transition_seed]].
 
 (* G is created outside all binders. Unification can export a checked
@@ -183,10 +195,22 @@ Ltac pack_guard P G old :=
   lazymatch goal with
   | |- MonadLib.StateRelMonad.safeexec_lib.safeExec ?p ?c ?q =>
     lazymatch goal with |- ?t =>
-      let w := constr:(ltac:(old; pack_use) : t) in
+      let w := constr:(ltac:(clear; old; pack_use) : t) in
       (tryif has_evar P then
-        (unify P t; let o := eval cbv zeta beta in w in unify G o)
+        (* Preserve constructor indices before conversion, but keep the
+           observed operator when an alias changes the next rule's head. *)
+        (let o := eval cbv zeta beta in w in let u := type of o in
+         lazymatch u with
+         | MonadLib.StateRelMonad.safeexec_lib.safeExec _ ?d _ =>
+           let f := get_head c in let g := get_head d in
+           tryif constr_eq f g then unify P u else unify P t
+         | _ => unify P t
+         end; unify G o)
       else idtac); exact w end
+  | |- _ -> MonadLib.StateRelMonad.safeexec_lib.safeExec _ _ _ =>
+    first [let E := fresh in intro E; vm_compute in E; exfalso; solve [intuition discriminate]
+          | is_ground G; intro; pose proof G; transition_steps pack_step
+          | sg_facts]
   | _ => sg_facts
   end.
 Ltac pack_arm P G old :=

@@ -114,6 +114,40 @@ def scoped(output, series, stage="first"):
                    counts["UNKNOWN"], len(cohort)]
 
 
+def arm_profile(parent, folder):
+    """Disjoint phases within each arm. Times across arms can overlap."""
+    arms = {}
+    for name in ("inline", "modular"):
+        path = Path(parent["branches"][name]["report"])
+        if not path.resolve().is_relative_to(folder.resolve()) or path.parent.name != name:
+            raise ValueError("misplaced arm report")
+        raw = path.read_bytes()
+        branch = json.loads(raw)
+        if (branch["provenance"]["binary_sha256"] != parent["provenance"]["binary_sha256"]
+                or sorted((r["id"], r["status"]) for r in branch["results"])
+                != sorted((r["id"], r[name]["status"]) for r in parent["results"])):
+            raise ValueError("unmatched arm")
+        summary = branch["summary"]
+        entry = summary["entry_match_seconds"]
+        arms[name] = dict(sha256=sha256(raw).hexdigest(), total=summary["duration_seconds"],
+                          native=summary["native_seconds"], entry=entry,
+                          after_entry=round(summary["auto_seconds"] - entry, 6))
+    return arms
+
+
+def check_profile(jobs):
+    for job in jobs.values():
+        arms = job.get("arms", {})
+        if set(arms) != {"inline", "modular"}:
+            raise ValueError("incomplete arm profile")
+        for row in arms.values():
+            if (not re.fullmatch("[0-9a-f]{64}", row["sha256"])
+                    or not 0 < row["total"] < math.inf
+                    or any(not 0 <= row[k] <= row["total"] for k in ("native", "entry", "after_entry"))
+                    or row["native"] + row["entry"] + row["after_entry"] > row["total"] + 0.00001):
+                raise ValueError("invalid phase times")
+
+
 def launched_seconds(series, archive=None, *, write=False):
     """Sum paired runner times only for whole jobs covered by native CN launches."""
     panel = ROOT / "benchmark/comparison/trails/formaleval.json"
@@ -127,6 +161,10 @@ def launched_seconds(series, archive=None, *, write=False):
     evidence = PAPER / f"evidence/{series}-launches.json"
     run = json.loads((PAPER / f"evidence/{series}.json").read_bytes())
     manifest = run["run"]["manifest_sha256"]
+    # Earlier receipts carry only the paired wall time.
+    profile = (write and archive is not None) or any(
+        "arms" in j for j in json.loads(evidence.read_bytes())["jobs"].values()
+    )
     if archive is not None:
         raw = (archive / "manifest.json").read_bytes()
         if sha256(raw).hexdigest() != manifest:
@@ -153,12 +191,16 @@ def launched_seconds(series, archive=None, *, write=False):
                 raise ValueError("changed job outcomes")
             jobs[t] = dict(report_sha256=sha256(report).hexdigest(),
                            seconds=data["summary"]["duration_seconds"])
+            if profile:
+                jobs[t]["arms"] = arm_profile(data, archive / "fe" / t)
         result = dict(manifest_sha256=manifest, jobs=jobs)
         if write:
             evidence.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
         elif result != json.loads(evidence.read_bytes()):
             raise ValueError("changed job timings")
     saved = json.loads(evidence.read_bytes())
+    if profile:
+        check_profile(saved["jobs"])
     if (saved["manifest_sha256"] != manifest or sorted(saved["jobs"]) != tasks or
             any(not (0 < job["seconds"] < math.inf and re.fullmatch("[0-9a-f]{64}", job["report_sha256"]))
                 for job in saved["jobs"].values())):
@@ -221,7 +263,7 @@ if __name__ == "__main__":
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
     parser.add_argument("--drivers", type=Path, help="verify the final study's matched job timings")
     parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
-    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers", "recovery", "refold"), default="refold",
+    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers", "recovery", "refold", "interfaces"), default="interfaces",
                         help="fixed-budget study supplying the Scoped rows and timings")
     args = parser.parse_args()
     CONFIGS["Full"] = args.series

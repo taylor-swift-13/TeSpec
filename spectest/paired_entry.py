@@ -112,6 +112,16 @@ def active_pair():
     return None
 
 
+def native_ledger():
+    """Accumulate execution time across all admission and import retries."""
+    branch = active_pair()
+    if not branch:
+        return {}, False
+    pair, arm = branch
+    with pair.lock:
+        return pair.native_charges.setdefault(arm, {}), pair.share_native_timeout
+
+
 def current(request=None):
     if _entry.get() or isinstance(request, (Original, Projection)):
         return active_pair()

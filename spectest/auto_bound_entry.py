@@ -221,7 +221,8 @@ Ltac constructor_view :=
   end.
 Ltac entry_fact := bound_pure.
 Ltac entry_guard parts := entry_fact.
-Ltac entry_resource := fail.
+Ltac fold_observed_cells := fail.
+Ltac entry_resource := fold_observed_cells.
 Ltac match_entry m mem :=
   lazymatch goal with
   (* The printer quantifies defaults for partial selectors. A constructor
@@ -442,10 +443,12 @@ Ltac consume_cells :=
 # Selecting cells to infer a local witness must not change the matcher
 # for other goals in the batch. Install this search only on a bound view.
 _ENTRY_RESOURCE = r"""
-Ltac entry_resource ::=
+Ltac permute_observed := fail.
+Ltac fold_observed_cells ::=
   lazymatch goal with
   | |- _ |-- ?q => is_ground q;
-      timeout 4 (reduce_view; first [solve [checked_stream] | apply tespec_suffix; consume_cells])
+      timeout 4 (reduce_view; first [solve [checked_stream] | solve [permute_observed]
+                                   | apply tespec_suffix; consume_cells])
   end.
 """
 
@@ -538,6 +541,14 @@ def _matcher(values=(), *, witnesses=(), floating=False):
     )
 
 
+def _cell_fold(body):
+    """Prefer the checked entry matcher when a cut groups concrete stores."""
+    source, turnstile, target = body.partition(r"\/")[0].partition("|--")
+    return bool(turnstile and "EX " not in target and "**" in target
+                and source.count("|->") > target.count("|->")
+                and re.search(r"\(\d+\) # \w+ +\|-> -?\d+", source))
+
+
 def bound_post_program(
     roots, final, bindings, sizes, *, imported="", returned=None, check_return=True,
     guided=False, raw=b"", batch_seconds=None, entry=None, namespace="", refolds=(),
@@ -574,7 +585,8 @@ Ltac bound_post :=
 
     # The left-hand heap of a local entailment is also a source of
     # witnesses. Its own cells may differ from both ends of the trace.
-    bodies = root_bodies(raw, roots) if b"TT" in raw or b"EX " in raw or b"naive_C_Rules.truep" in raw or guided else {}
+    inspect = guided or any(marker in raw for marker in (b"TT", b"EX ", b"naive_C_Rules.truep", b"|->"))
+    bodies = root_bodies(raw, roots) if inspect else {}
     finite_tactics, finite = finite_views(raw, roots, bodies)
     tactics += finite_tactics
     local = {
@@ -589,14 +601,20 @@ Ltac bound_post :=
         from .auto_assignment import applicable
 
         assignments = {name for name, body in bodies.items() if applicable(body)}
+    # An entry cut already has a successful binding. Keep its direct
+    # matcher ahead of searches that re-enumerate the same partition.
+    observed = {r for r, body in bodies.items() if _cell_fold(body)} - set(refolds)
+    refolds = set(refolds) | observed
     support = ""
-    if guided or local or words or assignments:
+    needs_exit = guided or local or words or assignments
+    if observed or needs_exit:
         from .auto_exit import SUPPORT, exit_tactics
 
         support = SUPPORT
         tactics += _RESOURCES.replace("STORES", _store_symbols())
-        if guided:
+        if guided or observed:
             tactics += _ENTRY_RESOURCE
+    if needs_exit:
         # A block of more than 64 cells contains at least 64 joins.
         # Avoid elaborating the induction proof for every short query.
         tactics += exit_tactics(_store_symbols(), large_block=not raw or raw.count(b"**") >= 64)
@@ -621,6 +639,12 @@ Ltac ordered_context ::=
 Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked_range]
                           | solve [exit_descending] | solve [apply tespec_suffix; consume_cells]].
 """
+    if observed:
+        if not needs_exit:
+            from .auto_cell_permutation import CELL_PERMUTATION
+
+            tactics += CELL_PERMUTATION
+        tactics += "\nLtac permute_observed ::= exit_permute.\n"
     if words:
         tactics += word_tactics
     cuts = {}
@@ -656,7 +680,8 @@ Ltac exit_match ::= first [reflexivity | solve [checked_stream] | solve [checked
 (* Preserve matching opaque resources across a swap before expanding definitions. *)
 Ltac entry_resource ::=
   first [solve [forget_contents]
-        | eapply derivable1_trans; [apply derivable1_sepcon_comm | forget_contents]].
+        | solve [eapply derivable1_trans; [apply derivable1_sepcon_comm | forget_contents]]
+        | fold_observed_cells].
 """
     instances = {}
     quotients = {r for r, body in bodies.items() if "÷" in body or "Z.quot " in body}
@@ -1344,6 +1369,12 @@ def _admit(original, pending, timeout_ms):
         reason = attempts[-1]["reason"]
         result["reason"] = ("execution_timeout_after_entry_proof"
                             if reason == "qcp_timeout" else "unconfirmed_entry_replay")
+    elif attempts and "preflight" in attempts[0]:
+        # Spend only the remaining admission time. An implication about an
+        # imported law cannot be used as an unconditional entry refutation.
+        from .auto_resource_laws import explain
+
+        explain(original, attempts, deadline)
     return result
 
 

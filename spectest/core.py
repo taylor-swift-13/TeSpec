@@ -2302,7 +2302,7 @@ def run_job(
 
 
 def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
-             rocq_timeout_ms=None, entry_attempts=None, owned_attempts=None):
+             rocq_timeout_ms=None, entry_attempts=None, owned_attempts=None, native_charges=None):
     job_path = job_path.expanduser().resolve()
     output_dir = output_override.expanduser().resolve() if output_override is not None else None
     # A retry must not expose a previous successful report when validation or
@@ -2393,14 +2393,10 @@ def _run_job(job_path, output_override, *, backend, smt_timeout_ms=None,
     started = time.monotonic()
     # A bound entry can require several native runs. Keep their charge
     # together even when an import or layout retry stages another job.
-    from .paired_entry import active_pair
-    native_charges = {}
-    share_native_timeout = False
-    if (branch := active_pair()) is not None:
-        pair, arm = branch
-        share_native_timeout = pair.share_native_timeout
-        with pair.lock:
-            native_charges = pair.native_charges.setdefault(arm, {})
+    from .paired_entry import native_ledger
+    charges, share_native_timeout = native_ledger()
+    if native_charges is None:
+        native_charges = charges
 
     def check_inputs():
         # Do not publish a verdict for old execution bytes under newly edited inputs.

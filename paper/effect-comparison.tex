@@ -13,29 +13,28 @@ The two native runs agree on every call and control. All 80 successes
 detect a contradictory postcondition. Other calls stop at instrumentation
 (2), compilation (149), linking (36) or execution (6). Supplying inferable
 integer ghosts and repairing generated files gives 143 successes and
-seven failures. All eleven calls still open in Deeper lack CN specifications.
+seven failures. The 14 calls open in Deeper lack CN specifications.
 \input{effect-cross-table}
 
 \paragraph{Checks on the CN suite}
-Of 1,561 pairs in 45 groups, 1,505 in 44 qualify and 372 launch.
-On the 282 launches with matching C, Fulminate decides 282 and
-Full decides 259. They agree on 256. Specifying reduction modulo
-$2^{32}$ for unsigned arithmetic in CN resolves the three differences.
-Of 23 safety diagnostics in Full, CN flags seventeen access failures
-and passes six.
+Of 1,561 pairs in 45 groups, 1,505 in 44 qualify. Instrumentation
+blocks 1,126, linking seven. Of 372 launches, 282 match on C. Here
+Fulminate decides all 282 and Full decides 259. They agree on 256.
+Specifying unsigned reduction modulo $2^{32}$ in CN resolves all
+three differences. CN flags seventeen of Full's 23 safety diagnostics.
 
-Of the 1,505 pairs (1,493 distinct QCP calls), 1,126 stop at
-instrumentation and seven at linking. Adapting arithmetic and allocator linkage for the port gives
-1,093 successes and 412 failures. All 1,476 verdicts from Scoped
-agree. The 29 diagnostics correspond to seven successes and 22
-failures under the port.
+Adapting arithmetic and allocator linkage gives 1,093 successes and
+412 failures (1,493 distinct QCP calls). All 1,476 verdicts from
+Scoped agree. Its 29 diagnostics correspond to seven successes and
+22 failures under the port.
 
-Both CN versions agree on seventeen access errors. Fourteen reads
-and two writes touch the caller's frame. One read uses a null pointer.
-Restoring the caller's precondition gives sixteen failures and its full
-contract gives sixteen passes. Rocq refutes nine safety VCs on both arms
-for every legal stack layout. Clang confirms nine signed overflows and
-flags an uninitialized read on one driver used three times.
+Both CN versions flag fourteen reads and two writes in the caller's
+frame and one null read. Restoring the caller's precondition gives
+sixteen failures and its full contract sixteen passes. Given fresh
+locals, Rocq proves the first byte inaccessible in those seventeen
+states and unreadable in three more with an uninitialized byte.
+For nine signed overflows Rocq refutes the original safety VCs
+on both arms for every legal stack layout.
 
 Constructed variants account for 565 of 1,033 matching pairs,
 364 of 390 failures and 26 of 29 diagnostics. Scoped, native CN and

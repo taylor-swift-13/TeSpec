@@ -31,6 +31,11 @@ Definition conflict :=
 
 
 class RootIntegerProjections(unittest.TestCase):
+    def single_arm(self, hints, name):
+        (arm, binders, branch, choices), = hints[name]
+        self.assertEqual((arm, binders, branch), ("", 0, ""))
+        return choices
+
     def test_implicit_constants_and_decimal_literals_propose_the_same_cuts(self):
         source = f"""Definition cut :=
   ((64) # Int |-> (INT_MIN)) ** ((88) # Int |-> INT_MAX)
@@ -42,7 +47,7 @@ class RootIntegerProjections(unittest.TestCase):
             "INT_MAX", "2147483647"
         )
         self.assertEqual(observed, proposals(explicit.encode(), ["cut"]))
-        choices = observed["cut"][-1]
+        choices = self.single_arm(observed, "cut")
         self.assertEqual(choices[0], ([-2147483648], [2147483647]))
         self.assertEqual(len(choices), 3)
 
@@ -56,8 +61,8 @@ Definition bound :=
   && “ (xs = ((@cons Z) ({name}) ((@nil Z)))) ” && emp.
 """
                 hints = proposals(src.encode(), ["literal", "bound"])
-                self.assertEqual(hints["literal"][-1], [([value],)])
-                self.assertEqual(hints["bound"][-1], [(9, [9])])
+                self.assertEqual(self.single_arm(hints, "literal"), [([value],)])
+                self.assertEqual(self.single_arm(hints, "bound"), [(9, [9])])
 
     def test_kernel_rejects_conflicting_interpretation_of_a_limit(self):
         compiler = shutil.which(os.environ.get("COQC", "coqc"))
@@ -68,8 +73,8 @@ Definition bound :=
         roots = ["slice", "conflict"]
         raw = _SOURCE.encode()
         hints = proposals(raw, roots)
-        self.assertEqual(hints["slice"][-1], [([-2147483648], [2147483647])])
-        self.assertEqual(hints["conflict"][-1], [([255],)])
+        self.assertEqual(self.single_arm(hints, "slice"), [([-2147483648], [2147483647])])
+        self.assertEqual(self.single_arm(hints, "conflict"), [([255],)])
         program = _batch_program(
             bound_post_program(roots, [], {}, {}, check_return=False, raw=raw), roots
         )

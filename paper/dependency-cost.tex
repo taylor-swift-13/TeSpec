@@ -1,14 +1,13 @@
 \subsection{Cost of logical dependencies}
 
-We toggled dependency reuse in both orders, with one worker,
-60 seconds per group and no entry sharing. For the first three jobs
-per corpus in hash order with kernel decisions, median time fell
-from 91 to 50 seconds for five calls and from 334 to 119 for eleven.
-All verdicts agreed. Caching parsed environments in Full saved only
-0.42 seconds. In Scoped, 810 entry requests required 405 compilations,
-920 later requests required 807 and 326 successful projections required 255.
+We toggled dependency reuse in both orders on the first three jobs per
+corpus in hash order with kernel decisions (one worker, 60 seconds per
+group, no entry sharing). Median time fell from 91 to 50 seconds for
+five calls and from 334 to 119 for eleven. All verdicts agreed. Caching
+parsed environments in Full saved 0.42 seconds. In Scoped we compiled
+405 of 810 entry requests, 813 of 926 later requests and 255 of 326
+successful projections.
 
-Two earlier retry modules needed closed applications among the generated
-declarations. Projection kept 16 of 4,625 definitions and reduced
-44.05 MB to 0.25 MB. Recompiling both versions preserved all 36,980
-retained references and the printed types of the 16 goals.
+Projecting two retry modules kept 16 of 4,625 definitions (0.25 of 44.05 MB).
+Recompiling confirmed all 36,980 retained references and the printed
+types of the 16 goals.

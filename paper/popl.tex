@@ -337,30 +337,30 @@ required subheap is a prefix of the capture. The suffix stays with
 the driver.
 \end{proof}
 
-An abstract resource can also promise more storage than any entry can
-supply. Let $R(M)$ describe the resource after borrowing the keys
-in $M$. Suppose that, for every key $k\in D\setminus M$,
-$R(M)\vdash P(k)*R(k::M)$. This rule alone constrains the
-domain on which the resource can be used.
+Can a single interpretation of an opaque predicate admit all the
+proposed entries? Suppose its only law is
+$R(M)\vdash P(k)*R(k::M)$ for every $k\in D\setminus M$.
+Here $M$ records the keys on loan. Put $V_0(M)=\top$ and
+$V_{i+1}(M)=\bigwedge_{k\in D\setminus M}P(k)*V_i(k::M)$.
 
 \begin{proposition}[Resource capacity]
 \label{prop:capacity}
-If $h$ satisfies $R([])$, then for every finite list of distinct
-keys from $D$ the heap contains disjoint witnesses of all their
-$P(k)$. In particular, if each witness needs at least $b(k)$
-cells, the sum of these bounds is at most $|h|$.
+Each $h\models R([])$ contains disjoint pieces for every finite
+sequence of distinct keys in $D$. If every piece takes at least
+one cell, the largest interpretation satisfying the law is
+$h\models R^*(M)$ iff $h\models V_{|h|+1}(M)$.
 \end{proposition}
 \begin{proof}
-Split off the first witness. Every remaining key is still
-available in the residual resource. Induction supplies the other
-witnesses in the residual heap. Disjoint union adds cell counts.
+Repeated splits give the pieces. Induction gives $R\vdash V_i$
+for all $i$, and $V_{i+1}\vdash V_i$ pointwise. A split of
+$R^*(M)$ leaves a heap $t$ satisfying $V_{|h|}(k::M)$. Since
+$|t|+1\le |h|$, it satisfies $R^*(k::M)$.
 \end{proof}
-Even a key the client never uses rules out every heap if its
-payload is impossible. Conversely, making every payload possible
-need not supply a resource. Interpret both the whole resource and
-each residual as false on every heap. The split, merge and borrow
-laws all hold because each consumes one of these resources. A driver
-that supplies only the payloads still owes an entry proof.
+Thus one interpretation admits all demanded heaps exactly when
+each passes its own depth test. Keys can still range over an infinite
+domain. One impossible payload excludes every heap from $R([])$,
+even if the client never asks for that key. The empty interpretation
+always satisfies the law.
 
 \paragraph{When does a change of heap description preserve a test?}
 A driver fixes two words to $(0,1)$. Folding them into a predicate
@@ -839,20 +839,22 @@ we match cells by address, sharing variables across fields and
 recursive calls. We try four constructors per node to depth 32.
 
 \paragraph{Sharing proofs across iterations}
-A fact $R$ proved inside $V_i=\forall s.\,B_i(s)$ may depend on
-a path condition on $s$. To use it at a later iteration we ask Rocq
-for $V_i\land R$, with $R$ outside the binder. One projection certifies
-the VC. The other supplies a premise for the next transition. We try
-the preceding three positions. At a symbolic cut we apply a visible
-transition lemma to the local predecessor and prove its premises.
-For repeated numeric tests we can prove $\forall z:\mathbb Z.\;
+A proof of $V_i=\forall s.\,B_i(s)$ can use a path condition on
+$s$. To export a premise $R$ for the next iteration we instead prove
+$V_i\land R$, placing $R$ outside the binder. We try the preceding
+three projections. Matching the next observed result against a
+transition's conclusion fixes indices before we check its guards.
+At a symbolic cut, a local predecessor supplies the indices.
+For numeric tests we can prove $\forall z:\mathbb Z.\;
 0\le z\Rightarrow P(z)$ once and check each specialization.
 
 \paragraph{Missing interpretations}
-We universally quantify missing first-order symbols at their declared
-types. If two interpretations disagree on a VC, no Boolean verdict
-from the signature holds for both. We try to exhibit the disagreement
-using constant functions.
+Two interpretations that disagree on a VC rule out a verdict from
+the signature alone. We try constant functions. For an opaque resource
+we search imported split laws for a key whose payload is impossible.
+We abstract the symbols $X$ in the elaborated terms and check
+$\forall X.\,L(X)\to\neg\mathit{Entry}(X)$, then check its application
+to the imported law $L$. Only the application depends on that axiom.
 
 \paragraph{When a proof exposes a load}
 A client holds $S$ and must read a cell hidden in a predicate.
