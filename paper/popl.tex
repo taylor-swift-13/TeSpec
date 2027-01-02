@@ -992,6 +992,10 @@ inputs suffices for agreement at the roots. By backward induction,
 an omitted write leaves every required value unchanged and each
 retained write agrees by agreement on its reads.
 
+For a disjunction we first try reading every scalar witness at
+its typed address on each arm. We mark a bound occurrence with a
+fresh variable, since a literal can coincide with unrelated data.
+Then we search individual arms.
 We share a module of size $s$ across $g$ compilations when
 $(g-1)s\geq256$ KiB or $s\geq1$ MiB. Each arm recovers unused
 time from proved groups. For $k$ unfinished groups we retry each

@@ -82,6 +82,13 @@ class ProductTests(unittest.TestCase):
         self.assertNotIn("product_bind", rules)
         self.assertEqual(self.propose(_LIB, {"v": "TT && emp |-- “ True ” && emp"}), ("", set()))
 
+    def test_comparison_inside_another_conclusion_is_not_a_bound_rule(self):
+        for prop in (r"0 <= y /\ y = y", r"y = y \/ 0 <= y", "0 <= y <-> 0 <= y"):
+            source = _LIB.replace("-> 0 <= y.", f"-> {prop}.")
+            with self.subTest(prop=prop):
+                _, active = self.propose(source, {"a": _PURE})
+                self.assertFalse(active)
+
     def test_renamed_view_and_qualified_symbols(self):
         for module, view, name in (("M", "Blocks", "restrict"), ("Outer.M", "Slots", "lift")):
             source = _ARRAY.replace("Blocks", view).replace("restrict", name)

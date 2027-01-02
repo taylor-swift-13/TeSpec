@@ -277,7 +277,7 @@ Ltac match_entry m mem :=
                | solve [cancel_ordered]
                | solve [repeat pointer_witness;
                  try (list_witness; cbv beta iota; repeat pointer_witness);
-                 entailer!; try solve [discriminate]]] in
+                 entailer!; try solve [discriminate | apply derivable1_truep_intros]]] in
       let H := fresh in assert (H : cells |-- p) by
         (* Transparent reduction cannot compute sizes of opaque layout aliases.
            Try the checked width equations before flattening a concrete fold. *)
@@ -669,15 +669,36 @@ def bound_post_program(
         + _matcher()
         + witness_tactic(final, bindings)
         + r"""
-Ltac bound_post :=
+(* Try all alternatives with a single assignment before enumerating
+   witnesses within one branch. Every scalar must have a typed source. *)
+Ltac read_observed m mem :=
   lazymatch goal with
-  | |- _ \/ _ => first [solve [left; bound_post] | right; bound_post]
+  | |- @naive_C_Rules.exp Z ?k m =>
+    let cells := type of mem in
+    scalar_slot cells k ltac:(fun v => exists v; read_observed m mem)
+  | |- @naive_C_Rules.exp ?T _ m =>
+    let w := constr:(ltac:(solve [constructor 1]) : T) in
+    is_ground w; exists w; read_observed m mem
+  | _ => match_entry m mem
+  end.
+Ltac bound_arm visit :=
+  lazymatch goal with
+  | |- _ \/ _ => first [solve [left; bound_arm visit] | right; bound_arm visit]
   | |- naive_C_Rules.derivable1 _ _ =>
     normalize_context;
     let m := fresh "state" in let mem := fresh "cells" in intros m mem;
-    observed_views m mem 3%nat
-  | |- forall _, _ => intro; bound_post
+    visit m mem
+  | |- forall _, _ => intro; bound_arm visit
   end.
+Ltac bound_post :=
+  let direct m mem :=
+    lazymatch goal with
+    | |- @naive_C_Rules.exp _ _ m => read_observed m mem
+    end in
+  let search m mem := observed_views m mem 3%nat in
+  first [solve [lazymatch goal with
+         | |- _ \/ _ => timeout 2 (bound_arm direct)
+         end] | bound_arm search].
 """
     )
     from .auto_observed import observed_tactics

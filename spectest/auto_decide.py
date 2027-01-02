@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import re
 import subprocess
 import time
@@ -274,6 +275,11 @@ def last_attempt(enabled=True):
         _last_attempt.reset(token)
 
 
+def _batch_seconds(remaining):
+    """Quantize local Ltac limits without changing the compiler deadline."""
+    return math.ceil(remaining) if _last_attempt.get() else math.floor(remaining)
+
+
 def _root_seconds(roots, batch_seconds):
     if batch_seconds is None or len(roots) < 2:
         return None
@@ -525,7 +531,7 @@ def check_original_decision(
     instance = case.get("instance") or {}
     is_return = record["vc"].get("kind") == "return"
     guided = is_return or record["vc"].get("kind") == "partial_solve"
-    seconds = int(deadline - time.monotonic()) if batch else None
+    seconds = _batch_seconds(deadline - time.monotonic()) if batch else None
     module, names = None, roots
     if seconds is not None and budget is not None and budget.pending > len(roots):
         # All checkpoints share the original deadline. A short first unit

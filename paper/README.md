@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/links.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/scheduling.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -139,12 +139,12 @@ by invocation.
 
 [ContinuationLinks.v](theory/ContinuationLinks.v) gives an exact condition
 for transferring a guarantee to a residual computation. The
-[matched goals](evidence/links-recheck.csv) come from the entire previous
-unresolved cohort. The [replay](evidence/links-recheck.json) records fresh
+[matched goals](evidence/scheduling-recheck.csv) cover all original VCs still pending on the Scopes
+inputs without a joint verdict. The [replay](evidence/scheduling-recheck.json) records fresh
 kernel checks separately from the timed runs. The
-[integer variations](evidence/links-payloads.json) change initializers
+[integer variations](evidence/scheduling-payloads.json) change initializers
 in C before capture. They are outside the primary panel.
-The [goal scan control](evidence/links-goals.json)
+The [goal scan control](evidence/scheduling-goals.json)
 repeats the submitted queries in both orders, comparing the output
 digests. It excludes proof compilation and solving.
 
@@ -156,7 +156,8 @@ to extract both reports and regenerate the QCP preconditions.
 ```sh
 b=tools/benchmark
 e=paper/evidence
-s=links
+s=scheduling
+python3 paper/scripts/audit-links.py
 python3 "$b/next_study.py" "$e/$s.json" --audit --table "$e/$s-c-main.csv"
 python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --audit --table "$e/$s-resumed-c-main.csv"
 python3 "$b/scoped_calls.py" "$e/realizations.json" "$e/scopes.json" "$e/scopes-activation.json"
@@ -173,18 +174,24 @@ python3 paper/scripts/check-call-tables.py
 To check the first requests without the archived runs, build the QCP
 runtime and run `python3 "$b/check_prefix.py" --series "$s" --runtime "$runtime"`.
 Compare the certificates and the summary against
-[the published results](evidence/links-prefix.json). The optional executor
+[the published results](evidence/scheduling-prefix.json). The optional executor
 probe and wall times are run specific.
 
-For the driver archives, set `previous` to Scopes and `current` to Links.
-Use a fresh output directory `out` for the controls.
+In the replay below, `previous` is the Links archive, `current` the
+Scheduling archive and `reference` the Scopes archive. The main delta
+compares consecutive releases. The separate kernel check starts from
+the fixed frontier before relation sharing. The
+[concurrent trials](../docs/links.md) keep their own timers, driver
+results and protocol digests. Use a fresh output directory `out` for the
+controls and set `qcp_manifest` to the original QCP driver manifest.
 
 ```sh
 python3 "$b/next_study.py" "$e/$s.json" --previous "$previous" --current "$current" --table "$e/$s-c-main.csv" --verify
-python3 "$b/frontier_links.py" "$previous" "$current" "$e/scopes-resumed-c-main.csv" "$e/scopes-frontier.csv" --current-panel "$e/$s-resumed-c-main.csv" --recheck 90 > "$out/replay.json"
+python3 "$b/frontier_links.py" "$reference" "$current" "$e/scopes-resumed-c-main.csv" "$e/scopes-frontier.csv" --current-panel "$e/$s-resumed-c-main.csv" --recheck 90 > "$out/replay.json"
 python3 "$b/runtime_prefix.py" "$out/libraries.json" --source "$current" --write
 python3 "$b/definition_reuse.py" "$current" "$out/definitions.json"
 python3 "$b/goal_reuse.py" "$current" "$out/goals.json"
+python3 "$b/payload_sweep.py" "$e/scopes-resumed-c-main.csv" "$reference" "$qcp_manifest" "$EXE" "$runtime" "$out/variants" "$out/variants.json" --run
 ```
 
 ## Sharing a disjunct across original goals

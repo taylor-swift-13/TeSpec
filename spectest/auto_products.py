@@ -369,6 +369,9 @@ Ltac product_close_hole :=
 
 
 _EMPTY = ("", frozenset())
+# A conjunction that *mentions* a bound cannot be applied directly
+# to a single comparison. Only schedule the head our tactic consumes.
+_BOUND = re.compile(r"[^<>=/\\]+<=[^<>=/\\]+")
 _EMP = re.compile(r"\bTT\s*&&\s*emp\s*\|--\s*“")
 _ARRAY = re.compile(r"\bEX\s")
 _SINGLETON = re.compile(r"\s*:\s*forall (\w+), [^=]*\(.+\) = \1")
@@ -480,7 +483,8 @@ def proposals(manifest, bodies, sizes, support):
                 if {"missing_i", "Znth"} <= inputs:
                     merges.append(rule)
             continue
-        if not head and premises and "<=" in conclusion and "exists" not in statement:
+        if (not head and premises and "exists" not in statement and "<->" not in statement
+                and _BOUND.fullmatch(conclusion)):
             applicable = {root for root in pure if premises <= symbols[root]}
             if applicable:
                 roots.update(applicable)

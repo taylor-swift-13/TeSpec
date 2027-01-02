@@ -9,17 +9,19 @@ Scoped passes both checks on all 169 external inputs
 also need entry proofs.
 
 \paragraph{How far does a concrete input go?}
-Scoped decides 387 of 398 contracts and all inputs on 133 of 147 tasks.
+Scoped decides 391 of 398 contracts and all inputs on 133 of 147 tasks.
 Before linking proofs, eight inputs had returned with 79 open VCs.
-We matched each proposition and its context across runs. Scoped
-closed 56 of them and gained three joint passes. Four other
-calls lost a pass, leaving 80 VCs open. One timed-out group
-accounts for 65. All seven failures persisted.
+We matched each proposition and context across runs. Scoped closed
+47 inline and nine modular VCs. Recompiling the six proof groups
+independently confirmed all 56. Three calls gained a joint pass.
+All prior verdicts persisted. Five calls still need 23 proofs,
+five about reals and eighteen about functions given by signature.
 
 Three of the eight drivers initialize integer cells directly.
 We repeated each with $x+11$, $-x$, $x\bmod 2$ and $x(x+1)$ in
 place of each stored integer $x$, checking that only those cells
-changed. Four of twelve variants passed both checks.
+changed. Five passed both checks, six passed only Modular
+and one remained open in both.
 
 One client makes three calls, each writing an integer in $(0,100)$.
 Inline writes three ones and passes. Modular refutes the asserted sum
@@ -41,7 +43,8 @@ gave six verdicts after Rocq checked 36 new goals.
 \paragraph{How far should a loop run?}
 After a depth stop we multiply native times by the largest common
 power of two from 2 to 32 within budget. Six inputs ran at depth
-2,048, four at 1,024 and two at 512. Eight passed and four hit
-the native timeout, raising task coverage to 138. Scoped took
-1,465 seconds plus 249 for retries. The preceding run took
-1,341 plus 271. Concurrent jobs shared the machine.
+2,048, four at 1,024 and two at 512. All passed, raising task
+coverage to 139. Scoped took 1,276 seconds plus 268 for retries.
+Before proof sharing across cuts the times were 1,341 and 271.
+Two intermediate versions run concurrently decided 734 and 736
+calls after retries. We ran the final panel separately.

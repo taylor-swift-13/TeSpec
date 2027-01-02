@@ -73,6 +73,15 @@ class ResourceRelationTests(unittest.TestCase):
         self.assertTrue(_prove(lhs + "“ (w = q) ” && " + rhs, {}, set(), 500))
         self.assertFalse(_prove(lhs + "“ (w = p) ” && " + rhs, {}, set(), 500))
 
+    def test_final_root_share_keeps_fractional_remainder(self):
+        from spectest.auto_decide import _batch_seconds, _root_seconds, last_attempt
+        roots = ("a", "b", "c")
+        self.assertEqual(_root_seconds(roots, _batch_seconds(4.1)), 1)
+        with last_attempt():
+            self.assertEqual(_root_seconds(roots, _batch_seconds(4.1)), 2)
+            self.assertEqual(_root_seconds(roots, _batch_seconds(4.0)), 1)
+        self.assertEqual(_batch_seconds(4.1), 4)
+
     def test_integer_retry_shares_stay_local(self):
         from spectest.auto_decide import _root_seconds, last_attempt
         roots = ["a", "b", "c", "d"]
