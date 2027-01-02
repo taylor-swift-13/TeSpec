@@ -72,3 +72,12 @@ class TransitionTests(unittest.TestCase):
             vc.inventory([(self.key, self.before)] * 2)
         with self.assertRaises(ValueError):
             vc.summary(self.compare({self.key: self.after}) * 2)
+
+    def test_isolation_only_selects_an_identical_previously_checked_query(self):
+        def selected(rows):
+            return vc.reopened({"current_only": self.compare(rows)})
+        self.assertEqual(list(selected({self.key: self.after})), [self.key])
+        self.assertEqual(selected({self.key: self.before}), {})
+        self.assertEqual(selected({self.key: dict(self.after, identity="d" * 64)}), {})
+        self.assertEqual(selected({}), {})
+        self.assertEqual(selected({self.key: dict(self.after, proof="", certificate="NOT_CHECKED")}), {})

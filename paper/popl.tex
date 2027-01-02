@@ -53,7 +53,6 @@ read by the test must be possible under the declaration. A client
 that relies only on the declaration must tolerate every permitted
 suffix. These questions arise even when the library returns \code{void}.
 
-The problem arises in testing separation-logic specifications.
 Fulminate compiles CN specifications into checks that run with C
 code~\cite{fulminate}. A checked implementation supplies the concrete
 writes and the return value. CN's distinction between inputs and
@@ -658,10 +657,9 @@ a failure while the other remains open.
 
 \subsection{Closing the remaining propositions}
 
-A VC of the form $\bigvee_i\forall s.\,B_i(s)$ requires one
-alternative for every assignment and heap $s$. Witnesses inside
-$B_i$ can depend on $s$. The tests $b=0$ and $b=1$ cover a bit,
-yet neither holds for every bit.
+A VC $\bigvee_i\forall s.\,B_i(s)$ fixes one alternative across
+states $s$. Witnesses in $B_i$ can depend on $s$. The tests
+$b=0$ and $b=1$ cover a bit, yet neither holds for every bit.
 
 \begin{proposition}[Uniform choice]\label{prop:uniform}
 On finite domains, exchanging $\bigvee$ and $\forall$ preserves
@@ -686,31 +684,34 @@ Each subcheck returns a bit and a proof that a set bit implies
 the proposition. A range wider than 128 clears its bit. A disjunction
 can still succeed through the other operand.
 
-\paragraph{Which variables does the heap determine?}
-Suppose an alternative demands $a\points x * b\points x$.
-The cells $a\points3$ and $b\points4$ satisfy the two requests
-in isolation. No single $x$ works. We can settle all such equalities
-before trying to prove a recursive relation on $x$.
+\paragraph{When can guards use separate witnesses?}
+Suppose a heap admits bindings $(0,0)$ and $(1,1)$. Checking
+$x=0$ and $y=1$ separately succeeds although their conjunction fails.
+Which part of a binding must the two checks share?
 
-\begin{proposition}[Shared payloads]\label{prop:assignment}
-Let $H$ be a finite multiset of disjoint slots whose keys determine
-their payloads. Let $D$ list demands $(k,x)$ for local variables
-$x$, and write $D\sigma$ for the slots $(k,\sigma(x))$. Assume $G$
-depends only on the demanded variables and the multiset of remaining
-slots. To decide $\exists\sigma,F.\ H=D\sigma\uplus F\land G(\sigma,F)$
-relative to $G$, consume one slot per key occurrence, equate repeated
-variables, and test $G$ once. Missing slots or conflicts imply failure.
-\end{proposition}
+\begin{theorem}[Shared observations]\label{prop:assignment}
+Fix one branch. Let $T$ contain the triples $(k,x,y)$ observed on
+legal spatial matches, with common key $k$ and local observations
+$x,y$. Choose $A\subseteq\pi_{kx}T$ and $B\subseteq\pi_{ky}T$.
+Checking $P(k,x)$ on $A$ and $Q(k,y)$ on $B$ for some common $k$
+decides $\exists(k,x,y)\in T.\ P(k,x)\land Q(k,y)$ for all $P,Q$
+iff both projections are complete and every fiber $T_k$ is a Cartesian product.
+\end{theorem}
 \begin{proof}
-Consumption gives the displayed decomposition. Conversely, in any
-solution the first requested key supplies the same payload as the
-algorithm's choice. Removing either copy leaves equal multisets.
-Induction gives agreement on every demanded variable and the same
-remainder, so the final test has the same truth value.
+Equality tests on one projection with the other guard true force
+coverage. Equality tests on both force every pair at a shared key
+to occur together. Conversely, coverage preserves each solution
+and the product property realizes each pair of passing checks.
 \end{proof}
 
-A key can include a predicate, a type and an address. In the other
-direction a payload can identify several keys. Consider
+A key determining either observation suffices. For $a\points x*b\points x$
+we match both occurrences with one $x$, then check the guards.
+At a loop head, $|d|=i$ lets Rocq rewrite a read at $i$ in
+$d\mathbin{+\!\!+}[v]$ to $v$ in both a cell and its guard. We
+try each spatial alternative with the resulting binding, retaining
+the index equality for the next premise.
+
+A payload can identify several keys. Consider
 $b\points v * (b+d)\points v$. If the remaining demand needs
 $b\points v$, only the second occurrence can supply the first demand.
 
@@ -731,10 +732,6 @@ The address test makes every emitted occurrence exact. Conversely,
 division recovers $i$ at the occurrence used by any solution.
 Removing one copy gives the same residual multiset.
 \end{proof}
-
-Auto tries each matching store and backtracks on an open entailment.
-Even when both guards of a disjunction hold, the remaining heap can
-rule out one choice. Rocq checks the chosen branch and the entire frame.
 
 \begin{proposition}[Reading a sequence]\label{prop:readback}
 Fix a legal heap, a frame, a start and a positive stride.
@@ -985,11 +982,11 @@ Two by-value arguments acquire private copies after Base. Other captures
 agree. The external subset consists of the 169 FormalEval inputs
 where Base stopped at a symbolic external result.
 
-Base handles simple declarations. Replay adds resource matching and
-checked witnesses. Adaptive adds dependency sharing, nested matching
-and projection of call observations. Full also uses local transfer
-and sequence specialization. Scoped keeps entry values across cuts,
-shares time within an arm and recovers indices from the heap.
+Base handles simple declarations. Replay adds resource matching
+and witnesses. Adaptive shares dependencies, matches nested resources
+and projects observations. Full adds local transfer and sequence
+specialization. Scoped shares bindings and proof time across cuts
+within their scope and solves guards on matched resources.
 Deeper adds one budgeted loop retry. We count Auto passes and
 failures before interactive fallback. A task requires verdicts on all
 its inputs. An inline execution can return a value and final heap

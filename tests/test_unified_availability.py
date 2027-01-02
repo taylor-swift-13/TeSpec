@@ -11,7 +11,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.test_next_study import unchanged
+from tests.test_next_study import unchanged, version_pair
 from tools.benchmark import continuation_study, next_study
 from tools.benchmark.effect_study import read, sha
 
@@ -165,6 +165,10 @@ class ResourcesAvailability(unittest.TestCase):
         key = sha(EVIDENCE / f"{cls.parent}.json")
         panel, prior, _ = next_study.published(key)
         delta = dict(unchanged(prior), baseline_sha256=key)
+        cls.binary = cls.archived["binary_sha256"]
+        if cls.parent == next_study.INDICES.stem:
+            delta["versions"] = version_pair()
+            cls.binary = delta["versions"][1]["binary_sha256"]
         # Change one verdict away from the retry cohort. This distinguishes
         # a fresh FormalEval profile from accidentally reporting the old one.
         with (EVIDENCE / f"{cls.parent}-resumed-c-main.csv").open(newline="") as src:
@@ -205,7 +209,7 @@ class ResourcesAvailability(unittest.TestCase):
         example = ROOT / "benchmark/comparison/trails"
         (self.legacy / "legacy.csv").write_bytes((example / "legacy.csv").read_bytes())
         meta = read(example / "legacy.json")
-        meta["costs"]["latest"]["binary_sha256"] = self.archived["binary_sha256"]
+        meta["costs"]["latest"]["binary_sha256"] = self.binary
         (self.legacy / "legacy.json").write_text(json.dumps(meta))
 
     def test_new_primary_and_retry_with_fresh_cn_replay(self):
@@ -214,6 +218,7 @@ class ResourcesAvailability(unittest.TestCase):
             with patch("sys.argv", args + [action]), redirect_stdout(io.StringIO()):
                 study.main()
         result = read(self.archive / f"{self.series}-paired-availability.json")
+        self.assertEqual(result["binary_sha256"], self.binary)
         sample = read(EVIDENCE / "trails-paired-availability.json")
         for field in ("legacy_cn", "legacy_adapted"):
             self.assertEqual(result["contrasts"][field], sample["contrasts"][field])
@@ -236,11 +241,12 @@ class ResourcesAvailability(unittest.TestCase):
 
     def test_identical_verdicts_are_allowed_but_archived_replay_is_not(self):
         prior = self.previous
-        for name in ("legacy.csv", "legacy.json"):
-            (self.legacy / name).write_bytes((prior / name).read_bytes())
+        (self.legacy / "legacy.csv").write_bytes((prior / "legacy.csv").read_bytes())
+        meta = read(prior / "legacy.json")
+        meta["costs"]["latest"]["binary_sha256"] = self.binary
+        (self.legacy / "legacy.json").write_text(json.dumps(meta))
         with self.assertRaisesRegex(ValueError, "fresh CN replay"):
             study.compare(ROOT, self.root, self.series)
-        meta = read(prior / "legacy.json")
         meta["costs"]["latest"]["elapsed_seconds"] += 1
         (self.legacy / "legacy.json").write_text(json.dumps(meta))
         result = study.compare(ROOT, self.root, self.series)
@@ -287,3 +293,19 @@ class FoldsAvailability(ResourcesAvailability):
 class IndicesAvailability(FoldsAvailability):
     series = "indices"
     parent = "folds"
+
+
+class FibersAvailability(ResourcesAvailability):
+    series = "fibers"
+    parent = "indices"
+
+    def test_cn_replays_must_match_their_own_executor(self):
+        self.assertNotEqual(self.binary, self.archived["binary_sha256"])
+        with self.assertRaisesRegex(ValueError, "archived indices replay"):
+            study.previous_legacy(ROOT, self.parent, {}, {}, {}, self.binary)
+        path = self.legacy / "legacy.json"
+        meta = read(path)
+        meta["costs"]["latest"]["binary_sha256"] = self.archived["binary_sha256"]
+        path.write_text(json.dumps(meta))
+        with self.assertRaisesRegex(ValueError, "CN replay settings"):
+            study.compare(ROOT, self.root, self.series)

@@ -4,6 +4,9 @@ Give --previous a published study's final directory and --current the new final
 directory. Both require their own callbacks and final.log siblings. --verify
 re-extracts raw reports. --audit checks portable evidence against the published
 inputs, call outcomes and VC identities. Neither operation pools verdicts.
+Starting with the successor to indices, both archives must also supply
+frozen.sha256 alongside final.log. Only the executor and spectest modules
+can change. The portable record contains no host paths.
 """
 import json
 import re
@@ -15,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.benchmark import credit_study as credit, paired_repeat as pair
-from tools.benchmark.effect_study import check, read, sha, unique
+from tools.benchmark.effect_study import check, digest, read, sha, unique
 
 BASELINE = credit.EVIDENCE / "credits.json"
 SNAPSHOT = credit.EVIDENCE / "snapshot.json"
@@ -24,9 +27,92 @@ RESOURCES = credit.EVIDENCE / "resources.json"
 # In publication order. Only fixed-budget runs can be parents. A continuation
 # has a different selection policy even when its C entries are unchanged.
 FOLDS = credit.EVIDENCE / "folds.json"
-DELTAS = (UNIFIED, RESOURCES, FOLDS)
+INDICES = credit.EVIDENCE / "indices.json"
+DELTAS = (UNIFIED, RESOURCES, FOLDS, INDICES)
 SCHEMA = "tespec-paired-delta/v1"
 vc_key = itemgetter(*pair.panel.KEY, "arm", "index")
+MODULE = re.compile(r"spectest/[A-Za-z_]\w*\.py")
+
+
+def release(folder, *, live=False):
+    """Verify the archived native pair. Source hashes come from that run, not HEAD."""
+    frozen = {}
+    for row in (folder.parent / "frozen.sha256").read_text().splitlines():
+        fingerprint, name = row.split("  ", 1)
+        check(name and name not in frozen and re.fullmatch("[0-9a-f]{64}", fingerprint),
+              "frozen inventory")
+        frozen[name] = fingerprint
+    stamp, = (p for p in frozen if p.endswith(".build.json"))
+    binary = stamp.removesuffix(".build.json")
+    build = read(Path(stamp))
+    stamp_hash = frozen.pop(stamp)
+    check(binary in frozen and sha(Path(stamp)) == stamp_hash
+          and sha(Path(binary)) == frozen.pop(binary) == build["binary_sha256"]
+          and build["schema"] == "tespec-executor-build/v1"
+          and build["build_type"] == "Release" and build["sac_branch"] == "tespec"
+          and build["source_dirty"] is False and build["smt_source_dirty"] is False,
+          "executor build")
+    modules = {p: frozen.pop(p) for p in sorted(frozen) if MODULE.fullmatch(p)}
+    check("tools/benchmark/main_study.py" in frozen and "spectest/__init__.py" in modules,
+          "incomplete frozen inventory")
+    if live:
+        check(modules == {f"spectest/{p.name}": sha(p) for p in (ROOT / "spectest").glob("*.py")},
+              "changed continuation frontend")
+        check(all(sha(ROOT / p) == h for p, h in frozen.items()), "changed experiment control")
+    # Compare build settings independently of the machine, build time and revision.
+    settings = {k: v for k, v in build.items()
+                if k not in ("source_worktree", "built_utc", "sac_revision", "binary_sha256")}
+    return {
+        "binary_sha256": build["binary_sha256"], "build_sha256": stamp_hash,
+        "sac_revision": build["sac_revision"], "smt_revision": build["smt_revision"],
+        "frontend_sha256": modules, "controls_sha256": digest([frozen, settings]),
+    }
+
+
+def check_versions(versions, prior):
+    """Pin the old endpoint to its publication, then check the allowed differences."""
+    old, new = versions
+    hashes = ("binary_sha256", "build_sha256", "controls_sha256")
+    commits = ("sac_revision", "smt_revision")
+    for r in versions:
+        modules = r["frontend_sha256"]
+        check(set(r) == {*hashes, *commits, "frontend_sha256"}
+              and all(re.fullmatch("[0-9a-f]{64}", r[k]) for k in hashes)
+              and all(re.fullmatch("[0-9a-f]{40}", r[k]) for k in commits)
+              and "spectest/__init__.py" in modules
+              and all(MODULE.fullmatch(k) and re.fullmatch("[0-9a-f]{64}", v)
+                      for k, v in modules.items()), "malformed release")
+    if "versions" in prior:
+        check(old == prior["versions"][1], "previous release")
+    else:
+        checkpoint = read(SNAPSHOT)["releases"][1]
+        check(all(old[k] == checkpoint[k] for k in (*commits, "binary_sha256")), "checkpoint release")
+    changed = old["binary_sha256"] != new["binary_sha256"]
+    check(old["controls_sha256"] == new["controls_sha256"]
+          and old["frontend_sha256"].keys() <= new["frontend_sha256"].keys()
+          and old["smt_revision"] == new["smt_revision"]
+          and changed == (old["sac_revision"] != new["sac_revision"])
+          and changed == (old["build_sha256"] != new["build_sha256"]), "release pair")
+    return old["binary_sha256"], new["binary_sha256"]
+
+
+def executor_after(delta, previous):
+    """Historical deltas inherit the executor. Later ones identify both endpoints."""
+    if "versions" not in delta:
+        return previous
+    old, new = delta["versions"]
+    check(old["binary_sha256"] == previous, "previous executor")
+    return new["binary_sha256"]
+
+
+def panel_after(panel, delta):
+    panel = extend_layouts(panel, delta.get("first_layouts"))
+    binary = executor_after(delta, panel["fixed"]["binary_sha256"])
+    result = dict(panel, repeat=delta["run"], fixed=dict(panel["fixed"], binary_sha256=binary),
+                  inputs=credit.apply_changes(panel["inputs"], delta["changes"]))
+    if "versions" in delta:
+        result["release"] = delta["versions"][1]
+    return result
 
 
 def witnessed_layouts(panel, left, right):
@@ -99,8 +185,7 @@ def _lineage(fingerprint):
         delta = read(path)
         check(delta["baseline_sha256"] == actual, "broken or cyclic study chain")
         check(delta["summary"] == _summarize(delta, panel, prior, manifests), "previous totals")
-        panel = extend_layouts(panel, delta.get("first_layouts"))
-        panel = dict(panel, repeat=delta["run"], inputs=credit.apply_changes(panel["inputs"], delta["changes"]))
+        panel = panel_after(panel, delta)
         manifests.append(delta["run"]["manifest_sha256"])
         prior, actual = delta, sha(path)
     check(fingerprint == actual, "unknown published baseline")
@@ -122,15 +207,24 @@ def build(previous, current):
     check(len(sources) == 1, "expected one published reference archive")
     baseline, = sources
     panel, prior, _ = published(sha(baseline))
+    versions, executors = None, None
+    if baseline == INDICES or "versions" in prior:
+        versions = [release(previous), release(current)]
+        executors = check_versions(versions, prior)
+        check(executors[0] == panel["fixed"]["binary_sha256"], "previous executor")
     external = {pair.key(r) for r in panel["inputs"] if r["external"]}
     left, right = credit.extract(previous), credit.extract(current)
     layouts = witnessed_layouts(panel, left, right)
     panel = extend_layouts(panel, layouts)
-    runs = pair.compare(left, right, external)
+    runs = pair.compare(left, right, external, executor_pair=executors)
     check(runs["primary"] == prior["run"], "wrong previous archive")
     check(credit.accounts(previous, panel["inputs"], panel["fixed"]["binary_sha256"])
           == (prior["accounts"], prior["reuse"]), "previous proof receipts")
+    if versions:
+        panel = dict(panel, fixed=dict(panel["fixed"], binary_sha256=executors[1]))
     data = credit.delta(previous, current, panel, runs, "repeat", SCHEMA, baseline)
+    if versions:
+        data["versions"] = versions
     if layouts:
         data["first_layouts"] = layouts
     return data
@@ -180,9 +274,17 @@ def _summarize(data, panel, prior, manifests, *, table=None):
     check(not re.search(r'"/|[a-zA-Z]:\\\\|/Users/|/home/|/private/|/tmp/|/var/folders/',
                         json.dumps(data, ensure_ascii=False)), "nonportable evidence")
     check(data["run"]["manifest_sha256"] not in manifests, "archive reused")
+    required = data["baseline_sha256"] == sha(INDICES) or "versions" in prior
+    check(("versions" in data) == required, "release inventory")
+    if required:
+        check_versions(data["versions"], prior)
+        executor_after(data, panel["fixed"]["binary_sha256"])
     check_inventory(prior, data)
     panel = extend_layouts(panel, data.get("first_layouts"))
-    return credit.summarize_runs(data, panel, table=table)
+    summary = credit.summarize_runs(data, panel, table=table)
+    if required:
+        summary["versions_sha256"] = digest(data["versions"])
+    return summary
 
 
 def summarize(data, *, table=None):

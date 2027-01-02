@@ -19,7 +19,7 @@ from .auto_vc import _has_unmapped_local_scope, _solve_records, _store_records, 
 from .proof_credits import ProofCredits
 from .native_obligations import _checked_events, _obligation_artifacts, native_cases
 from .modes import boundary_flags
-from .verdict import CASE_STATUSES, _executor_result
+from .verdict import CASE_STATUSES, _executor_result, branch_annotation
 
 
 DEFAULT_SMT_TIMEOUT_MS = 2000
@@ -524,6 +524,7 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms, credits):
                 continue
             decision = json.loads(Path(refined[i]["auto_decision"]["artifact"]).read_bytes())
             kind = refined[i]["kind"]
+            failure = "annotation" if branch_annotation(refined[i]) else kind
             if kind in {"return", "entailment", "which_implies"} and _has_unmapped_local_scope(original[i]):
                 continue
             if kind == "return" or (kind == "entailment" and checked_call):
@@ -553,12 +554,12 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms, credits):
                 if (decision.get("certificate") == "KERNEL_CHECKED"
                         and decision.get("goal_sha256") == binding["sha256"]["goal"]
                         and root.removeprefix("proof_of_") in decision.get("proof_roots", [])):
-                    disproved.add(kind)
+                    disproved.add(failure)
                     info.setdefault("refuted_roots", {})[root] = i
                     kernel_refuted = True
                 continue
             if _same_counterexample(goal, root, bool(decision.get("countermodel", {}).get("heap")), timeout_ms):
-                disproved.add(kind)
+                disproved.add(failure)
                 info.setdefault("refuted_roots", {})[root] = i
             else:
                 from .auto_parent_evidence import refute_parent_by_footprint
@@ -568,17 +569,18 @@ def _auto_case(case, function, output, timeout_ms, rocq_timeout_ms, credits):
                     witness = refute_original_parent(case, function, goal, root, kind, timeout_ms)
                 if witness is not None:
                     info.setdefault("parent_counterexamples", []).append({"vc_index": i, **witness})
-                    disproved.add(kind)
+                    disproved.add(failure)
                     info.setdefault("refuted_roots", {})[root] = i
         if "safety" in disproved:
             status, reason = "CRASH", "invalid_safety_vc"
             phases["safety"] = "FAIL"
-        elif disproved & {"return", "entailment", "which_implies"} and phases.get("safety") == "PASS":
+        elif ("annotation" in disproved or
+              (disproved & {"return", "entailment", "which_implies"} and phases.get("safety") == "PASS")):
             status = "FAIL"
             reason = "auto_original_parent_refuted" if kernel_refuted else "auto_spatial_invalid_parent"
             if "return" in disproved:
                 phases["postcondition"] = "FAIL"
-            if disproved & {"entailment", "which_implies"}:
+            if disproved & {"entailment", "which_implies", "annotation"}:
                 phases["annotations"] = "FAIL"
         elif (original_status == "UNKNOWN" and all(s == "VALID" for s in states)
               and (not execution or (

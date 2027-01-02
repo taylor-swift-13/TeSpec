@@ -228,3 +228,59 @@ def export(before, after, path):
         writer.writeheader()
         writer.writerows(rows)
     return {"csv_sha256": sha(path), "counts": totals}
+
+
+def reopened(delta):
+    """current_only runs in reverse: the right endpoint is the *older* run."""
+    rows = delta["current_only"]
+    summary(rows)
+    return {tuple(row[k] for k in ("suite", "task", "input", "arm", "index")): row
+            for row in rows if row["result"] == "VALID" and row["certificate"] == "KERNEL_CHECKED"}
+
+
+def replay_reopened(folder, delta_path, *, timeout_ms=20000):
+    """Try each lost proof with its own budget. Never merge into the study."""
+    import time
+    from spectest.auto_decide import prove_original_batch
+
+    delta = read(delta_path)
+    check(sha(folder / "manifest.json") == delta["run"]["manifest_sha256"], "archive")
+    pending = reopened(delta)
+    trials = []
+    for arm, provenance, case in cases(folder):
+        keys = sorted(k for k in pending if k[:4] == arm)
+        if not keys:
+            continue
+        goal, ctx = context(provenance, case)
+        decisions = unique(case["auto_route"]["results"], lambda d: d["vc_index"])
+        for key in keys:
+            row = pending.pop(key)
+            item = decisions[key[-1]]
+            artifact = Path(item["artifact"])
+            check(sha(artifact) == item["sha256"], "decision artifact")
+            query = read(artifact)["input"]
+            roots = row["roots"].split()
+            check(goal == row["original_goal_sha256"] and item["status"] == row["before_local"]
+                  and case["vc_results"][key[-1]]["status"] == "UNKNOWN"
+                  and query["vc"]["proof_roots"] == roots
+                  and digest([ctx, query]) == row["before_identity"], "reopened query")
+            notes = [{}]
+            start = time.monotonic()
+            result, = prove_original_batch(case, [query], timeout_ms, diagnostics=notes)
+            receipt = dict(key=list(key), identity=row["before_identity"], roots=roots,
+                           seconds=round(time.monotonic() - start, 4), previous=row["reason"],
+                           result="UNKNOWN", reason=notes[0].get("reason"))
+            if result:
+                check(result["status"] == "VALID" and result["certificate"] == "KERNEL_CHECKED"
+                      and result["proof_roots"] == roots and result["goal_sha256"] == goal
+                      and sha256(result["proof_program"].encode()).hexdigest()
+                      == result["proof_program_sha256"], "incomplete isolated proof")
+                receipt.update(result="VALID", reason=result["reason"],
+                               program_sha256=result["proof_program_sha256"],
+                               manifest_sha256=result["manifest_sha256"],
+                               compiler_sha256=result["compiler"]["sha256"],
+                               assumptions=result["assumptions"])
+            trials.append(receipt)
+    check(not pending, "missing reopened VC")
+    return dict(schema="tespec-isolated-proofs/v1", comparison_sha256=sha(delta_path),
+                timeout_ms=timeout_ms, trials=trials)

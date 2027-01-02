@@ -46,8 +46,7 @@ def baseline(path):
         return snapshot_study.panel_after(delta)
     check(delta["summary"] == next_study.summarize(delta), "first study")
     panel, _, _ = next_study.published(delta["baseline_sha256"])
-    panel = next_study.extend_layouts(panel, delta.get("first_layouts"))
-    return dict(panel, repeat=delta["run"], inputs=credit.apply_changes(panel["inputs"], delta["changes"]))
+    return next_study.panel_after(panel, delta)
 
 
 def task(r):
@@ -189,6 +188,9 @@ def check_archive(current, panel):
 
 
 def build(current, retries, panel, *, verify=False, adaptive=False):
+    if "release" in panel:
+        # Verification reads historical receipts. Execution uses the live frontend.
+        check(next_study.release(current, live=not verify) == panel["release"], "first release")
     check_archive(current, panel)
     if not verify:
         retries.mkdir(parents=True)

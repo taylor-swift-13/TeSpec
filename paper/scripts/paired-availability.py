@@ -7,7 +7,7 @@ group. Report loop continuations separately, retaining both arms together.
 
 For unified, --repo supplies the published controls and --data the two new
 studies, the resumed C-main table and the unconditional CN replay.
-For resources, folds and indices, --data supplies both fixed and resumed studies and
+For later series, --data supplies both fixed and resumed studies and
 C-main tables and a fresh CN-suite QCP run under benchmark/comparison/SERIES.
 The preceding fixed-budget runs in --repo supply the previous measurements.
 """
@@ -28,7 +28,7 @@ OUTCOMES = DECIDED | {"CRASH", "UNKNOWN", "INVALID", "ERROR", "NOT_RUN"}
 LAUNCHED = DECIDED | {"signal", "abnormal_exit"}
 BUILD = {"instrument_failed", "compile_failed", "link_failed"}
 LEGACY_ID = ("pair_id", "case_id")
-FIXED_RUNS = ("snapshot", "unified", "resources", "folds", "indices")
+FIXED_RUNS = ("snapshot", "unified", "resources", "folds", "indices", "fibers")
 DELTA_PARENTS = dict(zip(FIXED_RUNS[1:], FIXED_RUNS[:-1]))
 
 
@@ -292,7 +292,7 @@ def check_table(path, rows, traces, label):
     check(traces[path.name] == sha256(rendered.getvalue().encode()).hexdigest(), label)
 
 
-def delta_drivers(archive, series, frozen, traces):
+def delta_drivers(archive, series, frozen, traces, previous_binary):
     """Verify the complete chain before selecting the paired FormalEval calls."""
     from tools.benchmark import continuation_study as resume, next_study
 
@@ -309,6 +309,8 @@ def delta_drivers(archive, series, frozen, traces):
         check(delta["summary"] == next_study.summarize(delta, table=fixed), "fixed totals")
         check_table(archive / f"{series}-c-main.csv", fixed, traces, "fixed call table")
     panel = resume.baseline(path)
+    check(panel["fixed"]["binary_sha256"] == next_study.executor_after(delta, previous_binary),
+          "fixed executor")
     resumed = load(archive / f"{series}-resumed.json")
     check(resumed["first_sha256"] == traces[path.name], "continuation predecessor")
     table = []
@@ -426,6 +428,7 @@ def paired_delta(repo, data, series, traces):
     # continuation need the Auto verifier and its dependency checks.
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
+    from tools.benchmark import next_study
     sources = {}
     _, base, old, control, _ = historical(repo, repo, "trails", sources)
     load = loader(traces)
@@ -442,11 +445,10 @@ def paired_delta(repo, data, series, traces):
     earlier = {}
     for name in previous:
         path = archive / f"{name}.json"
-        traces[path.name] = sha256(path.read_bytes()).hexdigest()
+        checkpoint = next_study.executor_after(load(path), checkpoint)
         old, control = previous_legacy(repo, name, traces, old, control, checkpoint)
         earlier[name] = timers(control)
-    binary, first, after, fixed = delta_drivers(data / "paper/evidence", series, base, traces)
-    check(binary == checkpoint, "fixed executor")
+    binary, first, after, fixed = delta_drivers(data / "paper/evidence", series, base, traces, checkpoint)
     legacy, meta = legacy_panel(data / "benchmark/comparison" / series, traces)
     audit_legacy(old, control, legacy, meta, binary)
 

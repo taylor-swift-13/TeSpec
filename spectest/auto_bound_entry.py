@@ -772,7 +772,7 @@ Ltac entry_resource ::=
                 search = f"first [{offer} | {search}]"
         if direct:
             search = f"first [solve [timeout 1 ({direct})] | {search}]"
-        search = fair_search(search, roots, batch_seconds, body=bodies.get(root, ""))
+        search = fair_search(search, roots, batch_seconds, body=bodies.get(root, ""), imported=imported)
         lemmas.append(f"Lemma checked_{i} : {root}.\nProof. unfold {root}. {facts}{search}. Qed.\n")
     return support + _audited_program(_TACTICS + tactics, lemmas, len(roots), extra_names=sizes)
 

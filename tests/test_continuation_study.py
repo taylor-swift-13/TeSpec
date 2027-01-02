@@ -125,6 +125,20 @@ class ContinuationTests(unittest.TestCase):
             self.assertIs(study.baseline(Path("snapshot.json")), snap.panel_after.return_value)
             snap.panel_after.assert_called_once_with(delta)
 
+    def test_versioned_continuation_checks_the_release_before_launch(self):
+        release = {"frontend_sha256": {"spectest/__init__.py": "0" * 64}}
+        panel = dict(self.panel, release=release)
+        with (patch.object(study.next_study, "release", return_value={}) as archived,
+              patch.object(study, "check_archive") as check, patch.object(study, "run_job") as run):
+            with self.assertRaisesRegex(ValueError, "first release"):
+                study.build(Path("final"), Path("retries"), panel)
+            archived.assert_called_once_with(Path("final"), live=True)
+            with self.assertRaisesRegex(ValueError, "first release"):
+                study.build(Path("final"), Path("retries"), panel, verify=True)
+            archived.assert_called_with(Path("final"), live=False)
+            check.assert_not_called()
+            run.assert_not_called()
+
     def test_every_driver_including_callbacks_and_no_best_of(self):
         name, b = next(iter(self.batches.items()))
         k = next(iter(b["retry"]))

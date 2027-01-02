@@ -21,9 +21,76 @@ def unchanged(prior):
     for row in prior["current_only"]:
         open_rows.append(dict(row, result="UNKNOWN", after_identity=row["before_identity"],
                               after_local=row["before_local"], certificate="NOT_CHECKED", proof_sha256=""))
+    prior = {k: v for k, v in prior.items() if k not in ("first_layouts", "releases", "versions")}
     return dict(prior, schema=study.SCHEMA, baseline_sha256=sha(study.BASELINE),
                 run=dict(prior["run"], manifest_sha256="d" * 64),
                 changes=[], previous_open=open_rows, current_only=[])
+
+
+def version_pair():
+    checkpoint = read(study.SNAPSHOT)["releases"][1]
+    modules = {"spectest/__init__.py": "1" * 64, "spectest/proof.py": "2" * 64}
+    old = dict(checkpoint, build_sha256="3" * 64, controls_sha256="4" * 64, frontend_sha256=modules)
+    del old["proposals_sha256"]
+    updated = {**modules, "spectest/proof.py": "5" * 64, "spectest/search.py": "6" * 64}
+    return [old, dict(old, binary_sha256="7" * 64, sac_revision="8" * 40, build_sha256="9" * 64,
+                      frontend_sha256=updated)]
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_frozen_binary_stamp_and_clean_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary, stamp = root / "executor", root / "executor.build.json"
+            binary.write_bytes(b"native")
+            build = {
+                "schema": "tespec-executor-build/v1", "build_type": "Release", "sac_branch": "tespec",
+                "sac_revision": "1" * 40, "smt_revision": "2" * 40, "binary_sha256": sha(binary),
+                "source_dirty": False, "smt_source_dirty": False,
+            }
+
+            def freeze(**overrides):
+                stamp.write_text(json.dumps(dict(build, **overrides)))
+                (root / "frozen.sha256").write_text(
+                    f"{sha(binary)}  {binary}\n{sha(stamp)}  {stamp}\n"
+                    f"{'3' * 64}  spectest/__init__.py\n{'4' * 64}  tools/benchmark/main_study.py\n")
+
+            freeze()
+            record = study.release(root / "final")
+            self.assertNotIn(str(root), json.dumps(record))
+            self.assertEqual(record["build_sha256"], sha(stamp))
+            with self.assertRaisesRegex(ValueError, "changed continuation frontend"):
+                study.release(root / "final", live=True)
+            freeze(architecture_bits=64)
+            self.assertNotEqual(record["controls_sha256"], study.release(root / "final")["controls_sha256"])
+            freeze()
+            for p in (binary, stamp):
+                data = p.read_bytes()
+                p.write_bytes(data + b" ")
+                with self.assertRaisesRegex(ValueError, "executor build"):
+                    study.release(root / "final")
+                p.write_bytes(data)
+            for change in ({"source_dirty": True}, {"smt_source_dirty": True}, {"build_type": "Debug"},
+                           {"binary_sha256": "0" * 64}, {"sac_branch": "other"}):
+                freeze(**change)
+                with self.assertRaisesRegex(ValueError, "executor build"):
+                    study.release(root / "final")
+
+    def test_only_executor_and_frontend_content_or_additions_may_vary(self):
+        old, new = version_pair()
+        binaries = study.check_versions([old, new], {})
+        self.assertEqual(binaries, (old["binary_sha256"], new["binary_sha256"]))
+        self.assertEqual(study.check_versions([new, new], {"versions": [old, new]}), (binaries[1],) * 2)
+        for change in ({"sac_revision": old["sac_revision"]}, {"build_sha256": old["build_sha256"]},
+                       {"smt_revision": "f" * 40}, {"controls_sha256": "a" * 64},
+                       {"frontend_sha256": {"spectest/__init__.py": "1" * 64}},
+                       {"frontend_sha256": {**new["frontend_sha256"], "spectest/../tool.py": "1" * 64}}):
+            with self.assertRaises(ValueError):
+                study.check_versions([old, dict(new, **change)], {})
+        with self.assertRaisesRegex(ValueError, "checkpoint release"):
+            study.check_versions([dict(old, sac_revision="f" * 40), new], {})
+        with self.assertRaisesRegex(ValueError, "previous release"):
+            study.check_versions([old, new], {"versions": [old, new]})
 
 
 class NextStudyTests(unittest.TestCase):
@@ -180,7 +247,7 @@ class FixedRepeatChainTests(unittest.TestCase):
         cls.parent = study.DELTAS[-1]
         cls.key = sha(cls.parent)
         cls.panel, cls.prior, cls.older = study.published(cls.key)
-        cls.data = dict(unchanged(cls.prior), baseline_sha256=cls.key)
+        cls.data = dict(unchanged(cls.prior), baseline_sha256=cls.key, versions=version_pair())
         cls.data["summary"] = study.summarize(cls.data)
 
     def test_fixed_parent_preserves_cn_anchor_and_executor(self):
@@ -205,6 +272,9 @@ class FixedRepeatChainTests(unittest.TestCase):
             first = Path(tmp) / "successor.json"
             table = Path(tmp) / "successor-c-main.csv"
             first.write_text(json.dumps(self.data))
+            panel = continuation_study.baseline(first)
+            self.assertEqual(panel["fixed"]["binary_sha256"], self.data["versions"][1]["binary_sha256"])
+            self.assertEqual(panel["release"], self.data["versions"][1])
             with patch("sys.argv", ["next_study", str(first), "--audit", "--table", str(table)]):
                 study.main()
             with table.open(newline="") as f:
@@ -236,16 +306,29 @@ class FixedRepeatChainTests(unittest.TestCase):
             extracted = {pair.key(r): (r, r["repeat"]) for r in self.panel["inputs"]}
             with (
                 patch.object(study, "sha", side_effect=fingerprint),
+                patch.object(study, "release", side_effect=version_pair() * 2),
                 patch.object(credit, "extract", return_value=({}, {}, extracted, {})),
                 patch.object(credit, "delta") as delta,
-                patch.object(pair, "compare", return_value={"primary": self.prior["run"]}),
+                patch.object(pair, "compare", return_value={"primary": self.prior["run"]}) as compare,
                 patch.object(credit, "accounts", return_value=receipts) as ledger,
             ):
                 study.build(old, new)
+                left, right = [r["binary_sha256"] for r in version_pair()]
+                self.assertEqual(compare.call_args.kwargs["executor_pair"], (left, right))
+                self.assertEqual(ledger.call_args.args[-1], left)
+                self.assertEqual(delta.call_args.args[2]["fixed"]["binary_sha256"], right)
                 self.assertEqual(delta.call_args.args[-1], self.parent)
                 ledger.return_value = ({}, {})
                 with self.assertRaisesRegex(ValueError, "previous proof receipts"):
                     study.build(old, new)
+
+    def test_missing_or_altered_versions(self):
+        data = deepcopy(self.data)
+        data["versions"][1]["frontend_sha256"]["spectest/proof.py"] = "0" * 64
+        self.assertNotEqual(study.summarize(data), data["summary"])
+        del data["versions"]
+        with self.assertRaisesRegex(ValueError, "release inventory"):
+            study.summarize(data)
 
     def test_no_cyclic_or_skipped_parent_and_no_stale_vcs(self):
         with tempfile.TemporaryDirectory() as tmp:

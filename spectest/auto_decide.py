@@ -296,8 +296,16 @@ def proof_search(
     return "first [" + " | ".join(calls) + "]"
 
 
-def fair_search(search, roots, batch_seconds, *, body=""):
+def fair_search(search, roots, batch_seconds, *, body="", imported=""):
     """Limit *all* alternatives of a root together, reserving one audit share."""
+    if "Ltac compact_entail " in imported:
+        from .auto_fibers import eligible
+
+        if "Ltac aligned_guards " in imported and "EX " in body and "Znth " in body:
+            search = ("first [solve [timeout 1 (unshelve aligned_guards fiber_fact)] | "
+                      + search + "]")
+        if eligible(body):
+            search = f"first [solve [timeout 1 compact_entail] | {search}]"
     # A cancelled disjunct has a cheap candidate proof. Check the term
     # inside this root's ordinary kernel and assumption audit, with the
     # same dependency cache and deadline as every other alternative.
@@ -332,7 +340,7 @@ def _proof_program(roots, *, structural=False, imported="", raw=b"", batch_secon
         search = with_frame(search, bodies.get(root, ""), imported)
         lemmas.append(
             f"Lemma checked_{index} : {root}.\nProof. unfold {root}. "
-            f"{fair_search(search, roots, batch_seconds, body=bodies.get(root, ''))}. Qed.\n"
+            f"{fair_search(search, roots, batch_seconds, body=bodies.get(root, ''), imported=imported)}. Qed.\n"
         )
     return _audited_program(tactics + extra + frames, lemmas, len(roots))
 
@@ -629,23 +637,33 @@ def _batch_roots(log, roots):
     return [roots[int(i)] for i, state in tags if state == "CHECKED"]
 
 
-def _shared_checkpoint(case, records, indices, width):
-    """Fit a repeated family as one proof search with separate kernel checks."""
+def _checkpoint_plan(case, records, indices, width):
+    """Keep a repeated family together. Otherwise run cancelled branches first."""
+    from .auto_fibers import eligible
     from .auto_parametric import compact
     from .auto_root_witnesses import root_bodies
 
     roots = {name for i in indices for name in records[i]["vc"]["proof_roots"]}
     if not width < len(roots) <= _ROOT_LIMIT:
-        return False
+        return indices, width
     try:
         manifest = case["vc"]
         raw = frozen_bytes(manifest["files"]["goal"], manifest["immutable_sha256"]["goal"])
-        if b"EX " not in raw or not _use_post_views(case, raw, is_return=False):
-            return False
         bodies = root_bodies(raw, roots)
-        return bodies.keys() == roots and compact(bodies, width)
+        if bodies.keys() == roots:
+            if (b"EX " in raw and _use_post_views(case, raw, is_return=False)
+                    and compact(bodies, width)):
+                return indices, _ROOT_LIMIT
+            # Schedule whole VCs, never individual conjuncts. The same
+            # deadline and the original result positions survive the sort.
+            cancelled = {name for name, body in bodies.items() if eligible(body)}
+            if cancelled:
+                def needs_frame(i):
+                    return not cancelled.issuperset(records[i]["vc"]["proof_roots"])
+                return sorted(indices, key=needs_frame), width
     except (KeyError, OSError, TypeError, ValueError, Unsupported, JobError):
-        return False
+        pass
+    return indices, width
 
 
 def _proof_units(records, groups, timeout_ms, budget=None, *, checkpoint=None, case=None):
@@ -655,8 +673,8 @@ def _proof_units(records, groups, timeout_ms, budget=None, *, checkpoint=None, c
             budget.index = index
         deadline = time.monotonic() + timeout_ms / 1000
         limit = min(_ROOT_LIMIT, checkpoint or _ROOT_LIMIT)
-        if case and _shared_checkpoint(case, records, indices, limit):
-            limit = _ROOT_LIMIT
+        if case:
+            indices, limit = _checkpoint_plan(case, records, indices, limit)
         group, roots = [], {}
         for i in indices:
             current = records[i]["vc"]["proof_roots"]

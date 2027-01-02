@@ -8,6 +8,7 @@ import re
 from functools import lru_cache
 
 from .auto_definitions import _REQUIRE, PRELUDE, _modules, frozen_bytes
+from .auto_fibers import TACTICS as FIBERS
 from .auto_induction import induction_tactics
 from .auto_spatial_rules import spatial_tactics
 from .certificates import strip_comments
@@ -94,7 +95,7 @@ Ltac shared_pure :=
   solve [first [apply Z.quot_pos | apply Z.quot_le_upper_bound | apply Z.quot_lt_upper_bound]; lia] |
   solve [imported_step] | solve [open_conjunctions; assumption] | solve [project_updates] |
   solve [vm_compute; easy]].
-Ltac shared_conditions :=
+Ltac shared_conditions discharge :=
  lazymatch goal with |- ?lhs |-- ?rhs =>
    let rec same_tail x :=
      lazymatch x with
@@ -107,7 +108,7 @@ Ltac shared_conditions :=
    | naive_C_Rules.andp ?a ?b => cache a; cache b
    | naive_C_Rules.coq_prop ?P =>
       first [match goal with H : P |- _ => idtac end |
-        let H := fresh in assert (H : P) by shared_pure]
+        let H := fresh in assert (H : P) by discharge]
    | _ => idtac
    end in
  lazymatch goal with |- _ |-- ?target => cache target end;
@@ -118,7 +119,7 @@ Ltac shared_conditions :=
    | |- naive_C_Rules.coq_prop ?P s => change P; first [assumption | reflexivity]
    | |- ?r s => exact m
    end in check.
-Ltac close_aligned :=
+Ltac aligned_path :=
  (* A ground path needs no reasoning about symbolic data. Test the
     outer binder before normalizing a potentially large closed heap. *)
  try lazymatch goal with |- _ \/ _ => left end;
@@ -126,13 +127,36 @@ Ltac close_aligned :=
  | |- forall _ : ?T, _ =>
    let sort := type of T in tryif constr_eq sort Prop then fail else idtac
  end;
- intros; normalize_context; list_context; repeat fixed_integer;
+ intros.
+Ltac match_aligned discharge :=
+ progress open_witnesses; shared_conditions discharge.
+Ltac close_aligned :=
+ aligned_path; normalize_context; list_context; repeat fixed_integer;
  repeat rewrite Z.sub_0_r in *;
  try lazymatch goal with |- _ |-- naive_C_Rules.orp _ _ =>
    eapply derivable1_trans;[ |apply derivable1_orp_intros1]
  end;
  first [solve [collapse_uniform] |
-   progress open_witnesses; shared_conditions].
+   match_aligned shared_pure].
+(* Preserve symbolic indices. Prove a read at a segment boundary once and
+   rewrite both guards and resources before choosing the shared witnesses. *)
+Ltac aligned_guards discharge :=
+ aligned_path;
+ repeat rewrite Z.sub_0_r in *;
+ repeat match goal with
+ | H : Zlength ?xs = ?i, K : context[Znth ?i (?xs ++ (?v :: nil)) ?d] |- _ =>
+   let E := fresh in
+   assert (E : Znth i (xs ++ (v :: nil)) d = v) by
+    (rewrite app_Znth2 by lia; replace (i - Zlength xs)%Z with 0%Z by lia; reflexivity);
+   rewrite E in *; clear E
+ end;
+ let rec choose :=
+   lazymatch goal with
+   | |- _ |-- naive_C_Rules.orp _ _ =>
+      let inject rule := eapply derivable1_trans; [ |apply rule]; choose in
+      first [solve [inject derivable1_orp_intros1] | inject derivable1_orp_intros2]
+   | _ => match_aligned discharge
+   end in choose.
 """
 
 _TRANSPORT = r"""
@@ -264,7 +288,7 @@ Proof.
  intro H. unfold sublist. apply skipn_all2.
  rewrite firstn_length. lia.
 Qed.
-Ltac open_conjunctions :=
+Ltac open_conjunctions_to limit :=
  let rec step fuel :=
    lazymatch fuel with
    | O => idtac
@@ -275,7 +299,8 @@ Ltac open_conjunctions :=
        | _ /\ _ => change Q in H; destruct H; step n
        end
      end
-   end in step 24%nat.
+   end in step limit.
+Ltac open_conjunctions := open_conjunctions_to 24%nat.
 Ltac rewrite_lengths :=
  repeat match goal with
  | H : Zlength ?xs = Zlength ?ys |- context[Zlength ?ys] =>
@@ -287,24 +312,25 @@ INDUCTION_RULES
 (* QCP can leave a purely logical branch after cancelling the heap.
    A relation near the end often binds a witness used by earlier bounds.
    Check both conjuncts with the same metavariables and keep the emp proof. *)
-Ltac check_pure_tail m h :=
+Ltac check_pure_tail m h discharge :=
   lazymatch goal with
   | |- naive_C_Rules.andp _ _ m =>
-    split; [idtac | check_pure_tail m h]; check_pure_tail m h
-  | |- naive_C_Rules.coq_prop ?P m =>
-    change P;
-    first [eassumption | reflexivity | solve [rewrite Zlength_replace_Znth; lia]
-          | solve [imported_step] | progress (repeat fixed_integer); imported_step]
+    split; [idtac | check_pure_tail m h discharge]; check_pure_tail m h discharge
+  | |- naive_C_Rules.coq_prop ?P m => change P; discharge
   | |- emp m => exact (proj2 h)
   end.
-""" + OPEN_WITNESSES + r"""Ltac pure_tail :=
+""" + OPEN_WITNESSES + r"""Ltac pure_tail_with prepare discharge :=
   try lazymatch goal with |- _ \/ _ => right end;
   intros;
   lazymatch goal with
   | |- TT && emp |-- _ =>
-    open_witnesses;
-    let m := fresh in let h := fresh in intros m h; check_pure_tail m h
+    prepare;
+    let m := fresh in let h := fresh in intros m h; check_pure_tail m h discharge
   end.
+Ltac pure_tail :=
+  pure_tail_with ltac:(open_witnesses)
+    ltac:(first [eassumption | reflexivity | solve [rewrite Zlength_replace_Znth; lia]
+                | solve [imported_step] | progress (repeat fixed_integer); imported_step]).
 Ltac finish_leaf :=
  first [
         solve [repeat split; repeat rewrite tespec_empty_interval by lia;
@@ -493,7 +519,10 @@ def imported_tactics(manifest, raw, vc):
             rules += _FOLD_INVERSION
         else:
             priority = "solve [timeout 2 seed_model] | " + priority
-    if steps and "EX " in vc.get("goal", ""):
+    shared = bool(steps) and "EX " in vc.get("goal", "")
+    if (shared and b"Znth" in raw) or (b"TT" in raw and re.search(rb"\bTT\s*&&\s*emp\s*\|--", raw)):
+        rules += FIBERS
+    if shared:
         rules += _SHARED
         search = "solve [timeout 1 (unshelve close_aligned)] | " + search
     if aligned and "EX " in vc.get("goal", ""):

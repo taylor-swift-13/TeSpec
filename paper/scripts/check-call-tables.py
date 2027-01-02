@@ -125,7 +125,8 @@ def launched_seconds(series, archive=None, *, write=False):
     if len(keys) != len(launches) or keys != {k for k in points if k[0] in tasks}:
         raise ValueError("partial job in launch comparison")
     evidence = PAPER / f"evidence/{series}-launches.json"
-    manifest = json.loads((PAPER / f"evidence/{series}.json").read_bytes())["run"]["manifest_sha256"]
+    run = json.loads((PAPER / f"evidence/{series}.json").read_bytes())
+    manifest = run["run"]["manifest_sha256"]
     if archive is not None:
         raw = (archive / "manifest.json").read_bytes()
         if sha256(raw).hexdigest() != manifest:
@@ -136,6 +137,11 @@ def launched_seconds(series, archive=None, *, write=False):
             rec = records["fe/" + t]
             report = (archive / "fe" / t / "report.json").read_bytes()
             data = json.loads(report)
+            if "versions" in run and (
+                data["provenance"]["binary_sha256"] != run["versions"][1]["binary_sha256"]
+                or data["provenance"]["job_sha256"] != rec["paired"]["job_sha256"]
+            ):
+                raise ValueError("wrong launch executable or job")
             expected = {i for task, i in keys if t == task}
             for rows in (rec["inputs"], data["results"]):
                 if len(rows) != len(expected) or {r["id"] for r in rows} != expected:
@@ -200,7 +206,7 @@ if __name__ == "__main__":
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
     parser.add_argument("--drivers", type=Path, help="verify the final study's matched job timings")
     parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
-    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices"), default="indices",
+    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers"), default="fibers",
                         help="fixed-budget study supplying the Scoped rows and timings")
     args = parser.parse_args()
     CONFIGS["Full"] = args.series

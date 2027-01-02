@@ -21,6 +21,11 @@ UNRESOLVED_FAULT_CODES = frozenset({
 })
 
 
+def branch_annotation(vc):
+    """QCP proves branch coverage and exclusion with its safety rule."""
+    return vc.get("kind") == "safety" and vc.get("name") == "branch_annotation"
+
+
 def aggregate_test_result(
     precondition: str, vc_states: list[str], *, complete: bool
 ) -> str:
@@ -219,7 +224,7 @@ def _executor_result(
             and isinstance(result.get("instance"), dict)
             and result["instance"].get("return_count") == 0
         ))
-        and any(v.get("kind") == "safety" for v in invalid_vcs)
+        and any(v.get("kind") == "safety" and not branch_annotation(v) for v in invalid_vcs)
     )
     entry_unsat = (
         reported_status != "ERROR" and conjunction and result["precondition_result"] == "UNSAT"
@@ -302,6 +307,8 @@ def _executor_result(
         phases["safety"] = "FAIL"
     elif confirmed_fail:
         reason = "invalid_path_vc"
+        if any(map(branch_annotation, invalid_vcs)):
+            phases["annotations"] = "FAIL"
     if entry_unsat:
         reason = "bindings_violate_require"
     entry_result = phases["precondition"]

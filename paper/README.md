@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/indices.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/fibers.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -104,6 +104,73 @@ python3 tools/benchmark/cli_depth.py --verify "$current" paper/evidence/trails-d
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --run --credits "$out/credits.json"
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --verify --credits "$out/credits.json"
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
+```
+
+## Sharing observations across guards
+
+[WitnessFibers.v](theory/WitnessFibers.v) gives a necessary and sufficient
+condition for checking two guards separately. The tables must retain each
+side's observations, and joining them at the shared key must recover exactly
+the legal triples. `SharedViews.check_exact` checks both inclusions for finite
+tables. In the proof search, unifying a common spatial tail determines a
+candidate binding. Each guard uses that binding under the original quantifiers.
+A failed attempt can still leave another alternative open.
+
+The [fixed comparison](evidence/fibers.json) binds the previous and current
+executor builds to separate source revisions and front-end module hashes.
+The [retry ledger](evidence/fibers-resumed-c-main.csv) preserves both results
+for each C call. The [demand inventory](evidence/fibers-demand.csv) selects
+whole calls awaiting only proofs. A VC may own several proof roots.
+
+The [controlled replay](evidence/fiber-replay.json) uses the *previous*
+inventory of 145 VCs with 163 original roots. It compares only the local
+rules. Earlier and current rules run in both orders, with one second of
+search per root and separate checks of proof dependencies. A VC counts
+only if every root passed in the same trial. Three selected roots have no
+import context. They stay in the population and receive no proof credit.
+
+From the project directory, the portable audits read only the published data.
+
+```sh
+b=tools/benchmark
+e=paper/evidence
+python3 "$b/next_study.py" "$e/fibers.json" --audit --table "$e/fibers-c-main.csv"
+python3 "$b/fiber_replay.py" --audit "$e/fiber-replay.json"
+python3 "$b/continuation_study.py" "$e/fibers-resumed.json" --adaptive --first "$e/fibers.json" --audit --table "$e/fibers-resumed-c-main.csv"
+python3 "$b/safety_witnesses.py" --series fibers
+python3 paper/scripts/paired-availability.py --series fibers --check
+python3 paper/scripts/check-call-tables.py --scoped-series fibers
+```
+
+For a raw audit, point `previous` at the indices run, `current` at the fibers
+run, and `coverage` at its CN replay. Both main archives have a sibling
+`frozen.sha256` that identifies the native executable, build record,
+front end, and common experimental controls. The retry archive is adjacent
+to the first run. Verify launch times against the full paired reports.
+
+```sh
+python3 "$b/next_study.py" "$e/fibers.json" --previous "$previous" --current "$current" --verify --table "$e/fibers-c-main.csv"
+python3 "$b/fiber_replay.py" --verify --source "$previous" "$e/fiber-replay.json"
+python3 "$b/continuation_study.py" "$e/fibers-resumed.json" --adaptive --first "$e/fibers.json" --current "$current" --retries "$current/../retries" --verify --table "$e/fibers-resumed-c-main.csv"
+python3 "$b/proof_demand.py" "$current" "$e/fibers.json" "$e/fibers-demand.csv" --shape-table "$e/fibers-shapes.csv"
+python3 "$b/safety_witnesses.py" --series fibers --coverage "$coverage"
+python3 paper/scripts/check-call-tables.py --scoped-series fibers --drivers "$current"
+```
+
+Five queries that passed in the previous release reopened under shared
+deadlines. The [isolation run](evidence/fibers-isolated.json) gives each
+such query its own 20 seconds, keeping all its roots together. It records
+compiler and proof hashes and the assumptions checked for each success.
+The extra time and proofs contribute to neither configuration. To repeat
+this diagnostic on the raw archive, run the following command.
+
+```sh
+python3 - "$current" <<'PY'
+import json, sys
+from pathlib import Path
+from tools.benchmark.vc_transitions import replay_reopened
+print(json.dumps(replay_reopened(Path(sys.argv[1]), Path("paper/evidence/fibers.json")), indent=2))
+PY
 ```
 
 ## Recovering indices from observed stores
@@ -396,6 +463,7 @@ without the alternative tactics.
 | Claim | Rocq sources and results |
 |---|---|
 | Shared payloads and the remaining frame | [ResourceAssignment.v](theory/ResourceAssignment.v), `assign_slots_sound`, `assign_slots_complete` and `assign_slots_exact` |
+| Sharing observations across pure conditions | [WitnessFibers.v](theory/WitnessFibers.v), `split_exact`, `determined_left` and `check_exact` |
 | Recovering an index without assuming distinct payloads | [IndexedObservations.v](theory/IndexedObservations.v), `trial_occurrence`, `indexed_ordered_exact` and `indexed_observations_exact` |
 | Choice of a disjunct before or after a state | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.uniform_exact`, `shared_counterstate` and `distinct_counterstates` |
 | Scope of immutable inputs at an assertion cut | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.snapshot_entailment`, `encoded_remainder` and `forgotten_input` |

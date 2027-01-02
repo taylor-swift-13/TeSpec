@@ -49,21 +49,21 @@ calls we emit 54 VCs against 887 for 64 paths. The kernel checks
 all 23 observations.
 
 \paragraph{What is left after reading the heap?}
-Repeating Full under less contention yielded 23 more verdicts.
-We isolated individual rules on fixed goals. Shared assignment
-(Proposition~\ref{prop:assignment}) proved the same 19 of 162 queries
-in both orders. The control proved none.
+Repeating Full under less contention gave 23 more verdicts.
+On fixed goals, sharing a binding across cells proved 19 of
+162 queries in both orders. The control proved none.
 
-In a run with 711 verdicts, eleven of fifteen calls awaiting only
-proofs had to fold cells into arrays. Removing pure postconditions
-from 111 such VCs left 107 spatial goals that Rocq proved and four
-open goals about floating-point representations.
+Across six inline groups, importing $R$ from earlier proofs of
+$V_i\land R$ raised coverage from 12 to 40 of 64 VCs in both
+orders at one second per goal. All 28 gains came from four contracts
+on two related functions. Both checks passed on all four inputs.
 
-In six inline groups we tried to prove $V_i\land R$ in one second
-and used its first projection for $V_i$. Importing earlier second
-projections raised the count from 12 to 40 of 64 original VCs in
-both orders. All 28 gains came from four contracts on two related
-functions. Both checks then passed on these four inputs.
+Of 145 open VCs on calls awaiting only proofs in an earlier run,
+99 had a cancelled branch or an indexed witness. Three lacked imports.
+At one second per root, the earlier rules closed two of the 99 VCs.
+Checking guards at shared bindings and rewriting reads at segment
+boundaries closed fifteen. Both orders gave identical results.
+Only one VC passed both ways, so we retain the earlier rules.
 
 \paragraph{When can we skip a compilation?}
 Before compiling a spatial projection we check whether its remaining
@@ -74,18 +74,16 @@ down from 57.23 MB. Removing pure assumptions alone lets all 290
 contexts through the parser. Each skipped query retains its original VC.
 
 \paragraph{How far should a loop run?}
-For each call stopped only at depth 64, we scale the limited arms'
-native times by the largest common power of two from 2 to 32 that
-fits after debiting the first run. We rerun both arms once and
-time the entire job including proofs. All twelve calls passed, six at
-depth 2,048 and six at 1,024. The six jobs took 259 seconds in total.
-On two calls returning pointers, an earlier run reached the same
-depth but left 23 VCs open in 338 seconds. With index recovery
-(Proposition~\ref{prop:index}) and compilation changes, both
-passed in 56 seconds. Together the twelve retries raised coverage
-from 133 to 139 of the 147 tasks. The first pass took 1,193 seconds
-with three workers. We ran the retry jobs in sequence.
+For calls stopped only at depth 64, we multiply the observed native
+times by the largest common power of two from 2 to 32 that fits the
+remaining budgets. All twelve retries passed, six at depth 2,048 and
+six at 1,024. Coverage rose from 133 to 139 of 147 tasks. The first
+pass took 1,229 seconds with three workers. The six sequential retry
+jobs took 260 seconds including proofs.
 
-Of 32 calls still open, eleven await proofs alone. Among their
-41 inline and 122 modular goals, respectively 37 and two replace
+Against the preceding run (1,193 seconds), Scoped closed fourteen
+queries and reopened five. Giving each of the five twenty seconds
+in isolation closed all five in 34 seconds. The call verdicts stayed
+the same. Of 32 open calls, twelve await proofs alone. Of their
+43 inline and 105 modular goals, respectively 39 and three replace
 cells by arrays in every branch.
