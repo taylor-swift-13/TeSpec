@@ -21,7 +21,8 @@ def unchanged(prior):
     for row in prior["current_only"]:
         open_rows.append(dict(row, result="UNKNOWN", after_identity=row["before_identity"],
                               after_local=row["before_local"], certificate="NOT_CHECKED", proof_sha256=""))
-    prior = {k: v for k, v in prior.items() if k not in ("first_layouts", "releases", "versions")}
+    prior = {k: v for k, v in prior.items()
+             if k not in ("first_layouts", "releases", "versions", "c_main_transition")}
     return dict(prior, schema=study.SCHEMA, baseline_sha256=sha(study.BASELINE),
                 run=dict(prior["run"], manifest_sha256="d" * 64),
                 changes=[], previous_open=open_rows, current_only=[])

@@ -44,6 +44,15 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(result["retry_overrun_ms"], 2)
         self.assertEqual(result["negative_arms"], 1)
 
+    def test_packets_cannot_multiply_an_existing_grant(self):
+        ledger = example()
+        for parts in ([1], [1, True], [2, 1], [0, 2]):
+            ledger["events"][-1]["partitions"] = parts
+            with self.subTest(parts=parts), self.assertRaisesRegex(ValueError, "proof subdivision"):
+                self.charge(ledger)
+        ledger["events"][-1]["partitions"] = [1, 1]
+        self.assertEqual(self.charge(ledger)["retry_packets"], 2)
+
     def test_no_transfers_from_another_arm(self):
         ledger = deepcopy(example())
         ledger["events"] = ledger["events"][2:]

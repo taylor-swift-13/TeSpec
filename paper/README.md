@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/signatures.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/resumption.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -26,6 +26,73 @@ retry selection, the inventory of native faults, the reconstructed pure candidat
 and control scripts, and both CN joins. Run `python3 paper/scripts/check-call-tables.py`
 to compare the manuscript's two main tables against the recorded configurations.
 Use `bash paper/build-popl.sh --pdf-only` to typeset the manuscript.
+
+### Current experiment
+
+The [driver ledger](evidence/resumption-drivers.json) covers a single timed
+pool of 545 jobs. All 765 calls use C drivers, including the four callbacks.
+The [first table](evidence/resumption-c-main.csv) and [loop continuation](evidence/resumption-resumed-c-main.csv)
+share the same captured inputs. The latter charges all attempts on the
+selected inputs. [Availability](evidence/resumption-paired-availability.json)
+separates native launches from the entire matched set. The Fulminate records
+stay fixed. We rerun the QCP side on both collections.
+
+Run these checks from the project root. They read the published records
+and recompute the tables, ledger totals and comparison populations.
+
+```sh
+b=tools/benchmark
+e=paper/evidence/resumption
+python3 "$b/next_study.py" "$e.json" --audit --table "$e-c-main.csv"
+python3 "$b/continuation_study.py" "$e-resumed.json" --adaptive --first "$e.json" --audit --table "$e-resumed-c-main.csv"
+python3 "$b/packet_replay.py" "$e-packets.json" --audit
+python3 paper/scripts/audit-links.py
+python3 "$b/semantic_evidence.py" "$e-resumed-c-main.csv" "$e-frontier.csv" "$e-semantics.json" --literal-models
+python3 "$b/goal_reuse.py" "$e.json" "$e-goals.json" --audit
+python3 "$b/runtime_prefix.py" "$e-libraries.json"
+python3 paper/scripts/paired-availability.py --series resumption --check
+python3 paper/scripts/check-call-tables.py
+```
+
+For an independent run, follow the [input preparation](../docs/bridges.md#复核与重跑)
+and use a fresh directory. The callback option consumes C sources and
+resolves function symbols in the same pool. The driver audit compares
+captures and job results, including exclusions, against the timed reports.
+
+```sh
+mkdir -p "$out"
+/usr/bin/time -p python3 -B -u tools/benchmark/main_study.py "$out/final" \
+  --qcp "$QCP" --fe "$FE" --without-hints --callback-mains --binary "$EXE" \
+  --runtime "$RUNTIME" --workers 3 --first-suite fe >"$out/final.log" 2>&1
+python3 tools/benchmark/c_main_audit.py "$out/final" --log "$out/final.log" --csv "$out/drivers.csv"
+```
+
+The [proof audit](evidence/resumption-recheck.csv) traces newly proved
+goals back to the preceding run. The [recheck](evidence/resumption-recheck.json)
+distinguishes successful initial submissions, retries under the same group
+allowance and retries charged to a separate balance. Check the exported
+proof identities with `python3 paper/scripts/audit-links.py`. The following
+commands rebuild the proofs and the three cost controls with the original
+archives. Run the controls separately from the main timings.
+
+```sh
+e=paper/evidence
+python3 tools/benchmark/frontier_links.py "$previous/final" "$current/final" \
+  "$e/signatures-resumed-c-main.csv" "$e/signatures-frontier.csv" \
+  --current-panel "$e/resumption-resumed-c-main.csv" --recheck 90 >"$out/recheck.json"
+python3 tools/benchmark/definition_reuse.py "$current/final" "$out/definitions.json"
+python3 tools/benchmark/goal_reuse.py "$current/final" "$out/goals.json"
+python3 tools/benchmark/runtime_prefix.py "$out/libraries.json" --source "$current/final" --write
+```
+
+The [proof scheduling control](evidence/resumption-packets.json) requires
+the original preceding archive, including its proof objects and timing
+receipts. Use `python3 tools/benchmark/packet_replay.py --source "$previous/final" --run --funded "$out/packets.json"`
+to repeat the control. Add `--source "$previous/final"` to its audit to
+check the original queries and contexts. The control contributes no
+verdicts or time to either call table.
+
+### Earlier measurements
 
 For Full, the [unresolved inputs](evidence/trails-open.csv) list the reason on each arm,
 the open goals submitted to Auto and the goals still waiting on arms that never
@@ -136,7 +203,7 @@ when the first result is independent of evaluation order. The
 and split. It takes the expected event from a separate replay. The two proofs must
 agree on the input and event for a paired claim. The original safety VC
 or the Require and permission proofs retain their own assumptions.
-The theory build checks 569 named results with closed assumptions.
+The theory build checks 574 named results with closed assumptions.
 The generated QCP proofs have their own dependency audit.
 
 The [invocation comparison](evidence/scopes-activation.json) selects

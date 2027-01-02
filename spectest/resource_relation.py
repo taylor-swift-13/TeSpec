@@ -83,13 +83,45 @@ def _prove_with_slack(case, records, timeout_ms, diagnostics):
         return proofs
     notes = [{} for _ in gaps]
     with last_attempt():
-        extra = prove_original_batch(case, [records[i] for i in gaps], remaining, diagnostics=notes)
+        extra = prove_original_batch(case, [records[i] for i in gaps], remaining,
+                                     diagnostics=notes, declarations=records)
     for i, proof, note in zip(gaps, extra, notes, strict=True):
         if proof is not None:
             proofs[i] = dict(proof, recovered_with_slack_ms=remaining)
         else:
             diagnostics[i]["slack_attempt"] = dict(note, budget_ms=remaining)
     return proofs
+
+
+def retry_groups(records, balance_ms, limit_ms):
+    """Bisect expensive groups while each new checkpoint is fully funded.
+
+    The unit is one original VC, including all its roots. Preserve the order
+    within a kind. Splitting a single VC or pooling budgets across arms would
+    make the proof and its charge refer to different obligations.
+    """
+    from .auto_decide import checkpoint_width, proof_group
+
+    groups = {}
+    for i, record in enumerate(records):
+        key = proof_group(record)
+        if key is None:
+            raise ValueError("unbound_retry_roots")
+        groups.setdefault(key, []).append(i)
+    width = max(1, (checkpoint_width(limit_ms) or 1) // 2)
+    packets = [[ids] for ids in groups.values()]
+    # One split makes a previously interrupted batch smaller even when the
+    # original root count already fit the ordinary checkpoint width.
+    for _ in range(min(len(records), balance_ms // limit_ms) - len(groups)):
+        choices = ((parts, j, len(ids)) for parts in packets for j, ids in enumerate(parts)
+                   if len(ids) > 1 and (len(parts) == 1 or len(ids) > width))
+        largest = max(choices, key=lambda item: item[2], default=None)
+        if largest is None:
+            break
+        parts, j, size = largest
+        ids = parts[j]
+        parts[j:j + 1] = [ids[:size // 2], ids[size // 2:]]
+    return packets
 
 
 @dataclass
@@ -157,16 +189,20 @@ class Residuals:
                (d.get("status") != "UNKNOWN" or id(d) not in pending)
                for _, _, d in records):
             return None
-        interrupted, open_roots, completed = set(), set(), set()
+        interrupted, open_roots, completed, progressed = set(), set(), set(), set()
         roots = set()
         for r, d in self.pending:
             group = proof_group(r)
             if d["status"] == "VALID":
                 completed.add(group)
+                if d.get("recovered_with_slack_ms"):
+                    progressed.add(group)
                 continue
             attempt = d.get("original_decision", {}).get("proof", {})
-            reason = attempt.get("reason")
-            if group is None or "slack_attempt" in attempt:
+            latest = attempt.get("slack_attempt", attempt)
+            reason = latest.get("reason")
+            if group is None or any(a.get("abstract_context") or a.get("outside")
+                                    for a in (attempt, latest)):
                 return None
             if reason in {"timeout", "group_budget_exhausted_before_start"}:
                 interrupted.add(group)
@@ -175,22 +211,38 @@ class Residuals:
             else:
                 return None
             roots.update(r["vc"]["proof_roots"])
-        if interrupted and open_roots <= completed:
+        if (interrupted or open_roots & progressed) and open_roots <= completed:
             return len(interrupted | open_roots), len(roots)
 
     def resume(self, credits, groups, *, proving=nullcontext):
         """Recheck only interrupted obligations on their original frozen inputs."""
-        from .auto_decide import prove_original_batch
+        from .auto_decide import last_attempt, prove_original_batch
         from .retry_policy import retry_budget
 
         gaps = [(r, d) for r, d in self.pending if d["status"] == "UNKNOWN"]
-        with proving(), credits.reserve(self.case["id"], groups) as limit:
+        records = [r for r, _ in gaps]
+        packets = retry_groups(records, credits.balance_ms, credits.limit_ms)
+        if len(packets) != groups:
+            raise ValueError("changed retry group count")
+        counts = [len(parts) for parts in packets]
+        with proving(), credits.reserve(self.case["id"], groups, partitions=counts) as limit:
             if not limit:
                 return
             notes = [{} for _ in gaps]
             remaining = retry_budget(self.case, gaps, limit, notes)
-            proofs = (prove_original_batch(self.case, [r for r, _ in gaps], remaining,
-                                            diagnostics=notes) if remaining else [None] * len(gaps))
+            proofs = [None] * len(gaps)
+            if remaining:
+                scope = [r for r, _ in self.pending]
+                with last_attempt():
+                    for parts in packets:
+                        for ids in parts:
+                            new = prove_original_batch(
+                                self.case, [records[i] for i in ids], remaining,
+                                diagnostics=[notes[i] for i in ids],
+                                **({"declarations": scope} if len(ids) < len(scope) else {}),
+                            )
+                            for i, result in zip(ids, new, strict=True):
+                                proofs[i] = result
         for (record, prior), checked, note in zip(gaps, proofs, notes, strict=True):
             first = prior["original_decision"]["proof"]
             if checked is None:

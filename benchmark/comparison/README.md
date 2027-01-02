@@ -1,6 +1,6 @@
 # TeSpec 与 Fulminate 的配对实验
 
-[最新自动化对照](../../docs/signatures.md#与-fulminate-对照) · [全部 C 调用](../../paper/evidence/signatures-resumed-c-main.csv) · [CN–QCP 全部配对](signatures/legacy.csv) · [上一轮](../../docs/events.md) · [配对流程与安全复查](effects/README.md)
+[最新自动化对照](../../docs/resumption.md#与-fulminate-对照) · [全部 C 调用](../../paper/evidence/resumption-resumed-c-main.csv) · [CN–QCP 全部配对](resumption/legacy.csv) · [上一轮](../../docs/signatures.md) · [配对流程与安全复查](effects/README.md)
 
 [执行引导实例化复跑](../formaleval/guided/README.md)和以下链接保留早期实验。
 

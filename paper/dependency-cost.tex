@@ -8,23 +8,21 @@ Projecting zero tests on six modular checks cut mean native time
 from 48.66 to 3.25 seconds.
 
 \paragraph{Sharing}
-In six inline groups we toggled reuse of $R$ in $V_i\land R$ at
-one second per goal. Separate proofs closed 12 of 64 VCs. Sharing
-closed all 64 in both orders. Two modular groups stayed open.
-On another 32 goals, sharing disjuncts or projecting guards before
-heap search each raised coverage from eight to nineteen. Combining
-the two proved all 32 in 14.58 and 14.66 seconds. The other
-configurations exhausted twenty seconds in both orders.
+Reusing $R$ in $V_i\land R$ raised coverage from 12 to 64 of
+64 inline VCs at one second per goal. Two modular groups stayed
+open. On 32 other goals, sharing disjuncts and projecting guards
+each raised coverage from eight to nineteen. Together they proved
+all 32 in 14.58 and 14.66 seconds. Sharing across cuts closed 56
+of 79 VCs on replay, gaining three passes.
 
 \paragraph{Dependencies}
-We toggled reuse in both orders on the first three jobs per corpus
-in hash order with kernel decisions. With one worker and 60 seconds
-per group, median time fell from 91 to 50 seconds for five calls and
-334 to 119 for eleven. Verdicts agreed. Among four clients in hash
-order, reusing the runtime prefix cut total median build time from
-19.43 to 11.60 seconds, recompiling each client and importer.
+On the first three jobs with kernel proofs per corpus in hash order,
+reuse cut median single-worker time from 91 to 50 seconds on five
+calls and from 334 to 119 on eleven. Verdicts agreed in both orders.
+Reusing the runtime prefix across four other clients cut total median
+build time from 7.95 to 5.88 seconds, recompiling each importer.
 
-Caching syntax and paths cut median lookup time from 84.65 to
-25.76 seconds for 3,810 roots in 3,746 requests. Answers agreed in
-both orders. Definition parses fell from 1,412 to 177 (2.85 to 1.60
-seconds). These timings exclude proof search.
+For 3,810 roots in 3,746 requests, caching syntax, paths and
+interfaces cut median lookup time from 60.92 to 22.63 seconds.
+Answers agreed in both orders. Definition parses fell from 1,412
+to 177 (1.36 to 0.91 seconds). These timings exclude proof search.

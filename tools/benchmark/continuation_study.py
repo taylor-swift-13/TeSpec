@@ -1,7 +1,7 @@
 """Continue a fixed C-main study once, using its own two Auto arms.
 
 --first names next_study evidence. --current points at the corresponding final
-archive (with callbacks and final.log siblings). Only retry jobs run, in a
+archive (with final.log and any legacy callback sibling). Only retry jobs run, in a
 fresh --retries directory. --verify re-reads both archives without execution.
 --audit needs just --first and the portable continuation. Timers cover retry
 run_job calls only, excluding capture, first attempts and evidence processing.
@@ -180,8 +180,8 @@ def batch(work, dest, refs, fixed, verify, *, adaptive=False):
 
 
 def check_archive(current, panel):
-    # Re-extract all 765 main entries, replacing the four fallback jobs with
-    # their own captured callback runs, exactly as in the fixed-budget table.
+    # Re-extract all C entries, including the captured callbacks from whichever
+    # archive owns the results for this version of the study.
     raw = credit.extract(current)
     now = pair.compare(raw, raw, {pair.key(r) for r in panel["inputs"] if r["external"]})
     check(not credit.changed_observations(panel, now, "repeat"), "first observations")
@@ -197,7 +197,7 @@ def build(current, retries, panel, *, verify=False, adaptive=False):
     batches = {}
     for name, refs in groups(panel["inputs"]).items():
         (driver,) = {r["driver"] for r in refs.values()}
-        work = current if driver == "main" else current.parent / "callbacks"
+        work = current if driver == "main" else pair.callback_folder(current)
         item = batch(work / name, retries / name, refs, panel["fixed"], verify, adaptive=adaptive)
         if item:
             batches[name] = item

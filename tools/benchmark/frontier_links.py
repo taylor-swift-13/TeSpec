@@ -29,7 +29,7 @@ from spectest.native_obligations import _obligation_artifacts
 from tools.benchmark import open_frontier as frontier
 from tools.benchmark import statement_preflight as pre
 from tools.benchmark import vc_transitions as vc
-from tools.benchmark.effect_study import check, digest, measurements, read, sha, unique
+from tools.benchmark.effect_study import captured_callbacks, check, digest, measurements, read, sha, unique
 
 ARMS = frontier.pair.ARMS
 KEY = frontier.pair.key
@@ -72,14 +72,14 @@ class Run:
     def __init__(self, path, retries=None, panel=None):
         self.path, self.retries, self.panel = path, retries, panel
         meta = read(path / "run.json")
-        check(meta["without_hints"] and meta["callback_fallback"], "driver policy")
+        captured_callbacks(meta)
         self.binary = meta["binary_sha256"]
         self.points = {}
         for group in read(path / "manifest.json"):
             name = group["task"]
             suite, task = name.split("/")
-            regular = "paired" in group
-            base = (path if regular else path.parent / "callbacks") / name
+            driver = frontier.pair.driver(group)
+            base = (path if driver == "main" else frontier.pair.callback_folder(path)) / name
             for point in group["inputs"]:
                 k = (suite, task, point["id"])
                 check(
@@ -87,7 +87,7 @@ class Run:
                     and base.resolve().is_relative_to(path.parent.resolve()),
                     (k, "duplicate or misplaced input"),
                 )
-                self.points[k] = base, point, "main" if regular else "callback_main"
+                self.points[k] = base, point, driver
         if panel is not None:
             check(self.points.keys() == panel.keys(), "different panel")
 
@@ -123,7 +123,7 @@ class Run:
             "main_sha256": sha(main),
             "entry_sha256": sha(entry),
         }
-        if driver == "main":
+        if driver == "main" or point.get("callback_main"):
             check(
                 point["capture"] == "ok" and all(point[f] == hashes[f] for f in HASHES),
                 (k, "changed invocation metadata"),
@@ -457,6 +457,18 @@ def compare(old, new):
     return new["status"]
 
 
+def proof_phase(obj):
+    """Distinguish a local retry from one paid for by another batch."""
+    recovered = [(name, obj[key]) for name, key in (
+        ("slack", "recovered_with_slack_ms"), ("credit", "recovered_with_credit_ms")
+    ) if key in obj]
+    if not recovered:
+        return "initial"
+    check(len(recovered) == 1 and type(recovered[0][1]) is int
+          and recovered[0][1] >= 1000, "inconsistent recovery receipt")
+    return recovered[0][0]
+
+
 def arm_links(subject, old_arm, new_arm, row, reason, rechecked, seconds):
     arm = subject["arm"]
     pending = json.loads(row[arm + "_vc_roots"] or "{}")
@@ -515,7 +527,7 @@ def arm_links(subject, old_arm, new_arm, row, reason, rechecked, seconds):
             item["result"] = "OTHER_VALID"
             continue
         receipt = kernel(current, j, obj)
-        item.update(result="KERNEL_CHECKED", evidence=receipt)
+        item.update(result="KERNEL_CHECKED", evidence=receipt, proof_phase=proof_phase(obj))
         if seconds:
             key = digest([now["manifest_sha256"], receipt["program_sha256"]])
             if key not in rechecked:
@@ -662,6 +674,7 @@ def study(
 def evidence_rows(study):
     """One row per old occurrence. Multi-root groups keep their native order."""
     calls = unique(study["calls"], KEY)
+    phases = any("proof_phase" in item for item in study["links"])
     for link in study["links"]:
         old, new = link["before"], link["after"] or {}
         c = calls[KEY(link)]
@@ -690,6 +703,7 @@ def evidence_rows(study):
             compiler_sha256=cert.get("compiler_sha256"),
             assumptions=" ".join(cert.get("assumptions", [])),
             replay_proof_sha256=replay.get("proof_program_sha256"),
+            **({"proof_phase": link.get("proof_phase")} if phases else {}),
         )
 
 

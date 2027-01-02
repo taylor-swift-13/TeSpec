@@ -13,11 +13,43 @@ from unittest.mock import patch
 from spectest import auto_job, auto_resource_laws as laws, retry_policy
 from spectest.coq_objects import entry_dependency_cache
 from spectest.core import bundled_qcip_root
+from spectest.execution_pair import _arm
 from spectest.paired_entry import Admissions, Inspection
 from tests.test_pure_fibers import HEADER
 
 
 class LawTests(unittest.TestCase):
+    def test_diagnostic_stays_conditional_and_within_admission_budget(self):
+        first = dict(candidate=0, preflight=True, root="entry", goal_sha256="goal",
+                     compiler_sha256="compiler")
+        case = dict(id="a", status="UNKNOWN", reason="concrete_entry_unavailable",
+                    entry_match=dict(status="UNKNOWN", attempts=[first]))
+        evidence = dict(conclusion="incompatible_under_imported_law")
+        with patch.object(laws, "diagnose", return_value=evidence) as diagnose, \
+                patch.object(time, "monotonic", side_effect=[10., 10., 12.001]):
+            laws.explain(case, [first], 12.)
+            self.assertEqual(diagnose.call_args.args[2], 12.)
+            self.assertNotIn("resource_law", first)
+        with patch.object(laws, "diagnose", return_value=evidence) as diagnose, \
+                patch.object(time, "monotonic", return_value=10.):
+            laws.explain(case, [first], 30.)
+            self.assertEqual(diagnose.call_args.args[2], 16.)
+        arm = _arm(case, {})
+        self.assertEqual((arm["status"], arm["reason"]), ("UNKNOWN", case["reason"]))
+        self.assertEqual(arm["entry_evidence"]["resource_law"], evidence)
+        self.assertEqual(arm["entry_evidence"]["goal_sha256"], "goal")
+        self.assertEqual(_arm(case, {"a": "PASS"})["status"], "PASS")
+
+    def test_only_name_proposals_reused_in_the_same_context(self):
+        def scope(prefix=b"", value=b"1", sha="a", names=("pool",)):
+            manifest = dict(coq_dependencies=[dict(module="M", sha256=sha)])
+            attempt = dict(root="entry", compiler_sha256="coqc")
+            return laws._scope(manifest, prefix + b"Definition entry := pool " + value,
+                               attempt, names)
+        self.assertEqual(scope(), scope(value=b"2"))
+        for other in (scope(prefix=b"Import Other."), scope(sha="b"), scope(names=("other",))):
+            self.assertNotEqual(scope(), other)
+
     def test_proposals_are_not_proofs(self):
         self.assertEqual(laws.heads('f x ** Alt.f x', ['x1', 'Alt.f', 'f x', 'f']), ['Alt.f', 'f'])
         self.assertEqual(laws.heads('Alt.f x ** gf x', ['f']), [])
@@ -88,12 +120,14 @@ End VC_Correct.
             case = dict(vc=manifest, preconditions=[dict(goal="request")])
             record = dict(layout={}, vc={"proof_roots": ["request"]})
             pair, results = Admissions(), []
+            hints = {}
             with patch.object(laws.ad, "_compile_original", wraps=laws.ad._compile_original) as calls:
                 for arm in ("modular", "inline"):
                     with pair.arm(arm):
                         attempt = retry_policy._probe(case, record, deadline)
                         self.assertIn("quota", attempt["outside"])
-                        results.append(laws.diagnose(case, attempt, deadline))
+                        results.append(laws.diagnose(case, attempt, deadline,
+                                                    hints=hints if arm == "inline" else {}))
             inspections = [c.kwargs["compiler_evidence"]["paired_inspection"]
                            for c in calls.call_args_list if isinstance(c.kwargs.get("request"), Inspection)]
             self.assertEqual([i["shared"] for i in inspections], [False, False, True, True])
@@ -106,6 +140,31 @@ End VC_Correct.
             self.assertNotIn("take_any", result["universal_assumptions"])
             self.assertIn("take_any", result["specialized_assumptions"])
             self.assertNotIn("certificate", result)
+            self.assertEqual(list(hints.values()), [("take_any", ("balance", "quota"))])
+            # An inapplicable proposal must be checked and discarded before
+            # an independent search can select a valid rule.
+            scope, = hints
+            hints[scope] = ("take_positive", ("balance", "quota"))
+            with patch.object(laws.ad, "_compile_original", wraps=laws.ad._compile_original) as retry:
+                self.assertEqual(laws.diagnose(case, attempt, deadline, hints=hints), result)
+                self.assertIn("type of take_positive", retry.call_args_list[0].args[3])
+                self.assertIn("Search quota", retry.call_args_list[1].args[3])
+                self.assertEqual(hints[scope][0], "take_any")
+            # A sibling has a different raw root. Only skip Search, never
+            # the sibling's proof or assumption audit.
+            sibling = raw.replace(b"x = 9", b"x = 10")
+            goal.write_bytes(sibling)
+            manifest["immutable_sha256"]["goal"] = sha256(sibling).hexdigest()
+            path.write_text(json.dumps({k: v for k, v in manifest.items() if k != "manifest"}))
+            new_attempt = retry_policy._probe(case, record, deadline)
+            with patch.object(Inspection, "compile", side_effect=AssertionError("repeated Search")), \
+                    patch.object(laws.ad, "_compile_original", wraps=laws.ad._compile_original) as compile_vc:
+                self.assertEqual(laws.diagnose(case, new_attempt, deadline, hints=hints), result)
+                compile_vc.assert_called_once()
+                self.assertEqual(compile_vc.call_args.args[2], sibling)
+            goal.write_bytes(raw)
+            manifest["immutable_sha256"]["goal"] = fingerprint
+            path.write_text(json.dumps({k: v for k, v in manifest.items() if k != "manifest"}))
             for rule in ("take_positive", "take_noop"):
                 with self.assertRaises(subprocess.CalledProcessError):
                     laws.ad._compile_original(manifest, None, raw,

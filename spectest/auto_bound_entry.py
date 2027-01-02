@@ -1455,7 +1455,7 @@ def _validate_run(original, result, memory, *, check_imports=False):
     )
 
 
-def _admit(original, pending, timeout_ms):
+def _admit(original, pending, timeout_ms, *, law_hints=None):
     execute, folder, initial, alternatives = pending
     deadline = time.monotonic() + timeout_ms / 1000
     attempts = []
@@ -1626,7 +1626,7 @@ def _admit(original, pending, timeout_ms):
         # imported law cannot be used as an unconditional entry refutation.
         from .auto_resource_laws import explain
 
-        explain(original, attempts, deadline)
+        explain(original, attempts, deadline, hints=law_hints)
     return result
 
 
@@ -1635,13 +1635,16 @@ def admit_entries(native, pending, timeout_ms, output, *, credits=None):
     if not pending:
         return native
     results = []
+    # Local to this arm and this job. Only the names of promising laws
+    # cross input boundaries. Their applications are checked at each root.
+    law_hints = {}
     for case in native["results"]:
         attempt = pending.get(case["id"])
         if callable(attempt):
             case = attempt(case, timeout=timeout_ms / 1000)
         elif attempt and _eligible(case):
             started = time.monotonic_ns()
-            case = _admit(case, attempt, timeout_ms)
+            case = _admit(case, attempt, timeout_ms, law_hints=law_hints)
             # Charge all attempts, including the native readback. A match
             # established entirely by native execution creates no allowance.
             admission = case.get("entry_match", {})

@@ -1,8 +1,8 @@
 """Compare two full paired studies without combining their decisions.
 
-Give each --primary and --repeat a main_study directory. Each defaults to its
-own sibling callbacks directory and final.log. The main-study timers include
-fallback jobs and exclude the separately captured callback mains.
+Give each --primary and --repeat a main_study directory. In a single C run
+all jobs are timed together. Older timers include numeric fallback jobs and
+exclude the captured mains in the sibling callbacks directory.
 Use --audit with published tables to check the primary and recompute counts.
 Re-extraction from both archives checks the supplementary files and settings.
 """
@@ -10,6 +10,7 @@ import argparse
 import csv
 import json
 import math
+import re
 import sys
 from collections import Counter
 from operator import itemgetter
@@ -28,14 +29,38 @@ key = itemgetter(*panel.KEY)
 OBSERVED = (*panel.OUTCOMES, "same_entry", "outcome_sha256", "inline_kernel_vcs", "modular_kernel_vcs")
 
 
-def callback_mains(folder, calls, binary, policies, layouts):
-    """Replace each fallback with the archived driver's own two Auto reports."""
+def callback_folder(folder):
+    """Look up the capture by the declared protocol, never directory existence."""
+    path = folder / "run.json"
+    meta = read(path) if path.is_file() else {}
+    if meta.get("callback_mains"):
+        study.captured_callbacks(meta)
+        return folder
+    return folder.parent / "callbacks"
+
+
+def driver(group):
+    """Retain the origin label even when all C captures share one archive."""
+    if "paired" not in group:
+        return "callback_main"
+    categories = {p.get("callback_main", False) for p in group["inputs"]}
+    check(len(categories) == 1, "mixed driver origins")
+    return "callback_main" if categories.pop() else "main"
+
+
+def callback_mains(folder, calls, binary, policies, layouts, *, integrated=False):
+    """Recover old supplementary calls or verify in-place C callback receipts."""
     archive = read(cb.ARCHIVE)
     rows = unique(archive["inputs"], itemgetter("id"))
     evidence = read(folder / "callbacks.json")
     check(evidence["archive_sha256"] == sha(cb.ARCHIVE) and evidence["binary_sha256"] == binary
           and evidence["without_hints"] and evidence["commit"] == archive["commit"], "callback archive")
     needed = {k for k, (f, _) in calls.items() if f["entry"] == "callback"}
+    if integrated:
+        needed = {(*r["task"].split("/"), r["input"]) for r in evidence["inputs"]}
+        check(needed <= calls.keys()
+              and evidence["paired"] == Counter(r["paired"] for r in evidence["inputs"]),
+              "orphaned callback receipt")
     jobs = []
     for row in evidence["inputs"]:
         name, uid = row["task"], row["input"]
@@ -52,7 +77,13 @@ def callback_mains(folder, calls, binary, policies, layouts):
         report = read(path / "report.json")
         job = read(path / "job.json")
         jobs.append(job)
-        facts, _ = calls[k]
+        facts, before = calls[k]
+        if integrated:
+            point, = run["inputs"]
+            check(point.get("callback_main") is True and Path(point["main"]) == main
+                  and facts["entry"] == "C" and facts["main_sha256"] == row["main_sha256"]
+                  and facts["entry_sha256"] == row["entry_sha256"]
+                  and facts["bind_sha256"] == digest(job["binds"][0]), "changed callback capture")
         prov = report["provenance"]
         check(prov["runtime_source_sha256"] == facts["runtime_sha256"]
               and facts["source_sha256"] == row["source_sha256"]
@@ -71,6 +102,12 @@ def callback_mains(folder, calls, binary, policies, layouts):
                 layouts[k, arm] = digest(target), layout.get("status")
         value = study.measurements(report["results"][0], *arms)
         check(value["paired"] == row["paired"], k)
+        if integrated:
+            check(all(before[f] == value[f] for f in OBSERVED), "different callback verdict")
+            # The paired panel uses this field to track the original driver
+            # family. Keep its identity unchanged when timing the same calls.
+            facts["entry"] = "callback"
+            continue
         facts.update(main_sha256=sha(main), entry_sha256=sha(main.with_name("entry.json")),
                      bind_sha256=digest(job["binds"][0]))
         calls[k] = facts, value
@@ -78,33 +115,100 @@ def callback_mains(folder, calls, binary, policies, layouts):
     return jobs, digest(evidence)
 
 
+def job_digest(job):
+    """Compare binary and runtime by content, not the local staging paths."""
+    config = dict(job["qcp"])
+    for field in ("binary", "qcip_root"):
+        del config[field]
+    return digest(dict(job, qcp=config))
+
+
+def c_main_metadata(inputs, job_hash):
+    calls = unique(inputs, key)
+    jobs = {k[:2] for k in calls}
+    callbacks = {k[:2] for k, row in calls.items() if row["entry"] == "callback"}
+    check(all(k[0] in SUITES and row["entry"] in ("C", "callback") for k, row in calls.items())
+          and callbacks == {("qcp", str(r["id"])) for r in read(cb.ARCHIVE)["inputs"]},
+          "callback inventory")
+    fields = (*panel.IDENTITY, "entry", *panel.HASHES, "bind_sha256", "limits")
+    return dict(inputs=len(calls), jobs=len(jobs), callbacks=len(callbacks),
+                jobs_sha256=job_hash, callback_archive_sha256=sha(cb.ARCHIVE),
+                inputs_sha256=digest([[row[f] for f in fields] for _, row in sorted(calls.items())]))
+
+
+def transition_fixed(fixed, transition, run, inputs):
+    """Check the two job commitments on either side of a protocol change.
+
+    The old commitment includes every C job plus the numeric substitutes.
+    The new one commits only to the same C jobs. No invocation is removed.
+    """
+    if "c_main" not in run:
+        check(transition is None and "c_main" not in fixed, "unexpected driver transition")
+        return fixed
+    rows = list(inputs)
+    if transition is not None:
+        check("c_main" not in fixed and set(transition) == {"captured", "removed"},
+              "unexpected driver transition")
+        captured, removed = transition["captured"], transition["removed"]
+        check(set(captured) == {r["suite"] + "/" + r["task"] for r in rows}
+              and set(removed) == {r["suite"] + "/" + r["task"] for r in rows if r["entry"] == "callback"}
+              and all(re.fullmatch("[a-f0-9]{64}", h) for h in (*captured.values(), *removed.values()))
+              and digest(sorted((*captured.values(), *removed.values()))) == fixed["jobs_sha256"],
+              "different C jobs or numeric substitutes")
+        fixed = dict(fixed, c_main=True, jobs_sha256=digest(sorted(captured.values())))
+    check(fixed.get("c_main") is True
+          and run["c_main"] == c_main_metadata(rows, fixed["jobs_sha256"]), "different C panel")
+    return fixed
+
+
 def extract(folder, callbacks, log):
     policies, layouts = {}, {}
     meta, calls = study.collect(folder, policies=policies, layouts_by_input=layouts)
-    jobs = []
-    for group in read(folder / "manifest.json"):
-        sub = folder if "paired" in group else folder / "fallback"
-        jobs.append(read(sub / group["task"] / "job.json"))
-    extra, callback_hash = callback_mains(callbacks, calls, meta["binary_sha256"], policies, layouts)
-    settings = []
-    for job in jobs + extra:
-        # A binary can be staged at a different path. Compare its content
-        # and the runtime fingerprint independently of both pathnames.
-        config = job["qcp"]
-        for field in ("binary", "qcip_root"):
-            del config[field]
-        settings.append(digest(job))
+    integrated = study.captured_callbacks(meta)
+    groups = unique(read(folder / "manifest.json"), itemgetter("task"))
+    if integrated:
+        check(callbacks.resolve() == folder.resolve(), "foreign callback archive")
+        check(groups.keys() == {str(p.parent.relative_to(folder)) for p in folder.glob("*/*/drivers.json")},
+              "unreported C jobs")
+    _, callback_hash = callback_mains(callbacks, calls, meta["binary_sha256"], policies, layouts,
+                                      integrated=integrated)
+    captured, numeric = {}, {}
+    for name, group in groups.items():
+        if "paired" not in group:
+            numeric[name] = job_digest(read(folder / "fallback" / name / "job.json"))
+        work = folder if "paired" in group else callbacks
+        captured[name] = job_digest(read(work / name / "job.json"))
+        callback = driver(group) == "callback_main"
+        for point in group["inputs"]:
+            facts, _ = calls[(*name.split("/"), point["id"])]
+            check((facts["entry"] == "callback") == callback, "unexpected driver origin")
+    settings = [*captured.values(), *numeric.values()]
     runtime, = {facts["runtime_sha256"] for facts, _ in calls.values()}
     fixed = dict(binary_sha256=meta["binary_sha256"], runtime_sha256=runtime, policies=policies,
                  manifests=sorted(meta["manifests"].values()), jobs_sha256=digest(sorted(settings)))
+    # Compare task-indexed jobs before discarding the private inventory. Only
+    # a transition between protocols publishes both sets of job digests.
     details = dict(manifest_sha256=sha(folder / "manifest.json"), callbacks_sha256=callback_hash,
-                   main_time=study.timing(log))
+                   main_time=study.timing(log), _jobs=dict(captured=captured, removed=numeric))
+    if integrated:
+        fixed["c_main"] = True
+        details["c_main"] = c_main_metadata((f for f, _ in calls.values()), fixed["jobs_sha256"])
     return fixed, details, calls, layouts
 
 
 def compare(left, right, external, *, executor_pair=None):
     a, first, old, old_layout = left
     b, second, new, new_layout = right
+    first, second = dict(first), dict(second)
+    prior_jobs, current_jobs = first.pop("_jobs", None), second.pop("_jobs", None)
+    transition = None
+    if prior_jobs is not None or current_jobs is not None:
+        check(prior_jobs and current_jobs and prior_jobs["captured"] == current_jobs["captured"],
+              "different C jobs")
+        if prior_jobs["removed"] != current_jobs["removed"]:
+            check(prior_jobs["removed"] and not current_jobs["removed"], "unexpected numeric jobs")
+            transition = prior_jobs
+    a = transition_fixed(a, transition, second, (f for f, _ in old.values()))
     study.check_policies(a["policies"], b["policies"])
     if executor_pair is None:
         check(a == b, "changed run or coverage")
@@ -124,7 +228,10 @@ def compare(left, right, external, *, executor_pair=None):
         records.append(dict(**facts, driver=driver, external=k in external,
                             **{name: {f: result[f] for f in OBSERVED}
                                for name, result in zip(RUNS, (x, y), strict=True)}))
-    return dict(schema=SCHEMA, fixed=b, primary=first, repeat=second, inputs=records)
+    result = dict(schema=SCHEMA, fixed=b, primary=first, repeat=second, inputs=records)
+    if transition:
+        result["c_main_transition"] = transition
+    return result
 
 
 def group(rows):
@@ -279,7 +386,7 @@ def main():
         paths = []
         for label in RUNS:
             folder = getattr(args, label).resolve()
-            callbacks = getattr(args, label + "_callbacks") or folder.parent / "callbacks"
+            callbacks = getattr(args, label + "_callbacks") or callback_folder(folder)
             log = getattr(args, label + "_time") or folder.parent / "final.log"
             paths.append((folder, callbacks.resolve(), log.resolve()))
         check(all(not a.samefile(b) for a, b in zip(*paths, strict=True)), "need independent archives")

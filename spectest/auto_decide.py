@@ -812,7 +812,7 @@ def proof_group(record):
     return None
 
 
-def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
+def prove_original_batch(case, records, timeout_ms, *, diagnostics=None, declarations=()):
     """Compile independent roots in one frozen namespace, preserving VC order."""
     results = [None] * len(records)
     notes = diagnostics if diagnostics is not None else [{} for _ in records]
@@ -826,7 +826,20 @@ def prove_original_batch(case, records, timeout_ms, *, diagnostics=None):
     requested = tuple(dict.fromkeys(
         root for ids in groups.values() for i in ids for root in records[i]["vc"]["proof_roots"]
     ))
-    budget = goal_module.GroupBudget(len(groups), roots=requested)
+    # Retrying fewer statements must not change the projection of the
+    # declaration module. Only current groups receive proof time. The
+    # original file, environment, layout and retained closure are audited
+    # again by the normal compiler path, also on a cache hit.
+    consumers = 0
+    if declarations:
+        scope = {}
+        for row in declarations:
+            if (key := proof_group(row)) is not None:
+                scope.setdefault(key, []).extend(row["vc"]["proof_roots"])
+        initial = tuple(dict.fromkeys(root for names in scope.values() for root in names))
+        require(set(requested) <= set(initial), "unbound_retry_roots")
+        requested, consumers = initial, len(scope)
+    budget = goal_module.GroupBudget(len(groups), roots=requested, declaration_groups=consumers)
     # Ltac timeouts are integral seconds. Save an independently audited
     # object before even one second per root could exhaust the whole group.
     # A single VC is indivisible. Checkpoints never reset the deadline.

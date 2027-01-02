@@ -193,18 +193,42 @@ def check_policies(before, after):
         )
 
 
+def captured_callbacks(meta):
+    """Validate the two disjoint policies before choosing any report paths."""
+    from tools.benchmark.callback_study import ARCHIVE
+
+    captured = meta.get("callback_mains", False)
+    check(meta.get("without_hints") is True and type(captured) is bool
+          and meta.get("callback_fallback") is (not captured), "unexpected input policy")
+    if captured:
+        check(meta.get("callback_archive_sha256") == sha(ARCHIVE), "changed callback archive")
+    else:
+        check("callback_archive_sha256" not in meta, "ambiguous callback policy")
+    return captured
+
+
 def collect(folder, *, driver_pairing=False, policies=None, layouts_by_input=None):
     meta = read(folder / "run.json")
     binary = meta["binary_sha256"]
-    check(meta["without_hints"] and meta["callback_fallback"], folder)
+    integrated = captured_callbacks(meta)
+    check(not integrated or not (folder / "fallback").exists(), "unexpected fallback directory")
     rows = {}
     for group in read(folder / "manifest.json"):
         suite, task = group["task"].split("/")
         check(suite in SUITES, task)
         points = unique(group["inputs"], lambda x: x["id"])
         is_c = all(p["capture"] == "ok" for p in points.values())
+        if integrated:
+            check(points and is_c and "paired" in group and "fallback" not in group
+                  and all("fallback" not in p for p in points.values()), "incomplete C capture")
+        else:
+            check(all("callback_main" not in p for p in points.values()), "ambiguous C capture")
         work = (folder if is_c else folder / "fallback") / group["task"]
         run = group["paired" if is_c else "fallback"]
+        if integrated:
+            check(work.resolve().is_relative_to(folder.resolve())
+                  and Path(run["job"]) == work / "job.json" and Path(run["report"]) == work / "report.json"
+                  and group == read(work / "drivers.json"), "misplaced paired C job")
         job = read(work / "job.json")
         report = read(work / "report.json")
         prov = report["provenance"]
@@ -273,6 +297,10 @@ def collect(folder, *, driver_pairing=False, policies=None, layouts_by_input=Non
             check(not bind.keys() - {"args", "id", "memory", "externals", "spec"}, key)
             if is_c:
                 path = work / "inputs" / name
+                if integrated:
+                    check(path.resolve().is_relative_to(work.resolve())
+                          and Path(point["driver"]) == path / "main.c"
+                          and settings["memory_scope"] == "caller", "foreign C driver")
                 check(sha(path / "main.c") == point["main_sha256"], key)
                 check(sha(path / "entry.json") == point["entry_sha256"], key)
                 check(

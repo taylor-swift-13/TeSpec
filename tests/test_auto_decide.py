@@ -113,6 +113,45 @@ class AutoDecideTests(unittest.TestCase):
         self.assertEqual(proof["recovered_with_credit_ms"], events[-1]["per_group_ms"])
         self.assertLessEqual(events[-1]["per_group_ms"], events[1]["saved_ms"])
 
+    def test_one_timeout_splits_two_original_assertions_without_restarting_the_call(self):
+        from spectest.auto_decide import check_original_decision
+        from tools.benchmark.credit_study import verify_branch
+
+        source = self.root / "interrupted.c"
+        source.write_text((self.root / "sample.c").read_text().replace(
+            "{ return x; }",
+            "{ /*@ Assert acceptable(x) && emp */ x = x + 2; "
+            "/*@ Assert acceptable(x) && emp */ return x; }",
+        ))
+        job = json.loads((self.root / "job.json").read_text())
+        job["source"] = str(source)
+        job["qcp"]["assertion_vc"] = True
+        job["binds"] = [dict(id=f"n{n}", args=dict(x=n), values={}) for n in (3, 5, 7)]
+        path = source.with_suffix(".json")
+        path.write_text(json.dumps(job))
+        native = run_job(path, self.root / "split-native", backend="native")
+        before = deepcopy(native)
+        calls = []
+
+        def check(case, record, *args, **kwargs):
+            if case["id"] == "n3" and record["vc"]["kind"] == "entailment":
+                calls.append(tuple(record["vc"]["proof_roots"]))
+                if len(calls) == 1:
+                    raise subprocess.TimeoutExpired("coqc", 20)
+            return check_original_decision(case, record, *args, **kwargs)
+
+        with patch("spectest.auto_decide.check_original_decision", side_effect=check):
+            report = run_auto(native, self.root / "split-auto")
+        self.assertEqual(before, native)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[0], calls[1] + calls[2])
+        self.assertEqual([r["status"] for r in report["results"]], ["PASS"] * 3)
+        self.assertEqual(verify_branch(report)["events"][-1]["partitions"], [2])
+        for item in report["results"][0]["auto_route"]["results"]:
+            proof = json.loads(Path(item["artifact"]).read_bytes())
+            self.assertEqual(proof["certificate"], "KERNEL_CHECKED")
+            self.assertEqual("first_proof" in proof, proof["input"]["vc"]["kind"] == "entailment")
+
     def test_bound_return_and_store_check_the_original_higher_order_post(self):
         library = self.root / "dependencies/coq/Resume.v"
         library.write_text(

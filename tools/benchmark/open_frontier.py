@@ -131,8 +131,8 @@ def extract(source, table, retries=None):
     result = []
     for group in read(source / "manifest.json"):
         name = group["task"]
-        regular = "paired" in group
-        base = (source if regular else source.parent / "callbacks") / name
+        driver = pair.driver(group)
+        base = (source if driver == "main" else pair.callback_folder(source)) / name
         first = reports(base, binary)
         check(first.keys() == unique(group["inputs"], itemgetter("id")).keys(), name)
         # Both the original single retry and adaptive sub-batches are supported.
@@ -146,7 +146,7 @@ def extract(source, table, retries=None):
             row = rows.pop(key)
             run = retry.get(uid, original)
             call = run[2]
-            check(row["driver"] == ("main" if regular else "callback_main")
+            check(row["driver"] == driver
                   and row["selected"] == str(uid in retry)
                   and row["first_paired"] == original[2]["status"]
                   and row["joint_paired"] == call["status"] and row["joint_reason"] == call["reason"]
@@ -193,7 +193,7 @@ def profile(rows):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("source", type=Path, help="fixed run final directory, with callbacks and retries siblings")
+    p.add_argument("source", type=Path, help="fixed run final directory, with retries sibling")
     p.add_argument("panel", type=Path, help="resumed C-main CSV")
     p.add_argument("output", type=Path)
     p.add_argument("--retries", type=Path)

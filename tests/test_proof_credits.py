@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from spectest.proof_credits import ProofCredits
-from spectest.resource_relation import Residuals
+from spectest.resource_relation import Residuals, retry_groups
 
 
 def record(root, kind="return"):
@@ -27,6 +27,50 @@ def sample(*stops):
 
 
 class ProofCreditTests(unittest.TestCase):
+    def test_paid_subdivision_preserves_whole_vcs_and_each_kind(self):
+        rows = [record(f"r{i}") for i in range(20)]
+        rows[0]["vc"]["proof_roots"].append("another")
+        rows[7] = record("s", "safety")
+        for money, units in ((0, 2), (59999, 2), (60000, 3), (200000, 5)):
+            parts = retry_groups(rows, money, 20000)
+            self.assertEqual(sum(map(len, parts)), units)
+            self.assertEqual(parts[1], [[7]])
+            self.assertEqual([i for p in parts[0] for i in p], [i for i in range(20) if i != 7])
+            self.assertTrue(all(packet for group in parts for packet in group))
+
+    def test_spend_only_settled_time_and_stop_on_abstract_context(self):
+        batch, rows = sample(("return", None), ("return", "batch_open_root"))
+        initial = rows[1][2]["original_decision"]["proof"]
+        initial["slack_attempt"] = dict(reason="batch_open_root", budget_ms=1400)
+        self.assertIsNone(batch.interrupted(rows))
+        rows[0][2]["recovered_with_slack_ms"] = 1400
+        self.assertEqual(batch.interrupted(rows), (1, 1))
+        initial["abstract_context"] = {"signatures": {"f": 1}}
+        self.assertIsNone(batch.interrupted(rows))
+        del initial["abstract_context"]
+        initial["slack_attempt"]["reason"] = "original_statement_outside_policy"
+        self.assertIsNone(batch.interrupted(rows))
+
+    def test_subdivision_uses_one_reservation_and_preserves_first_evidence(self):
+        batch, rows = sample(("return", "timeout"), ("return", None),
+                             ("return", "group_budget_exhausted_before_start"))
+        bank = ProofCredits(5000)
+        bank.balance_ms = 9999
+        with self.assertRaisesRegex(ValueError, "unfunded"), bank.reserve("fresh", 1, partitions=[2]):
+            self.fail()
+        bank.balance_ms = 11000
+        with patch("spectest.proof_credits.monotonic_ns", side_effect=[0, 3_000_000_000]), \
+             patch("spectest.auto_decide.prove_original_batch",
+                   side_effect=[[receipt("w0")], [None]]) as check:
+            batch.resume(bank, 1)
+        self.assertEqual(bank.balance_ms, 8000)
+        self.assertEqual([e["partitions"] for e in bank.events], [[2]])
+        self.assertEqual([c.args[1] for c in check.call_args_list], [[record("w0")], [record("w2")]])
+        self.assertEqual(check.call_args.kwargs["declarations"], [r for _, r, _ in rows])
+        self.assertEqual(rows[0][2]["first_proof"]["reason"], "timeout")
+        self.assertEqual(rows[1][2], receipt("w1"))
+        self.assertEqual(rows[2][2]["status"], "UNKNOWN")
+
     def test_no_double_count_and_conservative_rounding(self):
         c = ProofCredits(5000)
         with patch("spectest.proof_credits.monotonic_ns", return_value=1_000_001):

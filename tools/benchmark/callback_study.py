@@ -33,17 +33,27 @@ def adapt(folder, row):
     )
 
 
-def plan(qcp, archive, out):
+def match(inputs, archive, *, selected_only=False):
     """Join by source digest, target name and task ID before reading a verdict."""
     rows = unique(read(archive)["inputs"], lambda r: r["id"])
-    original = unique(read(qcp), lambda r: r["id"])
-    inputs = []
-    for key, row in rows.items():
-        old = original[key]
+    original = unique(inputs, lambda r: r["id"])
+    keys = ([k for k, r in original.items() if r.get("refused") == "callback symbol absent"]
+            if selected_only else rows)
+    for key in keys:
         check(type(key) is int and key >= 0, "task ID")
-        check(old.get("refused") == "callback symbol absent", key)
+        check(key in rows and key in original, (key, "missing callback"))
+        row, old = rows[key], original[key]
+        check("main" not in old and old.get("refused") == "callback symbol absent", key)
         for field in ("source_sha256", "function"):
             check(old[field] == row[field], (key, field))
+        yield old, row
+
+
+def plan(qcp, archive, out):
+    inputs, selected = [], {}
+    for old, row in match(read(qcp), archive):
+        key = row["id"]
+        selected[f"qcp/{key}"] = row
         main = out / "drivers" / f"{key}.c"
         main.parent.mkdir(parents=True, exist_ok=True)
         main.write_text(adapt(archive.parent, row))
@@ -52,7 +62,7 @@ def plan(qcp, archive, out):
         inputs.append(item)
     index = out / "drivers.json"
     save(index, inputs)
-    return index, {f"qcp/{k}": v for k, v in rows.items()}
+    return index, selected
 
 
 def describe(result, row, binary, out):
@@ -119,21 +129,10 @@ def describe(result, row, binary, out):
     return record
 
 
-def run(out, qcp, binary, runtime, archive=ARCHIVE):
-    out = out.resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    check(not any(out.iterdir()), "use an empty output directory")
-    index, selected = plan(qcp, archive, out)
-    groups = tasks(index, None, binary.resolve(), runtime.resolve(), without_hints=True)
-    digest = sha(binary)
-    records = []
-    for group in groups:
-        task, (_, points) = group
-        ((_, hints),) = points.values()
-        check(set(hints) == {"id"}, (task, "unexpected sidecar hints"))
-        result = trial(group, out=out)
-        records.append(describe(result, selected.pop(task), digest, out))
-    check(records and not selected, "missing inputs")
+def record(out, archive, digest, selected, results):
+    """Extract callback evidence from the same paired jobs as the main table."""
+    indexed = unique(results, lambda r: r["task"])
+    records = [describe(indexed[task], row, digest, out) for task, row in selected.items()]
     data = {
         "commit": read(archive)["commit"],
         "archive_sha256": sha(archive),
@@ -144,6 +143,20 @@ def run(out, qcp, binary, runtime, archive=ARCHIVE):
     }
     save(out / "callbacks.json", data)
     return data
+
+
+def run(out, qcp, binary, runtime, archive=ARCHIVE):
+    out = out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    check(not any(out.iterdir()), "use an empty output directory")
+    index, selected = plan(qcp, archive, out)
+    groups = tasks(index, None, binary.resolve(), runtime.resolve(), without_hints=True)
+    digest = sha(binary)
+    check(selected and len(selected) == len(groups), "missing inputs")
+    for task, (_, points) in groups:
+        ((_, hints),) = points.values()
+        check(set(hints) == {"id"}, (task, "unexpected sidecar hints"))
+    return record(out, archive, digest, selected, (trial(group, out=out) for group in groups))
 
 
 if __name__ == "__main__":

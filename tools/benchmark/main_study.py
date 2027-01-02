@@ -3,6 +3,7 @@
 Use a fresh output directory for each run. --without-hints removes With values
 and type assignments. --callback-fallback runs missing callback inputs separately
 under fallback/qcp, while retaining the corresponding capture refusals.
+--callback-mains instead captures archived C drivers in the same worker pool.
 """
 
 import argparse
@@ -13,6 +14,7 @@ import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -32,14 +34,25 @@ def component(name):
     return str(name)
 
 
-def tasks(qcp, fe, binary, runtime, *, without_hints=False, callback_fallback=False):
+def tasks(qcp, fe, binary, runtime, *, without_hints=False, callback_fallback=False,
+          callback_mains=False):
     """Validate the sidecars before starting workers. Never load historical reports."""
+    if callback_mains and (qcp is None or callback_fallback):
+        raise ValueError("callback mains require QCP inputs without numeric fallback")
     groups = {}
     for suite, manifest in (("qcp", qcp), ("fe", fe)):
         if manifest is None:
             continue
-        for row in json.loads(manifest.read_bytes()):
+        rows = json.loads(manifest.read_bytes())
+        callbacks = {}
+        if suite == "qcp" and callback_mains:
+            from tools.benchmark import callback_study as cb
+
+            for old, archived in cb.match(rows, cb.ARCHIVE, selected_only=True):
+                callbacks[old["id"]] = cb.adapt(cb.ARCHIVE.parent, archived).encode()
+        for row in rows:
             is_qcp = suite == "qcp"
+            callback = callbacks.get(row["id"])
             key = suite + "/" + component(row["id"] if is_qcp else row["task"])
             sidecar = Path(row["job"])
             original = json.loads(sidecar.read_bytes())
@@ -70,7 +83,7 @@ def tasks(qcp, fe, binary, runtime, *, without_hints=False, callback_fallback=Fa
             }
             settings.update(
                 execution="both", binary=str(binary), qcip_root=str(runtime),
-                memory_scope="caller" if "main" in row else "owned",
+                memory_scope="caller" if "main" in row or callback is not None else "owned",
             )
             job = {
                 k: original[k] for k in ("source", "function", "spec") if k in original
@@ -80,7 +93,7 @@ def tasks(qcp, fe, binary, runtime, *, without_hints=False, callback_fallback=Fa
             if base != job or name in points:
                 raise ValueError(f"conflicting job or duplicate input {key}/{name}")
             allowed = ("id", "externals", "spec") + (
-                () if without_hints else ("values", "types")
+                () if without_hints or callback is not None else ("values", "types")
             )
             hints = {k: binding[k] for k in allowed if k in binding}
             point = {
@@ -89,7 +102,12 @@ def tasks(qcp, fe, binary, runtime, *, without_hints=False, callback_fallback=Fa
                 "sidecar_sha256": sha(sidecar),
                 "source_sha256": row["source_sha256"],
             }
-            if "main" in row:
+            if callback is not None:
+                if set(hints) != {"id"}:
+                    raise ValueError(f"unexpected sidecar hints for {key}")
+                point.update(callback_main=True, _source=callback,
+                             main_sha256=sha256(callback).hexdigest(), assumptions=[])
+            elif "main" in row:
                 if sha(Path(row["main"])) != row["main_sha256"]:
                     raise ValueError(f"stale C driver for {key}/{name}")
                 point.update(
@@ -137,14 +155,19 @@ def trial(group, *, out):
     for name, (point, hints) in points.items():
         record = dict(point)
         records.append(record)
-        if "main" not in record:
+        callback = record.pop("_source", None)
+        if "main" not in record and callback is None:
             if record.get("fallback"):
                 fallback.append(hints)
             continue
         folder = dest / "inputs" / name
         folder.mkdir(parents=True)
         main = folder / "main.c"
-        main.write_bytes(Path(record["main"]).read_bytes())
+        if callback is not None:
+            main.write_bytes(callback)
+            record["main"] = str(main)
+        else:
+            main.write_bytes(Path(record["main"]).read_bytes())
         if sha(main) != record["main_sha256"]:
             raise ValueError(f"changed driver for {key}/{name}")
         record["driver"] = str(main)
@@ -240,10 +263,19 @@ def main():
         help="submit one suite first and announce its completion without changing the manifest order",
     )
     parser.add_argument("--without-hints", action="store_true")
-    parser.add_argument("--callback-fallback", action="store_true")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--callback-fallback", action="store_true")
+    policy.add_argument("--callback-mains", action="store_true")
     args = parser.parse_args()
     if not (args.qcp or args.fe) or args.workers < 1:
         parser.error("supply at least one manifest and a positive worker count")
+    extra = {}
+    if args.callback_mains:
+        from tools.benchmark import callback_study as cb
+
+        if not args.qcp:
+            parser.error("--callback-mains requires --qcp")
+        extra.update(callback_mains=True, callback_archive_sha256=sha(cb.ARCHIVE))
     groups = tasks(
         args.qcp,
         args.fe,
@@ -251,6 +283,7 @@ def main():
         args.runtime.resolve(strict=True),
         without_hints=args.without_hints,
         callback_fallback=args.callback_fallback,
+        callback_mains=args.callback_mains,
     )
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -263,6 +296,7 @@ def main():
             "manifests": {str(path): sha(path) for path in (args.qcp, args.fe) if path},
             "without_hints": args.without_hints,
             "callback_fallback": args.callback_fallback,
+            **extra,
         },
     )
     # Use a single worker pool. Only dispatch order changes. The announcement
@@ -292,6 +326,13 @@ def main():
     )
     if bad or any(p["capture"] == "error" for p in records):
         raise SystemExit(1)
+    if args.callback_mains:
+        if any(p["capture"] != "ok" for p in records):
+            raise SystemExit("not every input has a C capture")
+        selected = {f"qcp/{old['id']}": row for old, row in
+                    cb.match(cb.read(args.qcp), cb.ARCHIVE, selected_only=True)}
+        cb.check(sha(cb.ARCHIVE) == extra["callback_archive_sha256"], "changed callback archive")
+        cb.record(out, cb.ARCHIVE, sha(args.binary), selected, results)
 
 
 if __name__ == "__main__":

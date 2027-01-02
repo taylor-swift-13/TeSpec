@@ -115,6 +115,21 @@ Proof.
   pose proof (Z.mul_div_le b k P). split; nia.
 Qed.
 
+(* k counts the independently timed batches after subdivision. A
+   subdivision at the full limit is possible exactly at this balance. *)
+Theorem credit_full_batches b k :
+  0 < k -> threshold <= cap ->
+  (credit_reserve b k = k * cap <-> k * cap <= b).
+Proof.
+  intros K T. split.
+  - intro H. pose proof (credit_no_overdraft b k ltac:(rewrite H; nia)). lia.
+  - intros F.
+    assert (S : credit_share b k = cap).
+    { unfold credit_share. apply Z.min_l. apply Z.div_le_lower_bound; nia. }
+    unfold credit_reserve. rewrite S, (proj2 (Z.ltb_lt _ _) K),
+      (proj2 (Z.leb_le _ _) T). reflexivity.
+Qed.
+
 (* The trace lists only launches. A skipped candidate incurs no cost.
    Every launch reserves all remaining groups of one call at once. *)
 Inductive credit_run : Z -> list credit_attempt -> Z -> Prop :=
@@ -183,6 +198,21 @@ Proof.
   pose proof (credit_rounding 0 (f x)). nia.
 Qed.
 
+(* This post hoc check tolerates overruns. All its terms appear in the
+   account, even when only millisecond ceilings survive serialization. *)
+Theorem credit_after_settlement bills attempts final :
+  credit_run (credit_initial bills) attempts final ->
+  0 <= final + credit_forfeited bills ->
+  credit_sum credit_elapsed bills + credit_sum credit_used attempts <=
+    credit_sum credit_grant bills * u.
+Proof.
+  intros run remaining.
+  pose proof (credit_conservation _ _ _ run).
+  pose proof (credit_ticks_bound credit_elapsed bills).
+  pose proof (credit_ticks_bound credit_used attempts).
+  unfold credit_first, credit_retries in *. rewrite credit_sum_map in *. nia.
+Qed.
+
 Theorem credit_within_authorization (ledger : credit_account) attempts final :
   let bills := credit_receipts ledger in
   Forall (fun a => 0 <= credit_elapsed a <= credit_grant a * u) bills ->
@@ -199,11 +229,8 @@ Proof.
     unfold credit_saved. destruct (credit_earned x); [|apply Z.min_glb; [lia|]];
     unfold credit_refund; apply Z.div_pos; lia. }
   pose proof (credit_solvent _ _ _ run B limits).
-  pose proof (credit_conservation _ _ _ run).
-  pose proof (credit_discard bills).
-  pose proof (credit_ticks_bound credit_elapsed bills).
-  pose proof (credit_ticks_bound credit_used attempts).
-  unfold credit_first, credit_retries in *. rewrite credit_sum_map in *. nia.
+  apply (credit_after_settlement _ _ _ run).
+  pose proof (credit_discard bills). lia.
 Qed.
 End Ledger.
 

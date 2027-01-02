@@ -1,12 +1,14 @@
 """Compare two independent fixed-budget C-driver runs against the published panel.
 
 Give --previous a published study's final directory and --current the new final
-directory. Both require their own callbacks and final.log siblings. --verify
-re-extracts raw reports. --audit checks portable evidence against the published
+directory. Both require final.log. Only legacy runs store callback drivers
+in a sibling directory. --verify re-extracts raw reports.
+--audit checks portable evidence against the published
 inputs, call outcomes and VC identities. Neither operation pools verdicts.
 Starting with the successor to indices, both archives must also supply
-frozen.sha256 alongside final.log. Only the executor and spectest modules
-can change. The portable record contains no host paths.
+frozen.sha256 alongside final.log. The integrated driver transition records
+both launcher hashes and reconstructs the former control and job commitments.
+The portable record contains no host paths.
 """
 import json
 import re
@@ -43,10 +45,15 @@ LINKS = credit.EVIDENCE / "links.json"
 SCHEDULING = credit.EVIDENCE / "scheduling.json"
 EVENTS = credit.EVIDENCE / "events.json"
 SIGNATURES = credit.EVIDENCE / "signatures.json"
-DELTAS = (UNIFIED, RESOURCES, FOLDS, INDICES, FIBERS, RECOVERY, REFOLD, INTERFACES, GUARDED, BOUNDARIES, PREMISES, REALIZATIONS, SCOPES, LINKS, SCHEDULING, EVENTS, SIGNATURES)
+RESUMPTION = credit.EVIDENCE / "resumption.json"
+DELTAS = (UNIFIED, RESOURCES, FOLDS, INDICES, FIBERS, RECOVERY, REFOLD, INTERFACES, GUARDED, BOUNDARIES, PREMISES, REALIZATIONS, SCOPES, LINKS, SCHEDULING, EVENTS, SIGNATURES, RESUMPTION)
 SCHEMA = "tespec-paired-delta/v1"
 vc_key = itemgetter(*pair.panel.KEY, "arm", "index")
 MODULE = re.compile(r"spectest/[A-Za-z_]\w*\.(?:py|v)")
+RUNNER = "tools/benchmark/main_study.py"
+CALLBACKS = "tools/benchmark/callback_study.py"
+# Last frozen launcher using a separate pool for callback drivers.
+SEPARATE_RUNNER = "9baccd9f5ee88c6d4582c8818f2916deb28491553a6f8376702d91fdef743308"
 
 
 def release(folder, *, live=False):
@@ -78,11 +85,20 @@ def release(folder, *, live=False):
     # Compare build settings independently of the machine, build time and revision.
     settings = {k: v for k, v in build.items()
                 if k not in ("source_worktree", "built_utc", "sac_revision", "binary_sha256")}
-    return {
+    result = {
         "binary_sha256": build["binary_sha256"], "build_sha256": stamp_hash,
         "sac_revision": build["sac_revision"], "smt_revision": build["smt_revision"],
         "frontend_sha256": modules, "controls_sha256": digest([frozen, settings]),
     }
+    if CALLBACKS in frozen:
+        # Commit to the entire new inventory. Reconstruct the old commitment
+        # separately so changing any other control still fails the comparison.
+        legacy = dict(frozen)
+        legacy.pop(CALLBACKS)
+        legacy[RUNNER] = SEPARATE_RUNNER
+        result["c_main_runner"] = dict(main=frozen[RUNNER], callbacks=frozen[CALLBACKS],
+                                       previous_controls=digest([legacy, settings]))
+    return result
 
 
 def check_versions(versions, prior):
@@ -92,7 +108,12 @@ def check_versions(versions, prior):
     commits = ("sac_revision", "smt_revision")
     for r in versions:
         modules = r["frontend_sha256"]
-        check(set(r) == {*hashes, *commits, "frontend_sha256"}
+        if "c_main_runner" in r:
+            stamp = r["c_main_runner"]
+            check(set(stamp) == {"main", "callbacks", "previous_controls"}
+                  and all(re.fullmatch("[0-9a-f]{64}", h) for h in stamp.values()),
+                  "invalid driver inventory")
+        check(set(r) - {"c_main_runner"} == {*hashes, *commits, "frontend_sha256"}
               and all(re.fullmatch("[0-9a-f]{64}", r[k]) for k in hashes)
               and all(re.fullmatch("[0-9a-f]{40}", r[k]) for k in commits)
               and "spectest/__init__.py" in modules
@@ -104,7 +125,13 @@ def check_versions(versions, prior):
         checkpoint = read(SNAPSHOT)["releases"][1]
         check(all(old[k] == checkpoint[k] for k in (*commits, "binary_sha256")), "checkpoint release")
     changed = old["binary_sha256"] != new["binary_sha256"]
-    check(old["controls_sha256"] == new["controls_sha256"]
+    controls = new["controls_sha256"]
+    if "c_main_runner" in new and "c_main_runner" not in old:
+        controls = new["c_main_runner"]["previous_controls"]
+        check(not changed and controls != new["controls_sha256"], "driver transition")
+    else:
+        check(old.get("c_main_runner") == new.get("c_main_runner"), "changed driver inventory")
+    check(old["controls_sha256"] == controls
           and old["frontend_sha256"].keys() <= new["frontend_sha256"].keys()
           and old["smt_revision"] == new["smt_revision"]
           and changed == (old["sac_revision"] != new["sac_revision"])
@@ -124,7 +151,8 @@ def executor_after(delta, previous):
 def panel_after(panel, delta):
     panel = extend_layouts(panel, delta.get("first_layouts"))
     binary = executor_after(delta, panel["fixed"]["binary_sha256"])
-    result = dict(panel, repeat=delta["run"], fixed=dict(panel["fixed"], binary_sha256=binary),
+    fixed = pair.transition_fixed(panel["fixed"], delta.get("c_main_transition"), delta["run"], panel["inputs"])
+    result = dict(panel, repeat=delta["run"], fixed=dict(fixed, binary_sha256=binary),
                   inputs=credit.apply_changes(panel["inputs"], delta["changes"]))
     if "versions" in delta:
         result["release"] = delta["versions"][1]
@@ -140,7 +168,7 @@ def archived_preflight(previous, row, arm, binary):
     from spectest import core
 
     suite, task, uid = pair.key(row)
-    base = previous if row["entry"] == "C" else previous.parent / "callbacks"
+    base = previous if row["entry"] == "C" else pair.callback_folder(previous)
     folder = base / suite / task
     report = read(folder / "report.json")
     paired = read(folder / "job.json")
@@ -297,7 +325,7 @@ def published(fingerprint=None):
 
 
 def build(previous, current):
-    for a, b in ((previous, current), (previous.parent / "callbacks", current.parent / "callbacks"),
+    for a, b in ((previous, current), (pair.callback_folder(previous), pair.callback_folder(current)),
                  (previous.parent / "final.log", current.parent / "final.log")):
         check(not a.samefile(b), "need independent archives")
     manifest = sha(previous / "manifest.json")
@@ -320,7 +348,12 @@ def build(previous, current):
           == (prior["accounts"], prior["reuse"]), "previous proof receipts")
     if versions:
         panel = dict(panel, fixed=dict(panel["fixed"], binary_sha256=executors[1]))
+    if transition := runs.get("c_main_transition"):
+        panel = dict(panel, fixed=pair.transition_fixed(panel["fixed"], transition, runs["repeat"],
+                                                        panel["inputs"]))
     data = credit.delta(previous, current, panel, runs, "repeat", SCHEMA, baseline)
+    if transition:
+        data["c_main_transition"] = transition
     if versions:
         data["versions"] = versions
     if layouts:
@@ -377,8 +410,12 @@ def _summarize(data, panel, prior, manifests, *, table=None):
     if required:
         check_versions(data["versions"], prior)
         executor_after(data, panel["fixed"]["binary_sha256"])
+        check(("c_main_runner" in data["versions"][1]) == ("c_main" in data["run"]),
+              "driver inventory does not match run")
     check_inventory(prior, data)
     panel = extend_layouts(panel, data.get("first_layouts"))
+    panel = dict(panel, fixed=pair.transition_fixed(panel["fixed"], data.get("c_main_transition"),
+                                                    data["run"], panel["inputs"]))
     summary = credit.summarize_runs(data, panel, table=table)
     if required:
         summary["versions_sha256"] = digest(data["versions"])

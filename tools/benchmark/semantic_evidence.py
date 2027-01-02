@@ -2,6 +2,9 @@
 
 The optional deletion models are a separate experiment on the five-clause
 QCP literal interface. They do not supply preconditions or proofs to Auto.
+For integrated C captures, direct diagnoses require matching evidence in
+the pair and its own arm. Projections first checked afterwards using a
+sibling's suggestion are counted separately. V1 evidence stays unchanged.
 """
 
 import argparse
@@ -21,9 +24,11 @@ from spectest import auto_decide as ad, auto_resource_laws as law, auto_sensitiv
 from spectest.auto_safety import PARAMETER, RULES
 from spectest.certificates import assumption_audit_from_output
 from tools.benchmark import extern_sensitivity as old, open_frontier as frontier
-from tools.benchmark.effect_study import check, read, sha, unique
+from tools.benchmark.effect_study import captured_callbacks, check, digest, read, sha, unique
 
 STUDIES = ROOT / "paper" / "theory" / "studies"
+LEGACY = "tespec-semantic-dependencies/v1"
+PAIRED = "tespec-semantic-dependencies/v2"
 
 
 def projection(root, rule, residual, resource, index, background):
@@ -134,13 +139,53 @@ def subjects(rows):
             yield (*key, arm), (row, donor)
 
 
+def entry_fields(attempt):
+    return {k: attempt[k] for k in ("candidate", "root", "goal_sha256", "compiler_sha256", "resource_law")}
+
+
+def entry_receipt(branch, case, parent, call, key, direct):
+    """Keep the original proposal distinct from any subsequent model check."""
+    arm = call[key[-1]]
+    attempt = case["entry_match"]["attempts"][0]
+    check(call["id"] == case["id"] == key[2] and ("resource_law" in attempt) == direct
+          and ("entry_evidence" in arm) == direct, "misattributed entry evidence")
+    if not direct:
+        return None
+    check(arm["entry_evidence"] == entry_fields(attempt), "paired entry differs from original")
+    subject, _ = frontier.laws.subject(branch, case, parent, list(key))
+    return dict(subject=subject, paired_sha256=digest(arm["entry_evidence"]))
+
+
+def check_entry(batch, key, row, direct):
+    receipt = batch["entry"]
+    check((receipt is not None) == direct, "missing or extra paired entry")
+    if not direct:
+        return
+    subject = receipt["subject"]
+    frontier.laws.validate(subject)
+    attempt, details = subject["attempt"], batch["obstruction"]
+    diagnosis = attempt["resource_law"]
+    fields = ("rule", "conclusion", "specialized_assumptions")
+    check(tuple(subject["key"]) == key and receipt["paired_sha256"] == digest(entry_fields(attempt))
+          and all(attempt[k] == details[k] for k in ("root", "goal_sha256", "compiler_sha256"))
+          and set(attempt["outside"]) <= set(row[key[-1] + "_outside"].split())
+          and diagnosis["parameters"] == [details["residual"], *subject["heads"]]
+          and set(subject["heads"]) == {details["resource"], details["index"]}
+          and {k: diagnosis[k] for k in fields} == json.loads(row[key[-1] + "_resource_law"]),
+          "different paired entry, goal or law")
+
+
 def audit(data, rows):
+    check(data["schema"] in (LEGACY, PAIRED), "unknown semantic schema")
+    paired = data["schema"] == PAIRED
     actual = unique(data["batches"], lambda b: tuple(b["key"]))
     expected = dict(subjects(rows))
     check(expected.keys() == actual.keys(), "missing semantic diagnostics")
     counts = Counter()
+    direct = set()
     for key, (row, donor) in expected.items():
         arm, batch = key[-1], actual[key]
+        check(("entry" in batch) == (paired and not row[arm + "_signatures"]), "wrong entry scope")
         if row[arm + "_signatures"]:
             ev = batch["pair"]
             check_pair(ev, row, arm)
@@ -159,6 +204,10 @@ def audit(data, rows):
             check(batch["proposal_input"] == donor["input"], "changed law origin")
             if donor is not row:
                 counts["borrowed_proposals"] += 1
+            if paired:
+                check_entry(batch, key, row, donor is row)
+                if donor is row:
+                    direct.add(key)
             script, n = projection(*(details[k] for k in ("root", "rule", "residual", "resource", "index")),
                                    data["literal_models"])
             check(details["rule"] == imported["rule"] and details["statements"] == n
@@ -166,6 +215,11 @@ def audit(data, rows):
                   and set(details["universal_assumptions"]) <= set(ad._ASSUMPTIONS.values())
                   and sha256(script.encode()).hexdigest() == details["program_sha256"], "changed law proof")
             counts["law_arms"] += 1
+    if paired:
+        counts["direct_law_arms"] = len(direct)
+        counts["posthoc_law_arms"] = counts["law_arms"] - len(direct)
+        counts["direct_law_pairs"] = sum(
+            k[-1] == "inline" and (*k[:3], "modular") in direct for k in direct)
     counts["inputs"] = len({k[:3] for k in actual})
     return dict(counts)
 
@@ -173,12 +227,14 @@ def audit(data, rows):
 def replay(folder, panel, rows, background):
     observed = frontier.extract(folder, panel)
     check([{k: str(v) for k, v in row.items()} for row in observed] == rows, "changed frontier")
-    binary = read(folder / "run.json")["binary_sha256"]
+    meta = read(folder / "run.json")
+    binary = meta["binary_sha256"]
+    paired = captured_callbacks(meta)
     batches = []
     for key, (row, donor) in subjects(rows):
         suite, task, uid, arm = key
         check(row["selected"] == "False", "diagnosis requires first-run subject")
-        base = folder if row["driver"] == "main" else folder.parent / "callbacks"
+        base = folder if row["driver"] == "main" else frontier.pair.callback_folder(folder)
         _, parent, call = frontier.reports(base / suite / task, binary)[uid]
         branch = read(Path(parent["branches"][arm]["report"]))
         case = unique(branch["results"], lambda c: c["id"])[uid]
@@ -190,12 +246,14 @@ def replay(folder, panel, rows, background):
             batch["pair"] = ev
             batch["zero_one_probe"] = uniform_control(case, ev)
         else:
+            if paired:
+                batch["entry"] = entry_receipt(branch, case, parent, call, key, donor is row)
             record = unique(branch["results"], lambda c: c["id"])[donor["input"]]
             hint = record["entry_match"]["attempts"][0]["resource_law"]
             batch["proposal_input"] = donor["input"]
             batch["obstruction"] = obstruction(case, hint, background)
         batches.append(batch)
-    return dict(schema="tespec-semantic-dependencies/v1", binary_sha256=binary,
+    return dict(schema=PAIRED if paired else LEGACY, binary_sha256=binary,
                 literal_models=background, panel_sha256=sha(panel), batches=batches)
 
 
@@ -220,8 +278,7 @@ def main():
     else:
         check(not args.write, "writing requires fresh kernel replay")
         data = read(args.evidence)
-    check(data["schema"] == "tespec-semantic-dependencies/v1"
-          and data["literal_models"] == args.literal_models
+    check(data["literal_models"] == args.literal_models
           and data["panel_sha256"] == sha(args.panel) and data["frontier_sha256"] == sha(args.frontier)
           and audit(data, rows) == data["summary"], "changed semantic evidence")
     print(data["summary"])

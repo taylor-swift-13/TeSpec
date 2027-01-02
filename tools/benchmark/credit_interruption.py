@@ -67,7 +67,7 @@ def schedule(jobs):
 
 
 @contextmanager
-def disabled(self, name, groups):
+def disabled(self, name, groups, *, partitions=()):
     yield 0
 
 

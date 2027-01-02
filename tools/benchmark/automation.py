@@ -215,12 +215,15 @@ def submission_stages(drivers, rows, callbacks, *, details=None):
                 details[key] = ("unclassified_retry", None, None)
             continue
         stages, kinds, submitted = set(), Counter(), Counter()
+        supplemental = False
         for arm in ARMS:
             if driver[arm] == "PASS":
                 continue
             check(driver[arm] == "UNKNOWN", (key, arm))
-            if driver["driver"] == "callback_main":
-                # These captures have a VC inventory but no request ledger.
+            if driver["driver"] == "callback_main" and (*key, arm) not in evidence:
+                # Older supplemental captures have a VC inventory but no
+                # request ledger. In-pool C callbacks have both.
+                supplemental = True
                 count = restored[key][arm]["original_vcs"]
                 stages.add("not_started" if count == 0 else "unclassified")
                 continue
@@ -249,7 +252,7 @@ def submission_stages(drivers, rows, callbacks, *, details=None):
             group = "unclassified"
         groups[group] += 1
         if details is not None:
-            if driver["driver"] == "callback_main":
+            if supplemental:
                 details[key] = (group, None, None)
             else:
                 details[key] = (group, submitted, kinds)

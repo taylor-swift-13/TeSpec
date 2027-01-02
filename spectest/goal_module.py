@@ -39,11 +39,12 @@ class GroupBudget:
     roots: tuple = ()
     pending: int = 0
     checkpoints: int = 0
+    declaration_groups: int = 0
 
     @property
     def consumers(self):
         """Checkpoint reuse affects build cost, never the number of deadlines."""
-        return self.groups + self.checkpoints
+        return max(self.declaration_groups, self.groups + self.checkpoints)
 
     def adjustment(self):
         return self.debit * (self.groups - 1) if self.index == 0 else -self.debit

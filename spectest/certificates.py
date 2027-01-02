@@ -8,6 +8,7 @@ Its manifest digest must be held by the calling controller, outside proof edits.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -102,7 +103,7 @@ def strip_comments(text: str) -> str:
     return "".join(result)
 
 
-def goal_interface(source: str) -> list[tuple[str, str]]:
+def _parse_interface(source: str) -> tuple[tuple[str, str], ...]:
     source = strip_comments(source)
     module = re.search(
         r"\bModule\s+Type\s+VC_Correct\s*\.(.*?)\bEnd\s+VC_Correct\s*\.", source, re.S
@@ -118,7 +119,16 @@ def goal_interface(source: str) -> list[tuple[str, str]]:
         raise JobError("duplicate proof name in VC_Correct")
     if {name for name, _ in entries} & {root for _, root in entries}:
         raise JobError("proof name shadows an original root in VC_Correct")
-    return entries
+    return tuple(entries)
+
+
+_recent_interfaces = lru_cache(maxsize=4)(_parse_interface)
+
+
+def goal_interface(source: str) -> list[tuple[str, str]]:
+    """Share immutable syntax by exact text, never a manifest or a verdict."""
+    parse = _recent_interfaces if len(source) <= 2 * 1024**2 else _parse_interface
+    return list(parse(source))
 
 
 def tree_digest(root: Path) -> str:

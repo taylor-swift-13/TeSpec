@@ -1,8 +1,8 @@
-"""Reconcile the timed mixed run and the captured C panel without running a job.
+"""Reconcile the timed run and the captured C panel without running a job.
 
-Use the first paired report for each C call. Keep numeric callback jobs only
-in the timed denominator and in the side-by-side diagnostics. The C panel
-has no combined timer. --check recomputes evidence from both raw archives.
+Use the first paired report for each C call. Historical timers include numeric
+callback substitutes. Integrated runs time all captured C drivers directly.
+--check recomputes evidence from the original reports.
 """
 
 import argparse
@@ -75,12 +75,15 @@ def check_timed(final, calls):
 def extract(final, callbacks, log=None):
     policies = {}
     meta, calls = study.collect(final, policies=policies)
+    integrated = study.captured_callbacks(meta)
+    if integrated:
+        check(final.resolve() == callbacks.resolve(), "foreign callback archive")
     check_timed(final, calls)
     binary = meta["binary_sha256"]
     timed = {k: v for k, (_, v) in calls.items()}
     # callback_mains replaces values in place, including the bind digest.
     numeric = {k: (dict(f), v) for k, (f, v) in calls.items() if f["entry"] == "callback"}
-    _, evidence = pair.callback_mains(callbacks, calls, binary, policies, {})
+    _, evidence = pair.callback_mains(callbacks, calls, binary, policies, {}, integrated=integrated)
     study.check_policies(policies, policies)
     (runtime,) = {f["runtime_sha256"] for f, _ in calls.values()}
     with REFERENCE.open(newline="") as stream:
@@ -90,7 +93,7 @@ def extract(final, callbacks, log=None):
     external = {k for k, r in historical.items() if r["unassisted_reason"] == "inline_symbolic_external_call"}
     rows, captured = [], {}
     for k, (facts, outcome) in sorted(calls.items()):
-        driver = "callback_main" if k in numeric else "main"
+        driver = "callback_main" if facts["entry"] == "callback" else "main"
         check(reference[k]["driver"] == driver and all(
             (facts[f] or "") == reference[k][f] for f in (*panel.IDENTITY, *panel.HASHES)
         ), (k, "changed C driver, source or entry"))
@@ -105,14 +108,19 @@ def extract(final, callbacks, log=None):
     if log:
         stamp = f"{len(calls) - len(numeric)}/{len(calls)} captured, 0 job errors"
         check(log.read_text().splitlines().count(stamp) == 1, "timed capture counts")
-    return dict(
-        schema="tespec-c-main-audit/v1", binary_sha256=binary, runtime_sha256=runtime,
+    common = dict(
+        binary_sha256=binary, runtime_sha256=runtime,
         manifest_sha256=sha(final / "manifest.json"), callbacks_sha256=evidence,
         reference_sha256=sha(REFERENCE), inputs_sha256=digest(rows), policies=policies,
-        timed_mixed=dict(timer=study.timing(log), results_sha256=sha(final / "results.csv"),
-                         numeric_inputs=len(numeric),
-                         c_inputs=len(calls) - len(numeric), coverage=coverage(timed)),
         all_c={name: coverage(values) for name, values in cohorts.items()},
+    )
+    timer = dict(timer=study.timing(log), results_sha256=sha(final / "results.csv"),
+                 numeric_inputs=len(numeric), c_inputs=len(calls) - len(numeric), coverage=coverage(timed))
+    if integrated:
+        check(not numeric and timed == captured, "changed C results during callback audit")
+        return dict(common, schema="tespec-c-main-audit/v2", timed_c=timer), rows
+    return dict(
+        common, schema="tespec-c-main-audit/v1", timed_mixed=timer,
         callback_agreement={f: sum(f not in c["changed"] for c in contrasts)
                             for f in (*panel.OUTCOMES, "same_entry", "bind")},
         callbacks=contrasts,
@@ -122,13 +130,13 @@ def extract(final, callbacks, log=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("final", type=Path)
-    parser.add_argument("--callbacks", type=Path, help="default: sibling callbacks directory")
-    parser.add_argument("--log", type=Path, help="time -p log of the timed mixed run only")
+    parser.add_argument("--callbacks", type=Path, help="supplemental C archive for legacy runs")
+    parser.add_argument("--log", type=Path, help="time -p log of the main study")
     parser.add_argument("--csv", type=Path, help="write captured input identities and decisions")
     parser.add_argument("--check", type=Path, help="verify a previous JSON result")
     args = parser.parse_args()
     final = args.final.resolve()
-    callbacks = (args.callbacks or final.parent / "callbacks").resolve()
+    callbacks = (args.callbacks or pair.callback_folder(final)).resolve()
     result, rows = extract(final, callbacks, args.log)
     if args.check:
         check(read(args.check) == result, "different C-main audit")

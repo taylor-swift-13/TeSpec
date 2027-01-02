@@ -11,6 +11,27 @@ from tools.benchmark.goal_reuse import audit, measure, sha, summarize
 
 
 class GoalReuseTests(unittest.TestCase):
+    def test_interface_measurement_includes_full_name_check(self):
+        from tests.test_goal_module import SOURCE
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "Goal.v"
+            source.write_bytes(SOURCE)
+            path = source.with_suffix(".json")
+            vc = dict(manifest=str(path), files={"goal": str(source)}, target_layout={},
+                      immutable_sha256={"goal": sha(source)}, coq_dependencies=[],
+                      runtime_dependencies=[])
+            path.write_text(json.dumps(vc))
+            groups = {0: ["first_goal"], 7: ["second_goal"]}
+            work = [("arm", vc, [SOURCE], groups)]
+            samples = [measure(work, enabled, interfaces=True)
+                       for enabled in (False, True, True, False)]
+            self.assertIn("interface", summarize(samples)["disabled"]["wall_seconds"])
+            self.assertEqual([s["caches"]["_recent_interfaces"]["hits"] for s in samples],
+                             [0, 1, 1, 0])
+            groups[7] = ["unknown"]
+            with self.assertRaisesRegex(ValueError, "unbound obligation"):
+                measure(work, True, interfaces=True)
+
     def test_interleaving_and_changed_queries(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "goal.v"

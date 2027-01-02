@@ -22,6 +22,32 @@ def panel(name):
     return E / (name + "-resumed-c-main.csv")
 
 
+def check_submission_phases(links_for_calls, delta):
+    """Join the replay to the original decisions on the immediately preceding run."""
+    pending = unique(delta["previous_open"], lambda r: (*links.KEY(r), r["arm"], r["index"]))
+    phases = Counter()
+    for row in links_for_calls:
+        suite, task, uid = links.KEY(row)
+        prior = pending.pop((suite, task, uid, row["arm"], row["before"]["index"]))
+        check(prior["original_goal_sha256"] == row["after"]["goal_sha256"]
+              and prior["roots"].split() == [r["name"] for r in row["before"]["roots"]],
+              "different submission")
+        if row["result"] == "UNKNOWN":
+            check(prior["result"] == "UNKNOWN" and "proof_phase" not in row, "missing decision")
+            continue
+        phase = row["proof_phase"]
+        check(prior["result"] == "VALID" and prior["certificate"] == "KERNEL_CHECKED"
+              and prior["proof_sha256"] == row["evidence"]["program_sha256"]
+              and phase in ("initial", "slack", "credit"), "different accepted proof")
+        if phase == "credit":
+            ledger = delta["accounts"][suite + "/" + task][row["arm"]]
+            check(any(e["phase"] == "retry" and e["id"] == uid and e["per_group_ms"] > 0
+                      for e in ledger["events"]), "missing reservation")
+        phases[phase] += 1
+    check(not any(p["result"] != "UNKNOWN" for p in pending.values()), "unmatched new decision")
+    return phases
+
+
 def audit(reference, name, experiment=None):
     experiment = experiment or name + "-recheck"
     study = read(E / (experiment + ".json"))
@@ -77,6 +103,10 @@ def audit(reference, name, experiment=None):
     check(not pending and study["rechecks"].keys() == used, "coverage")
     counts = links.summarize(study["calls"], study["links"], front)
     check(study["summary"] == counts, "summary")
+    if any("proof_phase" in link for link in study["links"]):
+        delta = read(E / (name + ".json"))
+        if delta["baseline_sha256"] == sha(E / (reference + ".json")):
+            print(experiment, "proof phases", check_submission_phases(study["links"], delta))
     with (E / (experiment + ".csv")).open(newline="") as stream:
         for row, raw in zip(csv.DictReader(stream), links.evidence_rows(study), strict=True):
             check(row == {k: "" if v is None else str(v) for k, v in raw.items()}, "proof table")
@@ -122,8 +152,9 @@ def report(reference, series):
 
 
 if __name__ == "__main__":
-    report("scopes", ("scopes", "links", "markers", "scheduling", "events", "signatures"))
+    report("scopes", ("scopes", "links", "markers", "scheduling", "events", "signatures", "resumption"))
     variations("scopes", ("links", "markers", "scheduling", "events", "signatures"))
     for series in ("links", "scheduling", "events", "signatures"):
         audit("scopes", series)
     audit("signatures", "events", "signatures-control")
+    audit("signatures", "resumption")

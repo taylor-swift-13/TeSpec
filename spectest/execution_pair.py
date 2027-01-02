@@ -133,7 +133,7 @@ def _verdict(left, right, same, instance, replay):
 def _arm(case, verdicts):
     auto = case["status"]
     itp = verdicts.get(case["id"])
-    return {
+    result = {
         **{
             k: case[k]
             for k in ("safety_evidence", "safety_realization", "safety_refutation", "safety_check",
@@ -145,6 +145,17 @@ def _arm(case, verdicts):
         "status": itp or auto,
         "reason": "itp_" + itp.lower() if itp and itp != auto else case["reason"],
     }
+    match = case.get("entry_match", {})
+    attempts = match.get("attempts", ())
+    if (match.get("status") == "UNKNOWN" and attempts and attempts[0].get("candidate") == 0
+            and "resource_law" in attempts[0]):
+        # Conditional on the imported law and confined to this proposal.
+        # The original precondition and fallback verdict remain authoritative.
+        result["entry_evidence"] = {
+            k: attempts[0][k]
+            for k in ("candidate", "root", "goal_sha256", "compiler_sha256", "resource_law")
+        }
+    return result
 
 
 def _prepare(path, job):

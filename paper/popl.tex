@@ -991,19 +991,30 @@ pairs. Every uncovered goal fails. We try arms in order of unmatched
 resources. Sharing compiled proofs requires identical sources, compiler,
 environment, layout, objects and ordered requests.
 
-\paragraph{Proof dependencies}
-Scan backwards from the required slots $L$. Retain a definition
-writing $x$ with reads $D$ iff $x\in L$, then set
-$L\gets(L\setminus\{x\})\cup D$. Inductively, omitted writes leave every live
-slot intact and retained writes agree on all reads.
-For disjunctions we try reading each scalar witness at its typed
-address on every arm, then try individual arms. Fresh variables mark
-bound occurrences even when values coincide. We share a module of
-size $s$ across $g$ compilations when $(g-1)s\geq256$ KiB or $s\geq1$ MiB.
-Each arm recovers unused
-time from proved groups. For $k$ unfinished groups we retry each
-with $\min(M,\lfloor B/k\rfloor)$ milliseconds from balance $B$
-at limit $M$ when this supplies at least a second.
+\paragraph{Resuming a conditional call}
+One guard can outlive every other proof in its group. Recompiling
+just its dependencies can cost more than proving it. Let $S_R(D)$
+slice declarations $D$ backwards from slots $R$. Keep a write to
+$x$ iff $x$ is live, replacing $x$ in the live set by its reads.
+Omitted writes preserve all live values.
+
+\begin{proposition}[Resumption]\label{prop:resumption}
+For a family of requests $P$, $S_p(S_R(D))=S_p(D)$ for every $D$
+and $p\in P$ iff $\bigcup P\subseteq R$.
+\end{proposition}
+\begin{proof}
+Scan from the end. Starting with $p\subseteq R$, the smaller live
+set stays inside the larger one. A write omitted by the larger scan
+leaves the smaller scan unchanged. Retained writes occur in source
+order. For necessity take a single write to a missing slot.
+\end{proof}
+
+A retry fixes the candidate exit and the original declaration roots.
+Each arm banks time saved on proved groups and debits overruns.
+We bisect groups at VC boundaries only if the balance $B$ funds
+all resulting batches at limit $M$. For $k$ batches we reserve
+$\min(M,\lfloor B/k\rfloor)$ milliseconds each, skipping the retry
+below one second per batch.
 
 \paragraph{Scope of the mechanization}
 The Rocq proofs assume resolved slots, interpreted operators, a call
@@ -1021,10 +1032,10 @@ Individual proof certificates cover goals submitted to the kernel.
 We fix one C call per contract in two collections (224 and 174)
 and 367 calls on 147 FormalEval tasks~\cite{formaleval}. We withhold
 logical bindings, types and expected answers, retaining six external
-bodies. The timed runs substitute numbers for four callbacks. We report
-all C captures including those four. Neither representation resolves
-the three missing contracts or the missing logical interpretation. After Base, two by-value arguments receive
-private copies. Other captures agree.
+bodies. Scoped times all 765 C drivers together. Earlier timers
+include four numeric substitutes whose C drivers ran separately.
+Both sets of four remain open. After Base, two by-value arguments
+receive private copies. Other captures agree.
 
 Base stops at external results on 169 FormalEval calls, our external
 subset. Replay adds resource matching and witnesses. Adaptive shares
@@ -1035,8 +1046,8 @@ loops once. We count Auto passes and failures, requiring verdicts on
 every input to count a task.
 
 Three workers run on an Apple M5 Pro with 24\,GB. The arms can run
-concurrently. We allow two seconds per SMT query and twenty per proof
-group including preparation. FormalEval uses depth and unfolding bounds
+concurrently. We allocate two seconds per SMT query and initially
+twenty per proof group including preparation. FormalEval uses depth and unfolding bounds
 of 64 and a native timeout of 30 seconds. The examples use depth 16,
 unfolding bound 16 (128 on four inputs) and six seconds (60 and 180 on two).
 

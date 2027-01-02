@@ -118,7 +118,59 @@ Section Slice.
   Proof.
     intros P A. apply map_ext_in. exact (project_preserves ds roots P A).
   Qed.
+
+  (* A proof packet can shrink after every checkpoint. Projecting its
+     declarations out of the first slice gives the very same ordered
+     program and live-in list as starting again at the original source.
+     This also covers a write that reads the old value of its own slot. *)
+  Theorem project_absorption ds small large :
+      incl small large ->
+      incl (fst (project_defs ds small)) (fst (project_defs ds large)) /\
+      project_defs (snd (project_defs ds large)) small = project_defs ds small.
+  Proof.
+    intros sub. induction ds as [|d ds IH]; [simpl; auto|].
+    simpl. destruct (project_defs ds small) as [xs a] eqn:A.
+    destruct (project_defs ds large) as [ys b] eqn:B.
+    simpl in IH. destruct IH as [live same].
+    destruct (in_dec Nat.eq_dec (dst d) ys) as [Y|Y].
+    - simpl. rewrite same.
+      destruct (in_dec Nat.eq_dec (dst d) xs) as [X|X]; simpl.
+      + split; [now apply before_mono|reflexivity].
+      + split; [|reflexivity]. intros i H. apply in_or_app. right.
+        apply in_in_remove; [congruence|now apply live].
+    - destruct (in_dec Nat.eq_dec (dst d) xs) as [X|X].
+      + exfalso. exact (Y (live _ X)).
+      + exact (conj live same).
+  Qed.
+
+  Corollary project_packet ds requests packet :
+      In packet requests ->
+      project_defs (snd (project_defs ds (concat requests))) packet =
+      project_defs ds packet.
+  Proof.
+    intros H. apply project_absorption. intros i I.
+    apply in_concat. now exists packet.
+  Qed.
 End Slice.
+
+(* Necessary for a source-independent policy. If a future packet may
+   mention an unretained root, the one-write program for that root alone
+   distinguishes a restart from a fresh projection. *)
+Theorem project_packets_exact (requests : list (list nat)) keep :
+    incl (concat requests) keep <->
+    forall (ds : list (@declaration bool)) packet, In packet requests ->
+      project_defs (snd (project_defs ds keep)) packet = project_defs ds packet.
+Proof.
+  split.
+  - intros H ds packet P. apply project_absorption. intros i I.
+    apply H, in_concat. now exists packet.
+  - intros H i I. apply in_concat in I as (p & P & R).
+    pose (write := {| dst := i; reads := []; rhs := fun _ => true;
+                      support_rhs := fun _ _ _ => eq_refl |}).
+    specialize (H [write] p P). simpl in H.
+    destruct (in_dec Nat.eq_dec i keep) as [K|K]; [exact K|].
+    destruct (in_dec Nat.eq_dec i p) as [A|A]; [discriminate|contradiction].
+Qed.
 
 (* One postcondition alternative. None eliminates the alternative. Some
    changes only the observed scalar passed on to a continuation. The

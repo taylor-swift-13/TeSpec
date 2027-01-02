@@ -132,7 +132,30 @@ def audit(log, rule, parameters):
     return dict(universal_assumptions=assumptions, specialized_assumptions=sorted(deps))
 
 
-def diagnose(case, attempt, deadline):
+def _scope(manifest, raw, attempt, names):
+    """Only select hints from entries with the same declaration prefix."""
+    prefix, _, _ = raw.partition(("Definition " + attempt["root"] + " ").encode())
+    dependencies = tuple(
+        (group, d["module"], d["sha256"], d.get("compiled_sha256"))
+        for group in ("coq_dependencies", "generated_coq_dependencies", "runtime_dependencies")
+        for d in manifest.get(group, ())
+    )
+    return (tuple(names), attempt["compiler_sha256"], manifest.get("qcip_root"),
+            dependencies, sha256(prefix).digest())
+
+
+def _candidates(manifest, raw, attempt, names, deadline, hint):
+    if hint:
+        yield hint
+    compiler = {}
+    index = paired_entry.Inspection(names=tuple(names)).compile(manifest, raw, deadline, compiler)
+    require(compiler["sha256"] == attempt["compiler_sha256"], "changed_law_compiler")
+    for proposal in list(dict.fromkeys(offers(index, names)))[:4]:
+        if proposal != hint:
+            yield proposal
+
+
+def diagnose(case, attempt, deadline, *, hints=None):
     """Spend only unused time after all candidate entry checks have failed."""
     root = attempt["root"]
     manifest = case["vc"]
@@ -145,10 +168,11 @@ def diagnose(case, attempt, deadline):
     names = heads(root_bodies(raw, [root])[root], attempt["outside"])
     if not names or len(names) > 6 or any(not re.fullmatch(QUALIFIED, n) for n in names):
         return
-    compiler = {}
-    index = paired_entry.Inspection(names=tuple(names)).compile(manifest, raw, deadline, compiler)
-    require(compiler["sha256"] == attempt["compiler_sha256"], "changed_law_compiler")
-    for rule, parameters in list(dict.fromkeys(offers(index, names)))[:4]:
+    if hints is None:
+        hints = {}
+    scope = _scope(manifest, raw, attempt, names)
+    hint = hints.get(scope)
+    for rule, parameters in _candidates(manifest, raw, attempt, names, deadline, hint):
         script = program(root, rule, parameters)
         compiler = {}
         try:
@@ -160,19 +184,24 @@ def diagnose(case, attempt, deadline):
         except (subprocess.CalledProcessError, Unsupported):
             continue
         require(compiler["sha256"] == attempt["compiler_sha256"], "changed_law_compiler")
+        if time.monotonic() > deadline:
+            return
+        hints[scope] = (rule, parameters)
         return dict(schema="tespec-resource-law/v1", conclusion="incompatible_under_imported_law",
                     rule=rule, parameters=list(parameters), program_sha256=_digest(script),
                     audit_sha256=_digest(log), **proof)
 
 
-def explain(case, attempts, deadline):
+def explain(case, attempts, deadline, *, hints=None):
     if not attempts or attempts[0].get("candidate") != 0 or "preflight" not in attempts[0]:
         return
-    end = min(time.monotonic() + 3, deadline)
+    # Allow for both the rule lookup and the checked application. All
+    # diagnostics share the original admission deadline and earn no credit.
+    end = min(time.monotonic() + 6, deadline)
     if end - time.monotonic() < 1:
         return
     try:
-        result = diagnose(case, attempts[0], end)
+        result = diagnose(case, attempts[0], end, hints=hints)
         if result and time.monotonic() <= end:
             attempts[0]["resource_law"] = result
     except (OSError, ValueError, TypeError, KeyError, IndexError, RecursionError, JobError,

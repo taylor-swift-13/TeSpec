@@ -28,7 +28,7 @@ from spectest.auto_original_arm import (
 )
 from spectest.certificates import ASSUMPTION_IDENTITIES, goal_interface
 from spectest.concrete_memory import Memory
-from tools.benchmark.effect_study import check, digest, read, sha, unique
+from tools.benchmark.effect_study import captured_callbacks, check, digest, read, sha, unique
 
 ARMS = ("inline", "modular")
 
@@ -354,10 +354,17 @@ def audit_job(work, group, binary, file_hash):
 
 def inventory(run):
     """Ensure a dropped task or input cannot disappear from the denominator."""
+    from tools.benchmark import callback_study as cb
+
     expected = defaultdict(dict)
     for path, checksum in run["manifests"].items():
         check(sha(Path(path)) == checksum, "changed input manifest")
-        for row in read(Path(path)):
+        rows = read(Path(path))
+        recovered = {}
+        if run.get("callback_mains") and rows and "task" not in rows[0]:
+            recovered = {old["id"]: sha256(cb.adapt(cb.ARCHIVE.parent, archived).encode()).hexdigest()
+                         for old, archived in cb.match(rows, cb.ARCHIVE, selected_only=True)}
+        for row in rows:
             if "task" in row:
                 task, name = "fe/" + row["task"], row["id"]
             else:
@@ -367,14 +374,15 @@ def inventory(run):
                 (binding,) = read(job)["binds"]
                 name = binding["id"]
             check(name not in expected[task], "duplicate manifest point")
-            expected[task][name] = (row["source_sha256"], row.get("main_sha256"))
+            driver = recovered.get(row["id"], row.get("main_sha256"))
+            expected[task][name] = (row["source_sha256"], driver)
     return expected
 
 
 def audit(folder, *, partial=False):
     folder = folder.resolve()
     run = read(folder / "run.json")
-    check(run["without_hints"] and run["callback_fallback"], "unexpected input policy")
+    integrated = captured_callbacks(run)
     expected = inventory(run)
     if partial:
         groups = [read(p) for p in sorted(folder.glob("*/*/drivers.json"))]
@@ -408,7 +416,7 @@ def audit(folder, *, partial=False):
         )
         if "fallback" in group:
             check(
-                "paired" not in group
+                not integrated and "paired" not in group
                 and all(
                     p["capture"] == "refused"
                     and p.get("fallback")

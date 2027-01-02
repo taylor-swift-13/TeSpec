@@ -1,7 +1,8 @@
 """Synthetic schedule over submitted VC groups. This is not end-to-end time.
 
 Load definitions once per submitting arm and input. For each Auto decision,
-scan goal and source dependency paths, then look up its reported roots.
+scan goal and source dependency paths, then look up its reported roots and
+validate each proof name against the complete VC_Correct interface.
 Only the goal syntax and path caches vary. Definition loading includes its
 own integrity checks. Staging, report validation and result hashing are
 outside the clocks. No VC solver, proof search or proof compilation is scheduled.
@@ -26,6 +27,7 @@ from tools.benchmark.vc_transitions import cases
 
 from spectest import auto_definitions as defs
 from spectest import auto_original_arm as arm
+from spectest import certificates
 from spectest import goal_module as goal
 from spectest import opaque_imports as imports
 
@@ -63,7 +65,7 @@ def workload(folder):
         yield key, vc, sources, groups
 
 
-def measure(work, enabled):
+def measure(work, enabled, *, interfaces=False):
     wall, cpu, counts = Counter(), Counter(), Counter()
     queries = []
 
@@ -83,7 +85,10 @@ def measure(work, enabled):
             (arm, "_goal_paths"),
             (defs, "_module_syntax"),
             (imports, "_compiled_original"),
+            (certificates, "_recent_interfaces"),
         ):
+            if name == "_recent_interfaces" and not interfaces:
+                continue
             old = getattr(module, name)
             size = (
                 old.cache_parameters()["maxsize"]
@@ -109,6 +114,12 @@ def measure(work, enabled):
                 )
                 bodies = timed("roots", goal.root_bodies, sources[0], roots)
                 queries.append((index, roots, paths, signature(list(bodies.items()))))
+                if interfaces:
+                    entries = timed("interface", certificates.goal_interface, sources[0].decode())
+                    claims = dict(entries)
+                    check(all(claims.get("proof_of_" + root) == root for root in roots),
+                          "unbound obligation")
+                    queries.append(signature(entries))
                 counts.update(
                     groups=1, roots=len(roots), found=len(bodies), paths=len(paths)
                 )
@@ -128,12 +139,16 @@ def measure(work, enabled):
 def summarize(samples):
     check([s["enabled"] for s in samples] == [False, True, True, False], "schedule")
     check(len({s["queries_sha256"] for s in samples}) == 1, "changed query results")
+    phases = {"definitions", "paths", "roots", "total"}
+    if "_recent_interfaces" in samples[0]["caches"]:
+        phases.add("interface")
     for sample in samples:
         check(sample["counts"] == samples[0]["counts"], "changed query counts")
+        check(set(sample["caches"]) == set(samples[0]["caches"]), "different cache inventory")
         for clock in ("wall_seconds", "cpu_seconds"):
             times = sample[clock]
             check(
-                set(times) == {"definitions", "paths", "roots", "total"}
+                set(times) == phases
                 and all(isfinite(v) and v >= 0 for v in times.values())
                 and isclose(
                     times["total"], sum(v for k, v in times.items() if k != "total")
@@ -157,19 +172,22 @@ def audit(study, result):
     """Check portable metadata against the measured release and input archive."""
     version = study["versions"][1]
     modules = version["frontend_sha256"]
+    names = ["goal_module.py", "auto_original_arm.py", "auto_definitions.py"]
+    if result["schema"] == "tespec-goal-reuse/v2":
+        names.append("certificates.py")
+    for sample in result["samples"]:
+        info = sample["caches"].get("_recent_interfaces")
+        check((info is not None) == ("certificates.py" in names), "incorrect interface study")
+        if info is not None:
+            check(0 <= info["hits"] <= info["hits"] + info["misses"] <= sample["counts"]["groups"]
+                  and (sample["enabled"] or (info["hits"] == info["maxsize"] == 0)),
+                  "inconsistent interface counts")
     check(
-        result["schema"] == "tespec-goal-reuse/v1"
+        result["schema"] in {"tespec-goal-reuse/v1", "tespec-goal-reuse/v2"}
         and result["binary_sha256"] == version["binary_sha256"]
         and result["manifest_sha256"] == study["run"]["manifest_sha256"]
         and result["sources"]
-        == {
-            name: modules["spectest/" + name]
-            for name in (
-                "goal_module.py",
-                "auto_original_arm.py",
-                "auto_definitions.py",
-            )
-        },
+        == {name: modules["spectest/" + name] for name in names},
         "different source or release",
     )
     samples = result["samples"]
@@ -196,17 +214,17 @@ def main():
     if args.audit:
         audit(read(args.study), read(args.output))
         return
-    sources = {Path(m.__file__).name: sha(Path(m.__file__)) for m in (goal, arm, defs)}
+    sources = {Path(m.__file__).name: sha(Path(m.__file__)) for m in (goal, arm, defs, certificates)}
     work = list(workload(args.study))
     check(work, "no submitted groups")
     samples = []
     for flag in (False, True, True, False):
-        samples.append(measure(work, flag))
+        samples.append(measure(work, flag, interfaces=True))
         print(
             flag, samples[-1]["wall_seconds"], samples[-1]["queries_sha256"], flush=True
         )
     result = {
-        "schema": "tespec-goal-reuse/v1",
+        "schema": "tespec-goal-reuse/v2",
         "scope": __doc__.strip(),
         "manifest_sha256": sha(args.study / "manifest.json"),
         "binary_sha256": read(args.study / "run.json")["binary_sha256"],

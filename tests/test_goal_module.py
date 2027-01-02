@@ -59,6 +59,30 @@ End VC_Correct.
 
 
 class GoalModuleTests(unittest.TestCase):
+    def test_interface_cache_does_not_share_mutations_or_stale_names(self):
+        src = SOURCE.decode()
+        names = goal_interface(src)
+        names.clear()
+        self.assertEqual(goal_interface(src)[0], ("proof_of_first_goal", "first_goal"))
+        self.assertEqual(goal_interface(src.replace("first_goal", "other_goal"))[0],
+                         ("proof_of_other_goal", "other_goal"))
+        with self.assertRaises(JobError):
+            goal_interface(src.replace("second_goal", "first_goal"))
+
+    def test_recovery_reuses_only_declarations_and_gets_no_extra_time(self):
+        records = [dict(layout={}, check_mode="exact", vc=dict(proof_roots=[name], kind=kind))
+                   for name, kind in (("left", "return"), ("right", "safety"))]
+        with patch("spectest.auto_decide.check_original_decision",
+                   return_value={"proof_roots": ["left"]}) as kernel:
+            proofs = prove_original_batch({}, records[:1], 2500, declarations=records)
+            self.assertEqual([p["proof_roots"] for p in proofs], [["left"]])
+            budget = kernel.call_args.kwargs["budget"]
+            self.assertEqual(budget.roots, ("left", "right"))
+            self.assertEqual((budget.groups, budget.consumers, budget.share(1)), (1, 2, 0))
+            with self.assertRaisesRegex(Unsupported, "unbound_retry_roots"):
+                prove_original_batch({}, records[:1], 2500, declarations=records[1:])
+            kernel.assert_called_once()
+
     def test_syntax_lookup_is_private_and_byte_sensitive(self):
         from spectest.certificates import strip_comments
 
@@ -132,6 +156,24 @@ class GoalModuleTests(unittest.TestCase):
             self.assertIsNotNone(goal_module.eligible(changed, "First", first.roots))
             self.assertIn(b"(test 42)", goal_module.project(changed, first.roots, []).data)
             self.assertEqual((spine.call_count, ranges.call_count), (2, 2))
+
+    def test_any_remaining_packet_has_identical_projected_text(self):
+        from itertools import combinations
+
+        roots = [f"call_wit_{n}" for n in range(1, 6)]
+
+        def subsets(seq):
+            for n in range(1, len(seq) + 1):
+                yield from combinations(seq, n)
+
+        def retained(raw, keep):
+            sliced = goal_module.project(raw, keep, [])
+            return sliced.data if sliced else raw
+
+        for group in subsets(roots):
+            first = retained(FLAT, group)
+            for remaining in subsets(group):
+                self.assertEqual(retained(first, remaining), retained(FLAT, remaining))
 
     def test_projection_preserves_definition_and_interface_bytes_in_order(self):
         result = goal_module.project(FLAT, ["call_wit_4"], [])

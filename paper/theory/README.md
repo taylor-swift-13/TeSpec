@@ -502,9 +502,31 @@ remaining signed balance. Rounding charges up only decreases this balance.
 `credit_admission` characterizes when all groups of a call can reserve at
 least one time quantum. `credit_within_authorization` bounds elapsed time
 by the sum of the original allowances when each attempt meets its limit.
-An overrun incurs a debit. The runner supplies clocks and bill identities.
+An overrun incurs a debit. After settlement, `credit_after_settlement`
+bounds the same elapsed ticks even with overruns if the closing balance
+plus forfeited time is nonnegative. This test uses the rounded charges
+on the account. The runner supplies clocks and bill identities.
+`credit_full_batches` gives the threshold for splitting a group while
+keeping a full time allowance for every resulting batch.
 
 For fixed prices, `credit_maximum_count` proves that a prefix of the
 sorted list pays for as many calls as any affordable subsequence. The
 dynamic scheduler can give a call more than the minimum and return
 unspent time. The theorem concerns affordability at fixed prices only.
+
+## Reusing declarations after an interruption
+
+In [DependencySlice.v](DependencySlice.v), `project_absorption` shows
+that a request for fewer slots recovers the same live inputs and ordered
+declarations from the first slice as from the original program. At a
+write that also reads its destination the old value can become live
+again. The proof accounts for these reads before proceeding backwards.
+`project_packet` allows overlapping requests in any order. The converse
+in `project_packets_exact` quantifies over declaration programs. One
+write to a missing slot distinguishes the two projections.
+
+The executable checker keeps the declarations of the first request.
+It checks every remaining goal in that environment and can reuse an
+audited object when the compiler and dependencies agree. The proof
+assumes resolved reads. The emitted source and Rocq name resolution
+are checked separately.

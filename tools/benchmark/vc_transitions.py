@@ -12,14 +12,15 @@ from collections import Counter
 from hashlib import sha256
 from pathlib import Path
 
-from tools.benchmark.effect_study import check, digest, read, sha, unique
+from tools.benchmark.effect_study import captured_callbacks, check, digest, read, sha, unique
 
 
 def cases(folder):
     run = read(folder / "run.json")
-    check(run["without_hints"] and run["callback_fallback"], "unexpected input policy")
+    integrated = captured_callbacks(run)
     for group in read(folder / "manifest.json"):
         if not all(p["capture"] == "ok" for p in group["inputs"]):
+            check(not integrated, "incomplete C capture")
             continue
         suite, task = group["task"].split("/")
         job = folder / group["task"]

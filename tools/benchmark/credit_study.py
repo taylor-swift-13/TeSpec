@@ -46,11 +46,19 @@ def account(ledger, names, limit):
         totals[phase + "_ms"] += cost
         if phase == "retry":
             check(n <= first.get(name, 0), "unfunded group")
-            q = min(limit, max(balance, 0) // n)
+            parts = e.get("partitions", [1] * n)
+            check(isinstance(parts, list) and len(parts) == n
+                  and all(type(count) is int and count > 0 for count in parts),
+                  "invalid proof subdivision")
+            units = sum(parts)
+            check(units == n or units * limit <= balance, "unfunded proof subdivision")
+            q = min(limit, max(balance, 0) // units)
             q = q if q >= 1000 else 0
             check(e["per_group_ms"] == q and (q or not cost), "reservation")
             totals["launched" if q else "unfunded"] += 1
-            totals["retry_overrun_ms"] += max(0, cost - q * n)
+            totals["retry_overrun_ms"] += max(0, cost - q * units)
+            if "partitions" in e:
+                totals["retry_packets"] += units
             balance -= cost
         else:
             if phase == "entry":
@@ -93,6 +101,7 @@ def verify_branch(branch):
         goal, _ = vc.context(branch["provenance"], case)
         manifest = sha(Path(case["vc"]["manifest"]))
         groups, interrupted = set(), False
+        replay, open_groups, completed, progress = [], set(), set(), set()
         for item in case["auto_route"]["results"]:
             if not retry and item["reason"] != "original_decide_kernel_checked":
                 continue
@@ -109,14 +118,30 @@ def verify_branch(branch):
             if retry:
                 if paid is None:
                     check(item["status"] == "VALID", "unattempted open goal")
-                    continue
-                stopped = first["reason"] in {"timeout", "group_budget_exhausted_before_start"}
-                check(paid == event["per_group_ms"] and "slack_attempt" not in first and
-                      (stopped or first["reason"] == "batch_open_root"), "unjustified retry")
-                interrupted |= stopped
+                    if "partitions" not in event or item.get("reason") != "original_decide_kernel_checked":
+                        continue
+                    completed.add(proof_group(query))
+                    if proof.get("recovered_with_slack_ms"):
+                        progress.add(proof_group(query))
+                else:
+                    latest = first.get("slack_attempt", first)
+                    stopped = latest.get("reason") in {"timeout", "group_budget_exhausted_before_start"}
+                    check(paid == event["per_group_ms"] and
+                          (stopped or latest.get("reason") == "batch_open_root"), "unjustified retry")
+                    if latest is not first:
+                        check("partitions" in event and first["reason"] == "batch_open_root"
+                              and 0 < latest["budget_ms"] <= ledger["limit_ms"], "invalid slack")
+                    if "partitions" in event:
+                        check(not any(d.get("abstract_context") or d.get("outside") for d in (first, latest)),
+                              "blocked receipt")
+                    if not stopped:
+                        open_groups.add(proof_group(query))
+                    replay.append(query)
+                    interrupted |= stopped
             else:
                 check(paid is None, "retry used as donor")
-            groups.add(proof_group(query))
+            if not retry or paid is not None:
+                groups.add(proof_group(query))
             if retry and "credit_attempt" in first:
                 check(item["status"] == proof["status"] == "UNKNOWN", "unsuccessful attempt")
                 continue
@@ -128,7 +153,15 @@ def verify_branch(branch):
                   and sha256(proof["proof_program"].encode()).hexdigest() == proof["proof_program_sha256"],
                   "unchecked proof")
         check(None not in groups and len(groups) == event["groups"], "positive group count")
-        check(not retry or interrupted, "no interruption")
+        if retry and "partitions" in event:
+            from spectest.resource_relation import retry_groups
+            balance = event["balance_ms"] + event["cost_ms"]
+            plan = retry_groups(replay, balance, ledger["limit_ms"])
+            check([len(parts) for parts in plan] == event["partitions"], "wrong retry partition")
+            check(open_groups <= completed and (interrupted or open_groups & progress),
+                  "no interruption or productive checkpoint")
+        else:
+            check(not retry or interrupted, "no interruption")
     return ledger
 
 
@@ -137,7 +170,7 @@ def accounts(folder, rows, binary):
     result, admissions, receipts = {}, Counter(), []
     file_hash = cache(sha)
     for (suite, task), (_, _, driver) in sorted(jobs.items()):
-        base = folder if driver == "main" else folder.parent / "callbacks"
+        base = folder if driver == "main" else pair.callback_folder(folder)
         work = base / suite / task
         admissions.update(audit_job(work, read(work / "drivers.json"), binary, file_hash))
         report = read(work / "report.json")
@@ -158,7 +191,7 @@ def accounts(folder, rows, binary):
 
 
 def extract(folder):
-    return pair.extract(folder, folder.parent / "callbacks", folder.parent / "final.log")
+    return pair.extract(folder, pair.callback_folder(folder), folder.parent / "final.log")
 
 
 def build(primary, previous, current):
@@ -196,12 +229,13 @@ def delta(previous, current, ref, now, anchor, schema, baseline):
              if v["identity"] != before.get(k, {}).get("identity")}
     former = vc.inventory(vc.records(previous, wanted={k[:4] for k in extra}))
     ledgers, reuse = accounts(current, now["inputs"], now["fixed"]["binary_sha256"])
-    calls = {pair.key(r): dict(entry=r["entry"], **{"after_" + k: r["repeat"][k] for k in pair.MODES})
+    calls = {pair.key(r): dict(entry="C" if "c_main" in now["repeat"] else r["entry"],
+                              **{"after_" + k: r["repeat"][k] for k in pair.MODES})
              for r in now["inputs"]}
     pending = automation.extract(current, calls)
     callbacks = [dict(task=r["task"], input=r["input"],
                       **{a: {"original_vcs": r[a]["original_vcs"]} for a in pair.ARMS})
-                 for r in read(current.parent / "callbacks" / "callbacks.json")["inputs"]]
+                 for r in read(pair.callback_folder(current) / "callbacks.json")["inputs"]]
     return dict(schema=schema, baseline_sha256=sha(baseline), comparison_sha256=sha(COMPARISON),
                 run=now["repeat"], changes=entries, accounts=ledgers, reuse=reuse,
                 pending=pending, callbacks=callbacks, current_only=list(vc.compare(extra, former)),
@@ -275,7 +309,8 @@ def summarize_runs(data, ref, *, table=None):
     details = {}
     drivers = [dict(r, **r["repeat"], paired_after_schedule=r["repeat"]["paired"], scheduled_limit="")
                for r in rows]
-    check({(*pair.key(r), arm) for r in drivers if r["paired"] == "UNKNOWN" and r["driver"] == "main"
+    check({(*pair.key(r), arm) for r in drivers if r["paired"] == "UNKNOWN"
+           and (r["driver"] == "main" or "c_main" in data["run"])
            for arm in pair.ARMS if r[arm] == "UNKNOWN"} == {(*pair.key(r), r["arm"]) for r in data["pending"]},
           "unfinished arm inventory")
     stages = automation.submission_stages(drivers, data["pending"], data["callbacks"], details=details)

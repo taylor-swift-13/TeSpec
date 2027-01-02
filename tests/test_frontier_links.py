@@ -74,6 +74,16 @@ def positive(arm):
 
 
 class Links(unittest.TestCase):
+    def test_proof_phase_counts_only_the_successful_attempt(self):
+        self.assertEqual(links.proof_phase({}), "initial")
+        credit = dict(recovered_with_credit_ms=1500, first_proof={"slack_attempt": {}})
+        self.assertEqual(links.proof_phase(credit), "credit")
+        slack = dict(recovered_with_slack_ms=1000)
+        self.assertEqual(links.proof_phase(slack), "slack")
+        for receipt in (dict(**credit, **slack), dict(recovered_with_credit_ms=0)):
+            with self.assertRaisesRegex(ValueError, "recovery receipt"):
+                links.proof_phase(receipt)
+
     def test_driver_capture_and_external(self):
         old = {f: "same" for f in links.HASHES}
         old.update(driver="main", same_entry=True, external_sha256="body")

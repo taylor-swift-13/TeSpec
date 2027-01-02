@@ -40,17 +40,23 @@ class ProofCredits:
                                 saved_ms=saved, balance_ms=self.balance_ms))
 
     @contextmanager
-    def reserve(self, name, groups):
+    def reserve(self, name, groups, *, partitions=()):
         """Reserve all remaining groups together, settle once even on error."""
-        if groups <= 0:
+        if groups <= 0 or (partitions and (len(partitions) != groups
+                                          or any(type(n) is not int or n < 1 for n in partitions))):
             raise ValueError("empty proof request")
+        units = sum(partitions) if partitions else groups
+        if units > groups and units * self.limit_ms > self.balance_ms:
+            raise ValueError("unfunded proof subdivision")
         self._start(name, "retry")
-        share = min(self.limit_ms, max(0, self.balance_ms) // groups)
+        share = min(self.limit_ms, max(0, self.balance_ms) // units)
         if share < 1000:  # Ltac has integral-second timeouts.
             share = 0
-        hold = share * groups
+        hold = share * units
         self.balance_ms -= hold
         event = dict(id=name, phase="retry", groups=groups, per_group_ms=share)
+        if partitions:
+            event["partitions"] = list(partitions)
         start = monotonic_ns()
         try:
             yield share

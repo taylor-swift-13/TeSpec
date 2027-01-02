@@ -95,6 +95,55 @@ class CallbackStudyTests(unittest.TestCase):
             self.base / "out", self.index, self.binary, self.base, self.archive
         )
 
+    def integrated(self, **options):
+        with patch.object(study, "ARCHIVE", self.archive):
+            (group,) = main_study.tasks(
+                self.index, None, self.binary, self.base, without_hints=True,
+                callback_mains=True, **options,
+            )
+        return group
+
+    def test_integrated_callback_uses_only_the_new_capture(self):
+        group = self.integrated()
+        expected = study.adapt(self.base, study.read(self.archive)["inputs"][0])
+        observed = {"args": {"fn": 6}, "memory": []}
+        with (
+            patch.object(main_study, "capture", return_value=observed) as capture,
+            patch.object(main_study, "run_job", return_value={"results": [{"id": "local"}]}),
+        ):
+            result = main_study.trial(group, out=self.base / "out")
+        self.assertNotIn("fallback", result)
+        (point,) = result["inputs"]
+        self.assertTrue(point["callback_main"])
+        main = Path(point["driver"])
+        self.assertEqual(main, capture.call_args.args[2])
+        self.assertEqual(main.read_text(), expected)
+        self.assertEqual(study.sha(main), point["main_sha256"])
+        self.assertEqual(study.read(main.with_name("entry.json")), observed)
+        job = study.read(Path(result["paired"]["job"]))
+        self.assertEqual(job["qcp"]["memory_scope"], "caller")
+        self.assertEqual(job["binds"], [dict(id="local", **observed)])
+
+    def test_integrated_capture_and_numeric_fallback_are_exclusive(self):
+        with self.assertRaisesRegex(ValueError, "numeric fallback"):
+            self.integrated(callback_fallback=True)
+        with (
+            patch.object(main_study, "capture", side_effect=ValueError("bad entry")),
+            patch.object(main_study, "run_job") as run,
+        ):
+            result = main_study.trial(self.integrated(), out=self.base / "out")
+            run.assert_not_called()
+        self.assertEqual(result["inputs"][0]["capture"], "error")
+        self.assertNotIn("fallback", result)
+
+    def test_integrated_join_checks_the_target_before_launch(self):
+        (original,) = study.read(self.index)
+        for field, new in (("function", "other"), ("source_sha256", "0" * 64), ("id", 42)):
+            with self.subTest(field=field):
+                study.save(self.index, [dict(original, **{field: new})])
+                with self.assertRaisesRegex(ValueError, "comparison mismatch"):
+                    self.integrated()
+
     def test_invalid_archive_or_capture_cannot_trigger_numeric_fallback(self):
         with patch.object(main_study, "execute") as execute:
             with (

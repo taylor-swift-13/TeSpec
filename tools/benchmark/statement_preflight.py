@@ -197,7 +197,8 @@ def collect(previous, current, stored=None):
                     known[checksum(report["log"])] = report["log"]
     arms, inventory, audits = [], [], {}
     for (suite, task, driver), ids in jobs.items():
-        paths = [(f if driver == "C" else f.parent / "callbacks") / suite / task for f in (previous, current)]
+        paths = [(f if driver == "C" else credit.pair.callback_folder(f)) / suite / task
+                 for f in (previous, current)]
         reports = [read(p / "report.json") for p in paths]
         for arm in credit.pair.ARMS:
             key = (suite, task, arm)

@@ -15,8 +15,8 @@ Paired & Fulminate & 80 & 187 & 6 & --- & --- & 273 \\
  & \sys{}, Replay & 213 & --- & --- & 0 & 60 & 273 \\
  & \sys{}, Adaptive & 257 & --- & --- & 0 & 16 & 273 \\
  & \sys{}, Full & 251 & --- & --- & 5 & 17 & 273 \\
- & \sys{}, Scoped & 265 & --- & --- & 5 & 3 & 273 \\
- & \sys{}, Deeper & 267 & --- & --- & 5 & 1 & 273 \\
+ & \sys{}, Scoped & 266 & --- & --- & 5 & 2 & 273 \\
+ & \sys{}, Deeper & 268 & --- & --- & 5 & 0 & 273 \\
 \midrule
 Matching C & Fulminate & 47 & 160 & 2 & --- & --- & 209 \\
  & Fulminate, supplementary & 111 & 88 & 10 & --- & --- & 209 \\
@@ -24,8 +24,8 @@ Matching C & Fulminate & 47 & 160 & 2 & --- & --- & 209 \\
  & \sys{}, Replay & 159 & --- & --- & 0 & 50 & 209 \\
  & \sys{}, Adaptive & 195 & --- & --- & 0 & 14 & 209 \\
  & \sys{}, Full & 191 & --- & --- & 4 & 14 & 209 \\
- & \sys{}, Scoped & 203 & --- & --- & 4 & 2 & 209 \\
- & \sys{}, Deeper & 204 & --- & --- & 4 & 1 & 209 \\
+ & \sys{}, Scoped & 204 & --- & --- & 4 & 1 & 209 \\
+ & \sys{}, Deeper & 205 & --- & --- & 4 & 0 & 209 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -37,12 +37,12 @@ allocation helpers.
 
 Scoped decides 48 of 49 native launches against 47 for Fulminate.
 All 46 common verdicts agree. The loop retry adds one agreement,
-leaving four exclusions and one open call. Fulminate takes 25.4
+leaving four exclusions. Fulminate takes 25.4
 seconds on its second run, including 14.8 for execution. The
-corresponding 20 jobs take 378 seconds in Full and 236 in Scoped,
-including both checks. The retry adds 4.62 seconds.
+corresponding 20 jobs take 378 seconds in Full and 131 in Scoped,
+including both checks. The retry adds 4.57 seconds.
 
-Supplementary Fulminate and Scoped agree on 105 of 109 common verdicts
+Supplementary Fulminate and Scoped agree on 106 of 110 common verdicts
 on matching code. The four disagreements and three on different
 bodies report leaks in CN. Generated checks register a loop-local
 address but omit its removal. Restoring this action makes all seven
