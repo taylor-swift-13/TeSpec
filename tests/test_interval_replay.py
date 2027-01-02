@@ -120,5 +120,34 @@ class IntervalReplayTests(unittest.TestCase):
             rules.return_value = "Ltac forward_chain := forward_search checked_side."
             self.assertEqual(iv.Assignment.trigger({"vc": {}}, raw, record), ["local"])
 
+    def test_cold_and_warm_replay_the_same_scripts(self):
+        evidence = iv.ROOT / "paper/evidence"
+        cold = iv.read(evidence / "premises-search.json")
+        warm = iv.read(evidence / "premises-warm.json")
+        self.assertEqual(cold["plan"], warm["plan"])
+        for data, rule in ((cold, iv.Premises), (warm, iv.WarmPremises)):
+            self.assertEqual(iv.summary(data, rule), data["summary"])
+        for a, b in zip(cold["trials"], warm["trials"], strict=True):
+            for x, y in zip(a, b, strict=True):
+                for field in ("program", "compiler", "manifest", "goal", "support"):
+                    self.assertEqual(x[field], y[field])
+        warm["trials"][0][0]["prime_s"] = 0
+        with self.assertRaisesRegex(ValueError, "warm-up time"):
+            iv.summary(warm, iv.WarmPremises)
+
+    def test_premise_control_keeps_frame_and_other_tactics(self):
+        rule = iv.Premises
+        mixed = "emp |-- “ Zlength xs = i + 1 ” && emp"
+        self.assertFalse(rule.accepts(mixed.replace("1", "10")))
+        self.assertFalse(rule.accepts(mixed.replace("|--", "=")))
+        active, names = rule.offered({"s": mixed, "q": "emp |-- emp"}, iv.assignment.PREMISES)
+        self.assertEqual(names, ["s"])
+        old = iv.assignment.ASSIGNMENT
+        with rule.switch(rule.disabled):
+            self.assertIn(rule.disabled, iv.assignment.PREMISES)
+            self.assertEqual(old, iv.assignment.ASSIGNMENT)
+        self.assertIn(active, iv.assignment.PREMISES)
+
+
 if __name__ == "__main__":
     unittest.main()

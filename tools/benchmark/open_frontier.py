@@ -157,6 +157,40 @@ def extract(source, table, retries=None):
     return sorted(result, key=pair.key)
 
 
+def profile(rows):
+    """Count whole inputs by the evidence still needed on their open arms.
+
+    Closing a single arm only suffices for a joint PASS if its peer passed.
+    Group labels record the first visible obstacles, without predicting that
+    removing any of them proves the remaining obligations.
+    """
+    groups = {}
+    for key, row in unique(rows, pair.key).items():
+        labels = set()
+        unresolved = [arm for arm in pair.ARMS if row[arm] == "UNKNOWN"]
+        check(unresolved, "no open arm")
+        for arm in unresolved:
+            if row[arm + "_resource_law"]:
+                labels.add("conditional_law")
+            elif row[arm + "_outside"]:
+                labels.add("assumptions_outside_policy")
+            elif row[arm + "_signatures"]:
+                labels.add("abstract_signature")
+            else:
+                labels.add(row[arm + "_reason"])
+        bucket = groups.setdefault(tuple(sorted(labels)), Counter())
+        bucket["calls"] += 1
+        bucket["single_open_arm"] += int(len(unresolved) == 1 and any(row[a] == "PASS" for a in pair.ARMS))
+        bucket["complete"] += int(row["joint_complete"])
+        for a in unresolved:
+            submitted = int(row[a + "_queries"])
+            count = int(row[a + "_pending_vcs"])
+            check(0 <= submitted <= count, f"query count {key}")
+            bucket["submitted"] += submitted
+            bucket["not_submitted"] += count - submitted
+    return [dict(observed=list(k), **v) for k, v in sorted(groups.items())]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("source", type=Path, help="fixed run final directory, with callbacks and retries siblings")
@@ -165,6 +199,7 @@ def main():
     p.add_argument("--retries", type=Path)
     p.add_argument("--write", action="store_true")
     p.add_argument("--per-vc", action="store_true", help="include the query and original proof diagnostics for each submitted VC")
+    p.add_argument("--profile", action="store_true", help="group joint UNKNOWN calls across both arms")
     args = p.parse_args()
     rows = extract(args.source, args.panel, args.retries)
     buf = io.StringIO()
@@ -183,7 +218,10 @@ def main():
         with args.output.open("x") as out:
             out.write(buf.getvalue())
     check(args.output.read_bytes() == buf.getvalue().encode(), "different open frontier")
-    print(len(rows), "joint UNKNOWN inputs")
+    if args.profile:
+        print(json.dumps(profile(rows), indent=2))
+    else:
+        print(len(rows), "joint UNKNOWN inputs")
 
 
 if __name__ == "__main__":

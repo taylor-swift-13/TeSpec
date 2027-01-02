@@ -169,3 +169,98 @@ Ltac assign_resources :=
  | _ => assignment_arm
  end.
 """
+
+
+def advancing(body):
+    """Prioritize bounded premise composition on indexed successor steps."""
+    return "Zlength" in body and re.search(r"\+\s*1\b", body) is not None
+
+
+PREMISES = r"""
+(* An access with a different default can serve as evidence only at an
+   in-range index. Bound the traversal even for competing default values. *)
+Ltac premise_reads :=
+ let rec align fuel :=
+   lazymatch fuel with S ?n =>
+     try (match goal with
+     | H : context[Znth ?i ?xs ?d] |- context[Znth ?i ?xs ?d'] =>
+         tryif constr_eq d d' then fail else rewrite (Znth_indep xs i d' d) by lia
+     end; align n)
+   | O => idtac end in align 4%nat.
+
+Ltac premise_atom :=
+ first [eassumption | reflexivity |
+   lazymatch goal with |- ?p => is_ground p; solve [lia] end].
+
+Ltac premise_rewrite rule :=
+ rewrite rule in *; try rewrite rule in *; first [assumption | lia].
+
+(* Extend a universally quantified interval. The old predicate covers all
+   earlier indices. The new endpoint must follow from current observations. *)
+Ltac premise_interval :=
+ let k := fresh "k" in let r := fresh in intros k r;
+ lazymatch type of r with context[(?i + 1)%Z] =>
+   destruct (Z.eq_dec k i);
+   [subst k; premise_reads;
+    first [premise_atom | let E := fresh in intro E; hnf in E;
+           repeat match goal with A : _ /\ _ |- _ => destruct A end;
+           first [contradiction | congruence]]
+   |match goal with A : forall _, _ |- _ => apply A; lia end]
+ end.
+
+Ltac premise_extend :=
+ let extend :=
+   ltac:(first [assumption | premise_interval |
+       split; first [premise_atom | premise_interval]]) in
+ match goal with H : ?T |- ?G =>
+   let f := get_head G in let g := get_head T in constr_eq f g;
+   hnf in H |- *;
+   try lazymatch type of H with _ \/ _ => destruct H as [H|H] end;
+   try lazymatch type of H with _ /\ _ => destruct H end;
+   first [extend | left; extend | right; extend]
+ end.
+
+(* Keep the original fact for applications which use the whole relation.
+   Project on a copy, then check one complete heap alternative per case. *)
+Ltac premise_cases :=
+ let rec project H :=
+   lazymatch type of H with
+   | _ /\ _ =>
+     let a := fresh in let b := fresh in destruct H as [a b];
+     first [project b | project a]
+   | _ \/ _ => destruct H
+   end in
+ match reverse goal with H : ?T |- ?G =>
+   let t := type of T in constr_eq t Prop; let f := get_head T in
+   lazymatch G with context[f] =>
+     let c := fresh in pose proof H as c; hnf in c;
+     lazymatch type of c with _ /\ _ => project c end
+   end
+ end.
+
+Ltac premise_view :=
+ first [match goal with |- Zlength ?xs = _ =>
+          let f := get_head xs in unfold f; repeat rewrite Zlength_replace_Znth; lia end
+       | hnf; assumption
+       | hnf; match goal with H : ?R ?x ?y |- ?R ?x ?z =>
+            transitivity y; [exact H | apply_visible premise_atom] end
+       | hnf; repeat split; intros; lia].
+
+Ltac premise_guard :=
+ let rec chain fuel :=
+   first [premise_atom |
+     lazymatch goal with |- context[Znth _ _ _] =>
+       premise_reads;
+       first [premise_atom | rewrite_visible premise_rewrite | split; premise_atom]
+     end |
+     lazymatch goal with |- ?g => is_ground g end;
+     lazymatch fuel with S ?n => apply_visible ltac:(chain n) end] in
+ first [premise_atom | premise_view | chain 3%nat | premise_extend].
+
+Ltac assign_premises :=
+ try lazymatch goal with |- _ \/ _ => right end;
+ repeat lazymatch goal with |- forall _, _ => intro end;
+ normalize_context;
+ try lazymatch goal with |- _ |-- naive_C_Rules.orp _ _ => premise_cases end;
+ choose_aligned ltac:(assignment_check_with assignment_frame premise_guard).
+"""

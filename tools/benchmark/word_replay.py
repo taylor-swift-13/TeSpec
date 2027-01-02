@@ -172,7 +172,7 @@ def attempt(case, records, tactic):
         return run_group(case, records, tactic, shape)
 
 
-def run_group(case, records, tactic, normalize):
+def run_group(case, records, tactic, normalize, *, warm=False):
     """Fresh process per treatment. Observe the actual script sent to Rocq."""
     original, resolve = ad._compile_original, compiler._decision_compiler
     seen, tools = [], []
@@ -188,7 +188,7 @@ def run_group(case, records, tactic, normalize):
                          goal=sha256(raw).hexdigest(), manifest=sha(Path(manifest["manifest"]))))
         return original(manifest, receipt, raw, suffix, deadline, **options)
 
-    check(not coq_objects.enabled.get(), "object cache enabled")
+    check(coq_objects.enabled.get() is warm, "object cache mode")
     notes = [{} for _ in records]
     with (patch.object(ad, "_compile_original", observe),
           patch.object(compiler, "_decision_compiler", identify)):
@@ -206,7 +206,7 @@ def run_group(case, records, tactic, normalize):
               and proof["proof_roots"] == record["vc"]["proof_roots"]
               and proof["goal_sha256"] == result["goal"] and proof["manifest_sha256"] == result["manifest"]
               and proof["proof_program_sha256"] == checksum(proof["proof_program"]) == result["program"]
-              and not proof["compiler"].get("dependency_cache_hit"), "unconfirmed receipt")
+              and bool(proof["compiler"].get("dependency_cache_hit")) is warm, "unconfirmed receipt")
         answers.append(dict(roots=proof["proof_roots"], proof=result["program"],
                             compiler=proof["compiler"]["sha256"], assumptions=proof["assumptions"]))
     return dict(result, seconds=seconds, compiler=tools[0], answers=answers, tactic=checksum(tactic))

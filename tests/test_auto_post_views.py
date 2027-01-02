@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from spectest.auto_bound_entry import bound_post_program
-from spectest.auto_decide import _verified_assumptions
+from spectest.auto_decide import _prefix_length, _verified_assumptions
 from spectest.auto_job import _same_execution
 from spectest.auto_post_views import checked_sizes, list_terms, scalar_runs, size_checks
 from spectest.concrete_memory import plan
@@ -88,6 +88,26 @@ class MemoryViewTests(unittest.TestCase):
         self.assertNotIn("555", str(terms))
         hints["records"][0]["ctor"] = "pair_of). Abort. ("
         self.assertNotIn("Abort", str(list_terms(final, hints)))
+
+    def test_unchanged_heap_needs_no_speculative_prefix(self):
+        cells = [cell(4, 8), cell(8, 6)]
+        instance = dict(complete=True, initial_memory=cells, final_memory=list(cells), return_value=1)
+        raw = b"Definition result := emp |-- emp."
+        length = _prefix_length(instance, raw, is_return=True)
+        self.assertIsNone(length)
+        self.assertEqual(list_terms(cells, {}, length), ["((8) :: (6) :: nil)%list"])
+        self.assertEqual(instance["return_value"], 1)
+        for state, goal, check_return in (
+            (dict(instance, final_memory=[cell(4, 1), cell(8, 6)]), raw, True),
+            (dict(instance, complete=False), raw, True),
+            (dict(instance, pending_effect_vcs=[2]), raw, True),
+            (dict(instance, initial_memory=None), raw, True),
+            (instance, b"EX xs: list Z, P xs", True),
+            (instance, b"naive_C_Rules.exp P", True),
+            (instance, raw, False),
+        ):
+            with self.subTest(state=state, goal=goal, check_return=check_return):
+                self.assertEqual(_prefix_length(state, goal, is_return=check_return), 1)
 
     def test_return_length_counts_elements_and_stays_within_a_run(self):
         chars = [cell(i, x, "char") for i, x in enumerate([65, 66, 0], 4)]

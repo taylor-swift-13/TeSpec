@@ -16,6 +16,21 @@ def save(path, data):
 
 
 class OpenFrontier(unittest.TestCase):
+    def test_profile_counts_calls_once_and_keeps_interacting_obstacles(self):
+        row = dict(suite="s", task="t", input="x", joint_complete="1")
+        for arm in frontier.pair.ARMS:
+            row.update({arm: "UNKNOWN", **{arm + "_" + k: "" for k in frontier.DETAIL}})
+            row.update({arm + "_pending_vcs": "3", arm + "_queries": "1", arm + "_reason": "proof"})
+        other = dict(row, input="y", modular="PASS")
+        both, = frontier.profile([row, other])
+        self.assertEqual((both["calls"], both["single_open_arm"]), (2, 1))
+        self.assertEqual((both["submitted"], both["not_submitted"]), (3, 6))
+        at_entry, = frontier.profile([dict(row, inline_outside="X")])
+        self.assertEqual(at_entry["observed"], ["assumptions_outside_policy", "proof"])
+        for bad in ([row, row], [dict(row, modular_queries=8)], [dict(other, inline="PASS")]):
+            with self.assertRaises(ValueError):
+                frontier.profile(bad)
+
     def test_parent_unknown_and_nested_context(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "query.json"

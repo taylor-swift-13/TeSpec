@@ -414,6 +414,19 @@ def _exit_hints(instance):
     )
 
 
+def _prefix_length(instance, raw, *, is_return):
+    """Use the return integer only as a possible length for list suggestions."""
+    # With an unchanged heap and no explicit spatial witness, guessing
+    # prefixes from a scalar result needlessly specializes the proof script.
+    # Keep the complete cell runs and the original return VC in every case.
+    if (is_return and instance.get("complete") is True and not instance.get("pending_effect_vcs")
+            and isinstance(instance.get("initial_memory"), list)
+            and instance.get("initial_memory") == instance.get("final_memory")
+            and not re.search(rb"\b(?:EX|exp)\b", raw)):
+        return None
+    return instance.get("return_value")
+
+
 def _use_post_views(case, raw, *, is_return):
     instance = case.get("instance") or {}
     observed = _exit_hints(instance) or instance.get("entry_confirmed") is True
@@ -508,7 +521,7 @@ def check_original_decision(
             case.get("bindings", {}),
             sizes,
             imported=imported,
-            returned=instance.get("return_value") if use_exit else None,
+            returned=_prefix_length(instance, raw, is_return=is_return) if use_exit else None,
             check_return=is_return,
             raw=raw,
             guided=guided,

@@ -702,14 +702,32 @@ Use the witness for the least member. Conversely, take
 $W=\mathcal M$ and $D(w)=w$. A common witness is a least member.
 \end{proof}
 
-For facts read from the heap, Horn implications and forbidden
-conjunctions, close the facts under the implications. Induction
-on derivations puts the closure in every model. A forbidden
-conjunction in it refutes the path. Otherwise the closure itself
-is a model. Auto proves the required instances before releasing
-the cells, using the index of a read or an arbitrary index under its
-guard. It checks each bound and the full spatial match with one
-binding. Search need not enumerate the closure.
+Take observations $O$, ground Horn implications and forbidden
+conjunctions. For a live cut, closure under the implications gives
+the least model. A forbidden conjunction in the closure rules out
+the cut. How much of a possibly infinite closure does a test need?
+
+\begin{proposition}[Depth of a guard proof]\label{prop:depth}
+Let $S$ contain the unobserved demands of every admissible binding
+and the unobserved premises of every rule concluding an atom in $S$.
+If $S$ is finite and the cut is live, every model admits a binding
+iff some binding has proof trees of height at most $|S|$ for all its
+demands. Observations have height zero.
+\end{proposition}
+\begin{proof}
+Apply Proposition~\ref{prop:uniform} to the least model.
+If an atom first follows at height $k+1$, a rule proving it has
+a premise first obtained at height $k$ whenever $k>0$.
+Following these premises gives $k+1$ distinct unobserved atoms
+in $S$. Conversely, induction puts every proved atom in every model.
+\end{proof}
+
+Auto tries three levels of imported implications, matching conclusions
+against the demand and filling remaining arguments from local facts.
+A longer chain can escape this search. To extend a universal guard
+from $[0,i)$ to $[0,i+1)$, Auto checks the endpoint with the same
+binding. Two reads of the same sequence at index $i$ can use different
+defaults. Matching them requires a proof of $0\le i<|x|$ for sequence $x$.
 
 For $l\leq i\land e(i)<u$ Auto also tries $[l,u-e(0))$ and proves
 coverage. Thus $i+3\leq9$ gives the exclusive bound $7$, while
@@ -999,8 +1017,7 @@ withhold logical values, types and expected answers and retain
 six external bodies. We time 761 C drivers and four numeric callbacks.
 The final configurations also try the four function pointers in C.
 Three lack contracts and one lacks a logical interpretation.
-Two by-value arguments acquire private copies after Base.
-Other captures agree.
+After Base, two by-value arguments receive private copies. Other captures agree.
 
 Base handles simple declarations. Its 169 FormalEval calls blocked
 at symbolic external results form the external subset.

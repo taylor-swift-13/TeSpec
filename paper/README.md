@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/boundaries.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/premises.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -104,6 +104,68 @@ python3 tools/benchmark/cli_depth.py --verify "$current" paper/evidence/trails-d
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --run --credits "$out/credits.json"
 python3 tools/benchmark/word_replay.py "$out/words.json" --source "$repeat" --verify --credits "$out/credits.json"
 python3 tools/benchmark/definition_reuse.py "$current" "$out/definitions.json"
+```
+
+## Search under a shared binding
+
+[PremiseSearch.v](theory/PremiseSearch.v) gives a Boolean proof search for
+a list of candidate bindings. Each demand names an atom. A list of alternatives
+supplies the premises of each ground implication with that conclusion.
+`SliceSearch.group_sound` holds at any search depth. On a live cut,
+`group_exact` proves completeness for a finite list of unresolved atoms
+closed under unobserved dependencies. The surrounding language may have
+infinitely many atoms. The bound counts successive dependencies along a path.
+`early_stop` gives an instance requiring four levels.
+
+The implementation proposes up to three nested applications of the visible
+lemmas in a successor guard. Its index can omit applicable lemmas. Neither
+the finite presentation nor closure is assumed by Auto. The kernel checks
+the original roots. Exhausting the search leaves the goal open.
+
+The [cold](evidence/premises-search.json) and [warm](evidence/premises-warm.json) replays require the recognizer
+to cover every outstanding VC on every unresolved arm of an input. It keeps
+all neighbouring queries in the same group, including successful ones.
+The two proof programs differ only at the entry to the new tactic. Each warm
+trial runs the disabled control first in a fresh worker, then reuses its
+compiled dependencies. The evidence records priming time separately. The
+[return replay](evidence/boundaries-return-prefix.json) compares concurrent
+pairs after priming dependencies, with a fresh request table for each trial.
+The offline check validates receipts against the previous panel. Checking
+the selection and the generated requests also requires that driver archive.
+
+Run the following checks from the repository root.
+
+```sh
+b=tools/benchmark
+e=paper/evidence
+s=premises
+python3 "$b/next_study.py" "$e/$s.json" --audit --table "$e/$s-c-main.csv"
+python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --audit --table "$e/$s-resumed-c-main.csv"
+python3 "$b/interval_replay.py" "$e/$s-search.json" --rule premises --audit
+python3 "$b/interval_replay.py" "$e/$s-warm.json" --rule warm-premises --audit
+python3 "$b/return_prefix_replay.py" --verify
+python3 "$b/denial_evidence.py" --series "$s"
+python3 paper/scripts/paired-availability.py --series "$s" --check
+python3 "$b/safety_comparison.py" --series "$s"
+python3 paper/scripts/check-call-tables.py
+```
+
+Set `previous` to the Boundaries driver directory and `current` to the
+new one. To run the experiments again, give fresh output paths,
+replace `--verify` by `--run` for both premise replays and use `--write --evidence FILE`
+for the return replay. The frontier profile counts each call once, even if both
+arms stop on the same dependency. It reports observed obstacles and makes
+no prediction about later proof attempts.
+
+```sh
+python3 "$b/interval_replay.py" "$e/$s-search.json" --rule premises --source "$previous" --verify
+python3 "$b/interval_replay.py" "$e/$s-warm.json" --rule warm-premises --source "$previous" --verify
+python3 "$b/return_prefix_replay.py" --drivers "$previous" --verify
+python3 "$b/next_study.py" "$e/$s.json" --previous "$previous" --current "$current" --verify --table "$e/$s-c-main.csv"
+python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --current "$current" --retries "$current/../retries" --verify --table "$e/$s-resumed-c-main.csv"
+python3 "$b/proof_demand.py" "$current" "$e/$s.json" "$e/$s-demand.csv" --shape-table "$e/$s-shapes.csv" --bindings "$e/$s-bindings.csv"
+python3 "$b/open_frontier.py" "$current" "$e/$s-resumed-c-main.csv" "$e/$s-frontier.csv" --per-vc --profile
+python3 paper/scripts/check-call-tables.py --phases "$s" --drivers "$current"
 ```
 
 ## Call boundaries and safety evidence
@@ -805,6 +867,7 @@ without the alternative tactics.
 | Sharing observations across pure conditions | [WitnessFibers.v](theory/WitnessFibers.v), `split_exact`, `determined_left` and `check_exact` |
 | Preserving extrema under arbitrary domain extensions at a shared key | [AttainedBounds.v](theory/AttainedBounds.v), `Attained.keyed_exact`, `singleton_exact` and `stream_exact` |
 | Recovering an index without assuming distinct payloads | [IndexedObservations.v](theory/IndexedObservations.v), `trial_occurrence`, `indexed_ordered_exact` and `indexed_observations_exact` |
+| Premise search on a finite set of unresolved atoms | [PremiseSearch.v](theory/PremiseSearch.v), `SliceSearch.check_exact`, `group_sound`, `group_exact` |
 | A common witness for all interpretations of projected facts | [GuardedProjection.v](theory/GuardedProjection.v), `PureGuards.choice_iff_least`, `live_iff_no_conflict` and `one_indexed_witness` |
 | Choice of a disjunct before or after a state | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.uniform_exact`, `shared_counterstate` and `distinct_counterstates` |
 | Scope of immutable inputs at assertion cuts and returns | [EntrySpecialization.v](theory/EntrySpecialization.v), `EntryVC.snapshot_entailment`, `encoded_remainder` and `forgotten_input` |

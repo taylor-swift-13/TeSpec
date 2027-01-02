@@ -8,13 +8,15 @@ checkpoint cannot change the generated proof script for later roots.
 
 --plan and --verify reconstruct the original inputs and render both scripts
 without running Rocq. --audit checks public evidence without a local archive.
-The interval and resource treatments use different published baselines.
+The interval, assignment and premise treatments use different published baselines.
 Only --run invokes the compiler. Replays are proof outcomes, not call verdicts.
 """
 import argparse
 from contextlib import contextmanager
 from functools import partial
 import json
+import math
+from time import monotonic
 import re
 import sys
 from collections import Counter, defaultdict
@@ -67,6 +69,9 @@ class Interval:
 
 
 class Assignment:
+    block = "ASSIGNMENT"
+    required = ("Ltac forward_chain ",)
+    accepts = staticmethod(assignment.applicable)
     schema = "tespec-assignment-replay/v1"
     entry = "Ltac assign_resources :="
     offer = "timeout 2 (unshelve assign_resources)"
@@ -81,31 +86,54 @@ class Assignment:
     def reference():
         return next_study.published(sha(next_study.UNIFIED))
 
-    @staticmethod
-    def trigger(case, raw, record):
+    @classmethod
+    def trigger(cls, case, raw, record):
         from spectest.auto_imported_facts import imported_tactics
 
         def match(names, bodies):
-            return [n for n in names if assignment.applicable(bodies[n])]
+            return [n for n in names if cls.accepts(bodies[n])]
 
         hits = replay.triggered(case, raw, record, match)
-        if hits and "Ltac forward_chain " in imported_tactics(case["vc"], raw, record["vc"]):
-            return hits
-        return []
+        if not hits:
+            return []
+        rules = imported_tactics(case["vc"], raw, record["vc"])
+        return hits if all(name in rules for name in cls.required) else []
 
     @classmethod
     def offered(cls, bodies, suffix):
-        text = assignment.ASSIGNMENT
+        text = getattr(assignment, cls.block)
         active = text[text.index(cls.entry):].rstrip()
         check(active in suffix, "missing assignment rules")
-        return active, [n for n, b in bodies.items() if assignment.applicable(b)]
+        return active, [n for n, b in bodies.items() if cls.accepts(b)]
 
     @classmethod
     def switch(cls, tactic):
-        text = assignment.ASSIGNMENT
+        text = getattr(assignment, cls.block)
         active = text[text.index(cls.entry):].rstrip()
         check(tactic in (active, cls.disabled), "unexpected switch")
-        return patch.object(assignment, "ASSIGNMENT", text.replace(active, tactic))
+        return patch.object(assignment, cls.block, text.replace(active, tactic))
+
+
+class Premises(Assignment):
+    block = "PREMISES"
+    required = ("Ltac choose_aligned ", "Ltac rewrite_visible ")
+    schema = "tespec-premise-replay/v1"
+    entry = "Ltac assign_premises :="
+    offer = "timeout 1 (unshelve assign_premises)"
+    disabled = entry + " fail."
+    marker = "<PREMISE_ENTRY>"
+
+    @staticmethod
+    def accepts(body):
+        return assignment.applicable(body) and assignment.advancing(body)
+
+    @staticmethod
+    def reference():
+        return next_study.published(sha(next_study.BOUNDARIES))
+
+
+class WarmPremises(Premises):
+    schema = "tespec-warm-premise-replay/v1"
 
 
 def proof_only(panel, prior, index):
@@ -259,6 +287,19 @@ def audit_plan(plan, panel, prior, index, rule):
 
 
 def attempt(case, records, tactic, rule=Interval):
+    if rule is WarmPremises:
+        # Each fresh worker performs the same disabled control first.
+        # Only dependencies survive, never a goal or its proof.
+        cache = replay.coq_objects
+        with isolated(), cache.entry_dependency_cache():
+            with rule.switch(rule.disabled):
+                start = monotonic()
+                replay.ad.prove_original_batch(case, records, replay.LIMIT)
+                priming = monotonic() - start
+            with rule.switch(tactic), patch.object(cache, "restore", wraps=cache.restore) as restore:
+                row = replay.run_group(case, records, tactic, partial(shape, rule=rule), warm=True)
+            check(restore.called, "no dependency lookup")
+            return dict(row, prime_s=priming)
     with rule.switch(tactic), isolated():
         return replay.run_group(case, records, tactic, partial(shape, rule=rule))
 
@@ -282,6 +323,10 @@ def summary(data, rule=Interval):
             scripts, trial = group["scripts"], trials[i]
             check(trial["program"] == scripts[t] and trial["common"] == scripts["common"]
                   and trial["support"] == scripts["support"], "different script or support")
+            if rule is WarmPremises:
+                check(math.isfinite(trial["prime_s"]) and trial["prime_s"] > 0, "warm-up time")
+            else:
+                check("prime_s" not in trial, "warm-up in cold treatment")
             for row, answer in zip(group["rows"], trial["answers"], strict=True):
                 if "open" not in answer:
                     proved.add((*group["key"], row["index"]))
@@ -296,12 +341,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("evidence", type=Path)
     p.add_argument("--source", type=Path, help="previous credit study final directory")
-    p.add_argument("--rule", choices=("interval", "assignment"), default="interval")
+    rules = {"interval": Interval, "assignment": Assignment, "premises": Premises, "warm-premises": WarmPremises}
+    p.add_argument("--rule", choices=rules, default="interval")
     modes = p.add_mutually_exclusive_group(required=True)
     for flag in ("plan", "run", "verify", "audit"):
         modes.add_argument("--" + flag, action="store_true")
     args = p.parse_args()
-    rule = Assignment if args.rule == "assignment" else Interval
+    rule = rules[args.rule]
     if not args.audit:
         if not args.source:
             p.error("supply --source")

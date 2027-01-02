@@ -108,3 +108,63 @@ class Assignment(unittest.TestCase):
                 ["permuted", "cancelled", "nested", "backtrack"],
             )
             auto_decide._verified_assumptions(log, len(roots))
+
+    def test_successor_steps_preserve_read_bounds_and_share_the_frame(self):
+        from tests.test_pure_fibers import HEADER, LIBRARY
+
+        compiler = shutil.which(os.environ.get("COQC", "coqc"))
+        if not compiler or "version 8.20.1" not in subprocess.check_output(
+            [compiler, "-v"], text=True
+        ):
+            self.skipTest("requires the QCP Coq 8.20.1 environment")
+        theory = LIBRARY + r"""
+Definition inspected (xs : list Z) (n : Z) :=
+  forall k, 0 <= k < n -> Znth k xs 0 <> 0.
+Definition accepted (n i : Z) := recorded n i.
+Definition processed (n i : Z) := accepted n i.
+Lemma accept : forall n i, recorded n i -> accepted n i.
+Proof. unfold accepted. auto. Qed.
+Lemma finish : forall n i, accepted n i -> processed n i.
+Proof. unfold processed. auto. Qed.
+Global Opaque accepted processed.
+"""
+        step = """forall (xs : list Z) (i : Z), 0 <= i -> i < Zlength xs ->
+          inspected xs i -> Znth i xs 42 <> 0 ->
+          8 # Int |-> i |-- EX j : Z, “ inspected xs (j + 1) ” && 8 # Int |-> j"""
+        chain = """forall (xs : list Z) (i : Z), limits (Zlength xs) i ->
+          emp |-- “ processed (Zlength xs) (i + 1) ” && emp"""
+        cases = {
+            "extend_index": step,
+            "outside": step.replace("i < Zlength", "i <= Zlength"),
+            "moved": step.replace("&& 8 #", "&& 12 #"),
+            "three_steps": chain,
+            "no_limit": chain.replace("limits (Zlength xs) i ->", ""),
+        }
+        roots = list(cases)
+        raw = (HEADER + "Require Import Facts.\n" + "".join(
+            f"Definition {name} := {body}.\n" for name, body in cases.items()
+        )).encode()
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "Facts.v"
+            path.write_text(theory)
+            dep = dict(module="Facts", source=str(path), staged=str(path),
+                       sha256=sha256(path.read_bytes()).hexdigest())
+            manifest = dict(files={"goal": "Goals.v"}, coq_dependencies=[dep],
+                            generated_coq_dependencies=[], runtime_dependencies=[],
+                            qcip_root=str(bundled_qcip_root()))
+            imported = imported_tactics(manifest, raw, {
+                "path": "limits(n,i)", "goal": "EX j processed(n,j) && accepted(n,j) && recorded(n,j)"
+            })
+
+            def isolate(search, *args, **kwargs):
+                self.assertIn("unshelve assign_premises", search)
+                return "timeout 1 (unshelve assign_premises)"
+
+            with patch.object(auto_decide, "fair_search", isolate):
+                program = bound_post_program(roots, [], {}, {}, raw=raw, imported=imported)
+            log = _compile_original(
+                manifest, None, raw, auto_decide._batch_program(program, roots),
+                time.monotonic() + 45,
+            )
+            auto_decide._verified_assumptions(log, len(roots))
+            self.assertEqual(auto_decide._batch_roots(log, roots), ["extend_index", "three_steps"])

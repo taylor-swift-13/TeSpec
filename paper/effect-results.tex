@@ -3,15 +3,14 @@
 
 \paragraph{Can a client run without its libraries?}
 Scoped passes both checks on all 169 external inputs
-(Table~\ref{tab:results}). Full reaches 165 exits and passes 154.
-It closes 320 of 433 calls locally. Of the remaining calls,
-43 borrow a resource, three need an entry proof and 67 need an
-exit guard. Sixteen guarded calls also borrow resources and six
-need entry proofs.
+(Table~\ref{tab:results}). Full passes 154. It closes 320 of 433
+calls locally. Another 43 borrow a resource, three need an entry
+proof and 67 need an exit guard. Of those 67, sixteen borrow
+resources and six also need entry proofs.
 
 \paragraph{How far does a concrete input go?}
-Scoped decides 385 of 398 contracts and all inputs on 133 of 147
-tasks. Seven of 36 open inputs reach an exit.
+Scoped decides 386 of 398 contracts and all inputs on 133 of 147
+tasks. Six of 35 open inputs reach an exit.
 One client asks a declaration to update three cells, one at a time,
 to integers strictly between 0 and 100. Inline writes three ones
 and passes the return check. Modular refutes the client's assertion
@@ -28,53 +27,34 @@ Removing the last string from a proposed permutation preserves
 returns, heaps and 75 VCs but refutes all three call postconditions.
 
 \paragraph{Which change justifies the next load?}
-We crossed local transfer (Proposition~\ref{prop:transfer}) and
-proof search on eight blocked reads. Transfer alone reached seven
-returns. Search alone reached none. Only their combination yielded
-verdicts, six in total with 36 new goals checked by Rocq.
+We crossed local transfer (Proposition~\ref{prop:transfer}) with proof
+search on eight blocked reads. Transfer alone reached seven returns,
+search alone none. Together they yielded six verdicts after Rocq
+checked 36 new goals.
 
-\paragraph{Where does projection save time?}
-Five modules over 4 MiB timed out. Projection cuts 59.95 MB
-to 6.17 MB and proves 351 of 471 VCs in both orders. With longer
-limits the compiler confirms identical bindings and notation on
-917,465 retained references. Projecting zero tests on six modular
-checks cuts mean native time from 48.66 to 3.25 seconds. With six
-calls we emit 54 VCs against 887 for 64 paths. The kernel checks
-all 23 observations.
+\paragraph{What does projection save?}
+Five proof modules over 4 MiB timed out. Projection reduced 59.95 MB
+to 6.17 MB and proved 351 of 471 VCs in both orders. Longer runs
+confirmed identical bindings and notation on 917,465 retained references.
+Projecting zero tests on six modular checks reduced mean native time
+from 48.66 to 3.25 seconds.
 
-\paragraph{What is left after reading the heap?}
-On fixed goals, sharing a binding across cells proved 19 of
-162 queries in both orders. The control proved none.
+Across six inline groups, reusing earlier proofs of $R$ in $V_i\land R$
+raised coverage from 12 to 64 of 64 VCs in both orders at one second
+per goal. Two modular checks stayed open.
 
-Index projection or suffix transport applied to 22 of 75 open
-queries on ten inputs. At one second per goal both orders gave
-one proof without these tactics and the same fifteen with them.
-Two clients obtained verdicts.
-
-Across six inline groups we proved $V_i\land R$ with and without
-earlier projections of $R$. At one second per goal, reuse raised
-coverage from 12 to 64 of 64 VCs in both orders (112 seconds each
-against 100 and 97). Two modular checks remained open.
-
-On the sole modular regression in the preceding run, we tried
-cancellation after substitution within the first second.
-Alternating the two orders on the same six goals yielded five
-proofs in 6.81 seconds without this step and six in 2.99 with it
-(means of two runs after warmup).
+\paragraph{Does lemma selection suffice?}
+On the one input whose eleven open VCs all matched the successor rule,
+we replayed the whole group of sixteen in both orders. With cold
+dependencies both variants timed out at twenty seconds. With warm
+dependencies both retained five proofs. Backward search added seven
+in both runs. Scoped recovered the other four with unused proof time.
 
 \paragraph{How far should a loop run?}
 For calls stopped only at depth 64, we multiply the native
 times by the largest common power of two from 2 to 32 that fits the
 remaining budgets. Six inputs ran at depth 2,048, four at 1,024
 and two at 512. All twelve passed, bringing task coverage from 133
-to 139. Scoped took 1,304 seconds plus 267 for retries. The
-preceding version took 1,352 plus 274 and left two more modular
-checks open.
-
-\paragraph{Can a proposal hinder a proof?}
-Fifteen new splits let three inline executions bind callees
-without changing their returns or heaps. All fifteen guards
-remained open. In a separate run where a conditional split
-precluded a restart from the folded entry, one modular proof
-was lost. The joint count hid this change because inline still
-lacked a loop binding.
+to 139. Scoped took 1,320 seconds plus 260 for retries. The
+preceding version took 1,304 plus 267 and left one more modular
+check open.

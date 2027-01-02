@@ -599,18 +599,23 @@ Ltac bound_post :=
     from .auto_indexed import proposals as index_proposals
 
     indexed_rules, indexed = index_proposals(bodies, imported)
-    assignments = set()
-    if "Ltac forward_chain " in imported:
-        from .auto_assignment import applicable
+    from .auto_assignment import advancing, applicable
 
-        assignments = {name for name, body in bodies.items() if applicable(body)}
+    # Backward application only needs the selected premises and the
+    # disjunction chooser. A forward induction rule may be unavailable.
+    mixed = {r for r, body in bodies.items() if applicable(body)}
+    assignments = mixed if "Ltac forward_chain " in imported else set()
+    advancing_roots = set()
+    if "Ltac choose_aligned " in imported and "Ltac rewrite_visible " in imported:
+        advancing_roots = {r for r in mixed if advancing(bodies[r])}
+    shared_frame = assignments or indexed or advancing_roots
     # An entry cut already has a successful binding. Keep its direct
     # matcher ahead of searches that re-enumerate the same partition.
     observed = {r for r, body in bodies.items() if _cell_fold(body)} - set(refolds)
     refolds = set(refolds) | observed
     support = ""
     needs_exit = guided or local or words or assignments
-    if observed or needs_exit or indexed:
+    if observed or needs_exit or shared_frame:
         from .auto_exit import SUPPORT, exit_tactics
 
         support = SUPPORT
@@ -694,14 +699,16 @@ Ltac entry_resource ::=
         definitions, instances = family_proposals(bodies, namespace)
         if instances or quotients:
             tactics += TACTICS + definitions
-    if assignments or indexed:
-        from .auto_assignment import ASSIGNMENT, FRAME_CHECK
+    if shared_frame:
+        from .auto_assignment import ASSIGNMENT, FRAME_CHECK, PREMISES
         from .auto_spatial_search import SPATIAL_MATCH
 
         if not folds:
             tactics += SPATIAL_MATCH
         quotient = "tespec_symbolic_quot; lia" if quotients else "fail"
         tactics += ASSIGNMENT.replace("ASSIGN_QUOTIENT", quotient) if assignments else FRAME_CHECK
+        if advancing_roots:
+            tactics += PREMISES
         tactics += indexed_rules
     from . import auto_segments, auto_transitions
 
@@ -714,7 +721,7 @@ Ltac entry_resource ::=
     if segments:
         from .auto_segment_guards import segment_guards
 
-        if not (assignments or indexed):
+        if not shared_frame:
             from .auto_assignment import WITNESS_CHECK
             from .auto_imported_facts import OPEN_WITNESSES
 
@@ -806,6 +813,8 @@ Ltac entry_resource ::=
                 search = f"first [{search} | {offer}]"
             else:
                 search = f"first [{offer} | {search}]"
+        if root in advancing_roots:
+            search = f"first [solve [timeout 1 (unshelve assign_premises)] | {search}]"
         if direct:
             search = f"first [solve [timeout 1 ({direct})] | {search}]"
         search = fair_search(search, roots, batch_seconds, body=bodies.get(root, ""), imported=imported)
