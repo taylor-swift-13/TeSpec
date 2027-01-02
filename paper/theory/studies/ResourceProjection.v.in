@@ -1,0 +1,65 @@
+(* X is a mandatory unary resource. Y is the residual of a split.
+   Infer all sorts and both projections from elaborated terms. *)
+Definition resSort := ltac:(let t := type of $resource in exact t).
+Definition residualSort := ltac:(let t := type of $residual in exact t).
+Definition indexSort := ltac:(let t := type of $index in exact t).
+Ltac in_model X Y t :=
+  let c := eval pattern $residual, $resource in t in
+  lazymatch c with ?f ?a ?b => exact (f Y X) end.
+Definition splitRule (X:resSort) (Y:residualSort) : Prop :=
+  ltac:(let t:= type of $rule in in_model X Y t).
+Definition request (X:resSort) (i:indexSort) : Prop :=
+  ltac:(let t := eval unfold $root in $root in
+        let c := eval pattern $resource, $index in t in
+        lazymatch c with ?f ?a ?b => exact (f X i) end).
+Definition demand (X:resSort) := ~ (forall i h, X i h -> False).
+Definition disabled : resSort := fun _ _ => False.
+Definition available : resSort := fun _ _ => True.
+(* A single conjunct must be present on every branch. *)
+Ltac require_factor H X D :=
+  lazymatch type of H with
+  | naive_C_Rules.andp _ _ _ => let a:=fresh in let b:=fresh in destruct H as [a b];
+    first [require_factor a X D | require_factor b X D]
+  | naive_C_Rules.sepcon _ _ _ => let a:=fresh in let b:=fresh in destruct H as (? & ? & _ & a & b);
+    first [require_factor a X D | require_factor b X D]
+  | naive_C_Rules.orp _ _ _ => destruct H as [H|H]; require_factor H X D
+  | @naive_C_Rules.exp _ _ _ => destruct H as [? H]; require_factor H X D
+  | X ?i ?h => exact (D i h H)
+  end.
+Lemma checked_0 : forall X i, request X i -> demand X.
+Proof.
+  intros X i R D.
+  unfold request in R; cbv beta in R.
+  repeat lazymatch type of R with ex _ => destruct R as [? R] end.
+  apply R; intros m H. require_factor H X D.
+Qed.
+(* The obstruction itself is independent of the original entry. *)
+Lemma checked_1 : forall X Y, splitRule X Y -> ~ demand X.
+Proof.
+  unfold splitRule, demand; cbv beta.
+  intros X Y L D. apply D. intros i m H. expose_resource H L.
+Qed.
+(* Both proper subsets of this two-clause interface have models. *)
+Lemma allDisabled : forall Y, splitRule disabled Y.
+Proof.
+  unfold splitRule, disabled; cbv beta. intros. intros m E; contradiction.
+Qed.
+Definition disabledResidual : residualSort := ltac:(unfold residualSort; intros; first [exact False | exact (fun _ : model => False)]).
+Lemma checked_2 : exists X Y, splitRule X Y.
+Proof.
+  exists disabled, disabledResidual. apply allDisabled.
+Qed.
+Lemma checked_3 : exists X, demand X.
+Proof.
+  exists available. intro D.
+  let i:=constr:(ltac:(unfold indexSort; intros; first [exact 0%Z | constructor]) : indexSort) in
+  exact (D i (@ConAssertion.empty_state naive_C_Rules.sts) I).
+Qed.
+Lemma checked_4 : forall X Y i, splitRule X Y -> ~request X i.
+Proof.
+  intros X Y i S R. exact (checked_1 X Y S (checked_0 X i R)).
+Qed.
+Lemma specialization : ~ $root.
+Proof. exact (checked_4 $resource $residual $index $rule). Qed.
+Goal True. idtac "TESPEC_CONDITIONAL_INSTANCE". exact I. Qed.
+Print Assumptions specialization.

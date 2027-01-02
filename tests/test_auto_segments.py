@@ -54,6 +54,12 @@ Local Open Scope Z_scope.
 Definition existsb {A : Type} (_ : A -> bool) (_ : list A) := false.
 Definition forallb {A : Type} (_ : A -> bool) (_ : list A) := false.
 Definition shuffled (xs ys : list Z) := Coq.Sorting.Permutation.Permutation xs ys.
+Definition pairs (xs : list Z) : Prop :=
+  forall l x m y r, xs = (l ++ x :: m ++ y :: r)%list -> x < y.
+Definition triples (xs : list Z) : Prop :=
+  forall l x m y n z r, xs = (l ++ x :: m ++ y :: n ++ z :: r)%list -> x < y < z.
+Definition indexed (xs : list Z) : Prop :=
+  forall l r i, xs = (l ++ r)%list -> 0 <= i < Zlength xs -> Znth i xs 0 < 25.
 Definition scan (xs : list Z) : Prop :=
   forall i, 0 <= i < Zlength xs ->
     exists j, 0 <= j < i+1 /\\
@@ -63,7 +69,14 @@ Definition scan (xs : list Z) : Prop :=
         cells = "(12 # Int |-> 42) ** (8 # Int |-> 17)"
         post = "EX (xs : list Z), “ scan xs ” && “ Znth 1 xs 0 = 42 ” && IntArray.full 8 2 xs"
         order = "“ shuffled (42::17::42::nil) (17::42::42::nil) ” && IntArray.full 8 2 (17::42::nil)"
+        cuts = "“ pairs (3::12::18::24::nil) ” && IntArray.full 8 2 (17::42::nil)"
         cases = {
+            "ordered_cuts": f"{cells} |-- {cuts}",
+            "triple_cuts": f"{cells} |-- {cuts.replace('pairs', 'triples')}",
+            "bad_middle": f"{cells} |-- {cuts.replace('12::18', '18::12')}",
+            "cut_fallback": f"{cells} |-- {cuts.replace('pairs', 'indexed')}",
+            # Two appends on nine elements have a search bound of C(12,2) = 66.
+            "over_budget": f"{cells} |-- {cuts.replace('12::', '4::5::6::7::8::12::')}",
             "shuffle": f"{cells} |-- {order}",
             "wrong_count": f"{cells} |-- {order.replace('17::42::42', '17::17::42')}",
             "reversed_cells": f"{cells} |-- {post}",
@@ -93,5 +106,8 @@ Definition scan (xs : list Z) : Prop :=
             program = bound_post_program(names, [], {}, {}, raw=raw)
         log = _compile_original(manifest, None, raw, auto_decide._batch_program(program, names),
                                 time.monotonic() + 45)
-        self.assertEqual(auto_decide._batch_roots(log, names), ["shuffle", "reversed_cells", "dependent", "backtrack"])
+        self.assertEqual(
+            auto_decide._batch_roots(log, names),
+            ["ordered_cuts", "triple_cuts", "cut_fallback", "shuffle", "reversed_cells", "dependent", "backtrack"],
+        )
         auto_decide._verified_assumptions(log, len(names))

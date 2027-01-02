@@ -6,7 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import auto_route, core
+from . import auto_route, auto_sensitivity, core
 from .auto_bound_entry import admit_entries, check_logic_inputs, has_logic_inputs
 from .auto_boundaries import audit_boundaries
 from .auto_definitions import frozen_bytes
@@ -350,7 +350,9 @@ def run_auto_job(job, output, smt_timeout_ms, rocq_timeout_ms, *, paired_layout=
         audit_boundaries(
             report, Path(native["job"]), output, smt_timeout_ms, rocq_timeout_ms
         )
+    diagnostic_deadline = time.monotonic() + rocq_timeout_ms / 1000
     audit_stops(report, rocq_timeout_ms)
+    auto_sensitivity.audit(report, diagnostic_deadline)
     report["native_report"] = native["report"]
     report["layout"] = layout
     summary = report["summary"]

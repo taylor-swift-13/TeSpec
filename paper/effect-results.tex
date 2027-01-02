@@ -2,24 +2,25 @@
 \input{effect-counts}
 
 \paragraph{Can a client run without its libraries?}
-Scoped passes both checks on all 169 external inputs
-(Table~\ref{tab:results}). Full passes 154. Of 433 calls it closes
-320 locally. Another 43 borrow resources, three need entry proofs and
-67 need exit guards. Of these 67, sixteen borrow resources and six
-also need entry proofs.
+Scoped passes both checks on 168 of 169 external inputs
+(Table~\ref{tab:results}). Full passes 154. Of 433 calls in Full, 320
+close locally, 43 borrow resources, three need entry proofs and
+67 need exit guards.
 
 \paragraph{How far does a concrete input go?}
-Scoped decides 391 of 398 contracts and all inputs on 133 of 147 tasks.
-Before sharing proofs across cuts, eight calls returned with 79 open VCs. Matching propositions
-and contexts, we confirmed 47 new inline and nine modular proofs by
-recompilation. Three calls gained a joint pass. The remaining five
-need 23 proofs, five about reals and eighteen about functions given only by signature.
+Scoped decides 391 of 398 contracts and all inputs on 131 of 147 tasks.
+Sharing across cuts closed 56 of 79 VCs on replay, gaining three
+joint passes. Five VCs require real arithmetic. The other eighteen mention
+a stopping time and an iterator given only by signature. In both
+contracts, changing the iterator alone reversed each VC in turn
+(Proposition~\ref{prop:support}). A uniform zero versus one probe
+found two reversals. Joint search found all eighteen, twelve with heaps.
 
-In three of those drivers we replaced each stored integer $x$
+In three drivers we replaced each stored integer $x$
 by $x+11$, $-x$, $x\bmod 2$ or $x(x+1)$, verifying each capture.
-Reading current fields and folding closed segments raised Inline
-passes from five to nine and joint passes from five to eight.
-Modular passed eleven of twelve in both runs.
+With universal prefix cuts Inline passed ten instead of nine
+and joint passes rose from eight to nine. Two quadratic variants
+gained verdicts and one addition lost one. Modular passed eleven.
 
 One client makes three calls, each writing an integer in $(0,100)$.
 Inline writes three ones and passes. Modular refutes the asserted sum
@@ -28,10 +29,12 @@ string from a proposed permutation preserves returns, heaps and
 75 VCs but refutes three call postconditions.
 
 Four inputs supply \code{\&\&} where $\req$ expects \code{and}.
-A fifth supplies negative integers. Nine entries remain open.
-One needs a real interpretation. Eight admit a zero byte
-in a positive payload under a universal split law. Rocq rules out
-entry under that law (Proposition~\ref{prop:capacity}).
+A fifth supplies negative integers. Of nine open entries, one needs
+reals. In eight, a split law demands storage for every string.
+A single NUL violates its positive byte guard
+(Proposition~\ref{prop:capacity}). Abstracting the resource predicates,
+Rocq proves that the law excludes entry. Deleting either clause admits
+a model preserving the other four interface laws.
 
 \paragraph{Which change justifies the next load?}
 On eight blocked reads, local transfer (Proposition~\ref{prop:transfer})
@@ -40,7 +43,12 @@ gave six verdicts after Rocq checked 36 new goals.
 
 \paragraph{How far should a loop run?}
 After a depth stop we multiply native times by the largest common
-power of two from 2 to 32 within budget. Six inputs ran at depth
-2,048 and six at 1,024. All passed, raising task coverage to 139.
-Scoped took 1,212 seconds plus 264 for retries. The previous version
-took 1,276 and 268 with the same verdicts. We ran each separately.
+power of two from 2 to 32 within budget. All twelve passed at depths from
+512 to 2,048, raising task coverage to 137. Scoped took 1,698 seconds
+plus 266 for retries. An earlier run took 1,212 and 264 and decided
+three more calls. Recompiling their 25 VCs with 90 seconds per
+batch closed all 25. Separately we retried jobs with a return,
+all goals submitted and no detected signature or assumption gap.
+At unchanged limits two jobs (seven inputs, 107 seconds) recovered
+all three calls, including the last external input. Both provisional
+heaps agreed with the validated exits.

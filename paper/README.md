@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/events.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/signatures.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -136,7 +136,7 @@ when the first result is independent of evaluation order. The
 and split. It takes the expected event from a separate replay. The two proofs must
 agree on the input and event for a paired claim. The original safety VC
 or the Require and permission proofs retain their own assumptions.
-The theory build checks 558 named results with closed assumptions.
+The theory build checks 569 named results with closed assumptions.
 The generated QCP proofs have their own dependency audit.
 
 The [invocation comparison](evidence/scopes-activation.json) selects
@@ -148,24 +148,59 @@ by invocation.
 
 [ContinuationLinks.v](theory/ContinuationLinks.v) gives an exact condition
 for transferring a guarantee to a residual computation. The
-[matched goals](evidence/events-recheck.csv) cover all original VCs still pending on the Scopes
-inputs without a joint verdict. The [replay](evidence/events-recheck.json) records fresh
+[matched goals](evidence/signatures-recheck.csv) cover all original VCs still pending on the Scopes
+inputs without a joint verdict. The [replay](evidence/signatures-recheck.json) records fresh
 kernel checks separately from the timed runs. The
-[integer variations](evidence/events-payloads.json) change initializers
+[integer variations](evidence/signatures-payloads.json) change initializers
 in C before capture. They are outside the primary panel.
-The [goal scan control](evidence/events-goals.json)
+The [goal scan control](evidence/signatures-goals.json)
 repeats the submitted queries in both orders, comparing the output
 digests. It excludes proof compilation and solving.
 
-Run the following checks from the project root. They read portable
-evidence. To recompile the local access proofs, pass `--runtime "$runtime"`
+[InterpretationSupport.v](theory/InterpretationSupport.v) proves the least-support
+criterion under independent replacement and shows why correlated laws can
+destroy uniqueness. The [paired interpretations](evidence/signatures-semantics.json)
+include every alternative assignment, stack-layout witness and proof digest.
+The original VC verdicts remain open. The
+[reverse check](evidence/signatures-control.csv) takes the entire new frontier
+as the denominator and regenerates proof groups found on identical old
+goals. A separate [driver retry](evidence/signatures-retry.json) starts
+from confirmed returns with no detected semantic blocker. For provisional
+returns, a [second stratum](evidence/signatures-guarded.json) checks the
+guard list against the executor and compares the return value and final
+bytes with the independently validated exit. Both strata rerun complete
+jobs one at a time with identical limits. The combined result counts
+only inputs with both arms validated and kernel proofs for every
+outstanding VC. Repeated siblings contribute time but no extra verdicts. The [driver audit](evidence/signatures-drivers.json)
+separates the 765 C inputs from the timing harness's four numeric substitutes.
+
+The resource study records the origin of each candidate. A unique proposed
+law may be tried on another input in the same job with the same vocabulary.
+All proofs are rebuilt in the receiving context. The experiment uses [a projection](theory/studies/ResourceProjection.v.in)
+of the elaborated entry and split law. Two further proof inputs,
+[the literal interface](theory/studies/LiteralInterface.v.in) and
+[the entry model](theory/studies/EntryModel.v.in), supply deletion models
+relative to the four other interface clauses. Deleting the entry permits
+empty resources. Deleting the split law permits an interpretation mapping
+all keys to negative addresses, at which no literal can already be stored.
+The model instantiates existential addresses in the assertion. It need not
+reproduce the internal addresses from the C execution. These scripts are
+independent of the prover's verdict.
+
+Run the following checks from the project root. For a fresh Rocq check of
+the interpretation pairs and deletion models append `--source "$final"` to
+the semantic audit. To repeat the C driver audit from the same archives
+run `python3 tools/benchmark/c_main_audit.py "$final" --log "$final/../final.log" --check paper/evidence/signatures-drivers.json`.
+The remaining commands read portable evidence. To recompile the local access proofs, pass `--runtime "$runtime"`
 to `access_refutations.py`. Add `--coverage "$coverage" --executor "$EXE"`
 to extract both reports and regenerate the QCP preconditions.
 
 ```sh
 b=tools/benchmark
 e=paper/evidence
-s=events
+s=signatures
+python3 "$b/semantic_evidence.py" "$e/$s-resumed-c-main.csv" "$e/$s-frontier.csv" "$e/$s-semantics.json" --literal-models
+python3 "$b/diagnostic_retry.py" "$e/$s-resumed-c-main.csv" "$e/$s-frontier.csv" "$e/$s-retry.json" --combine "$e/$s-guarded.json"
 python3 paper/scripts/audit-links.py
 python3 "$b/next_study.py" "$e/$s.json" --audit --table "$e/$s-c-main.csv"
 python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --audit --table "$e/$s-resumed-c-main.csv"
@@ -184,10 +219,10 @@ python3 paper/scripts/check-call-tables.py
 To check the first requests without the archived runs, build the QCP
 runtime and run `python3 "$b/check_prefix.py" --series "$s" --runtime "$runtime"`.
 Compare the certificates and the summary against
-[the published results](evidence/events-prefix.json). The optional executor
+[the published results](evidence/signatures-prefix.json). The optional executor
 probe and wall times are run specific.
 
-The [event archive](evidence/events-first.json) links each stop to two
+The [event archive](evidence/signatures-first.json) links each stop to two
 proofs on the same capture. The portable audit regenerates the drivers
 and reconstructs proof statements from earlier receipts and C syntax.
 It takes the target layout and batch order from the archive.
@@ -196,8 +231,8 @@ event proofs. Add `--coverage "$coverage" --executor "$EXE" --check "$e/$s-first
 as well to verify batch provenance from both reports, recompile the
 prerequisites and run the original Require probes.
 
-In the replay below, `previous` is the Scheduling archive, `current` the
-Events archive and `reference` the Scopes archive. The main delta
+In the replay below, `previous` is the Events archive, `current` the
+Signatures archive (`final` above) and `reference` the Scopes archive. The main delta
 compares consecutive releases. The separate kernel check starts from
 the fixed frontier before relation sharing. The
 [concurrent trials](../docs/links.md) keep their own timers, driver
@@ -211,6 +246,25 @@ python3 "$b/runtime_prefix.py" "$out/libraries.json" --source "$current" --write
 python3 "$b/definition_reuse.py" "$current" "$out/definitions.json"
 python3 "$b/goal_reuse.py" "$current" "$out/goals.json"
 python3 "$b/payload_sweep.py" "$e/scopes-resumed-c-main.csv" "$reference" "$qcp_manifest" "$EXE" "$runtime" "$out/variants" "$out/variants.json" --run
+```
+
+To repeat both retry groups, set `fe_manifest` to the original FormalEval
+manifest. The commands create two fresh run directories. To verify an
+existing run, omit `--run` and keep the same paths. Each group is checked
+against the full frontier before computing the joint result.
+
+```sh
+retry_calls() {
+  group=$1
+  shift
+  python3 "$b/diagnostic_retry.py" "$e/$s-resumed-c-main.csv" "$e/$s-frontier.csv" \
+    "$out/$group.json" --source "$current" --out "$out/$group" --run \
+    --binary "$EXE" --runtime "$runtime" --qcp "$qcp_manifest" --fe "$fe_manifest" "$@"
+}
+retry_calls confirmed
+retry_calls conditional --guarded
+python3 "$b/diagnostic_retry.py" "$e/$s-resumed-c-main.csv" "$e/$s-frontier.csv" \
+  "$out/confirmed.json" --combine "$out/conditional.json"
 ```
 
 ## Sharing a disjunct across original goals

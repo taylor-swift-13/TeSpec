@@ -136,7 +136,8 @@ def _arm(case, verdicts):
     return {
         **{
             k: case[k]
-            for k in ("safety_evidence", "safety_realization", "safety_refutation", "safety_check")
+            for k in ("safety_evidence", "safety_realization", "safety_refutation", "safety_check",
+                      "interpretation_evidence")
             if k in case
         },
         "auto_status": auto,

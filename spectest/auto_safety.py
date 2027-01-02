@@ -140,6 +140,24 @@ def footprint(path, args, initial):
     return cells
 
 
+def stack_layout(names, fixed=()):
+    """Fresh four-byte stack words and the hypotheses for arbitrary placements."""
+    syms = [f"a{i}" for i in range(len(names))]
+    labels = " ".join(f'(&("{n}"))' for n in names)
+    slots = (p for p in range(4, 2**32, 4) if p not in fixed)
+    witness = {name: next(slots) for name in names}
+    concrete = " ".join(map(str, witness.values()))
+    parameters = " ".join(syms)
+    conditions = [rf"CommonAssertion.isvalidptr_int {x} /\ 0 < {x}" for x in syms]
+    conditions.extend(
+        rf"({x}+4 <= {y} \/ {y}+4 <= {x})"
+        for x, y in combinations(syms + [str(n) for n in fixed], 2)
+        if x in syms
+    )
+    bounds = r" /\ ".join(conditions)
+    return parameters, labels, witness, concrete, bounds
+
+
 def proof(root, cells, *, operation=None, precondition=None, bindings=None):
     """Represent the path once. Conversion checks *every* disjunct of the parent."""
     check(re.fullmatch(r"[A-Za-z_]\w*_safety_wit_\d+", root), "invalid safety root")
@@ -162,19 +180,7 @@ def proof(root, cells, *, operation=None, precondition=None, bindings=None):
         "aliased storage",
     )
     check(names and len(cells) <= 16, "layout budget")
-    syms = [f"a{i}" for i in range(len(names))]
-    labels = " ".join(f'(&("{n}"))' for n in names)
-    slots = (p for p in range(4, 2**32, 4) if p not in fixed)
-    witness = {name: next(slots) for name in names}
-    concrete = " ".join(map(str, witness.values()))
-    parameters = " ".join(syms)
-    conditions = [rf"CommonAssertion.isvalidptr_int {x} /\ 0 < {x}" for x in syms]
-    conditions.extend(
-        rf"({x}+4 <= {y} \/ {y}+4 <= {x})"
-        for x, y in combinations(syms + [str(n) for n in fixed], 2)
-        if x in syms
-    )
-    bounds = r" /\ ".join(conditions)
+    parameters, labels, witness, concrete, bounds = stack_layout(names, fixed)
     program = rf"""
 Definition layout ({parameters} : Z) := {bounds}.
 Definition footprint ({parameters} : Z) := {" ** ".join(stores)}.

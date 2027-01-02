@@ -1,0 +1,38 @@
+(* Optional local models for preserving the other interface laws. No client-specific terms. *)
+Definition background (X : resSort) (Y : residualSort) : Prop :=
+  ltac:(let a:= type of GlobalStrings_merge in
+        let b:= type of GlobalStrings_missing_split in
+        let c:= type of GlobalStrings_missing_merge in
+        let d:= type of GlobalStrings_split_existing in
+        let t:=constr:(a /\ b /\ c /\ d) in in_model X Y t).
+Check (conj GlobalStrings_merge (conj GlobalStrings_missing_split
+  (conj GlobalStrings_missing_merge GlobalStrings_split_existing)) :
+  background GlobalStrings GlobalStrings_missing).
+Definition emptyMissing : residualSort := fun _ _ _ => False.
+Definition negative : resSort := fun lm _ => forall s, lm s < 0.
+Lemma checked_5 : background disabled emptyMissing /\ splitRule disabled emptyMissing.
+Proof.
+ split; [|apply allDisabled].
+ unfold background, disabled, emptyMissing; cbv beta.
+ split; [|split;[|split]]; intros; intros m HHH;
+ first [contradiction | destruct HHH as (?&?&_&A&B); contradiction].
+Qed.
+Lemma no_negative_storage : forall a s m, a < 0 -> store_stringLit a s m -> False.
+Proof.
+ intros a s m H [_ G].
+ unfold CharArray.full, store_array in G.
+ destruct (StringToList s (StringLength s + 1)).
+ - destruct G as [[E _] _]. change (0 = Z.of_nat (String.length s) + 1) in E. lia.
+ - cbn [store_array_rec] in G. destruct G as (?&?&_&[[[E _] _] _]&_).
+   change (a + 0 >= 0) in E. lia.
+Qed.
+Lemma checked_6 : background negative emptyMissing /\ demand negative.
+Proof.
+ split.
+ - unfold background, negative, emptyMissing; cbv beta.
+   split; [|split;[|split]]; intros; intros m HHH;
+   first [contradiction | destruct HHH as (?&?&_&A&B); [try contradiction]].
+   exfalso. eapply no_negative_storage; [apply B|exact A].
+ - intros G. apply (G (fun _ => -1) (@ConAssertion.empty_state naive_C_Rules.sts)).
+   unfold negative. intros; lia.
+Qed.

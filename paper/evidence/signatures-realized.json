@@ -1,0 +1,1545 @@
+{
+  "arms": [
+    "inline",
+    "modular"
+  ],
+  "diagnostic_sha256": "9a546a983bbbfe37f5221f237c7b825976cc5ad02ef3404cbc35ee6bc48ade0b",
+  "records": {
+    "entry_1ff02ee3f666d560": {
+      "capture": "{\n  \"args\": {\n    \"n\": -1073741824\n  },\n  \"memory\": []\n}\n",
+      "goal": "From SimpleC.Verification Require Import VCPrelude.\nImport naive_C_Rules.\nLocal Open Scope sac.\nLocal Open Scope Z_scope.\n\n(*----- Function doubled -----*)\n\nDefinition doubled_safety_wit_1 :=\n(\n  ((( &( \"n_spec_374\" ) )) # Int  |-> (-1073741824))\n|--\n  \u201c False \u201d\n) \\/\n(\n  ((( &( \"n_spec_374\" ) )) # Int  |-> (-1073741824))\n|--\n  \u201c False \u201d\n).\n\nDefinition doubled_safety_wit_1_split_goal_1 :=\n  ((( &( \"n_spec_374\" ) )) # Int  |-> (-1073741824))\n|--\n  \u201c False \u201d\n.\n\nDefinition doubled_safety_wit_2 :=\n  ((( &( \"n_spec_374\" ) )) # Int  |-> (-1073741824))\n|--\n  TT \n.\n\nDefinition doubled_return_wit_1 :=\n(\nforall (n: Z)  (PreH1 : (n = (-1073741824))) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  TT && emp \n|--\n  \u201c ((-3221225472) = (2 * n )) \u201d\n  &&  emp\n) \\/\n(\nforall (n: Z)  (PreH1 : (n = (-1073741824))) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  TT && emp \n|--\n  \u201c ((-3221225472) = (2 * n )) \u201d\n  &&  emp\n).\n\nDefinition doubled_return_wit_1_split_goal_1 :=\nforall (n: Z)  (PreH1 : (n = (-1073741824))) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  ((-3221225472) = (2 * n ))\n.\n\nDefinition doubled_precondition_wit_1 :=\nexists (n: Z) ,\n~ ((  \u201c (n = (-1073741824)) \u201d\n  &&  \u201c ((-1073741824) <= n) \u201d\n  &&  \u201c (n <= 1073741823) \u201d\n  &&  emp) |-- \u201c False \u201d).\n\nModule Type VC_Correct.\n\nAxiom proof_of_doubled_safety_wit_1 : doubled_safety_wit_1.\nAxiom proof_of_doubled_safety_wit_2 : doubled_safety_wit_2.\nAxiom proof_of_doubled_return_wit_1 : doubled_return_wit_1.\nAxiom proof_of_doubled_precondition_wit_1 : doubled_precondition_wit_1.\n\nEnd VC_Correct.\n",
+      "receipt": {
+        "assumptions": [
+          "SimpleC.SL.CNotation.eval_addr_expr"
+        ],
+        "batch": [
+          "entry_1ff02ee3f666d560"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "706d3b3552ae0d6789a1f54e793b027e946648d00ed3d187881bd803ebb430c0",
+        "entry": {
+          "bindings": {
+            "n": -1073741824
+          },
+          "precondition": {
+            "binders": [
+              "n"
+            ],
+            "root": "doubled_precondition_wit_1"
+          }
+        },
+        "goal_sha256": "31a9b0713e017f9755a228c28ff7c8f7937372f006b47bf796dcf4741637b895",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "3355d32b41652cd086b6530e847d4dd46542571646057328ede501b711042834",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "bits": 32,
+            "op": "+",
+            "operands": [
+              -2147483648,
+              -1073741824
+            ],
+            "signed": true
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 4,
+              "type": "int",
+              "value": -1073741824
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "ef6fae38d5a4b7aa39a672c011169028686bfb78a671e966490d454145f1b31b"
+      },
+      "source": "benchmark/programs/example_let/variants/constructed_case_bccdc426c03dae9f/qcp/qcp.c"
+    },
+    "entry_20a94ef3c1ee8111": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": -2147483648\n    }\n  ]\n}\n",
+      "goal": "From SimpleC.Verification Require Import VCPrelude.\nImport naive_C_Rules.\nLocal Open Scope sac.\nLocal Open Scope Z_scope.\n\n(*----- Function read -----*)\n\nDefinition read_safety_wit_1 :=\n(\n  ((( &( \"p_spec_374\" ) )) # Ptr  |-> 4096)\n  **  ((4096) # Int  |-> (INT_MIN))\n|--\n  \u201c False \u201d\n) \\/\n(\n  ((( &( \"p_spec_374\" ) )) # Ptr  |-> 4096)\n  **  ((4096) # Int  |-> (INT_MIN))\n|--\n  \u201c False \u201d\n).\n\nDefinition read_safety_wit_1_split_goal_1 :=\n  ((( &( \"p_spec_374\" ) )) # Ptr  |-> 4096)\n  **  ((4096) # Int  |-> (INT_MIN))\n|--\n  \u201c False \u201d\n.\n\nDefinition read_return_wit_1 :=\n(\nforall (old: Z) (p: Z)  (PreH1 : (p = 4096)) (PreH2 : (old = (INT_MIN))),\n  ((p) # Int  |-> old)\n|--\n  \u201c ((-old) = old) \u201d\n  &&  ((p) # Int  |-> old)\n) \\/\n(\nforall (old: Z) (p: Z)  (PreH1 : (p = 4096)) (PreH2 : (old = (INT_MIN))),\n  TT && emp \n|--\n  \u201c ((-old) = old) \u201d\n  &&  emp\n).\n\nDefinition read_return_wit_1_split_goal_1 :=\nforall (old: Z) (p: Z)  (PreH1 : (p = 4096)) (PreH2 : (old = (INT_MIN))),\n  ((-old) = old)\n.\n\nDefinition read_precondition_wit_1 :=\nexists (old: Z) ,\nexists (p: Z) ,\n~ ((  \u201c (p = 4096) \u201d\n  &&  \u201c (old = (INT_MIN)) \u201d\n  &&  ((p) # Int  |-> old)) |-- \u201c False \u201d).\n\nModule Type VC_Correct.\n\nAxiom proof_of_read_safety_wit_1 : read_safety_wit_1.\nAxiom proof_of_read_return_wit_1 : read_return_wit_1.\nAxiom proof_of_read_precondition_wit_1 : read_precondition_wit_1.\n\nEnd VC_Correct.\n",
+      "receipt": {
+        "assumptions": [
+          "SimpleC.SL.CNotation.eval_addr_expr"
+        ],
+        "batch": [
+          "entry_20a94ef3c1ee8111"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "e4f1438695f13cb3e81a95126dff2493b1f1100148b6c1bc7f437cd32a82c625",
+        "entry": {
+          "bindings": {
+            "old": -2147483648,
+            "p": 4096
+          },
+          "precondition": {
+            "binders": [
+              "old",
+              "p"
+            ],
+            "root": "read_precondition_wit_1"
+          }
+        },
+        "goal_sha256": "abf9b7d363a28468e74f108d79a9f602dc8caea04671a8e8a10297bfd6c089c1",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "ff13a53cc67b036cfb708e0447a7cd880e849258dc67b9982315cd6454e6e421",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "bits": 32,
+            "op": "-",
+            "operands": [
+              -2147483648
+            ],
+            "signed": true
+          },
+          "private": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": -2147483648
+            }
+          ],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": [
+            [
+              "load",
+              "int",
+              4096,
+              -2147483648
+            ]
+          ]
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "730727a6d792b4ba783b834edf74ae6ead5430cac5df12e4e951d271a67d997a"
+      },
+      "source": "benchmark/programs/read/variants/constructed_case_0b5de543ec816188/qcp/qcp.c"
+    },
+    "entry_214215314c869189": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"unsigned int\",\n      \"value\": 5\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_5b4e5f61b344fc9f",
+          "entry_d782f39cf1bf270c",
+          "entry_214215314c869189"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "25543bb715c0653f4740d54773abbea00bfd32aaf85a50efc2ac87ef3fcfef2e",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "unsigned int",
+              "value": 5
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "unsigned int"
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 8,
+              "type": "unsigned int",
+              "value": null
+            },
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "2742007c6ba638465bb55a72d09de3cfb56cdbfe5661cd12b59409fe5941a4bd"
+      },
+      "source": "benchmark/programs/incr/variants/constructed_case_a82e1399f86bf9a8/qcp/qcp.c"
+    },
+    "entry_277e874f8d5c8f63": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 2147483646\n    }\n  ]\n}\n",
+      "goal": "From SimpleC.Verification Require Import VCPrelude.\nImport naive_C_Rules.\nLocal Open Scope sac.\nLocal Open Scope Z_scope.\n\n(*----- Function incr -----*)\n\nDefinition incr_safety_wit_1 :=\n(\n  ((( &( \"p_spec_374\" ) )) # Ptr  |-> 4096)\n  **  ((4096) # Int  |-> 2147483646)\n|--\n  \u201c False \u201d\n) \\/\n(\n  ((( &( \"p_spec_374\" ) )) # Ptr  |-> 4096)\n  **  ((4096) # Int  |-> 2147483646)\n|--\n  \u201c False \u201d\n).\n\nDefinition incr_safety_wit_1_split_goal_1 :=\n  ((( &( \"p_spec_374\" ) )) # Ptr  |-> 4096)\n  **  ((4096) # Int  |-> 2147483646)\n|--\n  \u201c False \u201d\n.\n\nDefinition incr_safety_wit_2 :=\n  ((( &( \"p_spec_374\" ) )) # Ptr  |-> 4096)\n  **  ((4096) # Int  |-> 2147483646)\n|--\n  TT \n.\n\nDefinition incr_return_wit_1 :=\nforall (old: Z) (p: Z)  (PreH1 : (p = 4096)) (PreH2 : (old = 2147483646)) (PreH3 : (old < INT_MAX)),\n  ((p) # Int  |-> 2147483648)\n|--\n  ((p) # Int  |-> (old + 1 ))\n.\n\nDefinition incr_precondition_wit_1 :=\nexists (old: Z) ,\nexists (p: Z) ,\n~ ((  \u201c (p = 4096) \u201d\n  &&  \u201c (old = 2147483646) \u201d\n  &&  \u201c (old < INT_MAX) \u201d\n  &&  ((p) # Int  |-> old)) |-- \u201c False \u201d).\n\nModule Type VC_Correct.\n\nAxiom proof_of_incr_safety_wit_1 : incr_safety_wit_1.\nAxiom proof_of_incr_safety_wit_2 : incr_safety_wit_2.\nAxiom proof_of_incr_return_wit_1 : incr_return_wit_1.\nAxiom proof_of_incr_precondition_wit_1 : incr_precondition_wit_1.\n\nEnd VC_Correct.\n",
+      "receipt": {
+        "assumptions": [
+          "SimpleC.SL.CNotation.eval_addr_expr"
+        ],
+        "batch": [
+          "entry_277e874f8d5c8f63"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "c2b2c687a67a68cb38ef74c5628373ea9617092200cec57d1853f2ac41a5d5fc",
+        "entry": {
+          "bindings": {
+            "old": 2147483646,
+            "p": 4096
+          },
+          "precondition": {
+            "binders": [
+              "old",
+              "p"
+            ],
+            "root": "incr_precondition_wit_1"
+          }
+        },
+        "goal_sha256": "27e57190a294cdd2305374fdd01851f94e681e6d717ab4a5f091ad0ecdbacc15",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "a50086863957845859ee2b50892b1a704d00deb4edbd38572d2598486ef07080",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "bits": 32,
+            "op": "+",
+            "operands": [
+              2147483646,
+              2
+            ],
+            "signed": true
+          },
+          "private": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 2147483646
+            }
+          ],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": [
+            [
+              "load",
+              "int",
+              4096,
+              2147483646
+            ]
+          ]
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "669711bf9aa384a807e52a435577d47326ee479c6e4f071196ddc88540427bde"
+      },
+      "source": "benchmark/programs/incr/variants/constructed_case_2539813035c8f593/qcp/qcp.c"
+    },
+    "entry_2eacf0489ccc71c5": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 0\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_2eacf0489ccc71c5",
+          "entry_be8d2b7728f2906a"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "e367bcf46aed69234e97c54363ec0ca771d5ef95c97dbd2ba4a4df10d7d154a1",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 0
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 8,
+              "type": "int",
+              "value": null
+            },
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "15fc59cc8909c4c86ef0b8e57d33596b1186cefc1404d299f526049fdc783fa4"
+      },
+      "source": "benchmark/programs/slf3_basic_inplace_double/variants/constructed_case_f835ddd070b8a691/qcp/qcp.c"
+    },
+    "entry_3b8071d931894d69": {
+      "capture": "{\n  \"args\": {\n    \"n\": 715827883\n  },\n  \"memory\": []\n}\n",
+      "goal": "From SimpleC.Verification Require Import VCPrelude.\nImport naive_C_Rules.\nLocal Open Scope sac.\nLocal Open Scope Z_scope.\n\n(*----- Function doubled -----*)\n\nDefinition doubled_safety_wit_1 :=\n(\n  ((( &( \"n_spec_374\" ) )) # Int  |-> 715827883)\n|--\n  \u201c False \u201d\n) \\/\n(\n  ((( &( \"n_spec_374\" ) )) # Int  |-> 715827883)\n|--\n  \u201c False \u201d\n).\n\nDefinition doubled_safety_wit_1_split_goal_1 :=\n  ((( &( \"n_spec_374\" ) )) # Int  |-> 715827883)\n|--\n  \u201c False \u201d\n.\n\nDefinition doubled_safety_wit_2 :=\n  ((( &( \"n_spec_374\" ) )) # Int  |-> 715827883)\n|--\n  TT \n.\n\nDefinition doubled_return_wit_1 :=\n(\nforall (n: Z)  (PreH1 : (n = 715827883)) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  TT && emp \n|--\n  \u201c (2147483649 = (2 * n )) \u201d\n  &&  emp\n) \\/\n(\nforall (n: Z)  (PreH1 : (n = 715827883)) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  TT && emp \n|--\n  \u201c (2147483649 = (2 * n )) \u201d\n  &&  emp\n).\n\nDefinition doubled_return_wit_1_split_goal_1 :=\nforall (n: Z)  (PreH1 : (n = 715827883)) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  (2147483649 = (2 * n ))\n.\n\nDefinition doubled_precondition_wit_1 :=\nexists (n: Z) ,\n~ ((  \u201c (n = 715827883) \u201d\n  &&  \u201c ((-1073741824) <= n) \u201d\n  &&  \u201c (n <= 1073741823) \u201d\n  &&  emp) |-- \u201c False \u201d).\n\nModule Type VC_Correct.\n\nAxiom proof_of_doubled_safety_wit_1 : doubled_safety_wit_1.\nAxiom proof_of_doubled_safety_wit_2 : doubled_safety_wit_2.\nAxiom proof_of_doubled_return_wit_1 : doubled_return_wit_1.\nAxiom proof_of_doubled_precondition_wit_1 : doubled_precondition_wit_1.\n\nEnd VC_Correct.\n",
+      "receipt": {
+        "assumptions": [
+          "SimpleC.SL.CNotation.eval_addr_expr"
+        ],
+        "batch": [
+          "entry_3b8071d931894d69"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "64fa43060bdb6a2c2fd56bed98d215ce5982a09cf2efe8105277e2fe698f8c87",
+        "entry": {
+          "bindings": {
+            "n": 715827883
+          },
+          "precondition": {
+            "binders": [
+              "n"
+            ],
+            "root": "doubled_precondition_wit_1"
+          }
+        },
+        "goal_sha256": "ffd5802ff46558c737ef9dea6ddd60301b02a6eb64adcaa9c1f1caacb44e1ac7",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "9ff88433dd980f7b87f00b1cac86db1386e45baf24b879862d1ffd0d60fe06fc",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "bits": 32,
+            "op": "+",
+            "operands": [
+              1431655766,
+              715827883
+            ],
+            "signed": true
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 4,
+              "type": "int",
+              "value": 715827883
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "ef10379e44882a6bc811a47e1431d07422dd3b8110304b2bbfb8b6c7c0b7cabc"
+      },
+      "source": "benchmark/programs/example_let/variants/constructed_case_bccdc426c03dae9f/qcp/qcp.c"
+    },
+    "entry_533c2b63b9798ec0": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": null\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_65a2ce193620ca9e",
+          "entry_533c2b63b9798ec0",
+          "entry_67f98bdb2798e657"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "874495c460b5ad5e1c774702e99d9c7c4400d0462610b183884fff47547a1054",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "32702b97084ce2061c696ad944621178b8c67d6f951d4f957241a144b0419dd2",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "address": 4096,
+            "kind": "Uninitialized",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": null
+            }
+          ],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "f6f06f32565fb259cccdad2f96caa0ce9fe24fc728140beb7e16ae5d613fa4c1"
+      },
+      "source": "benchmark/programs/incr/variants/qcp_existing_8c930c120c9ede42e31e/qcp/uninit_signed.qcp.c"
+    },
+    "entry_59d75819f7e23396": {
+      "capture": "{\n  \"args\": {\n    \"n\": -715827883\n  },\n  \"memory\": []\n}\n",
+      "goal": "From SimpleC.Verification Require Import VCPrelude.\nImport naive_C_Rules.\nLocal Open Scope sac.\nLocal Open Scope Z_scope.\n\n(*----- Function doubled -----*)\n\nDefinition doubled_safety_wit_1 :=\n(\n  ((( &( \"n_spec_374\" ) )) # Int  |-> (-715827883))\n|--\n  \u201c False \u201d\n) \\/\n(\n  ((( &( \"n_spec_374\" ) )) # Int  |-> (-715827883))\n|--\n  \u201c False \u201d\n).\n\nDefinition doubled_safety_wit_1_split_goal_1 :=\n  ((( &( \"n_spec_374\" ) )) # Int  |-> (-715827883))\n|--\n  \u201c False \u201d\n.\n\nDefinition doubled_safety_wit_2 :=\n  ((( &( \"n_spec_374\" ) )) # Int  |-> (-715827883))\n|--\n  TT \n.\n\nDefinition doubled_return_wit_1 :=\n(\nforall (n: Z)  (PreH1 : (n = (-715827883))) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  TT && emp \n|--\n  \u201c ((-2147483649) = (2 * n )) \u201d\n  &&  emp\n) \\/\n(\nforall (n: Z)  (PreH1 : (n = (-715827883))) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  TT && emp \n|--\n  \u201c ((-2147483649) = (2 * n )) \u201d\n  &&  emp\n).\n\nDefinition doubled_return_wit_1_split_goal_1 :=\nforall (n: Z)  (PreH1 : (n = (-715827883))) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  ((-2147483649) = (2 * n ))\n.\n\nDefinition doubled_precondition_wit_1 :=\nexists (n: Z) ,\n~ ((  \u201c (n = (-715827883)) \u201d\n  &&  \u201c ((-1073741824) <= n) \u201d\n  &&  \u201c (n <= 1073741823) \u201d\n  &&  emp) |-- \u201c False \u201d).\n\nModule Type VC_Correct.\n\nAxiom proof_of_doubled_safety_wit_1 : doubled_safety_wit_1.\nAxiom proof_of_doubled_safety_wit_2 : doubled_safety_wit_2.\nAxiom proof_of_doubled_return_wit_1 : doubled_return_wit_1.\nAxiom proof_of_doubled_precondition_wit_1 : doubled_precondition_wit_1.\n\nEnd VC_Correct.\n",
+      "receipt": {
+        "assumptions": [
+          "SimpleC.SL.CNotation.eval_addr_expr"
+        ],
+        "batch": [
+          "entry_59d75819f7e23396"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "6ae3780d82573aee98331bdf577e0138e03e7043c98b23407ec528e5e9ef7a78",
+        "entry": {
+          "bindings": {
+            "n": -715827883
+          },
+          "precondition": {
+            "binders": [
+              "n"
+            ],
+            "root": "doubled_precondition_wit_1"
+          }
+        },
+        "goal_sha256": "a3823be532fe5e0f6c8e7aa967fe6be49d9f643743e710842da7d74ca3afeed2",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "7c53693d99d41f43b0a177bba9529d0941eb3176e2041daeffde6f0c8ad34d8a",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "bits": 32,
+            "op": "+",
+            "operands": [
+              -1431655766,
+              -715827883
+            ],
+            "signed": true
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 4,
+              "type": "int",
+              "value": -715827883
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "7d6c7456476266308d6bc2cd666df9a3f83725358ba7661f96fe80b57600d0e5"
+      },
+      "source": "benchmark/programs/example_let/variants/constructed_case_bccdc426c03dae9f/qcp/qcp.c"
+    },
+    "entry_5b147b24b147532f": {
+      "capture": "{\n  \"args\": {\n    \"x\": 2147483647,\n    \"y\": 1\n  },\n  \"memory\": []\n}\n",
+      "goal": "From SimpleC.Verification Require Import VCPrelude.\nImport naive_C_Rules.\nLocal Open Scope sac.\nLocal Open Scope Z_scope.\n\n(*----- Function add -----*)\n\nDefinition add_safety_wit_1 :=\n(\n  ((( &( \"x_spec_376\" ) )) # Int  |-> INT_MAX)\n  **  ((( &( \"y_spec_374\" ) )) # Int  |-> 1)\n|--\n  \u201c False \u201d\n) \\/\n(\n  ((( &( \"x_spec_376\" ) )) # Int  |-> INT_MAX)\n  **  ((( &( \"y_spec_374\" ) )) # Int  |-> 1)\n|--\n  \u201c False \u201d\n).\n\nDefinition add_safety_wit_1_split_goal_1 :=\n  ((( &( \"x_spec_376\" ) )) # Int  |-> INT_MAX)\n  **  ((( &( \"y_spec_374\" ) )) # Int  |-> 1)\n|--\n  \u201c False \u201d\n.\n\nDefinition add_return_wit_1 :=\nforall (x: Z) (y: Z)  (PreH1 : (x = INT_MAX)) (PreH2 : (y = 1)),\n  TT && emp \n|--\n  TT && emp \n.\n\nDefinition add_precondition_wit_1 :=\nexists (x: Z) ,\nexists (y: Z) ,\n~ ((  \u201c (x = INT_MAX) \u201d\n  &&  \u201c (y = 1) \u201d\n  &&  emp) |-- \u201c False \u201d).\n\nModule Type VC_Correct.\n\nAxiom proof_of_add_safety_wit_1 : add_safety_wit_1.\nAxiom proof_of_add_return_wit_1 : add_return_wit_1.\nAxiom proof_of_add_precondition_wit_1 : add_precondition_wit_1.\n\nEnd VC_Correct.\n",
+      "receipt": {
+        "assumptions": [
+          "SimpleC.SL.CNotation.eval_addr_expr"
+        ],
+        "batch": [
+          "entry_5b147b24b147532f"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "d6f6c76d1a554c1525b7c7f555348e96335cb5bb5158c3a99f430e8199244399",
+        "entry": {
+          "bindings": {
+            "x": 2147483647,
+            "y": 1
+          },
+          "precondition": {
+            "binders": [
+              "x",
+              "y"
+            ],
+            "root": "add_precondition_wit_1"
+          }
+        },
+        "goal_sha256": "1f0ba64827f4c91ce5ed8d3ee9bd871eeef8fb91bf53dc38fc3bd43ecb081816",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "18159f5c1b934fd678285d089950e0a48d1674caa0fb408677252c4c59e41b14",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "bits": 32,
+            "op": "+",
+            "operands": [
+              2147483647,
+              1
+            ],
+            "signed": true
+          },
+          "private": [],
+          "slots": {
+            "x": {
+              "address": 4,
+              "type": "int",
+              "value": 2147483647
+            },
+            "y": {
+              "address": 8,
+              "type": "int",
+              "value": 1
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "44b1aae7cc45ee87554d1a7fa991489fc951c695babebddd0323e50bdfa83c34"
+      },
+      "source": "benchmark/programs/add/variants/constructed_case_58ec07756ca9f798/qcp/qcp.c"
+    },
+    "entry_5b4e5f61b344fc9f": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"unsigned int\",\n      \"value\": 0\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_5b4e5f61b344fc9f",
+          "entry_d782f39cf1bf270c",
+          "entry_214215314c869189"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "25543bb715c0653f4740d54773abbea00bfd32aaf85a50efc2ac87ef3fcfef2e",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "unsigned int",
+              "value": 0
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "unsigned int"
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 8,
+              "type": "unsigned int",
+              "value": null
+            },
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "2742007c6ba638465bb55a72d09de3cfb56cdbfe5661cd12b59409fe5941a4bd"
+      },
+      "source": "benchmark/programs/incr/variants/constructed_case_a82e1399f86bf9a8/qcp/qcp.c"
+    },
+    "entry_5d243e6a3817d83d": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4100\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4100,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4104,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4108,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4112,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4116,\n      \"type\": \"int\",\n      \"value\": null\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_9814a55d01a79f8f",
+          "entry_5d243e6a3817d83d"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "d3415a38787a2562daac0becab5d6eae3184acdc73123493b2ff7f44ff2cc64a",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "8f175107182e2ad98c0492c9314a2b4f7c119aae56cf3a9cf16bcf8cc675b124",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4100,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4104,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4108,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4112,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4116,
+              "type": "int",
+              "value": null
+            }
+          ],
+          "operation": {
+            "address": 4100,
+            "kind": "Foreign",
+            "op": "write",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4100
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "ce541c4097201df50ad934ba655628b85aa4dd38e1d13abd29a372ff7ccb45a5"
+      },
+      "source": "benchmark/programs/zero/variants/constructed_case_8f539f0dc9cdc321/qcp/qcp.c"
+    },
+    "entry_6518bacc93ccd5bc": {
+      "capture": "{\n  \"args\": {\n    \"n\": 1073741823\n  },\n  \"memory\": []\n}\n",
+      "goal": "From SimpleC.Verification Require Import VCPrelude.\nImport naive_C_Rules.\nLocal Open Scope sac.\nLocal Open Scope Z_scope.\n\n(*----- Function doubled -----*)\n\nDefinition doubled_safety_wit_1 :=\n(\n  ((( &( \"n_spec_374\" ) )) # Int  |-> 1073741823)\n|--\n  \u201c False \u201d\n) \\/\n(\n  ((( &( \"n_spec_374\" ) )) # Int  |-> 1073741823)\n|--\n  \u201c False \u201d\n).\n\nDefinition doubled_safety_wit_1_split_goal_1 :=\n  ((( &( \"n_spec_374\" ) )) # Int  |-> 1073741823)\n|--\n  \u201c False \u201d\n.\n\nDefinition doubled_safety_wit_2 :=\n  ((( &( \"n_spec_374\" ) )) # Int  |-> 1073741823)\n|--\n  TT \n.\n\nDefinition doubled_return_wit_1 :=\n(\nforall (n: Z)  (PreH1 : (n = 1073741823)) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  TT && emp \n|--\n  \u201c (3221225469 = (2 * n )) \u201d\n  &&  emp\n) \\/\n(\nforall (n: Z)  (PreH1 : (n = 1073741823)) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  TT && emp \n|--\n  \u201c (3221225469 = (2 * n )) \u201d\n  &&  emp\n).\n\nDefinition doubled_return_wit_1_split_goal_1 :=\nforall (n: Z)  (PreH1 : (n = 1073741823)) (PreH2 : ((-1073741824) <= n)) (PreH3 : (n <= 1073741823)),\n  (3221225469 = (2 * n ))\n.\n\nDefinition doubled_precondition_wit_1 :=\nexists (n: Z) ,\n~ ((  \u201c (n = 1073741823) \u201d\n  &&  \u201c ((-1073741824) <= n) \u201d\n  &&  \u201c (n <= 1073741823) \u201d\n  &&  emp) |-- \u201c False \u201d).\n\nModule Type VC_Correct.\n\nAxiom proof_of_doubled_safety_wit_1 : doubled_safety_wit_1.\nAxiom proof_of_doubled_safety_wit_2 : doubled_safety_wit_2.\nAxiom proof_of_doubled_return_wit_1 : doubled_return_wit_1.\nAxiom proof_of_doubled_precondition_wit_1 : doubled_precondition_wit_1.\n\nEnd VC_Correct.\n",
+      "receipt": {
+        "assumptions": [
+          "SimpleC.SL.CNotation.eval_addr_expr"
+        ],
+        "batch": [
+          "entry_6518bacc93ccd5bc"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "d4ea2cd433d7a5ac06ba35cf635db8254f18f285e5e5df59338293373561a8e0",
+        "entry": {
+          "bindings": {
+            "n": 1073741823
+          },
+          "precondition": {
+            "binders": [
+              "n"
+            ],
+            "root": "doubled_precondition_wit_1"
+          }
+        },
+        "goal_sha256": "4630ec663107198e14cbb9089ffb70b3885e71d1e0a66d9c670753c30aa3bb3a",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "224fca7f82e60fed75f9524d547c9b5ff1230c80cb45a0524a3f3ef96aa6f2bb",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "bits": 32,
+            "op": "+",
+            "operands": [
+              2147483646,
+              1073741823
+            ],
+            "signed": true
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 4,
+              "type": "int",
+              "value": 1073741823
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "7970192e327b3ac5529d15247ca5c55f2783e49a8aefc24a7349cededcfab4ec"
+      },
+      "source": "benchmark/programs/example_let/variants/constructed_case_bccdc426c03dae9f/qcp/qcp.c"
+    },
+    "entry_65a2ce193620ca9e": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": null\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_65a2ce193620ca9e",
+          "entry_533c2b63b9798ec0",
+          "entry_67f98bdb2798e657"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "874495c460b5ad5e1c774702e99d9c7c4400d0462610b183884fff47547a1054",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "32702b97084ce2061c696ad944621178b8c67d6f951d4f957241a144b0419dd2",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "address": 4096,
+            "kind": "Uninitialized",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": null
+            }
+          ],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "f6f06f32565fb259cccdad2f96caa0ce9fe24fc728140beb7e16ae5d613fa4c1"
+      },
+      "source": "benchmark/programs/incr/variants/qcp_existing_8c930c120c9ede42e31e/qcp/uninit_signed.qcp.c"
+    },
+    "entry_67f98bdb2798e657": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": null\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_65a2ce193620ca9e",
+          "entry_533c2b63b9798ec0",
+          "entry_67f98bdb2798e657"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "874495c460b5ad5e1c774702e99d9c7c4400d0462610b183884fff47547a1054",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "32702b97084ce2061c696ad944621178b8c67d6f951d4f957241a144b0419dd2",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "address": 4096,
+            "kind": "Uninitialized",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": null
+            }
+          ],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "f6f06f32565fb259cccdad2f96caa0ce9fe24fc728140beb7e16ae5d613fa4c1"
+      },
+      "source": "benchmark/programs/incr/variants/qcp_existing_8c930c120c9ede42e31e/qcp/uninit_signed.qcp.c"
+    },
+    "entry_67fe336bc5f41823": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 7\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_ed33f4706a30ccce",
+          "entry_df5096b6fcab01f3",
+          "entry_bb22651cfed42f35",
+          "entry_e672e00838cf90d9",
+          "entry_67fe336bc5f41823",
+          "entry_80ed1a266dfe704b",
+          "entry_91c7e4f878dcfafa"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "6f3a7f68a9447ab79d2064fa79bcc6cb5dccf2c4374c2b0c3346f1005f90054a",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 7
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "cefab63f3b4fdfe7ef5a191a92f26238f14748639a7deda6a62ea8b4b34c9b12"
+      },
+      "source": "benchmark/programs/read/variants/constructed_case_2ca8ba1f4ef270af/qcp/qcp.c"
+    },
+    "entry_72798b397cd40315": {
+      "capture": "{\n  \"args\": {\n    \"x\": -2147483648\n  },\n  \"memory\": []\n}\n",
+      "goal": "From SimpleC.Verification Require Import VCPrelude.\nImport naive_C_Rules.\nLocal Open Scope sac.\nLocal Open Scope Z_scope.\n\n(*----- Function abs -----*)\n\nDefinition abs_safety_wit_1 :=\n(\n  ((( &( \"x_spec_374\" ) )) # Int  |-> (INT_MIN))\n|--\n  \u201c False \u201d\n) \\/\n(\n  ((( &( \"x_spec_374\" ) )) # Int  |-> (INT_MIN))\n|--\n  \u201c False \u201d\n).\n\nDefinition abs_safety_wit_1_split_goal_1 :=\n  ((( &( \"x_spec_374\" ) )) # Int  |-> (INT_MIN))\n|--\n  \u201c False \u201d\n.\n\nDefinition abs_safety_wit_2 :=\n  ((( &( \"x_spec_374\" ) )) # Int  |-> (INT_MIN))\n|--\n  TT \n.\n\nDefinition abs_safety_wit_3 :=\nforall  (PreH1 : False),\n  ((( &( \"x_spec_374\" ) )) # Int  |-> (INT_MIN))\n|--\n  \u201c False \u201d\n.\n\nDefinition abs_return_wit_1 :=\nforall (x: Z)  (PreH1 : (x = (INT_MIN))),\n  TT && emp \n|--\n  (\u201c (x = (INT_MIN)) \u201d\n  &&  \u201c ((-x) = x) \u201d\n  &&  emp)\n  ||\n  (\u201c ((INT_MIN) < x) \u201d\n  &&  \u201c (x < 0) \u201d\n  &&  \u201c ((-x) = (-x)) \u201d\n  &&  emp)\n  ||\n  (\u201c (x >= 0) \u201d\n  &&  \u201c ((-x) = x) \u201d\n  &&  emp)\n.\n\nDefinition abs_precondition_wit_1 :=\nexists (x: Z) ,\n~ ((  \u201c (x = (INT_MIN)) \u201d\n  &&  emp) |-- \u201c False \u201d).\n\nModule Type VC_Correct.\n\nAxiom proof_of_abs_safety_wit_1 : abs_safety_wit_1.\nAxiom proof_of_abs_safety_wit_2 : abs_safety_wit_2.\nAxiom proof_of_abs_safety_wit_3 : abs_safety_wit_3.\nAxiom proof_of_abs_return_wit_1 : abs_return_wit_1.\nAxiom proof_of_abs_precondition_wit_1 : abs_precondition_wit_1.\n\nEnd VC_Correct.\n",
+      "receipt": {
+        "assumptions": [
+          "SimpleC.SL.CNotation.eval_addr_expr"
+        ],
+        "batch": [
+          "entry_72798b397cd40315"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "33e5f513ed91e8efd0479e8e1c3787bbc06bfcbe0023f849a2a200e7699a2c9b",
+        "entry": {
+          "bindings": {
+            "x": -2147483648
+          },
+          "precondition": {
+            "binders": [
+              "x"
+            ],
+            "root": "abs_precondition_wit_1"
+          }
+        },
+        "goal_sha256": "815daad73389e78e43b86893ad5e7dfc77be749a685a50f66908a6df861eb63b",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "ff13d92e3a21f3813cda4f3ab94fceab49ed75d8008c42e856abc7acb4d9e260",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "bits": 32,
+            "op": "-",
+            "operands": [
+              -2147483648
+            ],
+            "signed": true
+          },
+          "private": [],
+          "slots": {
+            "x": {
+              "address": 4,
+              "type": "int",
+              "value": -2147483648
+            }
+          },
+          "steps": [
+            [
+              "branch",
+              false
+            ]
+          ]
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "9ec9aa96800d0e8da5767dd0bc67d25ac8c92582c8be869777258bfb7a0150ef"
+      },
+      "source": "benchmark/programs/abs/variants/constructed_case_a1dfee652c7b9649/qcp/qcp.c"
+    },
+    "entry_80ed1a266dfe704b": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 2147483647\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_ed33f4706a30ccce",
+          "entry_df5096b6fcab01f3",
+          "entry_bb22651cfed42f35",
+          "entry_e672e00838cf90d9",
+          "entry_67fe336bc5f41823",
+          "entry_80ed1a266dfe704b",
+          "entry_91c7e4f878dcfafa"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "6f3a7f68a9447ab79d2064fa79bcc6cb5dccf2c4374c2b0c3346f1005f90054a",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 2147483647
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "cefab63f3b4fdfe7ef5a191a92f26238f14748639a7deda6a62ea8b4b34c9b12"
+      },
+      "source": "benchmark/programs/read/variants/constructed_case_2ca8ba1f4ef270af/qcp/qcp.c"
+    },
+    "entry_87f937b39bf465ec": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 1\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_a2cdfc22640cf2b2",
+          "entry_87f937b39bf465ec",
+          "entry_985ccb860dfe3254"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "9fc201f401156482a369c63c866731d3427441d1ddb929d3fd891f8e60f38c80",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 1
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 8,
+              "type": "int",
+              "value": null
+            },
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "0955702dc2599421f4e1999f461484082d9d199ab8ef096bb934ed2490326cb5"
+      },
+      "source": "benchmark/programs/incr/variants/constructed_case_54414d87268e03c6/qcp/qcp.c"
+    },
+    "entry_91c7e4f878dcfafa": {
+      "capture": "{\n  \"args\": {\n    \"p\": 0\n  },\n  \"memory\": []\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_ed33f4706a30ccce",
+          "entry_df5096b6fcab01f3",
+          "entry_bb22651cfed42f35",
+          "entry_e672e00838cf90d9",
+          "entry_67fe336bc5f41823",
+          "entry_80ed1a266dfe704b",
+          "entry_91c7e4f878dcfafa"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "73632325ff575426f70b96f499ddebb0ae5bcf360c701b275d1cba55456d725f",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "6f3a7f68a9447ab79d2064fa79bcc6cb5dccf2c4374c2b0c3346f1005f90054a",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "address": 0,
+            "kind": "Missing",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 0
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "3ac31b446b9e8a3c5f83634c80292da42d370295c6faab7d82dfbf771191c604"
+      },
+      "source": "benchmark/programs/read/variants/constructed_case_2ca8ba1f4ef270af/qcp/qcp.c"
+    },
+    "entry_9814a55d01a79f8f": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4100,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4104,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4108,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4112,\n      \"type\": \"int\",\n      \"value\": null\n    },\n    {\n      \"address\": 4116,\n      \"type\": \"int\",\n      \"value\": null\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_9814a55d01a79f8f",
+          "entry_5d243e6a3817d83d"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "8dfa4169fdd5fa08841931bc67fec52a09dd842afb1c92b30ff6da8f8ed17dd0",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "8f175107182e2ad98c0492c9314a2b4f7c119aae56cf3a9cf16bcf8cc675b124",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4100,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4104,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4108,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4112,
+              "type": "int",
+              "value": null
+            },
+            {
+              "address": 4116,
+              "type": "int",
+              "value": null
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "write",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "3d42c5517ebd521a8429a9160ef842f99b9b07e8bf8c88f8322b365786578675"
+      },
+      "source": "benchmark/programs/zero/variants/constructed_case_8f539f0dc9cdc321/qcp/qcp.c"
+    },
+    "entry_985ccb860dfe3254": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 5\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_a2cdfc22640cf2b2",
+          "entry_87f937b39bf465ec",
+          "entry_985ccb860dfe3254"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "9fc201f401156482a369c63c866731d3427441d1ddb929d3fd891f8e60f38c80",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 5
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 8,
+              "type": "int",
+              "value": null
+            },
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "0955702dc2599421f4e1999f461484082d9d199ab8ef096bb934ed2490326cb5"
+      },
+      "source": "benchmark/programs/incr/variants/constructed_case_54414d87268e03c6/qcp/qcp.c"
+    },
+    "entry_a2cdfc22640cf2b2": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 0\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_a2cdfc22640cf2b2",
+          "entry_87f937b39bf465ec",
+          "entry_985ccb860dfe3254"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "9fc201f401156482a369c63c866731d3427441d1ddb929d3fd891f8e60f38c80",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 0
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 8,
+              "type": "int",
+              "value": null
+            },
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "0955702dc2599421f4e1999f461484082d9d199ab8ef096bb934ed2490326cb5"
+      },
+      "source": "benchmark/programs/incr/variants/constructed_case_54414d87268e03c6/qcp/qcp.c"
+    },
+    "entry_a84ace885a5b1121": {
+      "capture": "{\n  \"args\": {\n    \"x\": -2147483648,\n    \"y\": -1\n  },\n  \"memory\": []\n}\n",
+      "goal": "From SimpleC.Verification Require Import VCPrelude.\nImport naive_C_Rules.\nLocal Open Scope sac.\nLocal Open Scope Z_scope.\n\n(*----- Function add -----*)\n\nDefinition add_safety_wit_1 :=\n(\n  ((( &( \"x_spec_376\" ) )) # Int  |-> (INT_MIN))\n  **  ((( &( \"y_spec_374\" ) )) # Int  |-> (-1))\n|--\n  \u201c False \u201d\n) \\/\n(\n  ((( &( \"x_spec_376\" ) )) # Int  |-> (INT_MIN))\n  **  ((( &( \"y_spec_374\" ) )) # Int  |-> (-1))\n|--\n  \u201c False \u201d\n).\n\nDefinition add_safety_wit_1_split_goal_1 :=\n  ((( &( \"x_spec_376\" ) )) # Int  |-> (INT_MIN))\n  **  ((( &( \"y_spec_374\" ) )) # Int  |-> (-1))\n|--\n  \u201c False \u201d\n.\n\nDefinition add_return_wit_1 :=\nforall (x: Z) (y: Z)  (PreH1 : (x = (INT_MIN))) (PreH2 : (y = (-1))),\n  TT && emp \n|--\n  TT && emp \n.\n\nDefinition add_precondition_wit_1 :=\nexists (x: Z) ,\nexists (y: Z) ,\n~ ((  \u201c (x = (INT_MIN)) \u201d\n  &&  \u201c (y = (-1)) \u201d\n  &&  emp) |-- \u201c False \u201d).\n\nModule Type VC_Correct.\n\nAxiom proof_of_add_safety_wit_1 : add_safety_wit_1.\nAxiom proof_of_add_return_wit_1 : add_return_wit_1.\nAxiom proof_of_add_precondition_wit_1 : add_precondition_wit_1.\n\nEnd VC_Correct.\n",
+      "receipt": {
+        "assumptions": [
+          "SimpleC.SL.CNotation.eval_addr_expr"
+        ],
+        "batch": [
+          "entry_a84ace885a5b1121"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "0141238d4fd70afe679109a69fe8cf65c289eadc4a201bccdeedf22dd8afa783",
+        "entry": {
+          "bindings": {
+            "x": -2147483648,
+            "y": -1
+          },
+          "precondition": {
+            "binders": [
+              "x",
+              "y"
+            ],
+            "root": "add_precondition_wit_1"
+          }
+        },
+        "goal_sha256": "e6bc04b0d2ab792d004eea244e92ca41341bb994a047f7770f0730bdaf553ae3",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "7f1269791c4d886b14b7aa46c3a330e5f20bf86ac757c2fdd970e79b3a53f0e0",
+        "replay": {
+          "frame": [],
+          "operation": {
+            "bits": 32,
+            "op": "+",
+            "operands": [
+              -2147483648,
+              -1
+            ],
+            "signed": true
+          },
+          "private": [],
+          "slots": {
+            "x": {
+              "address": 4,
+              "type": "int",
+              "value": -2147483648
+            },
+            "y": {
+              "address": 8,
+              "type": "int",
+              "value": -1
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "c1c21b8bbb161ae7bf36af90100d7a7425f67b5f93618397ecc93f156958b690"
+      },
+      "source": "benchmark/programs/add/variants/constructed_case_58ec07756ca9f798/qcp/qcp.c"
+    },
+    "entry_bb22651cfed42f35": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 0\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_ed33f4706a30ccce",
+          "entry_df5096b6fcab01f3",
+          "entry_bb22651cfed42f35",
+          "entry_e672e00838cf90d9",
+          "entry_67fe336bc5f41823",
+          "entry_80ed1a266dfe704b",
+          "entry_91c7e4f878dcfafa"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "6f3a7f68a9447ab79d2064fa79bcc6cb5dccf2c4374c2b0c3346f1005f90054a",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 0
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "cefab63f3b4fdfe7ef5a191a92f26238f14748639a7deda6a62ea8b4b34c9b12"
+      },
+      "source": "benchmark/programs/read/variants/constructed_case_2ca8ba1f4ef270af/qcp/qcp.c"
+    },
+    "entry_be8d2b7728f2906a": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 7\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_2eacf0489ccc71c5",
+          "entry_be8d2b7728f2906a"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "e367bcf46aed69234e97c54363ec0ca771d5ef95c97dbd2ba4a4df10d7d154a1",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 7
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 8,
+              "type": "int",
+              "value": null
+            },
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "15fc59cc8909c4c86ef0b8e57d33596b1186cefc1404d299f526049fdc783fa4"
+      },
+      "source": "benchmark/programs/slf3_basic_inplace_double/variants/constructed_case_f835ddd070b8a691/qcp/qcp.c"
+    },
+    "entry_d782f39cf1bf270c": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"unsigned int\",\n      \"value\": 1\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_5b4e5f61b344fc9f",
+          "entry_d782f39cf1bf270c",
+          "entry_214215314c869189"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "25543bb715c0653f4740d54773abbea00bfd32aaf85a50efc2ac87ef3fcfef2e",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "unsigned int",
+              "value": 1
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "unsigned int"
+          },
+          "private": [],
+          "slots": {
+            "n": {
+              "address": 8,
+              "type": "unsigned int",
+              "value": null
+            },
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "2742007c6ba638465bb55a72d09de3cfb56cdbfe5661cd12b59409fe5941a4bd"
+      },
+      "source": "benchmark/programs/incr/variants/constructed_case_a82e1399f86bf9a8/qcp/qcp.c"
+    },
+    "entry_df5096b6fcab01f3": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": -1\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_ed33f4706a30ccce",
+          "entry_df5096b6fcab01f3",
+          "entry_bb22651cfed42f35",
+          "entry_e672e00838cf90d9",
+          "entry_67fe336bc5f41823",
+          "entry_80ed1a266dfe704b",
+          "entry_91c7e4f878dcfafa"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "6f3a7f68a9447ab79d2064fa79bcc6cb5dccf2c4374c2b0c3346f1005f90054a",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": -1
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "cefab63f3b4fdfe7ef5a191a92f26238f14748639a7deda6a62ea8b4b34c9b12"
+      },
+      "source": "benchmark/programs/read/variants/constructed_case_2ca8ba1f4ef270af/qcp/qcp.c"
+    },
+    "entry_e672e00838cf90d9": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": 1\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_ed33f4706a30ccce",
+          "entry_df5096b6fcab01f3",
+          "entry_bb22651cfed42f35",
+          "entry_e672e00838cf90d9",
+          "entry_67fe336bc5f41823",
+          "entry_80ed1a266dfe704b",
+          "entry_91c7e4f878dcfafa"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "6f3a7f68a9447ab79d2064fa79bcc6cb5dccf2c4374c2b0c3346f1005f90054a",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": 1
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "cefab63f3b4fdfe7ef5a191a92f26238f14748639a7deda6a62ea8b4b34c9b12"
+      },
+      "source": "benchmark/programs/read/variants/constructed_case_2ca8ba1f4ef270af/qcp/qcp.c"
+    },
+    "entry_ed33f4706a30ccce": {
+      "capture": "{\n  \"args\": {\n    \"p\": 4096\n  },\n  \"memory\": [\n    {\n      \"address\": 4096,\n      \"type\": \"int\",\n      \"value\": -2147483648\n    }\n  ]\n}\n",
+      "goal": null,
+      "receipt": {
+        "assumptions": [],
+        "batch": [
+          "entry_ed33f4706a30ccce",
+          "entry_df5096b6fcab01f3",
+          "entry_bb22651cfed42f35",
+          "entry_e672e00838cf90d9",
+          "entry_67fe336bc5f41823",
+          "entry_80ed1a266dfe704b",
+          "entry_91c7e4f878dcfafa"
+        ],
+        "compiler_sha256": "5ec61d55a48aa2457e25bfd5427ddb88c6c4c7f186c57d990b4438d29f287b87",
+        "diagnostic_sha256": "ea1115961a61b871ef3e2fb1751af2120e1737a5423021f238427665ffc358a6",
+        "entry": {},
+        "goal_sha256": "bfe7b3e7db3c7f1df407c93184904d9631b5a2a417cb98fbeecb9310477f9489",
+        "prelude_sha256": "8d906ef5479a8792db4b3dc193e637e9dd1f3032a163c46aa8f9e18e0252ad9b",
+        "program_sha256": "6f3a7f68a9447ab79d2064fa79bcc6cb5dccf2c4374c2b0c3346f1005f90054a",
+        "replay": {
+          "frame": [
+            {
+              "address": 4096,
+              "type": "int",
+              "value": -2147483648
+            }
+          ],
+          "operation": {
+            "address": 4096,
+            "kind": "Foreign",
+            "op": "read",
+            "type": "int"
+          },
+          "private": [],
+          "slots": {
+            "p": {
+              "address": 4,
+              "type": "ptr",
+              "value": 4096
+            }
+          },
+          "steps": []
+        },
+        "schema": "tespec-safety-realization/v1",
+        "source_sha256": "cefab63f3b4fdfe7ef5a191a92f26238f14748639a7deda6a62ea8b4b34c9b12"
+      },
+      "source": "benchmark/programs/read/variants/constructed_case_2ca8ba1f4ef270af/qcp/qcp.c"
+    }
+  },
+  "schema": "tespec-paired-realizations/v1",
+  "scope": "Typed countermodels at replayed prefixes. Functional verdicts unchanged.",
+  "summary": {
+    "batches": 15,
+    "causes": {
+      "Foreign": 16,
+      "Missing": 1,
+      "SignedOverflow": 9,
+      "Uninitialized": 3
+    },
+    "inputs": 29,
+    "pairs": 29
+  }
+}

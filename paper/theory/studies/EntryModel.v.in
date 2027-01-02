@@ -1,0 +1,108 @@
+Lemma merge_disjoint_left m n k :
+ Mem.disjoint m k -> Mem.disjoint n k -> Mem.disjoint (Mem.merge m n) k.
+Proof.
+ intros P Q i; specialize (P i); specialize (Q i).
+ unfold Mem.merge; destruct (m i), (n i), (k i); tauto.
+Qed.
+Lemma disjoint_byte p v m : m p = Mem.Noperm -> Mem.disjoint (Mem.single_byte_mem p v) m.
+Proof.
+ intros H i. unfold Mem.single_byte_mem.
+ destruct (Mem.addr_eqb i p) eqn:E.
+ - apply Mem.addr_eqb_eq in E. subst i. rewrite H. exact I.
+ - destruct (m i); exact I.
+Qed.
+Lemma disjoint_empty m : Mem.disjoint Mem.empty_mem m.
+Proof. intro i. destruct (m i); exact I. Qed.
+Ltac check_separate :=
+ lazymatch goal with
+ | |- Mem.disjoint (Mem.merge _ _) _ => apply merge_disjoint_left; check_separate
+ | |- Mem.disjoint (Mem.single_byte_mem _ _) _ => apply disjoint_byte; reflexivity
+ | |- Mem.disjoint Mem.empty_mem ?m => apply disjoint_empty
+ end.
+Fixpoint fields (d:Ascii.ascii) (s:string) : list string :=
+ match s with
+ | EmptyString => EmptyString :: nil
+ | String c rest =>
+   let pieces := fields d rest in
+   if Ascii.eqb d c then EmptyString :: pieces else
+   match pieces with
+   | nil => (String c EmptyString) :: nil
+   | h::t => String c h :: t
+   end
+ end.
+Fixpoint tabulated (n:nat) (P:Z->Prop) : Prop :=
+ match n with
+ | O => True
+ | S k => P (Z.of_nat k) /\ tabulated k P
+ end.
+Lemma table_elim (n:nat) P : tabulated n P -> forall i, 0 <= i < Z.of_nat n -> P i.
+Proof.
+ induction n; intros H i B; [lia|].
+ destruct H as [A H]. destruct (Z.eq_dec i (Z.of_nat n)); [now subst i|].
+ apply IHn; [exact H | lia].
+Qed.
+Ltac preimage :=
+ lazymatch goal with |- @ex (list string) ?p =>
+  let u:=eval cbv beta in (p (@nil string)) in
+  lazymatch u with ?f /\ _ =>
+   let t:=eval hnf in f in
+   lazymatch t with String.concat (String ?d EmptyString) _ = ?v =>
+    let words:=eval vm_compute in (fields d v) in
+    exists words; split; [reflexivity|]
+   end
+  end
+ end.
+Ltac bounded_pre :=
+ cbv beta zeta;
+ lazymatch goal with
+ | |- _ /\ _ => split; bounded_pre
+ | |- List.Forall _ _ => constructor; bounded_pre
+ | |- @ex (list string) _ => preimage; bounded_pre
+ | |- @ex nat _ => eexists; constructor
+ | |- (_ <= _)%nat => vm_compute; lia
+ | |- forall i:Z, 0 <= i < ?hi -> _ =>
+   let n:=eval vm_compute in (Z.to_nat hi) in
+   change hi with (Z.of_nat n); apply (table_elim n); cbn [tabulated]; bounded_pre
+ | _ => first [reflexivity | exact I | progress hnf; bounded_pre |
+                solve [vm_compute; congruence] | idtac]
+ end.
+Ltac mk_array :=
+ lazymatch goal with
+ | |- naive_C_Rules.andp _ _ _ => split; mk_array
+ | |- naive_C_Rules.sepcon _ _ _ =>
+   eapply combine; [shelve | mk_array | mk_array]
+ | |- naive_C_Rules.store_char ?a ?v _ =>
+   split; [vm_compute; repeat split; congruence | apply octet]
+ | |- naive_C_Rules.emp _ =>
+   exact (@ConAssertion.empty_state_is_empty naive_C_Rules.sts : emp (wrap Mem.empty_mem))
+ | |- negative _ _ =>
+   refine (ltac:(unfold negative; intros; lia) : negative (fun _ => -1) (wrap Mem.empty_mem))
+ | |- naive_C_Rules.coq_prop ?P _ =>
+   change P; first [reflexivity | bounded_pre]
+ | |- @naive_C_Rules.exp (list Z) ?f ?m =>
+    let t:=eval cbv beta in (f (@nil Z)) in
+    lazymatch t with context [Zlength (@nil Z) = ?len] =>
+      let ptrs := eval vm_compute in (List.map (fun x => (Z.of_nat x + 1)*1024) (List.seq O (Z.to_nat len))) in
+      exists ptrs; mk_array
+    end
+ | |- naive_C_Rules.store_int _ _ _ => make_heap
+ | |- naive_C_Rules.store_ptr _ _ _ => make_heap
+ | |- ?p ?m =>
+   let q := eval red in p in change (q m); mk_array
+ end.
+Lemma model_entry : request negative (fun _ => -1).
+Proof.
+ unfold request; cbv beta.
+ repeat lazymatch goal with |- exists _, _ => eexists end.
+ intro H. eapply H.
+
+ unshelve mk_array.
+
+ all: try rewrite !sizeof_char; try rewrite !sizeof_int; try rewrite !sizeof_ptr.
+ all: check_separate.
+Qed.
+Lemma checked_7 : exists X Y i, background X Y /\ request X i.
+Proof.
+ exists negative, emptyMissing, (fun _ => -1).
+ exact (conj (proj1 checked_6) model_entry).
+Qed.

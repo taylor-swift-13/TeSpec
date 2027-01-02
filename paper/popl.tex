@@ -854,14 +854,14 @@ a fresh variable and fills it from a cell matching the address and
 store type. It then checks the entire heap and guard. For a global
 we check the captured addresses, symbol, extent and owned cells.
 
-A loop can quantify over every partition of a permutation of the
-input word. We insert each element into every gap and enumerate
-cuts from zero through the remaining length. Removing one occurrence
-shows coverage even with duplicates. If each source fixes the target
-word and all but the last piece length, successive prefix cuts give
-the only possible target. Failure on a guarded source refutes the VC.
-We expand up to four elements for loops and five for closed guards.
-With symbolic lengths the key is instead the cut itself.
+For permutations we insert each element into every gap, up to
+four elements in loops and five in closed guards. Removing one
+occurrence shows coverage even with duplicates. For a fixed word
+of length $n$, a prefix is empty or consumes the next element.
+We prove universal guards by this case split at each of $k$ appends.
+Counting weak compositions, including failed extensions, bounds
+the leaves by $\binom{n+k+1}{k}$. We expand at most 64.
+With symbolic lengths the key is the cut itself.
 
 \begin{proposition}[Transport across a cut]\label{prop:transport}
 Let a legal heap own $x\,y$ and a frame $F$, with a fixed slot
@@ -911,24 +911,33 @@ $s$ for the first guarantee, then $t$ for this $s$. Every outcome
 from $t$ belongs to $m_s\subseteq X$.
 \end{proof}
 
-For a fixed start $s$ and $m=f;g$, a step $f(s,b,t)$ suffices
-with $Q=\{t\}$ and $k=g(b)$.
-Auto reads $b,t$ from the current heap and proves the prefix by
-unfolding a recursive equation. It leaves the suffix arbitrary.
-A local hypothesis under a heap binder cannot escape. For an
-obligation $V_i=\forall h.\,B_i(h)$ we export $R$ only by proving
-$V_i\land R$. We try the preceding three projections, checking each
-new frame separately. At a fixed final start, we construct a run
-of the suffix. Inclusion gives a run of the source, to which we
-apply its Hoare triple after checking the precondition.
+For $m=f;g$, a step $f(s,b,t)$ suffices at a fixed $s$ with
+$Q=\{t\}$ and $k=g(b)$. Auto reads $b,t$ from the current heap
+and unfolds the prefix. To reuse a fact $R$ from $V_i=\forall h.\,B_i(h)$
+we prove $V_i\land R$, keeping local heap assumptions inside $V_i$.
 
-\paragraph{Missing interpretations}
-Two interpretations that disagree on a VC rule out a verdict from
-the signature alone. We try constant functions. For an opaque resource
-we search imported split laws for a key whose payload is impossible.
-We abstract the symbols $X$ in the elaborated terms and check
-$\forall X.\,L(X)\to\neg\mathit{Entry}(X)$, then check its application
-to the imported law $L$. Only the application depends on that axiom.
+\paragraph{Which missing symbols matter?}
+Fix the input. A set of symbols suffices for VC $V$ if legal
+interpretations agreeing on them agree on $V$. Call a symbol
+essential if changing it alone can reverse $V$.
+
+\begin{proposition}[Least support]\label{prop:support}
+For a finite signature closed under independent replacement of
+interpretations and a decidable, extensional $V$, a decidable set
+suffices iff it contains every essential symbol.
+\end{proposition}
+\begin{proof}
+A reversal forces inclusion. Conversely, take two models agreeing
+on the set. Copy the remaining symbols from the second to the first,
+one at a time. Each intermediate model is legal. A change of truth
+would exhibit an omitted essential symbol.
+\end{proof}
+If two bits must agree and $V$ reads the first, either singleton
+suffices and neither bit is essential. Even with such laws a single
+reversal certifies necessity. For open $V_i$ over integer functions
+we seek one constant interpretation $a$ and a neighbour $b_i$ per VC.
+Rocq checks $V_i(a)\land\neg V_i(b_i)$ on the original terms, building
+byte heaps for the negative instances under any legal stack layout.
 
 \paragraph{When a proof exposes a load}
 A client holds $S$ and must read a cell hidden in a predicate.
@@ -974,33 +983,24 @@ interactive prover.
 
 \paragraph{When can different goals share a proof?}
 Consider $P_k\vdash\bigvee_{b\in B}\exists w.\,Q_{kb}(w)$.
-The key $k$ fixes the binders and antecedent. A proof for $(k,b)$
-establishes the entailment to that arm alone. These proofs suffice
-for every interpretation of the predicates iff each goal contains
-a proved pair. Sufficiency follows by injection, keeping the heap
-and witness. For necessity take one state, make every $P_k$ true
-and let $Q_{kb}$ hold exactly for proved pairs. Any uncovered goal
-fails. A particular goal may still hold by choosing $b$ by state.
-
-We prefer the arm with fewest unmatched resources and check
-the injection at the original position. Reusing a compilation
-requires identical sources, compiler, environment, layout, compiled
-objects and ordered requests.
+A proof for $(k,b)$ establishes the entailment to arm $b$ alone.
+Such proofs suffice under all interpretations iff each goal contains
+a proved pair. Inject a proved arm at its original position. Conversely,
+take one state with all $P_k$ true and $Q_{kb}$ true exactly for proved
+pairs. Every uncovered goal fails. We try arms in order of unmatched
+resources. Sharing compiled proofs requires identical sources, compiler,
+environment, layout, objects and ordered requests.
 
 \paragraph{Proof dependencies}
 Scan backwards from the required slots $L$. Retain a definition
 writing $x$ with reads $D$ iff $x\in L$, then set
-$L\gets(L\setminus\{x\})\cup D$. Agreement on the resulting
-inputs suffices for agreement at the roots. By backward induction,
-an omitted write leaves every required value unchanged and each
-retained write agrees by agreement on its reads.
-
-For a disjunction we first try reading every scalar witness at
-its typed address on each arm. We mark a bound occurrence with a
-fresh variable, since a literal can coincide with unrelated data.
-Then we search individual arms.
-We share a module of size $s$ across $g$ compilations when
-$(g-1)s\geq256$ KiB or $s\geq1$ MiB. Each arm recovers unused
+$L\gets(L\setminus\{x\})\cup D$. Inductively, omitted writes leave every live
+slot intact and retained writes agree on all reads.
+For disjunctions we try reading each scalar witness at its typed
+address on every arm, then try individual arms. Fresh variables mark
+bound occurrences even when values coincide. We share a module of
+size $s$ across $g$ compilations when $(g-1)s\geq256$ KiB or $s\geq1$ MiB.
+Each arm recovers unused
 time from proved groups. For $k$ unfinished groups we retry each
 with $\min(M,\lfloor B/k\rfloor)$ milliseconds from balance $B$
 at limit $M$ when this supplies at least a second.
@@ -1018,23 +1018,21 @@ Individual proof certificates cover goals submitted to the kernel.
 \label{sec:evaluation}
 
 \subsection{Experimental design}
-We fix one input for each of 398 contracts from two C verifier
-collections (224 and 174) and 367 calls on 147 FormalEval
-tasks~\cite{formaleval}. Named contracts count separately. We
-withhold logical values, types and expected answers and retain
-six external bodies. We time 761 C drivers and four numeric callbacks.
-The final configurations also try the four function pointers in C.
-Three lack contracts and one lacks a logical interpretation.
-After Base, two by-value arguments receive private copies. Other captures agree.
+We fix one C call per contract in two collections (224 and 174)
+and 367 calls on 147 FormalEval tasks~\cite{formaleval}. We withhold
+logical bindings, types and expected answers, retaining six external
+bodies. The timed runs substitute numbers for four callbacks. We report
+all C captures including those four. Neither representation resolves
+the three missing contracts or the missing logical interpretation. After Base, two by-value arguments receive
+private copies. Other captures agree.
 
-Base handles simple declarations. Its 169 FormalEval calls blocked
-at symbolic external results form the external subset.
-Replay adds resource matching and witnesses. Adaptive shares dependencies,
-matches nested resources and projects observations. Full adds local
-transfer and sequence specialization. Scoped infers relations at
-recursive calls and links proofs at successive cuts. Deeper retries
-eligible loops once. We count Auto passes and failures. A task needs
-verdicts on every input. A complete inline return can still leave client VCs open.
+Base stops at external results on 169 FormalEval calls, our external
+subset. Replay adds resource matching and witnesses. Adaptive shares
+dependencies, matches nested resources and projects observations.
+Full adds local transfer and sequence specialization. Scoped infers
+recursive call relations and links proofs across cuts. Deeper retries
+loops once. We count Auto passes and failures, requiring verdicts on
+every input to count a task.
 
 Three workers run on an Apple M5 Pro with 24\,GB. The arms can run
 concurrently. We allow two seconds per SMT query and twenty per proof

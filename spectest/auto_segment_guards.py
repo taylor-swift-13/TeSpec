@@ -86,6 +86,36 @@ Ltac segment_reflect :=
     let d := constr:(ltac:(sg_build) : segment_check P) in
     apply (proj2_sig d); vm_compute; reflexivity
  end.
+(* For n elements and k appends, ignoring mandatory cons cells leaves
+   C(n+k,k) weak compositions. Each partial decomposition adds one
+   impossible cons branch. Their sum is bounded by C(n+k+1,k).
+   Check this incrementally before the first case split. *)
+Ltac sg_cuts xs H :=
+  small_extent (Zlength xs);
+  let n := eval vm_compute in (Zlength xs) in
+  let rec budget spine k cost :=
+    lazymatch spine with
+    | (?p ++ ?r)%list =>
+      is_var p; let j := eval vm_compute in (k + 1)%Z in
+      let next := eval vm_compute in (Z.div (cost * (n + j + 1)) j) in
+      small_extent next; budget r j next
+    | _ :: ?r => budget r k cost
+    | _ => is_var spine
+    end in
+  lazymatch type of H with _ = ?rhs => budget rhs 0%Z 1%Z end;
+  (* A nil prefix removes an append. A cons prefix consumes one
+     observed element. Every possible decomposition must prove the goal. *)
+  let rec visit H :=
+    lazymatch type of H with
+    | _ = (?p ++ _)%list =>
+      is_var p; destruct p; cbn [List.app] in H; visit H
+    | _ :: _ = ?x :: _ =>
+      is_var x; let E := fresh in injection H as E H; subst x; visit H
+    | _ = ?p =>
+      first [discriminate H | is_var p; subst p;
+             solve [segment_reflect | vm_compute; intuition discriminate]]
+    end in
+  let ys := eval vm_compute in xs in change xs with ys in H; visit H.
 Ltac sg_facts :=
   first [assumption | reflexivity | solve [hnf; finite_permutation]
     | solve [segment_reflect] | solve [lia] |
@@ -96,10 +126,11 @@ Ltac sg_facts :=
       | |- List.Forall _ _ => constructor; sg_facts
       | |- _ /\ _ => split; sg_facts
       | |- forall _, _ => intros; normalize_context;
-        repeat match goal with H : context [Zlength ?l] |- _ =>
-          is_ground l; let k := eval vm_compute in (Zlength l) in
-          lazymatch k with Z0 => idtac | Zpos _ => idtac end; progress change (Zlength l) with k in H end;
-        repeat progress split_index; first [lia | vm_compute; easy | segment_reflect]
+        first [solve [match goal with H : ?xs = (_ ++ _)%list |- _ => sg_cuts xs H end]
+          | repeat match goal with H : context [Zlength ?l] |- _ =>
+              is_ground l; let k := eval vm_compute in (Zlength l) in
+              lazymatch k with Z0 => idtac | Zpos _ => idtac end; progress change (Zlength l) with k in H end;
+            repeat progress split_index; first [lia | vm_compute; easy | segment_reflect]]
       end]].
 Ltac segment_assignment :=
  lazymatch goal with

@@ -22,8 +22,9 @@ def panel(name):
     return E / (name + "-resumed-c-main.csv")
 
 
-def audit(reference, name):
-    study = read(E / (name + "-recheck.json"))
+def audit(reference, name, experiment=None):
+    experiment = experiment or name + "-recheck"
+    study = read(E / (experiment + ".json"))
     source = E / (reference + "-frontier.csv")
     archive = study["archive"]
     check(archive["old_frontier_sha256"] == sha(source), "frontier hash")
@@ -76,10 +77,10 @@ def audit(reference, name):
     check(not pending and study["rechecks"].keys() == used, "coverage")
     counts = links.summarize(study["calls"], study["links"], front)
     check(study["summary"] == counts, "summary")
-    with (E / (name + "-recheck.csv")).open(newline="") as stream:
+    with (E / (experiment + ".csv")).open(newline="") as stream:
         for row, raw in zip(csv.DictReader(stream), links.evidence_rows(study), strict=True):
             check(row == {k: "" if v is None else str(v) for k, v in raw.items()}, "proof table")
-    print(name, counts["per_vc"], counts["by_arm"], "rechecked", counts["rechecked_vcs"])
+    print(experiment, counts["per_vc"], counts["by_arm"], "rechecked", counts["rechecked_vcs"])
 
 
 def variations(reference, series):
@@ -121,7 +122,8 @@ def report(reference, series):
 
 
 if __name__ == "__main__":
-    report("scopes", ("scopes", "links", "markers", "scheduling", "events"))
-    variations("scopes", ("links", "markers", "scheduling", "events"))
-    for series in ("links", "scheduling", "events"):
+    report("scopes", ("scopes", "links", "markers", "scheduling", "events", "signatures"))
+    variations("scopes", ("links", "markers", "scheduling", "events", "signatures"))
+    for series in ("links", "scheduling", "events", "signatures"):
         audit("scopes", series)
+    audit("signatures", "events", "signatures-control")

@@ -1,16 +1,13 @@
 \subsection{Comparison with Fulminate}
 \label{sec:cn}
 
-We match inputs, sizes and aliases to fixed Fulminate
-runs~\cite{fulminate,cnworkflow}. Of 273 calls on 110 tasks, 209 on
-82 tasks match C tokens in signatures, bodies and helpers modulo
-annotations and directives. Contracts, headers and arithmetic can differ.
-
-Both native runs agree on all calls and controls. All 80 successes
-detect a contradictory postcondition. Instrumentation blocks two
-calls, compilation 149, linking 36 and execution six. Supplying
-inferable integer ghosts and repairing generated files gives 143
-passes and seven failures. All 11 open task inputs in Deeper lack CN contracts.
+We match inputs, sizes and aliases to two Fulminate runs with
+identical outcomes~\cite{fulminate,cnworkflow}. Of 273 calls on
+110 tasks, 209 on 82 tasks match C signatures, bodies and helpers
+token for token modulo annotations and directives. Contracts,
+headers and arithmetic can differ. All 80 successes detect a
+contradictory postcondition. Supplying inferable ghosts and repairing
+generated files gives 143 passes and seven failures.
 \input{effect-cross-table}
 
 \paragraph{Checks on the CN suite}
@@ -22,19 +19,18 @@ three differences. Adapting arithmetic and allocator linkage gives
 1,093 successes and 412 failures (1,493 distinct QCP calls).
 All 1,476 verdicts from Scoped agree.
 
-On all 29 stops, both arms prove the same first event for every
+Both arms prove the same first event at all 29 stops for every
 operand order in the translated prefix (Proposition~\ref{prop:first-request}).
-Fourteen reads and two writes need the caller's frame. Restoring only the
-preconditions gives sixteen failures. Restoring the full contracts
-gives sixteen passes. Three tests repeat an uninitialized read. One reads
-null. Nine overflow on legal operands. Rocq refutes each safety VC
-under every legal stack layout. The port accepts four overflows
-and all three unspecified reads.
+Fourteen reads and two writes need the caller's frame. Restoring
+preconditions alone gives sixteen failures, full contracts sixteen
+passes. Three pairs repeat one uninitialized read. One reads null.
+Rocq refutes nine overflow VCs under every legal stack layout.
+The port accepts four overflows and all three unspecified reads.
 
 Constructed variants account for 565 of 1,033 matching pairs,
 364 of 390 failures and 26 of 29 diagnostics. Scoped, native CN and
 the port cover 29, 12 and 36 entire groups out of 36. Of 82 matching
-FormalEval tasks Scoped covers 80, or 81 on retry. Native and
+FormalEval tasks Scoped covers 79, or 80 on retry. Native and
 supplementary Fulminate cover 19 and 39.
 
 \paragraph{What does a proposition-valued contract buy?}
