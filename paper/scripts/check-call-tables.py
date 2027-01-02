@@ -298,10 +298,10 @@ if __name__ == "__main__":
     parser.add_argument("--data", default=ROOT, type=Path, help="directory for the Full run")
     parser.add_argument("--write", action="store_true", help="refresh the numerical rows")
     parser.add_argument("--drivers", type=Path, help="verify the final study's matched job timings")
-    parser.add_argument("--phases", choices=("uninterrupted", "guarded", "boundaries", "premises", "realizations", "scopes"),
+    parser.add_argument("--phases", choices=("uninterrupted", "guarded", "boundaries", "premises", "realizations", "scopes", "links"),
                         help="recompute direct C first-pass arm timings from --drivers and exit")
     parser.add_argument("--series", choices=("views", "bridges", "discharge", "contexts", "conditions", "trails"), default=CONFIGS["Full"])
-    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers", "recovery", "refold", "interfaces", "guarded", "boundaries", "premises", "realizations", "scopes"), default="scopes",
+    parser.add_argument("--scoped-series", choices=("resources", "folds", "indices", "fibers", "recovery", "refold", "interfaces", "guarded", "boundaries", "premises", "realizations", "scopes", "links"), default="links",
                         help="fixed-budget study supplying the Scoped rows and timings")
     args = parser.parse_args()
     if args.phases:

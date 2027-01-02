@@ -8,16 +8,13 @@ Projecting zero tests on six modular checks cut mean native time
 from 48.66 to 3.25 seconds.
 
 \paragraph{Sharing}
-Reusing proofs of $R$ in $V_i\land R$ raised coverage from 12 to
-64 of 64 VCs in six inline groups in both orders at one second per
-goal. Two modular checks stayed open. In an earlier run one of fifteen open
-groups admitted disjunct sharing. We replayed its 32 VCs
-in both orders with identical compiled dependencies.
-The baseline proved eight. Sharing disjuncts and scheduling them
-together raised this to nineteen. Searching for heap witnesses under
-projected guards alone also proved nineteen. Together the two changes
-proved all 32 in 14.58 and 14.66 seconds. The other configurations
-exhausted twenty seconds in both orders.
+In six inline groups we toggled reuse of $R$ in $V_i\land R$ at
+one second per goal. Separate proofs closed 12 of 64 VCs. Sharing
+closed all 64 in both orders. Two modular groups stayed open.
+On another 32 goals, sharing disjuncts or projecting guards before
+heap search each raised coverage from eight to nineteen. Combining
+the two proved all 32 in 14.58 and 14.66 seconds. The other
+configurations exhausted twenty seconds in both orders.
 
 \paragraph{Dependencies}
 We toggled reuse in both orders on the first three jobs per corpus in
@@ -26,10 +23,11 @@ no entry sharing). Median time fell from 91 to 50 seconds for five
 calls and from 334 to 119 for eleven. Verdicts agreed.
 Across four distinct clients of one runtime selected in hash order,
 reusing the runtime alone cut median build time for all four from
-7.80 to 5.52 seconds. Each run compiled every client and a fresh importer.
+9.73 to 6.83 seconds. Each run compiled every client and a fresh importer.
 
 We replayed 3,746 requests for 3,810 roots, toggling syntax and
 path reuse in both orders. All four runs returned identical results
 for each query. Median time for loading definitions, scanning paths
-and finding roots fell from 46.15 to 16.36 seconds. These timings
-exclude proof search and compilation.
+and finding roots fell from 58.00 to 21.06 seconds. These timings
+exclude proof search and compilation. A separate syntax cache
+cut definition parses from 1,412 to 177 (1.75 to 1.38 seconds).

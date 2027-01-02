@@ -564,6 +564,8 @@ def _chains(laws, vc, *, fold, runtime, lemmas):
         graph = _EQUATION.replace("GRAPH_STEP", f"first [{reduce}]")
         routes = " | ".join(f"solve [view_from_graph {law} discharge]" for law in equations)
         graph += f"\nLtac graph_source discharge := first [{routes}].\n"
+        projections = " | ".join(f"solve [use {law}]" for law in equations)
+        graph += f"\nLtac graph_equations use := first [{projections}].\n"
         finish += "solve [view_graph] | solve [graph_source ltac:(solve [view_graph])] | "
         if transition:
             finish += "solve [view_return] | "

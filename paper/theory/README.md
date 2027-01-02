@@ -1,5 +1,18 @@
 # Mechanized semantic core
 
+## Transporting a guarantee
+
+[ContinuationLinks.v](ContinuationLinks.v) characterizes when a guarantee
+survives a change of start and residual computation for every postcondition.
+For each permitted source start one target start must suffice for every
+target outcome. The proof of necessity uses a single row of the source
+relation as the postcondition. A witnessed prefix from the selected start
+permits an arbitrary suffix. Applying a Hoare triple at the last cut also
+requires a run of that suffix. The file proves composition and the rule for
+exporting a closed fact alongside a universally quantified heap obligation.
+Two examples separate the choice of start from the choice of outcome and
+safety from existence of a return.
+
 ## Declaration checks
 
 [ResourceComposition.v](ResourceComposition.v) proves fourteen results

@@ -65,21 +65,45 @@ Ltac local_take :=
 
 (* The antecedent after each step is exactly the frame of the previous
    one. Termination at emp requires the entire frame to have been spent. *)
-Ltac local_spatial :=
+Ltac local_walk depth :=
   lazymatch goal with
-  | |- (_ ** _) ** _ |-- _ => simple apply tespec_l; local_spatial
-  | |- _ |-- (_ ** _) ** _ => simple apply tespec_r; local_spatial
+  | |- (_ ** _) ** _ |-- _ => simple apply tespec_l; local_walk depth
+  | |- _ |-- (_ ** _) ** _ => simple apply tespec_r; local_walk depth
   | |- _ |-- (naive_C_Rules.andp (naive_C_Rules.coq_prop _) _) ** _ =>
     (* A guard can mention a fresh witness whose value is stored in the
        remaining heap. Keep its proof pending until those cells match. *)
-    simple apply tespec_require; [idtac | local_spatial]; local_fact
+    simple apply tespec_require; [idtac | local_walk depth]; local_fact
   | |- _ |-- (@naive_C_Rules.exp _ _) ** _ =>
-    simple eapply tespec_exists; cbv beta; local_spatial
-  | |- _ |-- TT ** _ => simple apply tespec_guard; [apply derivable1_truep_intros | local_spatial]
-  | |- _ |-- emp ** _ => simple apply tespec_guard; [reflexivity | local_spatial]
-  | |- _ |-- _ ** _ => simple eapply tespec_take; [local_take | local_spatial]
+    simple eapply tespec_exists; cbv beta; local_walk depth
+  | |- _ |-- TT ** ?rest =>
+    (* Any unused cells may flow only into a true spatial frame.
+       Rotate it to the end before consuming the demanded resources. *)
+    lazymatch depth with
+    | O => simple apply tespec_guard; [apply derivable1_truep_intros | local_walk depth]
+    | S _ => lazymatch rest with
+      | TT ** _ => simple apply tespec_guard; [apply derivable1_truep_intros | local_walk depth]
+      | emp => eapply derivable1_trans;
+               [apply derivable1_truep_intros | apply derivable1_sepcon_emp_r]
+      | ?x ** ?xs => apply derivable1_trans with (x ** (TT ** xs));
+                    [local_walk depth | apply tespec_extract; reflexivity]
+      end
+    end
+  | |- _ |-- emp ** _ => simple apply tespec_guard; [reflexivity | local_walk depth]
+  | |- _ |-- _ ** _ =>
+    first [simple eapply tespec_take; [local_take | local_walk depth] |
+     lazymatch depth with S ?d =>
+       lazymatch goal with |- _ |-- (?f ?v) ** _ =>
+         is_evar v; let T := type of v in tryif unify T Z then fail else
+         let bind k :=
+           let w := open_constr:((ltac:(k; shelve)) : T) in unify v w;
+           let op := get_head f in let t := eval cbn [op] in (f w) in
+           progress change (f w) with t; local_walk d in
+         first [solve [bind ltac:(econstructor 1)] | bind ltac:(econstructor 2)]
+       end
+     end]
   | _ => reflexivity
   end.
+Ltac local_spatial := local_walk O.
 
 """
 

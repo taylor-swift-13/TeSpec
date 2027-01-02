@@ -9,12 +9,17 @@ Scoped passes both checks on all 169 external inputs
 also need entry proofs.
 
 \paragraph{How far does a concrete input go?}
-Scoped decides 388 of 398 contracts and all tests on 133 of 147 tasks.
-In the preceding run four inputs left 91 VCs outside proof search.
-The two runs agree on parameters, heaps and inline results. With
-relation witnesses and checked splits all four executions complete. Rocq validated all 43 binding conditions. All four inline
-return checks pass, but only one input passes both arms. On the other
-three, 54 annotation goals and two modular return goals remain open.
+Scoped decides 387 of 398 contracts and all inputs on 133 of 147 tasks.
+Before linking proofs, eight inputs had returned with 79 open VCs.
+We matched each proposition and its context across runs. Scoped
+closed 56 of them and gained three joint passes. Four other
+calls lost a pass, leaving 80 VCs open. One timed-out group
+accounts for 65. All seven failures persisted.
+
+Three of the eight drivers initialize integer cells directly.
+We repeated each with $x+11$, $-x$, $x\bmod 2$ and $x(x+1)$ in
+place of each stored integer $x$, checking that only those cells
+changed. Four of twelve variants passed both checks.
 
 One client makes three calls, each writing an integer in $(0,100)$.
 Inline writes three ones and passes. Modular refutes the asserted sum
@@ -23,8 +28,8 @@ string from a proposed permutation preserves returns, heaps and
 75 VCs but refutes three call postconditions.
 
 Four inputs supply \code{\&\&} where $\req$ expects \code{and}.
-A fifth supplies negative integers. Nine entries remain open on
-untrusted axioms, one on reals. The other eight admit a zero byte
+A fifth supplies negative integers. Nine entries remain open.
+One needs a real interpretation. Eight admit a zero byte
 in a positive payload under a universal split law. Rocq rules out
 entry under that law (Proposition~\ref{prop:capacity}).
 
@@ -36,8 +41,7 @@ gave six verdicts after Rocq checked 36 new goals.
 \paragraph{How far should a loop run?}
 After a depth stop we multiply native times by the largest common
 power of two from 2 to 32 within budget. Six inputs ran at depth
-2,048, three at 1,024 and three at 512. All passed, raising task
-coverage to 139. Scoped took 1,341 seconds plus 271 for retries.
-The preceding run took 1,274 plus 263. Summed over the five arms
-that gained access to proof search, time in Auto after entry rose
-from 3 milliseconds to 169 seconds. Arm times overlap.
+2,048, four at 1,024 and two at 512. Eight passed and four hit
+the native timeout, raising task coverage to 138. Scoped took
+1,465 seconds plus 249 for retries. The preceding run took
+1,341 plus 271. Concurrent jobs shared the machine.

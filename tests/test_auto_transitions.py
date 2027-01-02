@@ -182,7 +182,7 @@ Definition run_prefix (R : program Z Z) (r t : Z) :=
                     self.assertIn("timeout 1 bound_post", search)
                     return "timeout 1 bound_post"
                 if "IntArray.full" in body:
-                    step = re.search(r"let k := constr:\(tespec_package_\d+\) in exact \(proj1 k\)", search)
+                    step = re.search(r"let k := constr:\(tespec_package_\d+\) in exact \(proj1 k\)", kwargs["preferred"])
                     self.assertIsNotNone(step)
                     return step[0]
                 if eligible(body):

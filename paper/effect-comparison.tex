@@ -11,7 +11,7 @@ Both native runs agree on all calls and controls. All 80 successes
 detect a contradictory postcondition. Instrumentation blocks two
 calls, compilation 149, linking 36 and execution six. Supplying
 inferable integer ghosts and repairing generated files gives 143
-passes and seven failures. All 11 open task inputs in Deeper lack CN contracts.
+passes and seven failures. All 15 open task inputs in Deeper lack CN contracts.
 \input{effect-cross-table}
 
 \paragraph{Checks on the CN suite}
@@ -23,13 +23,13 @@ three differences. Adapting arithmetic and allocator linkage gives
 1,093 successes and 412 failures (1,493 distinct QCP calls).
 All 1,476 verdicts from Scoped agree.
 
-Both CN versions flag the same fourteen reads and two writes
-in the caller's frame and one null read. Restoring the caller's
-precondition gives sixteen failures and its full contract sixteen
-passes. We replay the C prefix in both arms. On twenty accesses
-Rocq verifies $\req$ and refutes the local access rule on the same
-split (Proposition~\ref{prop:bytes}). Three witnesses choose an
-uninitialized byte. Reachability of the split remains open.
+For 20 access diagnostics we reconstructed the drivers from the
+paired inputs and checked the first request on the same split as
+$\req$ (Proposition~\ref{prop:first-request}). Fourteen reads and
+two writes need the caller's permission. Restoring the original
+preconditions yields sixteen failures. Restoring the entire contracts
+yields sixteen passes. Three tests repeat one uninitialized read.
+One dereferences null.
 For nine signed overflows
 Rocq witnesses the original precondition, checks that the replayed
 operands fit signed 32 bits while the result does not, and refutes

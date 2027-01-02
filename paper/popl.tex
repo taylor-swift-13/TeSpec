@@ -329,16 +329,27 @@ $b$ can only omit the byte or supply it unchanged from $f$.
 The driver frame lies outside the available reserve $f$.
 Typed stores also require alignment and valid encodings.
 
-\paragraph{Where the fault occurs}
-Fix an access site, arguments, owned heap $h$ and caller frame.
-Let $S$ describe live slots $s$ holding the pointer. If $h\uplus s$
-lacks a required byte or leaves a read byte uninitialized, then
-$\req(h)$ and $S(s)$ refute $\req * S\vdash Q*\top$ for the requested
-access $Q$. A reachable split preserving the pointer and the slot
-observation at that byte suffices to transfer the fault. Covering
-all replay observations this way is necessary and sufficient to
-transfer every predicate from runs to replays. For necessity take
-membership in the reachable image.
+\begin{proposition}[First request]\label{prop:first-request}
+Consider the first statement of a callee with a word pointer.
+Its return expression or local initializer has one dereference
+and otherwise closed, total arithmetic, or the statement stores
+a closed value of the destination type through a nonnull pointer.
+Let $Q$ request this word. If the caller frame supplies it,
+initialized for a read, every compatible stack layout permits
+$Q$ globally and forbids it locally.
+\end{proposition}
+\begin{proof}
+By induction on the expression, either operand order reaches the
+same request. A store requests the destination after computing its
+value. Separation preserves the caller's word on the whole heap
+and excludes its first byte from the callee's heap and stack.
+\end{proof}
+
+A read also fails when its first byte is uninitialized in the
+callee's heap or absent from both heap and stack. An unspecified
+word in $\req$ allows either initialization status. We recover the
+mask from the driver. A null read needs the additional fact that
+no stack slot covers zero.
 
 \paragraph{When no binding can work}
 Refuting one inferred valuation leaves the others open. To exclude
@@ -867,36 +878,46 @@ Apply the local rule before the cut and the implication after it.
 \end{proof}
 
 \paragraph{Computing observations between calls}
-Auto ranks cuts by observed payloads and tests each tuple against
-the residual heap. A call may supply the operand of a later
-application. For up to 128 closed terms per batch we try to prove
-$f(a)=b$ without caller hypotheses, or $f(a)\ne c$ to exclude a
-branch requiring $c$. For a relational result we prove membership
-and uniqueness. We fold integer operations after emitting safety VCs.
-
-For up to 512 queries with at most eight integer or sequence arguments
-of length at most 128, a partial evaluator may suggest a false
-conjunct in an alternative. Rocq must prove its negation. With one
-integer input open, we compute the image in Proposition~\ref{prop:bit},
-limiting each interval and exception set to 128 points. To add a path
-fact QCP emits its justification on an empty heap without the fact
-itself. The original relation, range and frame remain available.
-
-Replacing a symbolic result by $b$ requires each leaf of the
-permutation cover to yield $b$ or refute its guard (Theorem~\ref{thm:guard-projection}). To refute a universal
-we try observed indices under up to two binders. For an existential
-we match cells by address, sharing variables across fields and
-recursive calls. We try four constructors per node to depth 32.
+A later call can need the result of an earlier one. Auto first
+tries to prove $f(a)=b$ or $f(a)\ne c$ without caller hypotheses.
+Replacing a relational result by $b$ requires membership and
+uniqueness. Each leaf of a permutation cover must yield $b$ or
+refute its guard (Theorem~\ref{thm:guard-projection}). We generate
+safety VCs before folding arithmetic. To exclude a branch we try
+to refute one conjunct, using Proposition~\ref{prop:bit} for a
+symbolic integer. To refute a universal we try observed indices.
+For an existential we share variables across fields and recursive
+calls and match cells by address. When a prefix represents every
+element of a duplicate-free permutation by equality, its length
+must equal the total length. Otherwise its next element would
+duplicate an earlier one. Auto uses this fact to close the frame.
 
 \paragraph{Sharing proofs across iterations}
-A proof of $V_i=\forall s.\,B_i(s)$ can use a path condition on
-$s$. To export a premise $R$ for the next iteration we instead prove
-$V_i\land R$, placing $R$ outside the binder. We try the preceding
-three projections. Matching the next observed result against a
-transition's conclusion fixes indices before we check its guards.
-At a symbolic cut, a local predecessor supplies the indices.
-For numeric tests we can prove $\forall z:\mathbb Z.\;
-0\le z\Rightarrow P(z)$ once and check each specialization.
+Suppose a loop body leaves an abstract computation $k$ to execute.
+When can we carry the guarantee for $m$ to $k$ without inspecting
+the caller's postcondition? Write $m_s$ for the result and final
+state pairs possible from $s$.
+
+\begin{proposition}[Changing the start]\label{prop:link}
+$\mathsf{safeExec}(P,m,X)$ implies $\mathsf{safeExec}(Q,k,X)$
+for every $X$ iff $\forall s\in P.\,\exists t\in Q.\ k_t\subseteq m_s$.
+\end{proposition}
+\begin{proof}
+For necessity use $X=m_s$. For sufficiency choose the witness
+$s$ for the first guarantee, then $t$ for this $s$. Every outcome
+from $t$ belongs to $m_s\subseteq X$.
+\end{proof}
+
+For a fixed start $s$ and $m=f;g$, a step $f(s,b,t)$ suffices
+with $Q=\{t\}$ and $k=g(b)$.
+Auto reads $b,t$ from the current heap and proves the prefix by
+unfolding a recursive equation. It leaves the suffix arbitrary.
+A local hypothesis under a heap binder cannot escape. For an
+obligation $V_i=\forall h.\,B_i(h)$ we export $R$ only by proving
+$V_i\land R$. We try the preceding three projections, checking each
+new frame separately. At a fixed final start, we construct a run
+of the suffix. Inclusion gives a run of the source, to which we
+apply its Hoare triple after checking the precondition.
 
 \paragraph{Missing interpretations}
 Two interpretations that disagree on a VC rule out a verdict from
@@ -958,42 +979,24 @@ and witness. For necessity take one state, make every $P_k$ true
 and let $Q_{kb}$ hold exactly for proved pairs. Any uncovered goal
 fails. A particular goal may still hold by choosing $b$ by state.
 
-We try the arm with uniquely fewest unmatched resources, counting
-multiplicity on both sides. Rocq checks each injection at its original
-position. Two executions can also share a compilation with identical
-sources, compiler, environment, layout, objects and ordered requests.
+We prefer the arm with fewest unmatched resources and check
+the injection at the original position. Reusing a compilation
+requires identical sources, compiler, environment, layout, compiled
+objects and ordered requests.
 
-\paragraph{Which declarations must the proof read?}
-A transparent definition writes slot $x$ and reads $D$. Its value
-depends only on those reads. Scan backwards from the set $L$ of
-proof roots. If $x\in L$, retain the definition and set
-$L\gets(L\setminus\{x\})\cup D$. Otherwise omit it.
+\paragraph{Proof dependencies}
+Scan backwards from the required slots $L$. Retain a definition
+writing $x$ with reads $D$ iff $x\in L$, then set
+$L\gets(L\setminus\{x\})\cup D$. Agreement on the resulting
+inputs suffices for agreement at the roots. By backward induction,
+an omitted write leaves every required value unchanged and each
+retained write agrees by agreement on its reads.
 
-\begin{proposition}[Proof dependencies]
-Agreement on the resulting inputs suffices for the full and retained
-sequences to agree on every root. The scan is minimal among passes
-that omit only writes unused by the retained suffix and the roots.
-\end{proposition}
-\begin{proof}
-Induct backwards. A retained write agrees by agreement on its reads.
-An omitted write leaves the required slots unchanged. Our required
-set stays inside any competitor's set. Each mandatory update is
-monotone. Any extra write removes only a slot we do not need.
-\end{proof}
-
-We project generated declarations with resolved references.
-For $g$ planned compilations of $s$ bytes we share a module if
-$(g-1)s\geq256$ KiB or $s\geq1$ MiB. A closed set of runtime
-libraries can serve several local modules. We audit its imports
-before exposing any local object. Groups share one deadline.
-
-\paragraph{Which call gets another attempt?}
-Each arm recovers unused time from proved batches and entries.
-We retry the same roots in increasing order of unfinished group count
-$k$, granting each group $\min(M,\lfloor B/k\rfloor)$ milliseconds
-from balance $B$ at limit $M$ if this gives at least one second.
-In Rocq we show that charges, forfeitures and the final signed
-balance sum to the initial grants even with overruns.
+We share a module of size $s$ across $g$ compilations when
+$(g-1)s\geq256$ KiB or $s\geq1$ MiB. Each arm recovers unused
+time from proved groups. For $k$ unfinished groups we retry each
+with $\min(M,\lfloor B/k\rfloor)$ milliseconds from balance $B$
+at limit $M$ when this supplies at least a second.
 
 \paragraph{Scope of the mechanization}
 The Rocq proofs assume resolved slots, interpreted operators, a call
@@ -1022,7 +1025,7 @@ at symbolic external results form the external subset.
 Replay adds resource matching and witnesses. Adaptive shares dependencies,
 matches nested resources and projects observations. Full adds local
 transfer and sequence specialization. Scoped infers relations at
-recursive calls, reads witnesses from cells and shares proof budgets. Deeper retries
+recursive calls and links proofs at successive cuts. Deeper retries
 eligible loops once. We count Auto passes and failures. A task needs
 verdicts on every input. A complete inline return can still leave client VCs open.
 

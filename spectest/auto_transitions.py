@@ -5,7 +5,7 @@ from functools import lru_cache
 
 from .certificates import QUALIFIED
 
-_STATE = "MonadLib.StateRelMonad.safeexec_lib"
+_STATE = {"MonadLib.StateRelMonad.safeexec_lib", "MonadLib.StateRelMonad.StateRelMonad"}
 
 
 def eligible(body):
@@ -57,7 +57,7 @@ def transition_rules(steps, manifest, direct, names):
     from .auto_imported_facts import _suggestions
 
     if "safeExec" not in names or not any(
-        d["module"] == _STATE for d in manifest.get("runtime_dependencies", ())
+        d["module"] in _STATE for d in manifest.get("runtime_dependencies", ())
     ):
         return ""
     relations = [(n, s) for n, s in steps if len(re.findall(r"\bsafeExec\b", s)) >= 2][:16]
@@ -98,24 +98,35 @@ def transition_rules(steps, manifest, direct, names):
 
 
 TRANSITIONS = r"""
+(* Reassociate a run at intermediate cuts. The product of existentials
+   and conjunctions describes a sequence of state transitions. Reuse a
+   matching transition before reducing its definition. Only the singleton
+   type admits the canonical return here. *)
+Ltac rel_product fuel :=
+ first [eassumption | reflexivity |
+   lazymatch fuel with S ?d =>
+     lazymatch goal with |- ?t =>
+       let u := eval hnf in t in
+       lazymatch u with
+       | exists _ : unit, _ => exists tt; rel_product d
+       | exists _, _ => eexists; rel_product d
+       | _ /\ _ => split; rel_product d
+       end
+     end
+   end].
+
 Ltac transition_seed :=
  lazymatch goal with |- MonadLib.StateRelMonad.safeexec_lib.safeExec ?p ?c ?q =>
    eexists; split; [reflexivity |
      let r := fresh in let s := fresh in let H := fresh in intros r s H;
-     let rec combine n :=
-       first [eassumption | reflexivity |
-         lazymatch n with S ?d =>
-           first [solve [split; combine d] | solve [exists tt; combine d] |
-             eexists; combine d] end] in
      let rec expose t n :=
-       first [solve [combine 10%nat] |
+       first [solve [rel_product 12%nat] |
          lazymatch n with S ?d =>
            let u := fresh in let m := fresh in let g := fresh in let h := fresh in
-           destruct t as [u [m [g h]]]; expose h d
-         end] in
-     first [exact H|solve [exists tt; eexists; split; [reflexivity|exact H]] |
-       let u := fresh in let m := fresh in let g := fresh in let h := fresh in
-       destruct H as [u [m [g h]]]; expose h 2%nat]]
+           destruct t as [u [m [g h]]];
+           try (let U := type of u in constr_eq U unit; destruct u);
+           expose h d
+         end] in expose H 3%nat]
  end.
 
 (* An implication can supply the next state when an integer guard
@@ -156,9 +167,11 @@ Ltac unit_eta :=
 Ltac rel_observe use :=
   match goal with H : MonadLib.StateRelMonad.safeexec_lib.safeExec ?P ?c ?X |- _ =>
    let W := fresh in
-   pose proof (MonadLib.StateRelMonad.safeexec_lib.safeExec_ret tt P X H) as W;
+   let v := open_constr:(_ : _) in
+   pose proof (MonadLib.StateRelMonad.safeexec_lib.safeExec_ret v P X H) as W;
    let y := fresh in let E := fresh in destruct W as [y [E W]];
-   change (X tt y) in W;let T := eval hnf in (P y) in change T in E; subst y; use W
+   change (X v y) in W; cbv beta in W;
+   let T := eval hnf in (P y) in change T in E; try subst y; use W
   end.
 Ltac rel_hclose :=
   first [eassumption|reflexivity|discriminate|solve [repeat match goal with |- context [?a] => is_evar a; unify a tt end; assumption]
@@ -183,21 +196,44 @@ Ltac rel_project term :=
    first [exact h | lazymatch depth with S ?d =>
      first [go constr:(proj1 h) d|go constr:(proj2 h) d|left;go h d|right;go h d]
    end] in go term 4%nat.
-Ltac rel_from run rule :=
+Ltac rel_from_using select run rule :=
  let rec go h :=
    lazymatch type of h with
    | MonadLib.StateRelMonad.StateRelHoare.Hoare ?P ?c ?Q =>
       lazymatch type of run with ?op ?x ?r ?y =>
-       unify op c;
-       let pr := constr:(ltac:(rel_ground_domain) : P x) in
+       select op c; unify op c;
+       let pr := constr:(ltac:(cbv beta; rel_ground_domain) : P x) in
        let post := constr:(h x r y pr run) in rel_project post
       end
    | forall _, _ => let next := open_constr:(h _) in go next
    end in go rule.
+Ltac rel_from run rule := rel_from_using ltac:(fun x y => idtac) run rule.
+Ltac rel_direct :=
+ let same op c := let f := get_head op in let g := get_head c in constr_eq f g in
+ let use run :=
+   let check rule := rel_from_using same run rule in transition_triples check
+ in rel_observe use.
 Ltac rel_finish :=
  let use run :=
    let check rule := first [solve [eapply rule; rel_hclose]|rel_from run rule] in
    transition_triples check in rel_observe use.
+
+(* When QCP cancels all cells it may still leave an abstract resource
+   on the left. A case split is useful only if every constructor proves
+   the entire residual entailment, including any impossible branch. *)
+Ltac rel_terminal :=
+ let check :=
+   let m := fresh in let F := fresh in intros m F;
+   first [solve [cbn in F; let D := fresh in destruct F as [D _]; exfalso; apply D; reflexivity]
+         | repeat lazymatch goal with
+           | |- naive_C_Rules.andp _ _ m => split
+           | |- naive_C_Rules.coq_prop ?p m => change p
+           end;
+           first [assumption | reflexivity | exact (proj2 F) | rel_direct]] in
+ first [solve [check] |
+        lazymatch goal with |- ?g ?idx |-- _ =>
+          is_var idx; destruct idx; check
+        end].
 
 (* Split a symbolic list only at a proved nonempty end. Retain the
    predecessor expression until a rule has matched its occurrence. *)
@@ -428,6 +464,8 @@ Ltac rel_rep rule :=
  end.
 Ltac transition_inner :=
  normalize_context;
+ try solve [lazymatch goal with |- _ |-- ?rhs =>
+    lazymatch rhs with context [naive_C_Rules.emp] => rel_terminal end end];
  lazymatch goal with
  | |- TT && emp |-- _ =>
     rel_unpack; entailer!;
@@ -453,4 +491,60 @@ Ltac transition_search :=
  | |- _ \/ _ => first [solve [right; intros; transition_inner] | left; intros; transition_inner]
  | _ => intros; transition_inner
  end.
+"""
+
+# A concrete frame can determine the arguments of a residual program.
+# Only the prefix needs a witness. The residual run is arbitrary, so the
+# proof covers every possible continuation, even a nondeterministic one.
+PATHS = r"""
+Ltac path_head c :=
+  let u := eval cbv beta iota zeta in c in
+  lazymatch u with
+  | MonadLib.StateRelMonad.StateRelBasic.repeat_break ?b ?i => constr:(u)
+  | _ => let f := get_head u in
+         let z := eval cbv beta iota zeta delta [f] in u in constr:(z)
+  end.
+Ltac path_prefix edge fuel :=
+  lazymatch fuel with S ?d =>
+    (* The set-library printing of an edge also occurs under bind. *)
+    try lazymatch goal with |- ?pred ((?s,?r),?t) ?f => change (f s r t) end;
+    cbv beta iota zeta;
+    lazymatch goal with |- ?c ?s ?r ?t =>
+      let op := path_head c in
+      lazymatch op with
+      | MonadLib.StateRelMonad.StateRelBasic.repeat_break ?b ?i =>
+        first [lazymatch type of edge with ?f _ _ _ =>
+                 let z := path_head f in
+                 lazymatch z with MonadLib.StateRelMonad.StateRelBasic.repeat_break b ?j =>
+                   unify i j; exact edge
+                 end
+               end |
+          apply (proj2 (MonadLib.StateRelMonad.FixpointLib.repeat_break_unfold b i s r t));
+          eexists; exists tt; split; [rel_run 96%nat | path_prefix edge d]]
+      | _ =>
+        let z := eval hnf in (op s r t) in
+        lazymatch z with
+        | exists _ : unit, _ => exists tt; split; [exact I | path_prefix edge d]
+        | exists _ : nat, _ =>
+          let use law := lazymatch type of law with ?rel ?f (?body ?g) =>
+            constr_eq f g;
+            lazymatch c with f ?x =>
+              apply (proj2 (law x s r t)); path_prefix edge d
+            end
+          end in graph_equations use
+        | exists _, _ => eexists; exists tt; split; [rel_run 96%nat | path_prefix edge d]
+        end
+      end
+    end
+  end.
+Ltac path_guard :=
+  first [assumption | reflexivity | discriminate |
+    lazymatch goal with |- MonadLib.StateRelMonad.safeexec_lib.safeExec _ _ _ =>
+      let r := fresh in let t := fresh in let edge := fresh in
+      exists tt; split; [exact I | intros r t edge; path_prefix edge 16%nat]
+    end].
+Ltac image_path :=
+  let check := ltac:(intros; assignment_check_using ltac:(idtac)
+      ltac:(apply tespec_suffix; local_walk 16%nat) ltac:(solve [path_guard])) in
+  first [solve [right; check] | solve [left; check] | check].
 """

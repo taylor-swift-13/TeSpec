@@ -53,6 +53,10 @@ def scripts(group, case, raw, names):
     bodies = root_bodies(raw, names)
     segments = {n for n in names if auto_segments.eligible(bodies[n])}
     packages, uses = auto_segments.packages(names, bodies, segments, "", facts)
+    # The experiment isolates packages. A later endpoint may consume
+    # projections to justify its postcondition without publishing a new one.
+    active = auto_segments.package_roots(names, bodies, segments)
+    uses = {key: uses[key] for key in active if key in uses}
     if not uses:
         return None
     # word_replay authenticated these path and goal strings against the

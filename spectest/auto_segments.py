@@ -156,14 +156,21 @@ def packages(roots, bodies, segments, namespace, facts):
         return "", {}
     steps, uses, recent = [_CARRY], {}, []
     layout = facts.replace(". ", "; ")
-    for i, root in enumerate(active):
-        name = f"tespec_package_{i}"
-        source = namespace + root
+    for root in roots:
         # Keep proof search local even in a large family. The tail of the
         # context is searched first. A missing link leaves the VC open.
         history = "".join(
             f"try (let k := constr:({k}) in pose proof (proj2 k)); " for k in recent[-3:]
         )
+        if root not in active:
+            if history and root in segments and "safeExec" not in bodies[root]:
+                uses[root] = (
+                    f"first [solve [unshelve (pack_exit ltac:({history}idtac))] | "
+                    "unshelve segment_assignment]"
+                )
+            continue
+        name = f"tespec_package_{len(recent)}"
+        source = namespace + root
         steps.append(
             f"Definition {name} := ltac:(first ["
             "let P := open_constr:(_ : Prop) in let G := open_constr:(_ : P) in "
@@ -188,6 +195,32 @@ Ltac pack_use :=
       replace d with c; [assumption | first [reflexivity | rel_norm_step; unit_eta]] end
     | solve [transition_steps pack_step]
     | solve [transition_seed]].
+
+(* A continuation is a conditional guarantee. Produce the tail run
+   before projecting its result. The initial state and operation in
+   the imported triple must be those of this very run. *)
+Ltac pack_finish :=
+  match goal with
+  | H : MonadLib.StateRelMonad.safeexec_lib.safeExec ?P ?c
+          (MonadLib.StateRelMonad.safeexec_lib.result_state ?Q ?k) |- _ =>
+    let y := fresh in let E := fresh in let W := fresh in
+    destruct H as [y [E W]];
+    let T := eval hnf in (P y) in change T in E; subst y;
+    lazymatch type of W with ?safe ?x _ _ =>
+      let U := type of x in let out := open_constr:(_ : U) in
+      let proof := constr:(ltac:(rel_product 14%nat) : c x tt out) in
+      is_ground proof;
+      let D := fresh in pose proof (W tt out proof) as D;
+      let init := fresh in let V := fresh in let R := fresh in
+      destruct D as [init [V R]];
+      let check rule := rel_from R rule in transition_triples check
+    end
+  end.
+Ltac pack_exit old :=
+  let check := ltac:(intros; normalize_context; old;
+    assignment_check_using ltac:(repeat read_shape) ltac:(pack_segments)
+      ltac:(first [assumption | reflexivity | solve [segment_reflect] | solve [pack_finish] | sg_facts])) in
+  first [solve [right; check] | solve [left; check] | check].
 
 (* G is created outside all binders. Unification can export a checked
    closed fact, never a local assumption about a particular branch. *)

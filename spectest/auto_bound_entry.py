@@ -609,6 +609,18 @@ Ltac construct_observation :=
   let r := fresh in let t := fresh in let edge := fresh in
   first [exists tt; split; [exact I|] | eexists; split; [solve [reflexivity | eassumption]|]];
   intros r t edge; relation_member edge 96%nat.
+(* A return can supply a concrete pair of equalities or a continuation
+   waiting for evidence of the preceding run. In both cases discharge
+   the missing premise at the observed state. *)
+Ltac image_unfold edge := fail.
+Ltac image_observe :=
+  lazymatch goal with |- MonadLib.StateRelMonad.safeexec_lib.safeExec _ _ _ =>
+    let r := fresh in let t := fresh in let edge := fresh in
+    exists tt; split; [exact I | intros r t edge;
+      first [solve [eapply edge; rel_run 96%nat]
+            | solve [destruct edge; subst; rel_run 96%nat]
+            | image_unfold edge]]
+  end.
 Ltac image_cut :=
  let check tt :=
    intros;
@@ -617,7 +629,7 @@ Ltac image_cut :=
        let h := fresh in let F := fresh in intros h F;
        repeat lazymatch goal with
        | |- naive_C_Rules.andp _ _ h => split
-       | |- naive_C_Rules.coq_prop ?P h => change P; first [assumption | reflexivity | call_image]
+       | |- naive_C_Rules.coq_prop ?P h => change P; first [assumption | reflexivity | call_image | image_observe]
        | |- _ h => first [exact F | exact (proj2 F)]
        end
    end in
@@ -681,6 +693,22 @@ Ltac bound_post :=
     }
     if images:
         tactics += _CALL_IMAGES
+        if "Ltac graph_equations " in imported:
+            tactics += r"""
+(* Factor a positive recursive run through the given continuation.
+   Use the checked fixed-point equation, then synthesize only the
+   missing prefix. The suffix must be convertible to the observed run. *)
+Ltac image_unfold ::= fun edge =>
+ let use law :=
+   lazymatch type of law with
+   | ?rel ?f (?body ?g) =>
+     constr_eq f g;
+     lazymatch goal with |- f ?x ?s ?r ?t =>
+       apply (proj2 (law x s r t)); eexists; exists tt;
+       split; [rel_run 96%nat | exact edge]
+     end
+   end in cbv beta; graph_equations use.
+"""
         via = [
             f"solve [{step} ltac:(solve [call_image])]"
             for step in ("apply_visible", "graph_source") if f"Ltac {step} " in imported
@@ -834,6 +862,13 @@ Ltac entry_resource ::=
         if states:
             extra, packages = auto_segments.packages(roots, bodies, segments, namespace, facts)
             tactics += extra
+    paths = set()
+    if shared_frame and images and "Ltac graph_equations " in imported:
+        paths = {r for r in (images & local) - segments if "TT && emp" not in bodies[r]}
+        if paths:
+            from .auto_transitions import PATHS
+
+            tactics += PATHS
     observations = {}
     if instances and (guided or local):
         from .auto_path_guards import observations_first
@@ -870,6 +905,10 @@ Ltac entry_resource ::=
     if _last_attempt.get() and b"Import naive_C_Rules." in raw:
         rule, reading = readback(bodies, _store_symbols())
         tactics += rule
+    from .auto_products import proposals as product_views
+
+    extra, products = product_views(manifest, bodies, sizes, _TACTICS)
+    tactics += extra
     extra, replay = array_views(manifest, bodies, sizes, _TACTICS)
     tactics += extra
     lemmas = []
@@ -935,9 +974,7 @@ Ltac entry_resource ::=
             search = f"first [solve [timeout 1 (unshelve assign_indexed)] | {search}]"
         if root in transitions:
             search = f"first [solve [timeout 2 (unshelve transition_search)] | {search}]"
-        if root in packages:
-            search = f"first [solve [{packages[root]}] | {search}]"
-        elif root in segments:
+        if root in segments and not packages:
             offer = "solve [timeout 1 (unshelve segment_assignment)]"
             # A specialized observation can prove the whole return. Keep
             # this cheap route ahead of a fresh expansion of the same heap.
@@ -968,9 +1005,16 @@ Ltac entry_resource ::=
             (indexed_first, "unshelve assign_indexed"),
             (root in replay, "array_replay"),
             (root in reading, "unshelve reconstruct_rows"),
+            (root in products, "unshelve product_replay"),
+            (root in paths, "unshelve image_path"),
         ):
             if enabled:
                 preferred = f"first [solve [{tactic}] | {preferred}]" if preferred else tactic
+        # A projection has already paid for reconstruction. Never spend
+        # the remaining root budget rediscovering its cells first.
+        if packages and root in segments:
+            link = packages.get(root, "unshelve segment_assignment")
+            preferred = link if not preferred else f"first [solve [{link}] | {preferred}]"
         search = fair_search(
             search, roots, batch_seconds, body=bodies.get(root, ""),
             imported=imported, preferred=preferred,

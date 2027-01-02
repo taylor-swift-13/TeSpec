@@ -2,7 +2,7 @@
 
 ## Which Call Outcomes Must a Contract Test Cover?
 
-[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/scopes.md)
+[Anonymous manuscript](popl.pdf) · [source](popl.tex) · [experiment protocol](../docs/trails.md) · [latest run and comparison with Fulminate](../docs/links.md)
 
 The manuscript uses the [POPL research paper format](https://popl27.sigplan.org/track/POPL-2027-popl-research-papers).
 Run `bash paper/build-popl.sh` from the project root with Coq 8.20.1 and Tectonic.
@@ -123,8 +123,11 @@ access rule from reaching its site. `access_origin` keeps the pointer
 slots, callee heap and caller frame on one split. `access_transfer`
 requires a reachable split with the relevant observation.
 `access_cover_exact` characterizes transfer for all predicates on that
-observation. The local access proofs leave this reachability question
-open. The theory build checks 546 named results with closed assumptions.
+observation. For first requests the [prefix checker](../tools/benchmark/check_prefix.py)
+translates a restricted C statement and its driver to a term of
+[AccessPrefix](../tools/benchmark/AccessPrefix.v). It checks the first
+operation on the same split. The translator, ABI and allocation conventions
+are trusted. The theory build checks 554 named results with closed assumptions.
 The generated QCP proofs have their own dependency audit.
 
 The [invocation comparison](evidence/scopes-activation.json) selects
@@ -132,7 +135,16 @@ every arm that previously had pending obligations missing from Auto.
 It matches arguments, logical inputs, layout and heap, and compares the
 inline result and final heap. A newly instantiated annotation can change
 the number and meaning of VCs. We report new submissions and decisions
-by invocation. The [goal scan control](evidence/scopes-goals.json)
+by invocation.
+
+[ContinuationLinks.v](theory/ContinuationLinks.v) gives an exact condition
+for transferring a guarantee to a residual computation. The
+[matched goals](evidence/links-recheck.csv) come from the entire previous
+unresolved cohort. The [replay](evidence/links-recheck.json) records fresh
+kernel checks separately from the timed runs. The
+[integer variations](evidence/links-payloads.json) change initializers
+in C before capture. They are outside the primary panel.
+The [goal scan control](evidence/links-goals.json)
 repeats the submitted queries in both orders, comparing the output
 digests. It excludes proof compilation and solving.
 
@@ -144,10 +156,10 @@ to extract both reports and regenerate the QCP preconditions.
 ```sh
 b=tools/benchmark
 e=paper/evidence
-s=scopes
+s=links
 python3 "$b/next_study.py" "$e/$s.json" --audit --table "$e/$s-c-main.csv"
 python3 "$b/continuation_study.py" "$e/$s-resumed.json" --adaptive --first "$e/$s.json" --audit --table "$e/$s-resumed-c-main.csv"
-python3 "$b/scoped_calls.py" "$e/realizations.json" "$e/$s.json" "$e/$s-activation.json"
+python3 "$b/scoped_calls.py" "$e/realizations.json" "$e/scopes.json" "$e/scopes-activation.json"
 python3 "$b/goal_reuse.py" "$e/$s.json" "$e/$s-goals.json" --audit
 python3 "$b/runtime_prefix.py" "$e/$s-libraries.json"
 python3 "$b/denial_evidence.py" --series "$s"
@@ -158,12 +170,18 @@ python3 "$b/safety_comparison.py" --series "$s"
 python3 paper/scripts/check-call-tables.py
 ```
 
-For the original driver archives, set `previous` to Realizations and
-`current` to Scopes. Use a fresh output directory `out` for the controls.
+To check the first requests without the archived runs, build the QCP
+runtime and run `python3 "$b/check_prefix.py" --series "$s" --runtime "$runtime"`.
+Compare the certificates and the summary against
+[the published results](evidence/links-prefix.json). The optional executor
+probe and wall times are run specific.
+
+For the driver archives, set `previous` to Scopes and `current` to Links.
+Use a fresh output directory `out` for the controls.
 
 ```sh
 python3 "$b/next_study.py" "$e/$s.json" --previous "$previous" --current "$current" --table "$e/$s-c-main.csv" --verify
-python3 "$b/scoped_calls.py" "$e/realizations.json" "$e/$s.json" "$e/$s-activation.json" --previous-run "$previous" --current-run "$current"
+python3 "$b/frontier_links.py" "$previous" "$current" "$e/scopes-resumed-c-main.csv" "$e/scopes-frontier.csv" --current-panel "$e/$s-resumed-c-main.csv" --recheck 90 > "$out/replay.json"
 python3 "$b/runtime_prefix.py" "$out/libraries.json" --source "$current" --write
 python3 "$b/definition_reuse.py" "$current" "$out/definitions.json"
 python3 "$b/goal_reuse.py" "$current" "$out/goals.json"
